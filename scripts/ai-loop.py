@@ -161,7 +161,7 @@ def invoke_claude(
     if resume_session:
         cmd.extend(["--resume", resume_session])
 
-    cmd.append(prompt)
+    cmd.extend(["--", prompt])
 
     print(f"\n>>> [{role_name}] cwd={cwd.name} budget=${budget_usd:.2f} read_only={read_only}")
     if dry_run:
