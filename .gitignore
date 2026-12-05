@@ -1,0 +1,11 @@
+node_modules/
+dist/
+out/
+.env
+.env.*
+*.db
+*.sqlite
+*.pem
+*.key
+.DS_Store
+.claude/settings.local.json
