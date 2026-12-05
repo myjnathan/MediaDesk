@@ -1,4 +1,5 @@
 export type PlanTier = "free" | "pro";
+export type ReservationState = "reserved" | "committed" | "rolled_back";
 
 export class QuotaExceededError extends Error {
   readonly code = "QUOTA_EXCEEDED";
@@ -64,5 +65,9 @@ export class QuotaLedger {
     if (!record || record.state !== "reserved") return;
     record.state = "rolled_back";
     this.#remaining += record.units;
+  }
+
+  getReservationState(requestId: string): ReservationState | undefined {
+    return this.#records.get(requestId)?.state;
   }
 }
