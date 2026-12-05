@@ -1,6 +1,534 @@
+import crypto from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import type { AccountMetricSnapshot, PlatformId } from "../adapters/platforms.ts";
 import { SUPPORTED_PLATFORMS } from "../adapters/platforms.ts";
-import { QuotaLedger } from "../billing/quota-ledger.ts";
+import { getPlatformAdapter } from "../adapters/index.ts";
+import { QuotaExceededError, QuotaLedger } from "../billing/quota-ledger.ts";
 import { ApiKeyStore, createLocalApiServer } from "../api-server/local-api.ts";
+import { LocalCredentialVault } from "../vault/credential-vault.ts";
+import { SnapshotStore } from "../core/snapshot-store.ts";
+import {
+  BriefingConfigError,
+  BriefingEngine,
+  MissingApiKeyError,
+  createOpenAiCompatibleClient,
+} from "../core/briefing-engine.ts";
+import type { LlmClient } from "../core/briefing-engine.ts";
+import type { PlanTier } from "../billing/quota-ledger.ts";
+import type { MaskedApiKey } from "../api-server/local-api.ts";
+import type { DailyBriefing } from "../core/briefing-engine.ts";
+import type { StoredSecretPreview } from "../vault/credential-vault.ts";
+import { verifyLicense } from "../../../license-server/src/server.ts";
+import type { LicenseClaims } from "../../../license-server/src/server.ts";
+import { IPC_CHANNELS } from "../shared/ipc-contract.ts";
+import type {
+  BillingActivateResponse,
+  BillingStatus,
+  BriefingResponse,
+  IpcChannel,
+  IpcErrorCode,
+  IpcResult,
+  IssuedApiKeyView,
+  LlmConfigView,
+  PlatformsSyncResponse,
+} from "../shared/ipc-contract.ts";
+
+const LLM_API_KEY_ID = "llm:apiKey";
+const LLM_CONFIG_ID = "llm:config";
+const DEFAULT_TEMPERATURE = 0.2;
+
+const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
+  UNKNOWN_CHANNEL: "Unknown channel",
+  INVALID_PAYLOAD: "Invalid payload",
+  INTERNAL_ERROR: "Internal error",
+  PRO_PLAN_REQUIRED: "Pro plan required",
+  QUOTA_EXCEEDED: "Quota exceeded",
+  REQUEST_CONFLICT: "Request conflict",
+  SYNC_FAILED: "Platform sync failed",
+  VAULT_MISSING_COOKIE: "Platform credentials are missing",
+  MISSING_API_KEY: "LLM API key is not configured",
+  INVALID_LLM_CONFIG: "Invalid LLM configuration",
+  BRIEFING_FAILED: "Briefing generation failed",
+  INVALID_LICENSE: "Invalid license",
+  LICENSE_NOT_CONFIGURED: "License verification is not configured",
+};
+
+class MissingCookieError extends Error {
+  constructor() {
+    super("Missing platform cookie");
+    this.name = "MissingCookieError";
+  }
+}
+
+function ok<T>(data: T): IpcResult<T> {
+  return { ok: true, data };
+}
+
+function fail(code: IpcErrorCode): IpcResult<never> {
+  return { ok: false, error: { code, message: ERROR_MESSAGES[code] } };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readOptionalRecord(payload: unknown): Record<string, unknown> | null {
+  if (payload === undefined || payload === null) return {};
+  return isRecord(payload) ? payload : null;
+}
+
+function nonEmptyString(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? value : null;
+}
+
+const PLATFORM_IDS: ReadonlySet<string> = new Set(SUPPORTED_PLATFORMS.map((p) => p.id));
+
+function parsePlatforms(value: unknown): PlatformId[] | null {
+  const all = SUPPORTED_PLATFORMS.map((p) => p.id);
+  if (value === undefined) return all;
+  if (!Array.isArray(value)) return null;
+  if (value.length === 0) return all;
+  const seen = new Set<PlatformId>();
+  const platforms: PlatformId[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || !PLATFORM_IDS.has(item)) return null;
+    const platform = item as PlatformId;
+    if (seen.has(platform)) continue;
+    seen.add(platform);
+    platforms.push(platform);
+  }
+  return platforms;
+}
+
+function resolveRequestId(value: unknown): string | null {
+  if (value === undefined || value === null) return crypto.randomUUID();
+  if (typeof value !== "string" || value.length < 1 || value.length > 128) return null;
+  return value;
+}
+
+export interface DesktopIpcDependencies {
+  vault: LocalCredentialVault;
+  snapshotStore: SnapshotStore;
+  briefingEngine: BriefingEngine;
+  ledger: QuotaLedger;
+  apiKeyStore: ApiKeyStore;
+  getSnapshots?: () => Promise<AccountMetricSnapshot[]>;
+  syncPlatforms?: (platforms: PlatformId[]) => Promise<AccountMetricSnapshot[]>;
+  verifyLicenseToken?: (token: string) => LicenseClaims | null;
+  openApi?: { host: "127.0.0.1"; port: number };
+  now?: () => Date;
+}
+
+export type DesktopServices = DesktopIpcDependencies;
+
+export type IpcHandlers = {
+  [C in IpcChannel]: (payload: unknown) => Promise<IpcResult<unknown>>;
+};
+
+async function runDefaultSync(
+  deps: DesktopIpcDependencies,
+  platforms: PlatformId[],
+): Promise<AccountMetricSnapshot[]> {
+  const snapshots: AccountMetricSnapshot[] = [];
+  for (const platform of platforms) {
+    const cookie = deps.vault.getSecret(`platform:${platform}:cookie`);
+    if (!cookie) throw new MissingCookieError();
+    const snapshot = await getPlatformAdapter(platform).fetchMetrics(cookie);
+    await deps.snapshotStore.save(snapshot);
+    snapshots.push(snapshot);
+  }
+  return snapshots;
+}
+
+export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
+  let activeLicense: LicenseClaims | null = null;
+
+  const readLlmConfig = (): LlmConfigView => {
+    const apiKey = deps.vault.getSecret(LLM_API_KEY_ID);
+    if (!apiKey) {
+      return {
+        configured: false,
+        model: "",
+        baseUrl: "",
+        temperature: DEFAULT_TEMPERATURE,
+        apiKeyPreview: "",
+      };
+    }
+    let model = "";
+    let baseUrl = "";
+    let temperature = DEFAULT_TEMPERATURE;
+    const raw = deps.vault.getSecret(LLM_CONFIG_ID);
+    if (raw) {
+      try {
+        const parsed: unknown = JSON.parse(raw);
+        if (isRecord(parsed)) {
+          if (typeof parsed.model === "string") model = parsed.model;
+          if (typeof parsed.baseUrl === "string") baseUrl = parsed.baseUrl;
+          if (typeof parsed.temperature === "number" && Number.isFinite(parsed.temperature)) {
+            temperature = parsed.temperature;
+          }
+        }
+      } catch {
+        // Corrupt config falls back to defaults; the key itself is still usable.
+      }
+    }
+    return {
+      configured: true,
+      model,
+      baseUrl,
+      temperature,
+      apiKeyPreview: `${apiKey.slice(0, 4)}****`,
+    };
+  };
+
+  const table: Record<IpcChannel, (payload: unknown) => Promise<IpcResult<unknown>>> = {
+    "platforms:list": async () => ok([...SUPPORTED_PLATFORMS]),
+
+    "platforms:qr-login": async (payload) => {
+      const record = readOptionalRecord(payload);
+      if (!record) return fail("INVALID_PAYLOAD");
+      const platform = record.platform;
+      if (typeof platform !== "string" || !PLATFORM_IDS.has(platform)) {
+        return fail("INVALID_PAYLOAD");
+      }
+      try {
+        return ok(getPlatformAdapter(platform as PlatformId).getLoginWindowMetadata());
+      } catch {
+        return fail("INTERNAL_ERROR");
+      }
+    },
+
+    "platforms:sync": async (payload) => {
+      const record = readOptionalRecord(payload);
+      if (!record) return fail("INVALID_PAYLOAD");
+      const platforms = parsePlatforms(record.platforms);
+      if (!platforms) return fail("INVALID_PAYLOAD");
+      const requestId = resolveRequestId(record.requestId);
+      if (!requestId) return fail("INVALID_PAYLOAD");
+
+      if (deps.ledger.getReservationState(requestId) === "rolled_back") {
+        return fail("REQUEST_CONFLICT");
+      }
+      try {
+        deps.ledger.reserve(requestId, platforms.length);
+      } catch (error) {
+        return fail(error instanceof QuotaExceededError ? "QUOTA_EXCEEDED" : "REQUEST_CONFLICT");
+      }
+
+      try {
+        const snapshots = deps.syncPlatforms
+          ? await deps.syncPlatforms(platforms)
+          : await runDefaultSync(deps, platforms);
+        deps.ledger.commit(requestId);
+        return ok<PlatformsSyncResponse>({ snapshots, remainingQuota: deps.ledger.remaining });
+      } catch (error) {
+        deps.ledger.rollback(requestId);
+        if (error instanceof MissingCookieError) return fail("VAULT_MISSING_COOKIE");
+        return fail("SYNC_FAILED");
+      }
+    },
+
+    "vault:list": async () => ok(deps.vault.listPreviews()),
+
+    "vault:set": async (payload) => {
+      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+      const keyId = nonEmptyString(payload.keyId);
+      const secret = nonEmptyString(payload.secret);
+      if (!keyId || !secret) return fail("INVALID_PAYLOAD");
+      try {
+        const preview: StoredSecretPreview = deps.vault.setSecret(keyId, secret);
+        return ok(preview);
+      } catch {
+        return fail("INTERNAL_ERROR");
+      }
+    },
+
+    "llm:get-config": async () => ok(readLlmConfig()),
+
+    "llm:set-config": async (payload) => {
+      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+      const apiKey = nonEmptyString(payload.apiKey);
+      const model = nonEmptyString(payload.model);
+      if (!apiKey || !model) return fail("INVALID_PAYLOAD");
+      if (payload.baseUrl !== undefined && typeof payload.baseUrl !== "string") {
+        return fail("INVALID_PAYLOAD");
+      }
+      if (
+        payload.temperature !== undefined &&
+        (typeof payload.temperature !== "number" || !Number.isFinite(payload.temperature))
+      ) {
+        return fail("INVALID_PAYLOAD");
+      }
+      const config = {
+        model: payload.model,
+        baseUrl: typeof payload.baseUrl === "string" ? payload.baseUrl : "",
+        temperature:
+          typeof payload.temperature === "number" ? payload.temperature : DEFAULT_TEMPERATURE,
+      };
+      try {
+        deps.vault.setSecret(LLM_API_KEY_ID, apiKey);
+        deps.vault.setSecret(LLM_CONFIG_ID, JSON.stringify(config));
+        return ok(readLlmConfig());
+      } catch {
+        return fail("INTERNAL_ERROR");
+      }
+    },
+
+    "briefing:generate": async (payload) => {
+      const record = readOptionalRecord(payload);
+      if (!record) return fail("INVALID_PAYLOAD");
+      if (deps.ledger.tier === "free") return fail("PRO_PLAN_REQUIRED");
+
+      const apiKey = deps.vault.getSecret(LLM_API_KEY_ID);
+      if (!apiKey) return fail("MISSING_API_KEY");
+      const config = readLlmConfig();
+
+      const requestId = resolveRequestId(record.requestId);
+      if (!requestId) return fail("INVALID_PAYLOAD");
+      if (deps.ledger.getReservationState(requestId) === "rolled_back") {
+        return fail("REQUEST_CONFLICT");
+      }
+      try {
+        deps.ledger.reserve(requestId, 1);
+      } catch (error) {
+        return fail(error instanceof QuotaExceededError ? "QUOTA_EXCEEDED" : "INTERNAL_ERROR");
+      }
+
+      try {
+        const snapshots = deps.getSnapshots
+          ? await deps.getSnapshots()
+          : await deps.snapshotStore.list();
+        const briefing: DailyBriefing = await deps.briefingEngine.generate(snapshots, {
+          apiKey,
+          model: config.model,
+          baseUrl: config.baseUrl.length > 0 ? config.baseUrl : undefined,
+          temperature: config.temperature,
+        });
+        deps.ledger.commit(requestId);
+        return ok<BriefingResponse>({ ...briefing, remainingQuota: deps.ledger.remaining });
+      } catch (error) {
+        deps.ledger.rollback(requestId);
+        if (error instanceof MissingApiKeyError) return fail("MISSING_API_KEY");
+        if (error instanceof BriefingConfigError) return fail("INVALID_LLM_CONFIG");
+        return fail("BRIEFING_FAILED");
+      }
+    },
+
+    "billing:status": async () =>
+      ok<BillingStatus>({
+        tier: deps.ledger.tier,
+        remaining: deps.ledger.remaining,
+        license: activeLicense,
+      }),
+
+    "billing:activate": async (payload) => {
+      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+      const token = nonEmptyString(payload.token);
+      if (!token) return fail("INVALID_PAYLOAD");
+      const verifier = deps.verifyLicenseToken;
+      if (!verifier) return fail("LICENSE_NOT_CONFIGURED");
+
+      let claims: LicenseClaims | null;
+      try {
+        claims = verifier(token);
+      } catch {
+        return fail("INVALID_LICENSE");
+      }
+      if (!claims || (claims.tier !== "free" && claims.tier !== "pro")) {
+        return fail("INVALID_LICENSE");
+      }
+      activeLicense = claims;
+      deps.ledger.setPlan(claims.tier, claims.monthlyQuota);
+      return ok<BillingActivateResponse>({
+        valid: true,
+        tier: claims.tier,
+        remaining: deps.ledger.remaining,
+        license: claims,
+      });
+    },
+
+    "apikeys:list": async () => ok<MaskedApiKey[]>(deps.apiKeyStore.listMasked()),
+
+    "apikeys:issue": async () => {
+      try {
+        const issued = deps.apiKeyStore.issue();
+        return ok<IssuedApiKeyView>({
+          id: issued.record.id,
+          prefix: issued.record.prefix,
+          masked: `${issued.record.prefix}****`,
+          plainKey: issued.plainKey,
+        });
+      } catch {
+        return fail("INTERNAL_ERROR");
+      }
+    },
+
+    "apikeys:revoke": async (payload) => {
+      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+      const id = nonEmptyString(payload.id);
+      if (!id) return fail("INVALID_PAYLOAD");
+      try {
+        return ok({ id, revoked: deps.apiKeyStore.revokeById(id) });
+      } catch {
+        return fail("INTERNAL_ERROR");
+      }
+    },
+  };
+
+  return new Proxy(table, {
+    get(target, property, receiver) {
+      if (typeof property === "symbol") return Reflect.get(target, property, receiver);
+      if (property === "then" || property === "toJSON" || property === "inspect") return undefined;
+      if (property in target) return Reflect.get(target, property, receiver);
+      return async () => fail("UNKNOWN_CHANNEL");
+    },
+  }) as IpcHandlers;
+}
+
+export interface CreateDesktopServicesOptions {
+  vaultPassphrase?: string;
+  snapshotFilePath?: string;
+  licenseSecret?: string;
+  now?: () => Date;
+  llmClient?: LlmClient;
+  initialTier?: PlanTier;
+  initialQuota?: number;
+}
+
+export function createDesktopServices(options: CreateDesktopServicesOptions = {}): DesktopServices {
+  const now = options.now ?? (() => new Date());
+  const passphrase =
+    options.vaultPassphrase ??
+    process.env.CREATORHUB_VAULT_PASSPHRASE ??
+    crypto.randomUUID();
+  const vault = new LocalCredentialVault(passphrase);
+  const snapshotStore = new SnapshotStore({
+    filePath: options.snapshotFilePath ?? path.join(process.cwd(), ".creatorhub", "snapshots.json"),
+    now,
+  });
+  const briefingEngine = new BriefingEngine(options.llmClient ?? createOpenAiCompatibleClient(), now);
+  const ledger = new QuotaLedger(options.initialTier ?? "free", options.initialQuota ?? 3);
+  const apiKeyStore = new ApiKeyStore();
+
+  const services: DesktopServices = {
+    vault,
+    snapshotStore,
+    briefingEngine,
+    ledger,
+    apiKeyStore,
+    now,
+  };
+
+  const licenseSecret = options.licenseSecret ?? process.env.CREATORHUB_LICENSE_SECRET;
+  if (typeof licenseSecret === "string" && licenseSecret.length > 0) {
+    services.verifyLicenseToken = (token: string) => verifyLicense(token, licenseSecret, now());
+  }
+  return services;
+}
+
+export const SECURE_WEB_PREFERENCES = Object.freeze({
+  contextIsolation: true as const,
+  nodeIntegration: false as const,
+  sandbox: true as const,
+  webSecurity: true as const,
+});
+
+export function secureWebPreferences(preloadPath: string) {
+  return { preload: preloadPath, ...SECURE_WEB_PREFERENCES };
+}
+
+export interface LaunchDesktopAppOptions {
+  deps?: DesktopIpcDependencies;
+  importElectron?: () => Promise<unknown>;
+  preloadPath?: string;
+  rendererPath?: string;
+  window?: { width: number; height: number; show: boolean };
+}
+
+export type LaunchResult =
+  | { started: true }
+  | { started: false; reason: "electron-unavailable" | "invalid-electron-module" };
+
+interface ElectronModuleLike {
+  app: {
+    whenReady(): Promise<void>;
+    on(event: string, listener: () => void): void;
+    quit(): void;
+  };
+  BrowserWindow: new (options: Record<string, unknown>) => {
+    loadFile(filePath: string): Promise<void>;
+  };
+  ipcMain: {
+    handle(
+      channel: string,
+      listener: (event: unknown, payload: unknown) => unknown,
+    ): void;
+  };
+}
+
+function asElectronModule(value: unknown): ElectronModuleLike | null {
+  if (typeof value !== "object" || value === null) return null;
+  const candidate = value as Record<string, unknown>;
+  if (typeof candidate.app !== "object" || candidate.app === null) return null;
+  if (typeof candidate.BrowserWindow !== "function") return null;
+  if (typeof candidate.ipcMain !== "object" || candidate.ipcMain === null) return null;
+  return value as ElectronModuleLike;
+}
+
+function defaultPreloadPath(): string {
+  return fileURLToPath(new URL("../preload/index.js", import.meta.url));
+}
+
+function defaultRendererPath(): string {
+  return fileURLToPath(new URL("../renderer/index.html", import.meta.url));
+}
+
+export async function launchDesktopApp(
+  options: LaunchDesktopAppOptions = {},
+): Promise<LaunchResult> {
+  const importElectron = options.importElectron ?? (() => import("electron"));
+
+  let imported: unknown;
+  try {
+    imported = await importElectron();
+  } catch {
+    return { started: false, reason: "electron-unavailable" };
+  }
+  const electron = asElectronModule(imported);
+  if (!electron) return { started: false, reason: "invalid-electron-module" };
+
+  const deps = options.deps ?? createDesktopServices();
+  const handlers = createIpcHandlers(deps);
+  const preloadPath = options.preloadPath ?? defaultPreloadPath();
+  const rendererPath = options.rendererPath ?? defaultRendererPath();
+  const bounds = options.window ?? { width: 1200, height: 800, show: true };
+
+  await electron.app.whenReady();
+
+  const window = new electron.BrowserWindow({
+    width: bounds.width,
+    height: bounds.height,
+    show: bounds.show,
+    webPreferences: secureWebPreferences(preloadPath),
+  });
+
+  for (const channel of IPC_CHANNELS) {
+    electron.ipcMain.handle(channel, (_event: unknown, payload: unknown) =>
+      handlers[channel](payload),
+    );
+  }
+
+  await window.loadFile(rendererPath);
+
+  electron.app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") electron.app.quit();
+  });
+
+  return { started: true };
+}
 
 export interface DesktopBootstrapConfig {
   apiPort: number;
@@ -28,4 +556,8 @@ export function startHeadlessCore(config: DesktopBootstrapConfig = { apiPort: 47
   // Security redline: bind 127.0.0.1 only.
   server.listen(config.apiPort, "127.0.0.1");
   return { server, ledger, keyStore };
+}
+
+if (typeof process.versions.electron === "string") {
+  void launchDesktopApp();
 }
