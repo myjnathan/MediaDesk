@@ -278,29 +278,37 @@ def process_workstream(
     print(f"============================================================")
 
     wt_path = ensure_worktree(repo_root, ws.slug, dry_run=dry_run)
-    spec_rel = f".ai/specs/{today}-{ws.slug}"
+    existing_specs = sorted((wt_path / ".ai" / "specs").glob(f"*-{ws.slug}")) if not dry_run and (wt_path / ".ai" / "specs").is_dir() else []
+    if existing_specs:
+        spec_rel = existing_specs[-1].relative_to(wt_path).as_posix()
+    else:
+        spec_rel = f".ai/specs/{today}-{ws.slug}"
 
     # 1. Role 1: Spec & Plan Agent
-    spec_prompt = (
-        f"You are the Spec & Plan Architect for CreatorHub Desktop.\n"
-        f"Read AGENTS.md, CLAUDE.md, and inspect the existing codebase.\n"
-        f"Create `{spec_rel}/spec.md` and `{spec_rel}/tasks.md` for workstream '{ws.slug}' ({ws.title}).\n"
-        f"Goal:\n{ws.goal}\n\n"
-        f"Constraints:\n{ws.scope_notes}\n\n"
-        f"Requirements:\n"
-        f"- Keep spec.md concise and actionable with clear Non-Goals, file contracts, and >=4 verifiable acceptance cases.\n"
-        f"- Break tasks.md into small Red-Green-Verify steps.\n"
-        f"- Do NOT implement production code in this step; only create the spec and tasks files."
-    )
-    invoke_claude(
-        role_name=f"spec-{ws.slug}",
-        cwd=wt_path if not dry_run else repo_root,
-        prompt=spec_prompt,
-        log_path=ws_log_dir / "01-spec.json",
-        budget_usd=spec_budget,
-        model=model,
-        dry_run=dry_run,
-    )
+    spec_exists = not dry_run and (wt_path / spec_rel / "spec.md").is_file() and (wt_path / spec_rel / "tasks.md").is_file()
+    if spec_exists:
+        print(f"[resume] reusing existing spec: {spec_rel}")
+    else:
+        spec_prompt = (
+            f"You are the Spec & Plan Architect for CreatorHub Desktop.\n"
+            f"Read AGENTS.md, CLAUDE.md, and inspect the existing codebase.\n"
+            f"Create `{spec_rel}/spec.md` and `{spec_rel}/tasks.md` for workstream '{ws.slug}' ({ws.title}).\n"
+            f"Goal:\n{ws.goal}\n\n"
+            f"Constraints:\n{ws.scope_notes}\n\n"
+            f"Requirements:\n"
+            f"- Keep spec.md concise and actionable with clear Non-Goals, file contracts, and >=4 verifiable acceptance cases.\n"
+            f"- Break tasks.md into small Red-Green-Verify steps.\n"
+            f"- Do NOT implement production code in this step; only create the spec and tasks files."
+        )
+        invoke_claude(
+            role_name=f"spec-{ws.slug}",
+            cwd=wt_path if not dry_run else repo_root,
+            prompt=spec_prompt,
+            log_path=ws_log_dir / "01-spec.json",
+            budget_usd=spec_budget,
+            model=model,
+            dry_run=dry_run,
+        )
 
     if interactive_gates and not dry_run:
         answer = input(f"[Gate 1] Review {wt_path / spec_rel / 'spec.md'}. Continue to coding? [y/N]: ").strip().lower()
@@ -313,8 +321,22 @@ def process_workstream(
     verify_out = ""
     review_result: dict = {"approved": False, "blockers": ["Not reviewed yet"], "warnings": [], "summary": ""}
 
+    # Resume shortcut: if worktree already has code changes and verify.sh already passes, go straight to Review
+    skip_initial_coder = False
+    if not dry_run and spec_exists:
+        wt_dirty = bool(run_cmd(["git", "-C", str(wt_path), "status", "--porcelain"], cwd=wt_path).stdout.strip())
+        if wt_dirty:
+            pre_ok, pre_out = run_verify(wt_path, ws_log_dir / "00-resume-verify.log", dry_run=False)
+            if pre_ok:
+                print("[resume] existing worktree changes already pass ./scripts/verify.sh; jumping to Independent Reviewer.")
+                verify_ok = True
+                verify_out = pre_out
+                skip_initial_coder = True
+
     for review_cycle in range(1, max_review_cycles + 1):
         for coder_iter in range(1, max_coder_iters + 1):
+            if review_cycle == 1 and coder_iter == 1 and skip_initial_coder:
+                break
             if review_cycle == 1 and coder_iter == 1:
                 coder_prompt = (
                     f"You are the TDD Implementer for workstream '{ws.slug}'.\n"
@@ -370,7 +392,7 @@ def process_workstream(
         review_prompt = (
             f"You are an Independent Read-Only Code Reviewer (fresh session, do not edit any files).\n"
             f"Read AGENTS.md and `{spec_rel}/spec.md`.\n"
-            f"Inspect `git status` and `git diff main` (plus untracked files if any) in this worktree.\n"
+            f"Run `git diff --stat main` first, then inspect `git diff main` on the changed source and test files (do not spend turns reading unrelated modules).\n"
             f"Check:\n"
             f"1. All acceptance cases and spec contracts are genuinely implemented and tested.\n"
             f"2. Zero AGENTS.md boundary violations (e.g., adapters importing billing, hardcoded secrets, logging cookies/keys).\n"
@@ -441,9 +463,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--workstream", action="append", help="Run only specified workstream slug(s)")
     parser.add_argument("--max-coder-iters", type=int, default=4, help="Max Ralph Loop iterations per review cycle")
     parser.add_argument("--max-review-cycles", type=int, default=2, help="Max independent review cycles per workstream")
-    parser.add_argument("--spec-budget", type=float, default=1.50, help="Max USD per Spec Agent call")
-    parser.add_argument("--coder-budget", type=float, default=5.00, help="Max USD per Coder Agent call")
-    parser.add_argument("--review-budget", type=float, default=1.50, help="Max USD per Reviewer Agent call")
+    parser.add_argument("--spec-budget", type=float, default=2.50, help="Max USD per Spec Agent call")
+    parser.add_argument("--coder-budget", type=float, default=6.00, help="Max USD per Coder Agent call")
+    parser.add_argument("--review-budget", type=float, default=3.00, help="Max USD per Reviewer Agent call")
     parser.add_argument("--model", help="Optional Claude model alias/name (e.g. sonnet, opus)")
     parser.add_argument("--interactive-gates", action="store_true", help="Pause for human confirmation at Gate 1 and Gate 2")
     parser.add_argument("--no-merge", action="store_true", help="Leave verified worktree branch unmerged for manual Gate 2")
