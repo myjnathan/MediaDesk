@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>CreatorHub Desktop</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="brand">
+        <h1>CreatorHub</h1>
+        <p class="subtitle">多平台创作者数据工作台</p>
+      </div>
+      <div id="billing-status" class="badge" role="status">加载中…</div>
+    </header>
+
+    <main class="layout">
+      <section class="panel" aria-labelledby="platforms-title">
+        <div class="panel-head">
+          <h2 id="platforms-title">平台账号</h2>
+          <button id="btn-sync-all" type="button" class="btn primary">同步全部</button>
+        </div>
+        <div id="status-line" class="status-line" role="status" aria-live="polite"></div>
+        <div id="platform-grid" class="platform-grid"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="briefing-title">
+        <div class="panel-head">
+          <h2 id="briefing-title">每日 AI 简报</h2>
+          <button id="btn-briefing" type="button" class="btn">生成简报</button>
+        </div>
+        <pre id="briefing-output" class="briefing-output">尚未生成。</pre>
+      </section>
+
+      <section class="panel" aria-labelledby="billing-title">
+        <div class="panel-head">
+          <h2 id="billing-title">订阅与额度</h2>
+        </div>
+        <p id="billing-detail" class="muted">—</p>
+        <form id="license-form" class="inline-form">
+          <label for="license-token">License Token</label>
+          <input
+            id="license-token"
+            type="password"
+            autocomplete="off"
+            placeholder="粘贴订阅令牌"
+          />
+          <button type="submit" class="btn">激活</button>
+        </form>
+        <div id="license-message" class="status-line" role="status" aria-live="polite"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="llm-title">
+        <div class="panel-head">
+          <h2 id="llm-title">BYOK LLM 配置</h2>
+        </div>
+        <form id="llm-form" class="stack-form">
+          <label for="llm-api-key">API Key</label>
+          <input
+            id="llm-api-key"
+            type="password"
+            autocomplete="off"
+            placeholder="只写入本地加密保险库"
+          />
+          <label for="llm-model">模型</label>
+          <input id="llm-model" type="text" placeholder="例如 gpt-4o-mini" />
+          <label for="llm-base-url">Base URL（可选）</label>
+          <input id="llm-base-url" type="text" placeholder="自定义兼容端点" />
+          <label for="llm-temperature">Temperature</label>
+          <input id="llm-temperature" type="number" step="0.1" min="0" max="2" value="0.2" />
+          <button type="submit" class="btn primary">保存配置</button>
+        </form>
+        <p id="llm-status" class="status-line" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="api-keys-title">
+        <div class="panel-head">
+          <h2 id="api-keys-title">本地 Open API / MCP Key</h2>
+          <button id="api-key-create" type="button" class="btn primary">创建 Key</button>
+        </div>
+        <p id="api-key-once" class="one-time" role="status" aria-live="polite"></p>
+        <ul id="api-key-list" class="key-list"></ul>
+      </section>
+    </main>
+
+    <script type="module" src="app.mjs"></script>
+  </body>
+</html>
