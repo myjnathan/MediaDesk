@@ -107,7 +107,7 @@ def run_cmd(
     check: bool = True,
     capture: bool = True,
 ) -> subprocess.CompletedProcess[str]:
-    proc = subprocess.run(cmd, cwd=str(cwd), text=True, capture_output=capture)
+    proc = subprocess.run(cmd, cwd=str(cwd), stdin=subprocess.DEVNULL, text=True, capture_output=capture)
     if check and proc.returncode != 0:
         detail = (proc.stderr or "") + "\n" + (proc.stdout or "")
         raise RuntimeError(f"Command failed ({proc.returncode}): {' '.join(cmd)}\n{detail.strip()}")
@@ -171,7 +171,7 @@ def invoke_claude(
         return {"subtype": "success", "session_id": "dry-run", "result": "dry-run"}
 
     started = time.time()
-    proc = subprocess.run(cmd, cwd=str(cwd), text=True, capture_output=True)
+    proc = subprocess.run(cmd, cwd=str(cwd), stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=600)
     elapsed = time.time() - started
     payload = parse_claude_json(proc.stdout)
     log_record = {
@@ -197,7 +197,7 @@ def run_verify(cwd: Path, log_path: Path, *, dry_run: bool = False) -> tuple[boo
     if dry_run:
         log_path.write_text("[DRY-RUN] ./scripts/verify.sh skipped\n", encoding="utf-8")
         return True, "[DRY-RUN] ALL VERIFY CHECKS PASSED."
-    proc = subprocess.run(["./scripts/verify.sh"], cwd=str(cwd), text=True, capture_output=True)
+    proc = subprocess.run(["./scripts/verify.sh"], cwd=str(cwd), stdin=subprocess.DEVNULL, text=True, capture_output=True)
     output = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
     log_path.write_text(output, encoding="utf-8")
     return proc.returncode == 0, output
