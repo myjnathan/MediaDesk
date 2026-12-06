@@ -175,7 +175,7 @@ def invoke_claude(
         return {"subtype": "success", "session_id": "dry-run", "result": "dry-run"}
 
     started = time.time()
-    proc = subprocess.run(cmd, cwd=str(cwd), stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=600)
+    proc = subprocess.run(cmd, cwd=str(cwd), stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=900)
     elapsed = time.time() - started
     payload = parse_claude_json(proc.stdout)
     log_record = {
