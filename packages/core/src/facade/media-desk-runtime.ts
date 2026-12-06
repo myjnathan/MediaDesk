@@ -1,0 +1,253 @@
+import { randomUUID } from "node:crypto";
+import type {
+  RemoteBriefing,
+  RemoteDraft,
+  RemotePlatformSnapshot,
+  RemoteSubagent,
+} from "../contracts/remote-api.ts";
+import type {
+  McpContentSource,
+  McpDraftRequest,
+  McpVaultLike,
+} from "../mcp-client/index.ts";
+import {
+  MemoryStorageDriver,
+  type StorageDriver,
+} from "../storage/storage-driver.ts";
+import {
+  SubagentCoordinator,
+  type SubagentRecord,
+} from "../subagents/subagent-coordinator.ts";
+
+const BRIEFINGS_KEY = "runtime/briefings.json";
+const DRAFTS_KEY = "runtime/drafts.json";
+const SNAPSHOTS_KEY = "runtime/snapshots.json";
+const SUBAGENTS_KEY = "runtime/subagents.json";
+
+export class MediaDeskRuntimeError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(`MediaDeskRuntimeError: ${code}: ${message}`);
+    this.name = "MediaDeskRuntimeError";
+    this.code = code;
+  }
+}
+
+export interface DraftRecord extends RemoteDraft {
+  serverId: string;
+  sourceDocumentId: string;
+  fetchedAt: string;
+  importedAt: string;
+  url?: string;
+  pushedAt?: string;
+}
+
+export interface SnapshotRecord extends RemotePlatformSnapshot {
+  id: string;
+  platform: string;
+  syncedAt: string;
+}
+
+export type BriefingRecord = RemoteBriefing;
+
+export interface MediaDeskRuntimeOptions {
+  storage?: StorageDriver;
+  vault?: McpVaultLike;
+  mcp?: McpContentSource;
+  now?: () => Date;
+  generateBriefing?: () => Promise<Omit<RemoteBriefing, "id">>;
+  syncPlatforms?: (platforms?: string[]) => Promise<RemotePlatformSnapshot[]>;
+}
+
+export class MediaDeskRuntime {
+  readonly subagents: SubagentCoordinator;
+  readonly #storage: StorageDriver;
+  readonly #vault: McpVaultLike | undefined;
+  readonly #mcp: McpContentSource | undefined;
+  readonly #now: () => Date;
+  readonly #generateBriefing: MediaDeskRuntimeOptions["generateBriefing"];
+  readonly #syncPlatforms: MediaDeskRuntimeOptions["syncPlatforms"];
+  readonly #writes = new Set<Promise<void>>();
+
+  constructor(options: MediaDeskRuntimeOptions = {}) {
+    this.#storage = options.storage ?? new MemoryStorageDriver();
+    this.#vault = options.vault;
+    this.#mcp = options.mcp;
+    this.#now = options.now ?? (() => new Date());
+    this.#generateBriefing = options.generateBriefing;
+    this.#syncPlatforms = options.syncPlatforms;
+    this.subagents = new SubagentCoordinator({ now: this.#now });
+  }
+
+  static async create(options: MediaDeskRuntimeOptions = {}): Promise<MediaDeskRuntime> {
+    return new MediaDeskRuntime(options);
+  }
+
+  get vault(): McpVaultLike | undefined {
+    return this.#vault;
+  }
+
+  async generateBriefing(): Promise<BriefingRecord> {
+    if (!this.#generateBriefing) {
+      throw new MediaDeskRuntimeError(
+        "briefing_not_configured",
+        "no briefing generator is configured",
+      );
+    }
+    const generated = await this.#generateBriefing();
+    const record: BriefingRecord = { ...generated, id: `brief_${randomUUID()}` };
+    await this.#append(BRIEFINGS_KEY, record);
+    return record;
+  }
+
+  async listBriefings(): Promise<BriefingRecord[]> {
+    return this.#readList<BriefingRecord>(BRIEFINGS_KEY);
+  }
+
+  async latestBriefing(): Promise<BriefingRecord | null> {
+    const items = await this.listBriefings();
+    return items.at(-1) ?? null;
+  }
+
+  async syncPlatforms(platforms?: string[]): Promise<SnapshotRecord[]> {
+    if (!this.#syncPlatforms) {
+      throw new MediaDeskRuntimeError(
+        "sync_not_configured",
+        "no platform sync is configured",
+      );
+    }
+    const syncedAt = this.#now().toISOString();
+    const received = await this.#syncPlatforms(platforms);
+    const records: SnapshotRecord[] = received.map((item) => ({
+      ...item,
+      id: `snap_${randomUUID()}`,
+      platform: item.platform,
+      syncedAt: item.syncedAt ?? syncedAt,
+    }));
+    await this.#appendMany(SNAPSHOTS_KEY, records);
+    return records;
+  }
+
+  async listSnapshots(): Promise<SnapshotRecord[]> {
+    return this.#readList<SnapshotRecord>(SNAPSHOTS_KEY);
+  }
+
+  async importMcpDraft(input: McpDraftRequest): Promise<DraftRecord> {
+    if (!this.#mcp) {
+      throw new MediaDeskRuntimeError(
+        "mcp_not_configured",
+        "no MCP content source is configured",
+      );
+    }
+    const fetched = await this.#mcp.fetchDocumentAsDraft(input);
+    const createdAt = this.#now().toISOString();
+    const draft: DraftRecord = {
+      id: `draft_${randomUUID()}`,
+      serverId: fetched.serverId,
+      sourceDocumentId: fetched.sourceDocumentId,
+      source: fetched.source,
+      title: fetched.title,
+      markdown: fetched.markdown,
+      status: "draft",
+      createdAt,
+      updatedAt: createdAt,
+      fetchedAt: fetched.fetchedAt,
+      importedAt: createdAt,
+    };
+    if (fetched.url) draft.url = fetched.url;
+    await this.#append(DRAFTS_KEY, draft);
+    return draft;
+  }
+
+  async listDrafts(): Promise<DraftRecord[]> {
+    return this.#readList<DraftRecord>(DRAFTS_KEY);
+  }
+
+  async pushDraft(draftId: string): Promise<DraftRecord> {
+    const drafts = await this.listDrafts();
+    const index = drafts.findIndex((draft) => draft.id === draftId);
+    if (index < 0) {
+      throw new MediaDeskRuntimeError(
+        "draft_not_found",
+        `draft ${draftId} does not exist`,
+      );
+    }
+    const updatedAt = this.#now().toISOString();
+    const updated: DraftRecord = {
+      ...drafts[index],
+      status: "pushed",
+      updatedAt,
+      pushedAt: updatedAt,
+    };
+    drafts[index] = updated;
+    await this.#storage.writeJson(DRAFTS_KEY, drafts);
+    return updated;
+  }
+
+  async runSubagent(type: string, input?: unknown): Promise<unknown> {
+    const handle = this.subagents.submit(type, input);
+    const record = await handle.done;
+    await this.#append(SUBAGENTS_KEY, record);
+    if (record.state === "failed") {
+      throw new MediaDeskRuntimeError(
+        "subagent_failed",
+        record.error ?? `subagent ${type} failed`,
+      );
+    }
+    if (record.state === "cancelled") {
+      throw new MediaDeskRuntimeError(
+        "subagent_cancelled",
+        `subagent ${type} was cancelled`,
+      );
+    }
+    return record.result;
+  }
+
+  async startSubagent(type: string, input?: unknown): Promise<RemoteSubagent> {
+    const handle = this.subagents.submit(type, input);
+    const write = handle.done.then((record: SubagentRecord) =>
+      this.#append(SUBAGENTS_KEY, record),
+    );
+    this.#writes.add(write);
+    const record = this.subagents.get(handle.id);
+    if (!record) {
+      throw new MediaDeskRuntimeError("subagent_not_found", `subagent ${handle.id} vanished`);
+    }
+    return record;
+  }
+
+  async listSubagents(): Promise<RemoteSubagent[]> {
+    return this.#readList<RemoteSubagent>(SUBAGENTS_KEY);
+  }
+
+  async close(): Promise<void> {
+    await this.subagents.close();
+    await Promise.allSettled([...this.#writes]);
+    await this.#mcp?.close?.();
+  }
+
+  async #readList<T>(key: string): Promise<T[]> {
+    const parsed = await this.#storage.readJson<unknown>(key);
+    if (parsed === null) return [];
+    if (!Array.isArray(parsed)) {
+      throw new MediaDeskRuntimeError(
+        "corrupt_store",
+        `stored collection ${key} is not an array`,
+      );
+    }
+    return parsed as T[];
+  }
+
+  async #append(key: string, item: unknown): Promise<void> {
+    const items = await this.#readList<unknown>(key);
+    items.push(item);
+    await this.#storage.writeJson(key, items);
+  }
+
+  async #appendMany(key: string, items: unknown[]): Promise<void> {
+    const existing = await this.#readList<unknown>(key);
+    existing.push(...items);
+    await this.#storage.writeJson(key, existing);
+  }
+}
