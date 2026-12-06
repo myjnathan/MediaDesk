@@ -266,7 +266,8 @@ test("production tokens render non-empty quote/code backgrounds in card and WeCh
     assert.ok(codeBg.trim().length > 0, `${theme} code background must be non-empty`);
 
     const pages = buildCardPages({ markdown, theme });
-    const cardHtml = renderCardPageHtml(pages[0]!, {
+    const body = pages.find((page) => page.kind === "body")!;
+    const cardHtml = renderCardPageHtml(body, {
       total: pages.length,
       theme,
       tokens,
@@ -297,16 +298,27 @@ test("production tokens render non-empty quote/code backgrounds in card and WeCh
 // --- Task 2: Xiaohongshu 3:4 card rendering -----------------------------------
 
 test("buildCardPages paginates by the documented weight rules and keeps 3:4 pages", () => {
-  const markdown = ["# 标题", "", "a".repeat(200), "", "---", "", "## 第二"].join("\n");
+  const markdown = [
+    "# 标题",
+    "",
+    "a".repeat(200),
+    "",
+    "---",
+    "",
+    "## 第二",
+    "",
+    "b".repeat(200),
+  ].join("\n");
   const pages = buildCardPages({ markdown, title: "卡片标题" });
-  assert.equal(pages.length, 2);
-  assert.deepEqual(
-    pages[0]!.blocks.map((block) => block.type),
-    ["heading", "paragraph", "divider"],
-  );
+  assert.equal(pages.length, 3);
+  assert.equal(pages[0]!.kind, "cover");
   assert.deepEqual(
     pages[1]!.blocks.map((block) => block.type),
-    ["heading"],
+    ["heading", "paragraph", "divider", "heading"],
+  );
+  assert.deepEqual(
+    pages[2]!.blocks.map((block) => block.type),
+    ["paragraph"],
   );
   assert.equal(pages[0]!.title, "卡片标题");
   assert.equal(pages[1]!.title, undefined);
@@ -323,10 +335,10 @@ test("buildCardPages paginates by the documented weight rules and keeps 3:4 page
 test("buildCardPages lets an oversized single block own its page", () => {
   const code = ["```", ...Array.from({ length: 30 }, () => "x"), "```"].join("\n");
   const pages = buildCardPages({ markdown: `${code}\n\n# 后` });
-  assert.equal(pages.length, 2);
-  assert.equal(pages[0]!.blocks.length, 1);
-  assert.equal(pages[0]!.blocks[0]!.type, "code");
-  assert.equal(pages[1]!.blocks[0]!.type, "heading");
+  assert.equal(pages.length, 3);
+  assert.equal(pages[1]!.blocks.length, 1);
+  assert.equal(pages[1]!.blocks[0]!.type, "code");
+  assert.equal(pages[2]!.blocks[0]!.type, "heading");
 });
 
 test("renderCardPageHtml is self-contained, themed, and CSP locked down", () => {

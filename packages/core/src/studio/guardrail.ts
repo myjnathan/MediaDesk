@@ -1,4 +1,5 @@
 import type { DraftTargetPlatform } from "./draft-first.ts";
+import { scanMarkdownImages } from "./images.ts";
 import { countChars, parseMarkdown, plainText } from "./markdown.ts";
 
 export type GuardrailSeverity = "block" | "warn";
@@ -9,7 +10,8 @@ export type GuardrailCode =
   | "LINK_INVALID"
   | "TITLE_TOO_LONG"
   | "BODY_TOO_LONG"
-  | "CARD_ASPECT_RATIO";
+  | "CARD_ASPECT_RATIO"
+  | "IMAGE_UNRESOLVED";
 
 export interface GuardrailFinding {
   code: GuardrailCode;
@@ -163,6 +165,16 @@ export function runGuardrail(input: GuardrailInput): GuardrailReport {
           message: `卡片第 ${index + 1} 页不是 3:4 比例。`,
         });
       }
+    });
+  }
+
+  for (const image of scanMarkdownImages(markdown)) {
+    if (image.resolved) continue;
+    findings.push({
+      code: "IMAGE_UNRESOLVED",
+      severity: "warn",
+      message: "检测到本地或非 HTTPS 图片，粘贴到公众号后需手动拖入或配置图床",
+      url: image.src,
     });
   }
 

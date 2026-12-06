@@ -60,6 +60,8 @@ let poller = null;
 let sessionPoller = null;
 let platformsCache = [];
 let mcpOptionsKey = null;
+let mcpPresets = [];
+let selectedPresetId = null;
 let styleDirty = false;
 let editorCanUndo = false;
 let editorCanRedo = false;
@@ -710,6 +712,300 @@ async function copyWechatSource() {
   }
 }
 
+function selectedScale() {
+  const node = byId("card-scale");
+  return node && node.value === "2" ? 2 : 1;
+}
+
+async function copyWechatRich() {
+  const values = editorValues();
+  if (values.markdown.trim().length === 0) {
+    setStatus("wechat-status", "请先选择草稿或输入正文。", "error");
+    return;
+  }
+  try {
+    const result = await call("studio:copy-wechat", {
+      markdown: values.markdown,
+      title: values.title,
+      theme: selectedTheme(),
+    });
+    const warn = Array.isArray(result.warnings) ? result.warnings.length : 0;
+    setStatus(
+      "wechat-status",
+      warn > 0
+        ? `已复制公众号排版（${warn} 条提示）。`
+        : "已复制公众号排版，请到公众号后台按 Cmd+V / Ctrl+V 粘贴。",
+      "ok",
+    );
+  } catch (error) {
+    setStatus("wechat-status", errorText(error), "error");
+  }
+}
+
+async function exportCards(format) {
+  const values = editorValues();
+  if (values.markdown.trim().length === 0) {
+    setStatus("export-status", "请先选择草稿或输入正文。", "error");
+    return;
+  }
+  try {
+    const result = await call("studio:export-cards", {
+      markdown: values.markdown,
+      title: values.title,
+      theme: selectedTheme(),
+      scale: selectedScale(),
+      format,
+    });
+    const open = byId("btn-open-export");
+    if (result.cancelled) {
+      setStatus("export-status", "已取消导出。", "");
+      if (open) open.disabled = true;
+      return;
+    }
+    state.exportPath = result.zipPath || result.directory;
+    if (open) open.disabled = false;
+    setStatus("export-status", `已导出 ${result.pageCount} 页到 ${result.directory}`, "ok");
+  } catch (error) {
+    setStatus("export-status", errorText(error), "error");
+  }
+}
+
+async function revealExport() {
+  if (!state.exportPath) return;
+  try {
+    await call("studio:reveal-export", { path: state.exportPath });
+  } catch (error) {
+    setStatus("export-status", errorText(error), "error");
+  }
+}
+
+const CONNECTION_STATUS_TEXT = {
+  connected: "已连接",
+  auth_failed: "认证失败 (401)",
+  spawn_failed: "进程启动失败 (ENOENT)",
+  timeout: "连接超时",
+  network_error: "网络错误",
+  rpc_error: "协议错误",
+  invalid_response: "响应无效",
+};
+
+function openMcpDrawer() {
+  const drawer = byId("mcp-drawer");
+  if (drawer) {
+    drawer.open = true;
+    if (typeof drawer.scrollIntoView === "function") {
+      drawer.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+  }
+  return refreshMcpServers();
+}
+
+function renderMcpPresets() {
+  const list = byId("mcp-preset-list");
+  if (!list) return;
+  list.replaceChildren();
+  for (const preset of mcpPresets) {
+    const item = element("li", preset.id === selectedPresetId ? "draft-item selected" : "draft-item");
+    const button = element("button", "draft-select", preset.label || preset.id);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      selectedPresetId = preset.id;
+      renderMcpPresets();
+      populatePresetForm(preset);
+    });
+    item.append(button);
+    list.append(item);
+  }
+}
+
+function populatePresetForm(preset) {
+  const form = byId("mcp-preset-form");
+  if (!form) return;
+  form.replaceChildren();
+  form.dataset.presetId = preset.id;
+  for (const field of preset.fields) {
+    const input = document.createElement("input");
+    input.id = `mcp-preset-field-${field.key}`;
+    input.type = field.kind === "secret" ? "password" : "text";
+    input.autocomplete = "off";
+    input.dataset.presetField = field.key;
+    if (field.placeholder) input.placeholder = field.placeholder;
+    if (field.required) input.required = true;
+    const label = element("label", "", field.label || field.key);
+    label.setAttribute("for", input.id);
+    form.append(label, input);
+  }
+  const submit = element("button", "btn primary", `保存 ${preset.label || preset.id}`);
+  submit.type = "submit";
+  form.append(submit);
+}
+
+function collectPresetValues(form) {
+  const values = {};
+  for (const input of form.querySelectorAll("input[data-preset-field]")) {
+    values[input.dataset.presetField] = typeof input.value === "string" ? input.value.trim() : "";
+  }
+  return values;
+}
+
+function buildPresetConfig(preset, values) {
+  const config = { id: preset.id, name: preset.label || preset.id, transport: preset.transport };
+  if (preset.id === "notion-remote") {
+    config.url = values.url;
+    config.headers = { Authorization: values.Authorization };
+  } else if (preset.id === "notion-stdio") {
+    config.command = "npx";
+    config.args = ["-y", "@notionhq/notion-mcp-server"];
+    config.env = { NOTION_API_KEY: values.NOTION_API_KEY };
+  } else if (preset.id === "google-docs") {
+    config.command = "npx";
+    config.args = ["-y", "@modelcontextprotocol/server-gdrive"];
+    config.env = { GOOGLE_OAUTH_TOKEN: values.GOOGLE_OAUTH_TOKEN };
+  } else if (preset.id === "filesystem") {
+    config.command = "npx";
+    config.args = ["-y", "@modelcontextprotocol/server-filesystem", values.path];
+  }
+  return config;
+}
+
+async function submitPresetForm(event) {
+  event.preventDefault();
+  const form = byId("mcp-preset-form");
+  if (!form) return;
+  const preset = mcpPresets.find((item) => item.id === selectedPresetId);
+  if (!preset) {
+    setStatus("mcp-drawer-status", "请先选择一个预设。", "error");
+    return;
+  }
+  const values = collectPresetValues(form);
+  for (const field of preset.fields) {
+    if (field.required && (values[field.key] || "").length === 0) {
+      setStatus("mcp-drawer-status", `请填写${field.label || field.key}。`, "error");
+      return;
+    }
+  }
+  try {
+    await call("mcp:save-server", { server: buildPresetConfig(preset, values) });
+    for (const input of form.querySelectorAll("input")) {
+      if (input.type === "password") input.value = "";
+    }
+    setStatus("mcp-drawer-status", `已保存 ${preset.label || preset.id}（密钥已存入 Vault）。`, "ok");
+    await refreshMcpServers();
+  } catch (error) {
+    setStatus("mcp-drawer-status", errorText(error), "error");
+  }
+}
+
+async function importMcpJson() {
+  const input = byId("mcp-json-input");
+  const document = input && typeof input.value === "string" ? input.value.trim() : "";
+  if (document.length === 0) {
+    setStatus("mcp-drawer-status", "请粘贴 mcpServers JSON。", "error");
+    return;
+  }
+  try {
+    const result = await call("mcp:import-json", { json: document });
+    setStatus(
+      "mcp-drawer-status",
+      `已导入 ${result.imported.length} 个服务器（密钥已存入 Vault）。`,
+      "ok",
+    );
+    await refreshMcpServers();
+  } catch (error) {
+    setStatus("mcp-drawer-status", errorText(error), "error");
+  }
+}
+
+async function refreshMcpServers() {
+  try {
+    const result = await call("mcp:list-servers", {});
+    mcpPresets = Array.isArray(result.presets) ? result.presets : [];
+    renderMcpPresets();
+    const list = byId("mcp-server-list");
+    if (!list) return;
+    list.replaceChildren();
+    for (const server of result.servers) {
+      const row = element("li", "draft-row");
+      const label = `${server.name} · ${server.transport} · ${server.configured ? "已配置" : "未配置"}`;
+      row.append(element("span", "draft-title", label));
+      const tools = element("button", "btn small", "工具");
+      tools.type = "button";
+      tools.addEventListener("click", () => void listMcpTools(server.id));
+      const test = element("button", "btn small", "测试连接");
+      test.type = "button";
+      test.addEventListener("click", () => void testMcpConnection(server.id));
+      const remove = element("button", "btn small", "移除");
+      remove.type = "button";
+      remove.addEventListener("click", () => void removeMcpServer(server.id));
+      row.append(tools, test, remove);
+      list.append(row);
+    }
+  } catch (error) {
+    setStatus("mcp-drawer-status", errorText(error), "error");
+  }
+}
+
+async function removeMcpServer(id) {
+  try {
+    await call("mcp:remove-server", { id });
+    setStatus("mcp-drawer-status", "已移除 MCP 服务器。", "ok");
+    await refreshMcpServers();
+  } catch (error) {
+    setStatus("mcp-drawer-status", errorText(error), "error");
+  }
+}
+
+async function listMcpTools(id) {
+  try {
+    const result = await call("mcp:list-tools", { id });
+    const list = byId("mcp-tool-list");
+    if (!list) return;
+    list.replaceChildren();
+    for (const tool of result.tools) {
+      const row = element("li", "guardrail-row");
+      row.append(
+        element(
+          "span",
+          tool.enabled === false ? "draft-title muted" : "draft-title",
+          tool.enabled === false ? `${tool.name}（Pull-Only 阻断）` : tool.name,
+        ),
+      );
+      list.append(row);
+    }
+  } catch (error) {
+    setStatus("mcp-drawer-status", errorText(error), "error");
+  }
+}
+
+async function testMcpConnection(id) {
+  try {
+    const result = await call("mcp:test-connection", { id });
+    const text =
+      result.status === "connected"
+        ? `已连接 · 发现 ${result.toolCount} 个只读工具`
+        : CONNECTION_STATUS_TEXT[result.status] || result.status;
+    setStatus("mcp-drawer-status", text, result.status === "connected" ? "ok" : "error");
+  } catch (error) {
+    setStatus("mcp-drawer-status", errorText(error), "error");
+  }
+}
+
+function wireMcpDrawer() {
+  const workshop = byId("btn-open-mcp-workshop");
+  const accounts = byId("btn-open-mcp-accounts");
+  const form = byId("mcp-preset-form");
+  const importJson = byId("btn-mcp-import-json");
+  if (workshop) workshop.addEventListener("click", () => void openMcpDrawer());
+  if (accounts) {
+    accounts.addEventListener("click", () => {
+      selectTab("workshop");
+      void openMcpDrawer();
+    });
+  }
+  if (form) form.addEventListener("submit", (event) => void submitPresetForm(event));
+  if (importJson) importJson.addEventListener("click", () => void importMcpJson());
+}
+
 async function runGuardrailPreview() {
   const values = editorValues();
   try {
@@ -757,11 +1053,19 @@ function wireStudio() {
   const card = byId("btn-render-card");
   const wechat = byId("btn-render-wechat");
   const copy = byId("btn-copy-wechat");
+  const rich = byId("btn-copy-wechat-rich");
+  const png = byId("btn-export-png");
+  const zip = byId("btn-export-zip");
+  const openExport = byId("btn-open-export");
   const guardrail = byId("btn-guardrail");
   const push = byId("btn-push-drafts");
   if (card) card.addEventListener("click", () => void renderCardPreview());
   if (wechat) wechat.addEventListener("click", () => void renderWechatSource());
   if (copy) copy.addEventListener("click", () => void copyWechatSource());
+  if (rich) rich.addEventListener("click", () => void copyWechatRich());
+  if (png) png.addEventListener("click", () => void exportCards("png"));
+  if (zip) zip.addEventListener("click", () => void exportCards("zip"));
+  if (openExport) openExport.addEventListener("click", () => void revealExport());
   if (guardrail) guardrail.addEventListener("click", () => void runGuardrailPreview());
   if (push) push.addEventListener("click", () => void pushToDrafts());
 }
@@ -1112,6 +1416,7 @@ async function init() {
   wireStyle();
   wireSubagents();
   wireMcpImport();
+  wireMcpDrawer();
   wireAccounts();
   wireEditor();
   wireStudio();

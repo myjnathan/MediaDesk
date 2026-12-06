@@ -11,22 +11,31 @@ import {
   type TokenMap,
 } from "./tokens.ts";
 
-export const CARD_WIDTH = 1080;
-export const CARD_HEIGHT = 1440;
+export type CardPageScale = 1 | 2;
+
+export const CARD_BASE_WIDTH = 1080;
+export const CARD_BASE_HEIGHT = 1440;
+export const CARD_WIDTH = CARD_BASE_WIDTH;
+export const CARD_HEIGHT = CARD_BASE_HEIGHT;
 export const CARD_PAGE_CAPACITY = 20;
 
 export interface CardPage {
   index: number;
+  kind: "cover" | "body";
+  scale: CardPageScale;
   width: number;
   height: number;
   title?: string;
+  subtitle?: string;
   blocks: MarkdownBlock[];
 }
 
 export interface BuildCardPagesOptions {
   markdown: string;
   title?: string;
+  subtitle?: string;
   theme?: StudioTheme;
+  scale?: CardPageScale;
 }
 
 export interface RenderCardPageOptions {
@@ -55,28 +64,32 @@ function blockWeight(block: MarkdownBlock): number {
 }
 
 export function buildCardPages(options: BuildCardPagesOptions): CardPage[] {
-  const blocks = parseMarkdown(options.markdown);
-  const pages: CardPage[] = [];
+  const scale = options.scale ?? 1;
+  const width = CARD_BASE_WIDTH * scale;
+  const height = CARD_BASE_HEIGHT * scale;
+  const cover: CardPage = { index: 0, kind: "cover", scale, width, height, blocks: [] };
+  if (options.title !== undefined) cover.title = options.title;
+  if (options.subtitle !== undefined) cover.subtitle = options.subtitle;
+  const pages: CardPage[] = [cover];
+
   let current: MarkdownBlock[] = [];
-  let weight = options.title !== undefined ? 3 : 0;
-  let pageTitle: string | undefined = options.title;
+  let weight = 0;
 
   const flush = (): void => {
-    if (current.length === 0 && pageTitle === undefined) return;
-    const page: CardPage = {
+    if (current.length === 0) return;
+    pages.push({
       index: pages.length,
-      width: CARD_WIDTH,
-      height: CARD_HEIGHT,
+      kind: "body",
+      scale,
+      width,
+      height,
       blocks: current,
-    };
-    if (pageTitle !== undefined) page.title = pageTitle;
-    pages.push(page);
+    });
     current = [];
-    pageTitle = undefined;
     weight = 0;
   };
 
-  for (const block of blocks) {
+  for (const block of parseMarkdown(options.markdown)) {
     const blockWeightValue = blockWeight(block);
     if (current.length > 0 && weight + blockWeightValue > CARD_PAGE_CAPACITY) {
       flush();
@@ -122,12 +135,33 @@ function renderBlock(block: MarkdownBlock): string {
   }
 }
 
+const THEME_BADGES: Record<StudioTheme, string> = {
+  apple: "Apple",
+  paper: "Paper",
+  ink: "Ink",
+};
+
 export function renderCardPageHtml(page: CardPage, options: RenderCardPageOptions): string {
+  const px = (value: number): string => `${value * page.scale}px`;
   const content: string[] = [];
-  if (page.title !== undefined) {
-    content.push(`<h1 class="card-title">${renderInlineHtml(page.title)}</h1>`);
+
+  if (page.kind === "cover") {
+    content.push(`<span class="card-badge">${escapeHtml(THEME_BADGES[options.theme])}</span>`);
+    if (page.title !== undefined) {
+      content.push(`<h1 class="card-title">${renderInlineHtml(page.title)}</h1>`);
+    }
+    if (page.subtitle !== undefined) {
+      content.push(`<p class="card-subtitle">${renderInlineHtml(page.subtitle)}</p>`);
+    }
+  } else {
+    content.push(...page.blocks.map(renderBlock));
   }
-  content.push(...page.blocks.map(renderBlock));
+
+  const mainClass = page.kind === "cover" ? "card card-cover" : "card";
+  const footer =
+    page.kind === "body"
+      ? [`<footer class="card-footer">${page.index + 1} / ${options.total}</footer>`]
+      : [];
 
   return [
     "<!doctype html>",
@@ -139,29 +173,34 @@ export function renderCardPageHtml(page: CardPage, options: RenderCardPageOption
     tokenDeclaration(options.tokens),
     "* { box-sizing: border-box; }",
     "html, body { margin: 0; padding: 0; }",
-    "body { margin: 0; width: 1080px; height: 1440px; box-sizing:border-box; overflow:hidden;",
+    `body { margin: 0; width: ${px(CARD_BASE_WIDTH)}; height: ${px(CARD_BASE_HEIGHT)}; box-sizing:border-box; overflow:hidden;`,
     "  background: var(--studio-bg); color: var(--studio-fg);",
     '  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif; }',
-    ".card { width: 1080px; height: 1440px; box-sizing:border-box; overflow:hidden;",
-    "  padding: 96px 88px; display: flex; flex-direction: column; gap: 28px; }",
-    ".card-title { margin: 0 0 12px; color: var(--studio-title); font-size: 72px; line-height: 1.2; }",
-    ".card-heading { margin: 12px 0 0; color: var(--studio-accent); font-size: 52px; line-height: 1.25; }",
-    ".card-paragraph { margin: 0; color: var(--studio-fg); font-size: 40px; line-height: 1.55; white-space: pre-wrap; }",
-    ".card-list { margin: 0; padding-left: 52px; color: var(--studio-fg); font-size: 40px; line-height: 1.55; }",
-    ".card-list-item { margin: 8px 0; }",
-    ".card-quote { margin: 0; padding: 24px 32px; border-left: 8px solid var(--studio-accent);",
-    "  background: var(--studio-quote-bg); color: var(--studio-muted); font-size: 38px; line-height: 1.5;",
+    `.card { position: relative; width: ${px(CARD_BASE_WIDTH)}; height: ${px(CARD_BASE_HEIGHT)}; box-sizing:border-box; overflow:hidden;`,
+    `  padding: ${px(96)} ${px(88)}; display: flex; flex-direction: column; gap: ${px(28)}; }`,
+    `.card-cover { align-items: center; justify-content: center; text-align: center; gap: ${px(20)}; }`,
+    `.card-badge { position: absolute; top: ${px(48)}; right: ${px(56)}; padding: ${px(8)} ${px(18)};`,
+    "  border-radius: 999px; background: var(--studio-quote-bg); color: var(--studio-accent);",
+    `  font-size: ${px(22)}; letter-spacing: ${px(2)}; text-transform: uppercase; }`,
+    `.card-title { margin: 0 0 ${px(12)}; color: var(--studio-title); font-size: ${px(84)}; line-height: 1.2; }`,
+    `.card-subtitle { margin: 0; color: var(--studio-muted); font-size: ${px(36)}; line-height: 1.5; }`,
+    `.card-heading { margin: ${px(12)} 0 0; color: var(--studio-accent); font-size: ${px(52)}; line-height: 1.25; }`,
+    `.card-paragraph { margin: 0; color: var(--studio-fg); font-size: ${px(40)}; line-height: 1.55; white-space: pre-wrap; }`,
+    `.card-list { margin: 0; padding-left: ${px(52)}; color: var(--studio-fg); font-size: ${px(40)}; line-height: 1.55; }`,
+    `.card-list-item { margin: ${px(8)} 0; }`,
+    `.card-quote { margin: 0; padding: ${px(24)} ${px(32)}; border-left: ${px(8)} solid var(--studio-accent);`,
+    `  background: var(--studio-quote-bg); color: var(--studio-muted); font-size: ${px(38)}; line-height: 1.5;`,
     "  white-space: pre-wrap; }",
-    ".card-code { margin: 0; padding: 28px 32px; background: var(--studio-code-bg); color: var(--studio-fg);",
-    "  font-size: 30px; line-height: 1.45; white-space: pre-wrap; overflow: hidden; }",
-    ".card-divider { border: none; border-top: 2px solid var(--studio-rule); margin: 12px 0; }",
-    ".card-footer { margin-top: auto; color: var(--studio-muted); font-size: 26px; }",
+    `.card-code { margin: 0; padding: ${px(28)} ${px(32)}; background: var(--studio-code-bg); color: var(--studio-fg);`,
+    `  font-size: ${px(30)}; line-height: 1.45; white-space: pre-wrap; overflow: hidden; }`,
+    `.card-divider { border: none; border-top: ${px(2)} solid var(--studio-rule); margin: ${px(12)} 0; }`,
+    `.card-footer { margin-top: auto; color: var(--studio-muted); font-size: ${px(26)}; }`,
     "</style>",
     "</head>",
     `<body class="studio-theme-${options.theme}">`,
-    `<main class="card" data-page="${page.index}">`,
+    `<main class="${mainClass}" data-page="${page.index}">`,
     ...content,
-    `<footer class="card-footer">${page.index + 1} / ${options.total}</footer>`,
+    ...footer,
     "</main>",
     "</body>",
     "</html>",

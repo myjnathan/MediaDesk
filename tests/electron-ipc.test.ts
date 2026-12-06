@@ -40,8 +40,11 @@ import type {
   StudioAction,
   StudioCardRenderRequest,
   StudioCardRenderResponse,
+  StudioCopyWechatResponse,
   StudioEditRequest,
   StudioEditResponse,
+  StudioExportCardsResponse,
+  StudioRevealExportResponse,
   StudioGuardrailRequest,
   StudioGuardrailResponse,
   StudioPushRequest,
@@ -75,6 +78,11 @@ import {
 } from "../apps/desktop/src/main/card-capture.ts";
 import { buildCardPages } from "../packages/core/src/studio/card-renderer.ts";
 import { createPreloadApi, installPreloadBridge } from "../apps/desktop/src/preload/index.ts";
+import type { SafeStorageLike } from "../apps/desktop/src/main/vault-bootstrap.ts";
+import {
+  VAULT_PASSPHRASE_FILE,
+  resolveVaultPassphrase,
+} from "../apps/desktop/src/main/vault-bootstrap.ts";
 
 type Handler = (payload: unknown) => Promise<IpcResult<unknown>>;
 
@@ -152,7 +160,7 @@ const RENDERER_DIR = path.join(REPO_ROOT, "apps/desktop/src/renderer");
 
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 26 documented channels", () => {
+test("IPC contract covers exactly the 35 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -174,15 +182,24 @@ test("IPC contract covers exactly the 26 documented channels", () => {
     "subagents:start",
     "subagents:cancel",
     "mcp:import-draft",
+    "mcp:list-servers",
+    "mcp:import-json",
+    "mcp:save-server",
+    "mcp:remove-server",
+    "mcp:test-connection",
+    "mcp:list-tools",
     "style:save",
     "studio:edit",
     "studio:render-card",
     "studio:wechat-theme",
     "studio:guardrail",
     "studio:push-drafts",
+    "studio:copy-wechat",
+    "studio:export-cards",
+    "studio:reveal-export",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 26);
+  assert.equal(IPC_CHANNELS.length, 35);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -190,7 +207,7 @@ test("IPC contract covers exactly the 26 documented channels", () => {
   }
 });
 
-test("IPC error codes cover exactly the 25 documented codes", () => {
+test("IPC error codes cover exactly the 31 documented codes", () => {
   const expected = [
     "UNKNOWN_CHANNEL",
     "INVALID_PAYLOAD",
@@ -217,8 +234,14 @@ test("IPC error codes cover exactly the 25 documented codes", () => {
     "SESSION_EXPIRED",
     "HUMAN_ACTION_REQUIRED",
     "DRAFT_UNSUPPORTED",
+    "MCP_INVALID_JSON",
+    "MCP_UNKNOWN_SERVER",
+    "MCP_SECRET_MISSING",
+    "CLIPBOARD_UNAVAILABLE",
+    "EXPORT_FAILED",
+    "PATH_NOT_ALLOWED",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 25);
+  assert.equal(IPC_ERROR_CODES.length, 31);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });
@@ -300,6 +323,9 @@ const STUDIO_TOKENS_FIXTURE = `
 .studio-theme-ink { --studio-bg: #14161a; --studio-fg: #f5f5f7; }
 `;
 
+const PNG_DATA_URL =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
 interface StudioHarness {
   deps: DesktopIpcDependencies;
   runtime: MediaDeskRuntime;
@@ -323,6 +349,10 @@ interface StudioHarnessOptions {
   draftTitle?: string;
   styleMarkdown?: string;
   transportError?: Error;
+  clipboard?: { write(data: { text: string; html?: string }): void };
+  chooseDirectory?: () => Promise<string | null>;
+  writeFile?: (path: string, data: Uint8Array) => Promise<void>;
+  revealPath?: (path: string) => void;
 }
 
 async function makeStudioHarness(options: StudioHarnessOptions = {}): Promise<StudioHarness> {
@@ -399,6 +429,10 @@ async function makeStudioHarness(options: StudioHarnessOptions = {}): Promise<St
     rendererDir,
   };
   if (options.captureCardHtml) deps.captureCardHtml = options.captureCardHtml;
+  if (options.clipboard) deps.clipboard = options.clipboard;
+  if (options.chooseDirectory) deps.chooseDirectory = options.chooseDirectory;
+  if (options.writeFile) deps.writeFile = options.writeFile;
+  if (options.revealPath) deps.revealPath = options.revealPath;
 
   return {
     deps,
@@ -699,6 +733,188 @@ test("studio:push-drafts enforces the guardrail before invoking the draft transp
       await off.handlers["studio:push-drafts"]({ draftId: off.draftId, platform: "douyin" }),
     ).code,
     "PUSH_NOT_CONFIGURED",
+  );
+});
+
+test("studio:copy-wechat writes compiled text and html to the clipboard exactly once", async () => {
+  const calls: Array<{ text: string; html?: string }> = [];
+  const harness = await makeStudioHarness({
+    clipboard: {
+      write: (data) => {
+        calls.push(data);
+      },
+    },
+  });
+  const result = expectOk<StudioCopyWechatResponse>(
+    await harness.handlers["studio:copy-wechat"]({
+      markdown: "# 标题\n\n**粗体**正文",
+      title: "标题",
+      theme: "apple",
+    }),
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(result.copied, true);
+  assert.equal(result.html, calls[0]!.html);
+  assert.ok(calls[0]!.text.includes("标题"));
+  assert.ok(calls[0]!.html!.includes('style="'));
+  assert.ok(calls[0]!.html!.includes("<strong"));
+  assert.ok(calls[0]!.html!.includes("粗体"));
+  assert.deepEqual(result.warnings, []);
+
+  const bare = await makeStudioHarness();
+  assert.equal(
+    expectError(
+      await bare.handlers["studio:copy-wechat"]({ markdown: "正文", theme: "apple" }),
+    ).code,
+    "CLIPBOARD_UNAVAILABLE",
+  );
+});
+
+test("studio:export-cards writes numbered PNGs, a single ZIP, and honours cancel", async () => {
+  const writes = new Map<string, Uint8Array>();
+  const pngDir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-export-png-"));
+  const zipDir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-export-zip-"));
+  let target: string | null = pngDir;
+  let chooseCalls = 0;
+  const harness = await makeStudioHarness({
+    captureCardHtml: async () => PNG_DATA_URL,
+    chooseDirectory: async () => {
+      chooseCalls += 1;
+      return target;
+    },
+    writeFile: async (filePath, data) => {
+      writes.set(filePath, data);
+    },
+    draftMarkdown: "# 标题\n\n第一页正文",
+  });
+
+  const png = expectOk<StudioExportCardsResponse>(
+    await harness.handlers["studio:export-cards"]({
+      draftId: harness.draftId,
+      theme: "apple",
+      scale: 1,
+      format: "png",
+    }),
+  );
+  assert.equal(png.cancelled, false);
+  if (png.cancelled) return;
+  assert.equal(png.directory, path.resolve(pngDir));
+  assert.equal(png.scale, 1);
+  assert.ok(png.pageCount >= 2);
+  assert.equal(png.files.length, png.pageCount);
+  assert.match(path.basename(png.files[0]!), /^01-.+\.png$/);
+  for (const file of png.files) {
+    assert.match(path.basename(file), /^\d{2}-.+\.png$/);
+    const bytes = writes.get(file)!;
+    assert.ok(bytes instanceof Uint8Array);
+    assert.deepEqual(Array.from(bytes.subarray(0, 8)), [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  }
+
+  target = zipDir;
+  const zip = expectOk<StudioExportCardsResponse>(
+    await harness.handlers["studio:export-cards"]({
+      draftId: harness.draftId,
+      theme: "apple",
+      scale: 2,
+      format: "zip",
+    }),
+  );
+  assert.equal(zip.cancelled, false);
+  if (zip.cancelled) return;
+  assert.equal(zip.scale, 2);
+  assert.ok(zip.zipPath);
+  assert.equal(zip.files.length, 1);
+  assert.equal(zip.files[0], zip.zipPath);
+  assert.match(zip.zipPath!, /\.zip$/);
+  const archive = writes.get(zip.zipPath!)!;
+  assert.deepEqual(Array.from(archive.subarray(0, 4)), [0x50, 0x4b, 0x03, 0x04]);
+
+  const beforeCancel = writes.size;
+  target = null;
+  const cancelled = expectOk<StudioExportCardsResponse>(
+    await harness.handlers["studio:export-cards"]({
+      draftId: harness.draftId,
+      theme: "apple",
+      scale: 1,
+      format: "png",
+    }),
+  );
+  assert.deepEqual(cancelled, { cancelled: true });
+  assert.equal(writes.size, beforeCancel);
+});
+
+test("studio:export-cards rejects documents beyond the page ceiling", async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-export-limit-"));
+  let chooseCalls = 0;
+  const harness = await makeStudioHarness({
+    captureCardHtml: async () => PNG_DATA_URL,
+    chooseDirectory: async () => {
+      chooseCalls += 1;
+      return dir;
+    },
+    writeFile: async () => {},
+  });
+  const markdown = Array.from({ length: 4200 }, () => "---").join("\n");
+  assert.equal(
+    expectError(
+      await harness.handlers["studio:export-cards"]({
+        markdown,
+        title: "超长文档",
+        theme: "ink",
+        scale: 1,
+        format: "png",
+      }),
+    ).code,
+    "EXPORT_FAILED",
+  );
+  assert.equal(chooseCalls, 0);
+});
+
+test("studio:reveal-export only reveals directories registered by a successful export", async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-reveal-"));
+  const revealed: string[] = [];
+  const harness = await makeStudioHarness({
+    captureCardHtml: async () => PNG_DATA_URL,
+    chooseDirectory: async () => dir,
+    writeFile: async () => {},
+    revealPath: (filePath) => {
+      revealed.push(filePath);
+    },
+  });
+
+  assert.equal(
+    expectError(await harness.handlers["studio:reveal-export"]({ path: dir })).code,
+    "PATH_NOT_ALLOWED",
+  );
+  assert.equal(revealed.length, 0);
+
+  const exported = expectOk<StudioExportCardsResponse>(
+    await harness.handlers["studio:export-cards"]({
+      draftId: harness.draftId,
+      theme: "paper",
+      scale: 1,
+      format: "png",
+    }),
+  );
+  assert.equal(exported.cancelled, false);
+  if (exported.cancelled) return;
+
+  const file = exported.files[0]!;
+  const revealResult = expectOk<StudioRevealExportResponse>(
+    await harness.handlers["studio:reveal-export"]({ path: file }),
+  );
+  assert.equal(revealResult.revealed, true);
+  assert.deepEqual(revealed, [path.resolve(file)]);
+
+  assert.equal(
+    expectError(
+      await harness.handlers["studio:reveal-export"]({ path: path.join(dir, "..", "escape.png") }),
+    ).code,
+    "PATH_NOT_ALLOWED",
+  );
+  assert.equal(
+    expectError(await harness.handlers["studio:reveal-export"]({ path: "/tmp" })).code,
+    "PATH_NOT_ALLOWED",
   );
 });
 
@@ -1844,6 +2060,143 @@ test("createDesktopServices tolerates a missing or corrupt mcp-servers.json", as
   });
   assert.deepEqual(corrupt.mcp.listServers(), []);
   await corrupt.runtime.close();
+});
+
+test("legacy raw MCP secrets are migrated to the vault and scrubbed from disk on startup", async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-mcp-legacy-"));
+  const notionSecret = "ntn_legacy_raw_key_1234567890";
+  const authorization = "Bearer legacy-bearer-secret-abcdef";
+  await fsp.writeFile(
+    path.join(dir, "mcp-servers.json"),
+    JSON.stringify([
+      {
+        id: "notion-legacy",
+        name: "Notion Legacy",
+        transport: "stdio",
+        command: "npx notion-mcp",
+        env: { NOTION_API_KEY: notionSecret },
+        headers: { Authorization: authorization },
+      },
+    ]),
+    "utf8",
+  );
+
+  const services = createDesktopServices({
+    dataDir: dir,
+    snapshotFilePath: path.join(dir, "snapshots.json"),
+    vaultPassphrase: "legacy-passphrase",
+  });
+  const handlers = createIpcHandlers(services);
+
+  // Startup must synchronously replace the raw legacy file with placeholders.
+  const atStartup = fs.readFileSync(path.join(dir, "mcp-servers.json"), "utf8");
+  assert.ok(!atStartup.includes(notionSecret), "raw env secret stayed on disk");
+  assert.ok(!atStartup.includes(authorization), "raw header secret stayed on disk");
+  assert.ok(atStartup.includes("${vault:mcp:notion-legacy:NOTION_API_KEY}"));
+  assert.ok(atStartup.includes("${vault:mcp:notion-legacy:Authorization}"));
+
+  // Saving an unrelated server must not re-serialize any raw secret.
+  const saved = expectOk<{ server: { id: string } }>(
+    await handlers["mcp:save-server"]({
+      server: {
+        id: "filesystem",
+        name: "Filesystem",
+        transport: "stdio",
+        command: "npx",
+        args: ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"],
+      },
+    }),
+  );
+  assert.equal(saved.server.id, "filesystem");
+
+  const onDisk = fs.readFileSync(path.join(dir, "mcp-servers.json"), "utf8");
+  assert.ok(!onDisk.includes(notionSecret), "raw env secret re-serialized to disk");
+  assert.ok(!onDisk.includes(authorization), "raw header secret re-serialized to disk");
+  assert.ok(onDisk.includes("${vault:mcp:notion-legacy:NOTION_API_KEY}"));
+  assert.ok(onDisk.includes("${vault:mcp:notion-legacy:Authorization}"));
+
+  // Migrated originals live in the vault so placeholders resolve after restart.
+  assert.equal(services.vault.getSecret("mcp:notion-legacy:NOTION_API_KEY"), notionSecret);
+  assert.equal(services.vault.getSecret("mcp:notion-legacy:Authorization"), authorization);
+  await services.runtime.close();
+});
+
+test("LocalCredentialVault secrets persist across desktop service restarts", async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-vault-restart-"));
+  const passphrase = "restart-passphrase";
+  const first = createDesktopServices({
+    dataDir: dir,
+    snapshotFilePath: path.join(dir, "snapshots.json"),
+    vaultPassphrase: passphrase,
+  });
+  const secret = "restart-secret-value-123456";
+  first.vault.setSecret("llm:apiKey", secret);
+  await first.vault.flush();
+  await first.runtime.close();
+
+  const vaultFile = path.join(dir, "vault", "credentials.json");
+  const ciphertext = await fsp.readFile(vaultFile, "utf8");
+  assert.ok(!ciphertext.includes(secret), "vault file must never store plaintext");
+
+  const second = createDesktopServices({
+    dataDir: dir,
+    snapshotFilePath: path.join(dir, "snapshots.json"),
+    vaultPassphrase: passphrase,
+  });
+  assert.equal(second.vault.getSecret("llm:apiKey"), secret);
+  const previews = second.vault.listPreviews();
+  assert.equal(previews.length, 1);
+  assert.ok(!JSON.stringify(previews).includes(secret));
+  await second.runtime.close();
+});
+
+test("resolveVaultPassphrase persists and reloads the encrypted passphrase across restarts", async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-vault-bootstrap-"));
+  const safeStorage: SafeStorageLike = {
+    isEncryptionAvailable: () => true,
+    encryptString: (value) => Buffer.from(`enc:${value}`, "utf8"),
+    decryptString: (value) => value.toString("utf8").replace(/^enc:/, ""),
+  };
+
+  const first = resolveVaultPassphrase({
+    dataDir: dir,
+    env: {},
+    safeStorage,
+    randomUUID: () => "passphrase-from-first-run",
+  });
+  assert.deepEqual(first, { passphrase: "passphrase-from-first-run", persisted: true });
+
+  const filePath = path.join(dir, VAULT_PASSPHRASE_FILE);
+  assert.equal(await fsp.readFile(filePath, "utf8"), "enc:passphrase-from-first-run");
+
+  const second = resolveVaultPassphrase({
+    dataDir: dir,
+    env: {},
+    safeStorage,
+    randomUUID: () => "must-not-be-generated",
+  });
+  assert.deepEqual(second, { passphrase: "passphrase-from-first-run", persisted: true });
+});
+
+test("resolveVaultPassphrase throws without overwriting when an existing file cannot be decrypted", async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-vault-bootstrap-corrupt-"));
+  const filePath = path.join(dir, VAULT_PASSPHRASE_FILE);
+  const corrupt = Buffer.from("not-decryptable", "utf8");
+  await fsp.writeFile(filePath, corrupt);
+
+  const safeStorage: SafeStorageLike = {
+    isEncryptionAvailable: () => true,
+    encryptString: (value) => Buffer.from(`enc:${value}`, "utf8"),
+    decryptString: () => {
+      throw new Error("keychain locked");
+    },
+  };
+
+  assert.throws(
+    () => resolveVaultPassphrase({ dataDir: dir, env: {}, safeStorage }),
+    /Failed to decrypt existing vault passphrase file/,
+  );
+  assert.deepEqual(await fsp.readFile(filePath), corrupt);
 });
 
 // --- Slice 4: session IPC channels & sync gating -----------------------------

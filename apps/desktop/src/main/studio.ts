@@ -14,7 +14,14 @@ import {
   renderCardHtmlPages,
   renderCardPageHtml,
   type CardPage,
+  type CardPageScale,
 } from "../../../../packages/core/src/studio/card-renderer.ts";
+import {
+  buildCardFileNames,
+  decodePngDataUrl,
+  slugifyFileName,
+} from "../../../../packages/core/src/studio/export.ts";
+import { createZipArchive } from "../../../../packages/core/src/studio/zip.ts";
 import {
   StudioError,
   isDraftTarget,
@@ -37,7 +44,7 @@ import {
   STUDIO_THEMES,
   type StudioTheme,
 } from "../../../../packages/core/src/studio/tokens.ts";
-import { renderWechatHtml } from "../../../../packages/core/src/studio/wechat-theme.ts";
+import { renderWechatHtml, compileWechatHtml } from "../../../../packages/core/src/studio/wechat-theme.ts";
 import { DraftUnsupportedError } from "../adapters/draft-push.ts";
 import {
   HumanActionRequiredError,
@@ -49,7 +56,42 @@ import type { IpcErrorCode, IpcResult } from "../shared/ipc-contract.ts";
 export const LLM_API_KEY_ID = "llm:apiKey";
 export const LLM_CONFIG_ID = "llm:config";
 export const STUDIO_STYLE_KEY = "style/STYLE.md";
+export const MAX_EXPORT_PAGES = 200;
 const DEFAULT_TEMPERATURE = 0.2;
+
+const MAX_EXPORT_ALLOWLIST = 100;
+const EXPORT_ALLOWLIST: string[] = [];
+const EXPORT_ALLOWLIST_SET = new Set<string>();
+
+export interface ClipboardWriter {
+  write(data: { text: string; html?: string }): void;
+}
+
+export interface StudioFileDependencies {
+  clipboard?: ClipboardWriter;
+  chooseDirectory?: () => Promise<string | null>;
+  writeFile?: (path: string, data: Uint8Array) => Promise<void>;
+  revealPath?: (path: string) => void;
+  now?: () => Date;
+}
+
+function rememberExportDirectory(resolved: string): void {
+  if (EXPORT_ALLOWLIST_SET.has(resolved)) return;
+  EXPORT_ALLOWLIST.push(resolved);
+  EXPORT_ALLOWLIST_SET.add(resolved);
+  while (EXPORT_ALLOWLIST.length > MAX_EXPORT_ALLOWLIST) {
+    const evicted = EXPORT_ALLOWLIST.shift();
+    if (evicted) EXPORT_ALLOWLIST_SET.delete(evicted);
+  }
+}
+
+function isInsideAllowedExport(target: string): boolean {
+  const resolved = path.resolve(target);
+  for (const allowed of EXPORT_ALLOWLIST) {
+    if (resolved === allowed || resolved.startsWith(`${allowed}${path.sep}`)) return true;
+  }
+  return false;
+}
 
 export interface SecretReader {
   getSecret(keyId: string): string | null;
@@ -92,7 +134,7 @@ export type CardCaptureFn = (
   page: { index: number; width: number; height: number },
 ) => Promise<string>;
 
-export interface StudioIpcDependencies {
+export interface StudioIpcDependencies extends StudioFileDependencies {
   runtime: MediaDeskRuntime;
   vault: SecretReader;
   llmClient: LlmClient;
@@ -117,6 +159,12 @@ const STUDIO_ERROR_MESSAGES: Partial<Record<IpcErrorCode, string>> = {
   SESSION_EXPIRED: "Platform session expired",
   HUMAN_ACTION_REQUIRED: "Human verification is required",
   DRAFT_UNSUPPORTED: "Draft push is not supported for this platform",
+  MCP_INVALID_JSON: "MCP configuration is not valid JSON",
+  MCP_UNKNOWN_SERVER: "Unknown MCP server",
+  MCP_SECRET_MISSING: "MCP secret is missing from the vault",
+  CLIPBOARD_UNAVAILABLE: "Clipboard is not available",
+  EXPORT_FAILED: "Card export failed",
+  PATH_NOT_ALLOWED: "Path is not part of this export",
 };
 
 class StudioRequestError extends Error {
@@ -187,6 +235,10 @@ interface StudioInputContext {
   llmClient: LlmClient;
   storage?: StorageDriver;
   captureCardHtml?: CardCaptureFn;
+  clipboard?: ClipboardWriter;
+  chooseDirectory?: () => Promise<string | null>;
+  writeFile?: (path: string, data: Uint8Array) => Promise<void>;
+  revealPath?: (path: string) => void;
   rendererDir: string;
 }
 
@@ -280,6 +332,10 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     llmClient: deps.llmClient,
     storage: deps.storage,
     captureCardHtml: deps.captureCardHtml,
+    clipboard: deps.clipboard,
+    chooseDirectory: deps.chooseDirectory,
+    writeFile: deps.writeFile,
+    revealPath: deps.revealPath,
     rendererDir: deps.rendererDir ?? defaultRendererDir(),
   };
 
@@ -491,11 +547,128 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     }
   };
 
+  const copyWechat: StudioHandler = async (payload) => {
+    if (!isRecord(payload) || !isTheme(payload.theme)) return fail("INVALID_PAYLOAD");
+    if (payload.title !== undefined && typeof payload.title !== "string") {
+      return fail("INVALID_PAYLOAD");
+    }
+    try {
+      const source = await resolveDraftSource(context.runtime, payload);
+      const theme = payload.theme;
+      const tokens = loadThemeTokens(context.rendererDir, theme);
+      const compiled = compileWechatHtml({
+        markdown: source.markdown,
+        title: source.title,
+        theme,
+        tokens,
+      });
+      if (!context.clipboard) return fail("CLIPBOARD_UNAVAILABLE");
+      context.clipboard.write({ text: compiled.text, html: compiled.html });
+      return ok({ copied: true, html: compiled.html, warnings: compiled.warnings });
+    } catch (error) {
+      if (error instanceof StudioRequestError) return fail(error.code);
+      return fail("RENDER_FAILED");
+    }
+  };
+
+  const exportCards: StudioHandler = async (payload) => {
+    if (!isRecord(payload) || !isTheme(payload.theme)) return fail("INVALID_PAYLOAD");
+    if (payload.scale !== 1 && payload.scale !== 2) return fail("INVALID_PAYLOAD");
+    if (payload.format !== "png" && payload.format !== "zip") return fail("INVALID_PAYLOAD");
+    if (payload.subtitle !== undefined && typeof payload.subtitle !== "string") {
+      return fail("INVALID_PAYLOAD");
+    }
+    try {
+      const source = await resolveDraftSource(context.runtime, payload);
+      const theme = payload.theme;
+      const scale: CardPageScale = payload.scale;
+      const tokens = loadThemeTokens(context.rendererDir, theme);
+      const pages = buildCardPages({
+        markdown: source.markdown,
+        title: source.title,
+        subtitle: typeof payload.subtitle === "string" ? payload.subtitle : undefined,
+        theme,
+        scale,
+      });
+      if (pages.length > MAX_EXPORT_PAGES) return fail("EXPORT_FAILED");
+      if (!context.chooseDirectory || !context.captureCardHtml) return fail("EXPORT_FAILED");
+
+      const directory = await context.chooseDirectory();
+      if (directory === null) return ok({ cancelled: true });
+
+      const writer =
+        context.writeFile ??
+        ((filePath: string, data: Uint8Array) => fs.promises.writeFile(filePath, data));
+      const slug = slugifyFileName(source.title);
+      const names = buildCardFileNames(slug, pages.length);
+      const outputs: Uint8Array[] = [];
+      for (const page of pages) {
+        const html = renderCardPageHtml(page, { total: pages.length, theme, tokens });
+        const dataUrl = await context.captureCardHtml(html, {
+          index: page.index,
+          width: page.width,
+          height: page.height,
+        });
+        outputs.push(decodePngDataUrl(dataUrl));
+      }
+
+      const resolvedDir = path.resolve(directory);
+      if (payload.format === "zip") {
+        const zipPath = path.join(resolvedDir, `${slug}-cards.zip`);
+        const archive = createZipArchive(
+          pages.map((page, index) => ({ name: names[index]!, data: outputs[index]! })),
+        );
+        await writer(zipPath, archive);
+        rememberExportDirectory(resolvedDir);
+        return ok({
+          cancelled: false,
+          directory: resolvedDir,
+          files: [zipPath],
+          zipPath,
+          pageCount: pages.length,
+          scale,
+        });
+      }
+
+      const files: string[] = [];
+      for (const [index, name] of names.entries()) {
+        const filePath = path.join(resolvedDir, name);
+        await writer(filePath, outputs[index]!);
+        files.push(filePath);
+      }
+      rememberExportDirectory(resolvedDir);
+      return ok({
+        cancelled: false,
+        directory: resolvedDir,
+        files,
+        pageCount: pages.length,
+        scale,
+      });
+    } catch (error) {
+      if (error instanceof StudioRequestError) return fail(error.code);
+      return fail("EXPORT_FAILED");
+    }
+  };
+
+  const revealExport: StudioHandler = async (payload) => {
+    if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+    const target = nonEmptyString(payload.path);
+    if (!target) return fail("INVALID_PAYLOAD");
+    if (!context.revealPath || !isInsideAllowedExport(target)) {
+      return fail("PATH_NOT_ALLOWED");
+    }
+    context.revealPath(path.resolve(target));
+    return ok({ revealed: true });
+  };
+
   return {
     "studio:edit": edit,
     "studio:render-card": renderCard,
     "studio:wechat-theme": wechatTheme,
     "studio:guardrail": guardrail,
     "studio:push-drafts": pushDrafts,
+    "studio:copy-wechat": copyWechat,
+    "studio:export-cards": exportCards,
+    "studio:reveal-export": revealExport,
   };
 }

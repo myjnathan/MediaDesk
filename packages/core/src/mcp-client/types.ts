@@ -1,4 +1,4 @@
-export type McpTransportKind = "stdio" | "http";
+export type McpTransportKind = "stdio" | "sse" | "streamableHttp" | "http";
 export type McpPresetId = "notion" | "google-docs";
 
 export interface McpServerConfig {
@@ -21,12 +21,30 @@ export interface McpServerSummary {
   transport: McpTransportKind;
   preset?: McpPresetId;
   configured: boolean;
+  credentialPreview?: string;
 }
 
 export interface McpToolDescriptor {
   name: string;
   description?: string;
   inputSchema?: unknown;
+  enabled?: boolean;
+}
+
+export type McpConnectionStatus =
+  | "connected"
+  | "auth_failed"
+  | "spawn_failed"
+  | "timeout"
+  | "network_error"
+  | "rpc_error"
+  | "invalid_response";
+
+export interface McpConnectionTestResult {
+  status: McpConnectionStatus;
+  toolCount: number;
+  tools: McpToolDescriptor[];
+  elapsedMs: number;
 }
 
 export interface McpDraft {
@@ -55,4 +73,5 @@ export interface McpContentSource {
 
 export interface McpVaultLike {
   getSecret(keyId: string): string | null;
+  listPreviews?(): Array<{ keyId: string; prefix: string }>;
 }

@@ -1,10 +1,14 @@
 export class McpClientError extends Error {
   readonly code: string;
+  readonly detail: string;
+  readonly status: number | undefined;
 
-  constructor(code: string, message: string) {
+  constructor(code: string, message: string, status?: number) {
     super(`McpClientError: ${code}: ${message}`);
     this.name = "McpClientError";
     this.code = code;
+    this.detail = message;
+    this.status = status;
   }
 }
 

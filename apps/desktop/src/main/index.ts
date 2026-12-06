@@ -8,7 +8,7 @@ import { SUPPORTED_PLATFORMS } from "../adapters/platforms.ts";
 import { getPlatformAdapter } from "../adapters/index.ts";
 import { QuotaExceededError, QuotaLedger } from "../billing/quota-ledger.ts";
 import { ApiKeyStore, createLocalApiServer } from "../api-server/local-api.ts";
-import { LocalCredentialVault } from "../vault/credential-vault.ts";
+import { LocalCredentialVault, VAULT_STORAGE_KEY } from "../vault/credential-vault.ts";
 import { SnapshotStore } from "../core/snapshot-store.ts";
 import {
   FileStorageDriver,
@@ -16,7 +16,19 @@ import {
 } from "../../../../packages/core/src/storage/storage-driver.ts";
 import type { StorageDriver } from "../../../../packages/core/src/storage/storage-driver.ts";
 import { McpClientManager } from "../../../../packages/core/src/mcp-client/manager.ts";
-import type { McpServerConfig, McpServerSummary } from "../../../../packages/core/src/mcp-client/types.ts";
+import {
+  MCP_SERVERS_FILE,
+  parseMcpServersDocument,
+  protectConfigSecrets,
+  serializeMcpServers,
+} from "../../../../packages/core/src/mcp-client/config.ts";
+import { McpClientError } from "../../../../packages/core/src/mcp-client/errors.ts";
+import { listServerPresets } from "../../../../packages/core/src/mcp-client/server-presets.ts";
+import type {
+  McpServerConfig,
+  McpServerSummary,
+  McpToolDescriptor,
+} from "../../../../packages/core/src/mcp-client/types.ts";
 import {
   MediaDeskRuntime,
   MediaDeskRuntimeError,
@@ -63,6 +75,10 @@ import {
   detectChallenge,
   type SessionContext,
 } from "../adapters/session-protocol.ts";
+import {
+  resolveVaultPassphrase,
+  type SafeStorageLike,
+} from "./vault-bootstrap.ts";
 import { AdapterHttpError } from "../adapters/base-adapter.ts";
 import {
   buildMetricsRequest,
@@ -124,6 +140,12 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   SESSION_EXPIRED: "Platform session expired",
   HUMAN_ACTION_REQUIRED: "Human verification is required",
   DRAFT_UNSUPPORTED: "Draft push is not supported for this platform",
+  MCP_INVALID_JSON: "MCP configuration is not valid JSON",
+  MCP_UNKNOWN_SERVER: "Unknown MCP server",
+  MCP_SECRET_MISSING: "MCP secret is missing from the vault",
+  CLIPBOARD_UNAVAILABLE: "Clipboard is not available",
+  EXPORT_FAILED: "Card export failed",
+  PATH_NOT_ALLOWED: "Path is not part of this export",
 };
 
 class MissingCookieError extends Error {
@@ -193,6 +215,11 @@ export interface DesktopIpcDependencies {
   runtime?: MediaDeskRuntime;
   storage?: StorageDriver;
   mcp?: McpClientManager;
+  dataDir?: string;
+  clipboard?: { write(data: { text: string; html?: string }): void };
+  chooseDirectory?: () => Promise<string | null>;
+  writeFile?: (path: string, data: Uint8Array) => Promise<void>;
+  revealPath?: (path: string) => void;
   openApi?: { host: "127.0.0.1"; port: number };
   now?: () => Date;
   llmClient?: LlmClient;
@@ -335,6 +362,10 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
         llmClient: deps.llmClient ?? createOpenAiCompatibleClient(),
         storage: deps.storage,
         captureCardHtml: deps.captureCardHtml,
+        clipboard: deps.clipboard,
+        chooseDirectory: deps.chooseDirectory,
+        writeFile: deps.writeFile,
+        revealPath: deps.revealPath,
         rendererDir: deps.rendererDir,
       })
     : null;
@@ -464,6 +495,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
       if (!keyId || !secret) return fail("INVALID_PAYLOAD");
       try {
         const preview: StoredSecretPreview = deps.vault.setSecret(keyId, secret);
+        await deps.vault.flush();
         return ok(preview);
       } catch {
         return fail("INTERNAL_ERROR");
@@ -495,6 +527,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
       try {
         deps.vault.setSecret(LLM_API_KEY_ID, apiKey);
         deps.vault.setSecret(LLM_CONFIG_ID, JSON.stringify(config));
+        await deps.vault.flush();
         return ok(readLlmConfig());
       } catch {
         return fail("INTERNAL_ERROR");
@@ -698,6 +731,98 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
       }
     },
 
+    "mcp:list-servers": async () => {
+      if (!deps.mcp) return fail("MCP_NOT_CONFIGURED");
+      return ok({ servers: deps.mcp.listServers(), presets: listServerPresets() });
+    },
+
+    "mcp:import-json": async (payload) => {
+      if (!isRecord(payload) || typeof payload.json !== "string") {
+        return fail("INVALID_PAYLOAD");
+      }
+      let configs: McpServerConfig[];
+      try {
+        configs = parseMcpServersDocument(payload.json);
+      } catch {
+        return fail("MCP_INVALID_JSON");
+      }
+      if (!deps.mcp) return fail("MCP_NOT_CONFIGURED");
+      try {
+        for (const config of configs) {
+          const { config: protectedConfig } = protectConfigSecrets(config, deps.vault);
+          deps.mcp.upsertServer(protectedConfig);
+        }
+        if (deps.dataDir) persistMcpConfigs(deps.dataDir, deps.mcp.listConfigs());
+        await deps.vault.flush();
+        return ok({ imported: deps.mcp.listServers() });
+      } catch (error) {
+        if (error instanceof McpClientError && error.code === "invalid_config") {
+          return fail("MCP_INVALID_JSON");
+        }
+        return fail("INTERNAL_ERROR");
+      }
+    },
+
+    "mcp:save-server": async (payload) => {
+      if (!isRecord(payload) || !isRecord(payload.server)) return fail("INVALID_PAYLOAD");
+      if (!deps.mcp) return fail("MCP_NOT_CONFIGURED");
+      try {
+        const { config } = protectConfigSecrets(
+          payload.server as unknown as McpServerConfig,
+          deps.vault,
+        );
+        const summary = deps.mcp.upsertServer(config);
+        if (deps.dataDir) persistMcpConfigs(deps.dataDir, deps.mcp.listConfigs());
+        await deps.vault.flush();
+        return ok({ server: summary });
+      } catch (error) {
+        if (error instanceof McpClientError) return fail("INVALID_PAYLOAD");
+        return fail("INTERNAL_ERROR");
+      }
+    },
+
+    "mcp:remove-server": async (payload) => {
+      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+      const id = nonEmptyString(payload.id);
+      if (!id) return fail("INVALID_PAYLOAD");
+      if (!deps.mcp) return fail("MCP_NOT_CONFIGURED");
+      const removed = deps.mcp.removeServer(id);
+      if (deps.dataDir) persistMcpConfigs(deps.dataDir, deps.mcp.listConfigs());
+      return ok({ id, removed });
+    },
+
+    "mcp:test-connection": async (payload) => {
+      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+      const id = nonEmptyString(payload.id);
+      if (!id) return fail("INVALID_PAYLOAD");
+      if (!deps.mcp) return fail("MCP_NOT_CONFIGURED");
+      try {
+        return ok(await deps.mcp.testConnection(id));
+      } catch (error) {
+        if (error instanceof McpClientError && error.code === "unknown_server") {
+          return fail("MCP_UNKNOWN_SERVER");
+        }
+        return fail("INTERNAL_ERROR");
+      }
+    },
+
+    "mcp:list-tools": async (payload) => {
+      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+      const id = nonEmptyString(payload.id);
+      if (!id) return fail("INVALID_PAYLOAD");
+      if (!deps.mcp) return fail("MCP_NOT_CONFIGURED");
+      try {
+        const tools: McpToolDescriptor[] = await deps.mcp.listTools(id);
+        return ok({ serverId: id, tools });
+      } catch (error) {
+        if (error instanceof McpClientError) {
+          if (error.code === "unknown_server") return fail("MCP_UNKNOWN_SERVER");
+          if (error.code === "missing_credential") return fail("MCP_SECRET_MISSING");
+        }
+        return fail("INTERNAL_ERROR");
+      }
+    },
+
     "style:save": async (payload) => {
       if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
       if (typeof payload.content !== "string" || payload.content.length > MAX_STYLE_CONTENT) {
@@ -717,6 +842,9 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "studio:wechat-theme": studioHandlers?.["studio:wechat-theme"] ?? unavailable,
     "studio:guardrail": studioHandlers?.["studio:guardrail"] ?? unavailable,
     "studio:push-drafts": studioHandlers?.["studio:push-drafts"] ?? unavailable,
+    "studio:copy-wechat": studioHandlers?.["studio:copy-wechat"] ?? unavailable,
+    "studio:export-cards": studioHandlers?.["studio:export-cards"] ?? unavailable,
+    "studio:reveal-export": studioHandlers?.["studio:reveal-export"] ?? unavailable,
   };
 
   return new Proxy(table, {
@@ -731,6 +859,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
 
 export interface CreateDesktopServicesOptions {
   vaultPassphrase?: string;
+  safeStorage?: SafeStorageLike | null;
   snapshotFilePath?: string;
   dataDir?: string;
   licenseSecret?: string;
@@ -746,9 +875,21 @@ export interface CreateDesktopServicesOptions {
 
 function isMcpServerConfigEntry(value: unknown): value is McpServerConfig {
   if (!isRecord(value)) return false;
-  if (typeof value.id !== "string" || value.id.trim().length === 0) return false;
-  if (typeof value.name !== "string" || value.name.trim().length === 0) return false;
-  return value.transport === "stdio" || value.transport === "http";
+  const transport = value.transport ?? value.type;
+  return (
+    transport === undefined ||
+    transport === "stdio" ||
+    transport === "http" ||
+    transport === "sse" ||
+    transport === "streamableHttp"
+  );
+}
+
+export function persistMcpConfigs(dataDir: string, configs: McpServerConfig[]): string {
+  const filePath = path.join(dataDir, MCP_SERVERS_FILE);
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(filePath, serializeMcpServers(configs), "utf8");
+  return filePath;
 }
 
 function readMcpServerConfigs(filePath: string): McpServerConfig[] {
@@ -765,20 +906,62 @@ function readMcpServerConfigs(filePath: string): McpServerConfig[] {
     console.warn("mcp-servers.json is not valid JSON; skipping MCP server registration.");
     return [];
   }
-  if (!Array.isArray(parsed)) {
-    console.warn("mcp-servers.json must contain an array of server configs; skipping.");
+
+  let entries: Array<[string | undefined, unknown]>;
+  if (Array.isArray(parsed)) {
+    entries = parsed.map((item) => [undefined, item]);
+  } else if (isRecord(parsed) && isRecord(parsed.mcpServers)) {
+    entries = Object.entries(parsed.mcpServers);
+  } else {
+    console.warn("mcp-servers.json must contain an mcpServers map or an array; skipping.");
     return [];
   }
-  return parsed.filter(isMcpServerConfigEntry);
+
+  const configs: McpServerConfig[] = [];
+  for (const [id, entry] of entries) {
+    if (!isMcpServerConfigEntry(entry)) {
+      console.warn(`Skipping invalid MCP server config: ${id ?? "?"}`);
+      continue;
+    }
+    try {
+      const document =
+        id === undefined
+          ? JSON.stringify([entry])
+          : JSON.stringify({ mcpServers: { [id]: entry } });
+      configs.push(...parseMcpServersDocument(document));
+    } catch {
+      console.warn(`Skipping invalid MCP server config: ${id ?? "?"}`);
+    }
+  }
+  return configs;
+}
+
+function hydrateVaultFromDisk(vault: LocalCredentialVault, dataDir: string): void {
+  const filePath = path.join(dataDir, VAULT_STORAGE_KEY);
+  let raw: string;
+  try {
+    raw = fs.readFileSync(filePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  try {
+    vault.loadFromSnapshot(JSON.parse(raw));
+  } catch (error) {
+    console.warn("Credential vault could not be loaded; starting with an empty store.", error);
+  }
 }
 
 export function createDesktopServices(options: CreateDesktopServicesOptions = {}): DesktopServices {
   const now = options.now ?? (() => new Date());
+  const dataDir = options.dataDir ?? resolveDataDir();
   const passphrase =
     options.vaultPassphrase ??
-    process.env.CREATORHUB_VAULT_PASSPHRASE ??
-    crypto.randomUUID();
-  const vault = new LocalCredentialVault(passphrase);
+    resolveVaultPassphrase({ dataDir, safeStorage: options.safeStorage }).passphrase;
+  const vault = new LocalCredentialVault(passphrase, {
+    driver: new FileStorageDriver({ rootDir: dataDir }),
+  });
+  hydrateVaultFromDisk(vault, dataDir);
   const snapshotStore = new SnapshotStore({
     filePath: options.snapshotFilePath ?? path.join(process.cwd(), ".creatorhub", "snapshots.json"),
     now,
@@ -788,15 +971,24 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
   const ledger = new QuotaLedger(options.initialTier ?? "free", options.initialQuota ?? 3);
   const apiKeyStore = new ApiKeyStore();
 
-  const dataDir = options.dataDir ?? resolveDataDir();
   const storage = new FileStorageDriver({ rootDir: dataDir });
   const mcp = new McpClientManager({ vault, requestTimeoutMs: 30_000 });
-  for (const config of readMcpServerConfigs(path.join(dataDir, "mcp-servers.json"))) {
+  let migratedSecrets = false;
+  for (const rawConfig of readMcpServerConfigs(path.join(dataDir, MCP_SERVERS_FILE))) {
     try {
-      mcp.registerServer(config);
+      const { config, extracted } = protectConfigSecrets(rawConfig, vault);
+      if (extracted.length > 0) migratedSecrets = true;
+      mcp.upsertServer(config);
     } catch {
-      console.warn(`Skipping invalid MCP server config: ${config.id}`);
+      console.warn(`Skipping invalid MCP server config: ${rawConfig.id}`);
     }
+  }
+  if (migratedSecrets) {
+    // A legacy file stored raw secrets; scrub it and persist the vault before any other write.
+    persistMcpConfigs(dataDir, mcp.listConfigs());
+    void vault.flush().catch((error: unknown) => {
+      console.warn("Unable to persist migrated MCP credentials.", error);
+    });
   }
   const dependencies: DesktopIpcDependencies = {
     vault,
@@ -806,6 +998,7 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     apiKeyStore,
     now,
     llmClient,
+    dataDir,
   };
   if (options.sessions) dependencies.sessions = options.sessions;
   const draftTransport =
@@ -902,6 +1095,14 @@ interface ElectronModuleLike {
       listener: (event: unknown, payload: unknown) => unknown,
     ): void;
   };
+  clipboard?: { write(data: { text: string; html?: string }): void };
+  dialog?: {
+    showOpenDialog(options: {
+      properties: string[];
+    }): Promise<{ canceled: boolean; filePaths: string[] }>;
+  };
+  shell?: { showItemInFolder(path: string): void };
+  safeStorage?: SafeStorageLike;
 }
 
 function asElectronModule(value: unknown): ElectronModuleLike | null {
@@ -911,6 +1112,16 @@ function asElectronModule(value: unknown): ElectronModuleLike | null {
   if (typeof candidate.BrowserWindow !== "function") return null;
   if (typeof candidate.ipcMain !== "object" || candidate.ipcMain === null) return null;
   return value as ElectronModuleLike;
+}
+
+function isSafeStorageLike(value: unknown): value is SafeStorageLike {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.isEncryptionAvailable === "function" &&
+    typeof candidate.encryptString === "function" &&
+    typeof candidate.decryptString === "function"
+  );
 }
 
 function defaultPreloadPath(): string {
@@ -941,12 +1152,29 @@ export async function launchDesktopApp(
     options.deps ??
     (() => {
       const sessions = createElectronSessionCapture(electron);
-      return createDesktopServices(sessions ? { sessions } : {});
+      const serviceOptions: CreateDesktopServicesOptions = {};
+      if (sessions) serviceOptions.sessions = sessions;
+      if (isSafeStorageLike(electron.safeStorage)) serviceOptions.safeStorage = electron.safeStorage;
+      return createDesktopServices(serviceOptions);
     })();
   const preloadPath = options.preloadPath ?? defaultPreloadPath();
   const rendererPath = options.rendererPath ?? defaultRendererPath();
   if (!deps.captureCardHtml) {
     deps.captureCardHtml = createElectronCardCapture(electron as unknown as ElectronCaptureModule);
+  }
+  if (electron.clipboard) deps.clipboard = electron.clipboard;
+  if (electron.dialog) {
+    const dialog = electron.dialog;
+    deps.chooseDirectory = async () => {
+      const result = await dialog.showOpenDialog({
+        properties: ["openDirectory", "createDirectory"],
+      });
+      return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0]!;
+    };
+  }
+  if (electron.shell) {
+    const shell = electron.shell;
+    deps.revealPath = (target: string) => shell.showItemInFolder(target);
   }
   deps.rendererDir = deps.rendererDir ?? path.dirname(rendererPath);
   const handlers = createIpcHandlers(deps);
