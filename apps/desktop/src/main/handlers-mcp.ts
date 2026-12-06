@@ -1,7 +1,5 @@
-import {
-  parseMcpServersDocument,
-  protectConfigSecrets,
-} from "../../../../packages/core/src/mcp-client/config.ts";
+import { protectConfigSecrets } from "../../../../packages/core/src/mcp-client/config.ts";
+import { parseMcpPaste } from "../../../../packages/core/src/mcp-client/bot-tool-paste.ts";
 import { McpClientError } from "../../../../packages/core/src/mcp-client/errors.ts";
 import { listServerPresets } from "../../../../packages/core/src/mcp-client/server-presets.ts";
 import type {
@@ -58,7 +56,7 @@ export function createMcpHandlers(
       }
       let configs: McpServerConfig[];
       try {
-        configs = parseMcpServersDocument(payload.json);
+        configs = parseMcpPaste(payload.json).configs;
       } catch {
         return fail("MCP_INVALID_JSON");
       }

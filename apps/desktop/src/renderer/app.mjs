@@ -1130,7 +1130,7 @@ async function importMcpJson() {
   const input = byId("mcp-json-input");
   const document = input && typeof input.value === "string" ? input.value.trim() : "";
   if (document.length === 0) {
-    setStatus("mcp-drawer-status", "请粘贴 mcpServers JSON。", "error");
+    setStatus("mcp-drawer-status", "请粘贴 MCP 地址 / npx 命令 / JSONC 或 claude mcp add。", "error");
     return;
   }
   try {

@@ -1,6 +1,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import {
+  DEFAULT_KEYCHAIN_TIMEOUT_MS,
+  readGenericPassword,
+  type KeychainExecFile,
+} from "../../../../packages/core/src/vault/macos-keychain.ts";
 
 export interface SafeStorageLike {
   isEncryptionAvailable(): boolean;
@@ -8,11 +13,21 @@ export interface SafeStorageLike {
   decryptString(value: Buffer): string;
 }
 
+export interface VaultKeychainOptions {
+  enabled?: boolean;
+  service?: string;
+  account?: string;
+  timeoutMs?: number;
+  execFileImpl?: KeychainExecFile;
+}
+
 export interface VaultBootstrapOptions {
   dataDir: string;
   env?: NodeJS.ProcessEnv;
   safeStorage?: SafeStorageLike | null;
   randomUUID?: () => string;
+  platform?: string;
+  keychain?: VaultKeychainOptions;
 }
 
 export interface VaultBootstrapResult {
@@ -21,6 +36,8 @@ export interface VaultBootstrapResult {
 }
 
 export const VAULT_PASSPHRASE_FILE = "vault-passphrase.enc";
+export const VAULT_KEYCHAIN_SERVICE = "com.mediadesk.vault";
+export const VAULT_KEYCHAIN_ACCOUNT = "vault-passphrase";
 
 export function resolveVaultPassphrase(options: VaultBootstrapOptions): VaultBootstrapResult {
   const env = options.env ?? process.env;
@@ -56,4 +73,36 @@ export function resolveVaultPassphrase(options: VaultBootstrapOptions): VaultBoo
   fs.mkdirSync(options.dataDir, { recursive: true });
   fs.writeFileSync(filePath, safeStorage.encryptString(passphrase));
   return { passphrase, persisted: true };
+}
+
+export async function resolveVaultPassphraseAsync(
+  options: VaultBootstrapOptions,
+): Promise<VaultBootstrapResult> {
+  const env = options.env ?? process.env;
+  const fromEnv = env.CREATORHUB_VAULT_PASSPHRASE;
+  if (typeof fromEnv === "string" && fromEnv.length > 0) {
+    return { passphrase: fromEnv, persisted: false };
+  }
+
+  const platform = options.platform ?? process.platform;
+  const keychain = options.keychain;
+  if (platform === "darwin" && keychain?.enabled !== false) {
+    try {
+      const stored = await readGenericPassword({
+        service: keychain?.service ?? VAULT_KEYCHAIN_SERVICE,
+        account: keychain?.account ?? VAULT_KEYCHAIN_ACCOUNT,
+        platform,
+        timeoutMs: keychain?.timeoutMs ?? DEFAULT_KEYCHAIN_TIMEOUT_MS,
+        execFileImpl: keychain?.execFileImpl,
+      });
+      if (typeof stored === "string" && stored.length > 0) {
+        return { passphrase: stored, persisted: true };
+      }
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.warn(`macOS Keychain vault lookup unavailable; continuing with fallback: ${detail}`);
+    }
+  }
+
+  return resolveVaultPassphrase(options);
 }
