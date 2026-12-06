@@ -77,7 +77,7 @@ test("rejects blank api keys and models before any network call", async () => {
     },
   };
   const engine = new BriefingEngine(client);
-  const snapshots = [snap({ platform: "douyin" })];
+  const snapshots = [snap("douyin")];
 
   await assert.rejects(
     engine.generate(snapshots, { apiKey: "   ", model: "gpt-4o-mini" }),
@@ -99,7 +99,7 @@ test("generates a briefing from the stable prompt via the injected client", asyn
     },
   };
   const engine = new BriefingEngine(client, () => new Date("2026-12-06T10:00:00.000Z"));
-  const snapshots = [snap({ platform: "douyin" }), snap({ platform: "x" })];
+  const snapshots = [snap("douyin"), snap("x")];
 
   const result = await engine.generate(snapshots, { apiKey: "sk-test", model: "gpt-4o-mini" });
 

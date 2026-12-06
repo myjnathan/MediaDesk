@@ -1,13 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "[1/3] Running syntax & boundary checks..."
+echo "[1/4] Running syntax, boundary & Anti-Slop checks..."
 npm run lint
 
-echo "[2/3] Running tests..."
+echo "[2/4] Running TypeScript typecheck..."
+if [ -x "./node_modules/.bin/tsc" ]; then
+  npm run typecheck
+elif [ "${CI:-}" = "true" ]; then
+  echo "ERROR: tsc not found in CI environment; run npm ci first." >&2
+  exit 1
+else
+  echo "SKIP: node_modules/.bin/tsc missing locally (run npm install to enable)."
+fi
+
+echo "[3/4] Running tests..."
 npm test
 
-echo "[3/3] Scanning tracked files for accidental secrets..."
+echo "[4/4] Scanning tracked files for accidental secrets..."
 PEM_PREFIX="-----BEGIN "
 SECRET_PATTERN="(${PEM_PREFIX}(RSA |OPENSSH |EC )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|ch_live_[A-Za-z0-9]{16,})"
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then

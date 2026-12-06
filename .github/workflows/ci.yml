@@ -1,4 +1,4 @@
-name: MediaDesk CI
+name: MediaDesk CI/CD
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  verify-ubuntu:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -20,15 +20,43 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "24"
+          cache: npm
 
-      - name: Run local-mirrored verification gate
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run deterministic verification gate (Lint + tsc + Tests + Secret Scan)
         run: |
           chmod +x scripts/verify.sh
           ./scripts/verify.sh
 
-      - name: Verify Gate 0 and methodology anchors exist
+      - name: Verify Gate 0 approved baseline
         run: |
-          test -f AGENTS.md
-          test -f CLAUDE.md
-          test -f .ai/specs/00-prd-outline.md
+          grep -qi "Status: approved" .ai/specs/00-prd-outline.md
+          test -f .ai/specs/01-tech-baseline.md
           test -f apps/desktop/src/renderer/design-tokens.css
+
+  desktop-macos-smoke:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run full verification gate on macOS
+        run: |
+          chmod +x scripts/verify.sh
+          ./scripts/verify.sh
+
+      - name: Verify Electron binary and package manifest
+        run: |
+          npx electron --version
+          npm pack --dry-run

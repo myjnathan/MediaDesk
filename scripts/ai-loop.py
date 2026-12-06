@@ -43,58 +43,57 @@ class Workstream:
 
 DEFAULT_WORKSTREAMS: tuple[Workstream, ...] = (
     Workstream(
-        slug="adapters-and-briefing",
-        title="8平台适配器、本地快照存储与每日AI简报引擎",
+        slug="slice-1-macos-shell",
+        title="macOS 极简双栏桌面壳、并发子代理协调器与本地持久化",
         goal=(
-            "Implement concrete TypeScript modules under apps/desktop/src/adapters/ for all 8 platforms "
-            "(douyin, xiaohongshu, wechat-mp, wechat-channels, woshipm, sspai, uisdc, x) with unified "
-            "BasePlatformAdapter, Electron BrowserWindow login metadata, deterministic fixture parsers, "
-            "local snapshot store (apps/desktop/src/core/snapshot-store.ts), and BYOK Daily AI Briefing engine "
-            "(apps/desktop/src/core/briefing-engine.ts) with full node:test coverage."
+            "Implement the approved Gate 0 2-pane macOS desktop architecture (00-prd-outline.md & 01-tech-baseline.md): "
+            "(1) Left AI chat pane + collapsible subagent status strip + Right ambient viewport with 4 creator-domain tabs "
+            "(今日 | 工坊 | 排期 | 账号) styled strictly with apps/desktop/src/renderer/design-tokens.css (Apple Blue #0095ff / #007aff and Graphite, zero orange); "
+            "(2) In-process SubagentCoordinator (apps/desktop/src/core/subagent-coordinator.ts) with real-time IPC status updates; "
+            "(3) Atomic local encrypted persistence under app userData / MEDIADESK_DATA_DIR for vault, drafts, schedule, and STYLE.md."
         ),
         scope_notes=(
-            "STRICT BOUNDARY: files under apps/desktop/src/adapters/* MUST NEVER import or reference 'billing' "
-            "(enforced by scripts/check-erasable.mjs). Keep all TypeScript syntax erasable for Node 24 native execution "
-            "(no enum, no constructor parameter properties, use .ts import extensions). Preserve existing tests."
+            "Follow .ai/specs/00-prd-outline.md and .ai/specs/01-tech-baseline.md. "
+            "No banned orange hex colors (#d94e28, #f97316, #ea580c). Keep erasable TypeScript syntax and Laziness Protocol."
         ),
     ),
     Workstream(
-        slug="billing-and-open-api",
-        title="商业化License后端、API Key管理、MCP网关与Webhook",
+        slug="slice-2-free-open-api",
+        title="开放接口全免费对齐与可选省心托管模式",
         goal=(
-            "Extend apps/desktop/src/billing/, apps/desktop/src/api-server/local-api.ts, and "
-            "apps/license-server/src/server.ts to support: "
-            "(1) API Key CRUD endpoints (POST/GET masked/DELETE) on 127.0.0.1 local-api; "
-            "(2) POST /v1/sync endpoint reserving quota with rollback on adapter failure; "
-            "(3) POST /mcp JSON-RPC 2.0 endpoint exposing list_platforms, get_account_metrics, generate_daily_briefing "
-            "behind Bearer API key auth and quota ledger; "
-            "(4) HMAC-SHA256 signed Webhook dispatcher; "
-            "(5) license-server endpoints POST /v1/licenses/issue, POST /v1/webhooks/payment (idempotent activation), "
-            "and POST /v1/licenses/verify. Add comprehensive node:test integration tests."
+            "Align billing & local-api with Open-Core policy in 00-prd-outline.md: "
+            "(1) Local sync, BYOK briefing, draft creation, REST API (127.0.0.1), MCP, and Webhook work 100% free with zero paywall blocks; "
+            "(2) Hosted Pro tier acts strictly as an optional managed-LLM/cloud-convenience pack; "
+            "(3) Update tests and IPC handlers so Free users are never blocked from BYOK or local open API endpoints."
         ),
         scope_notes=(
-            "API keys must be stored as SHA-256 hashes (prefix + hash only). Never log raw cookies, API keys, or secrets. "
-            "Keep all TypeScript syntax erasable for Node 24 native execution."
+            "Preserve existing SHA-256 API key security and loopback-only binding. Update tests cleanly with zero slop."
         ),
     ),
     Workstream(
-        slug="electron-desktop-app",
-        title="独立Electron桌面客户端主进程、Preload桥接与UI面板",
+        slug="slice-3-card-renderer-and-guardrail",
+        title="Draft-First 推入草稿箱、3:4 卡片与公众号渲染、左聊右改与合规预检",
         goal=(
-            "Complete the standalone Electron desktop client under apps/desktop/src/main/index.ts, "
-            "apps/desktop/src/preload/index.ts, and apps/desktop/src/renderer/ (index.html, styles.css, app.mjs): "
-            "(1) Electron BrowserWindow launcher with contextIsolation: true, nodeIntegration: false, sandbox: true, "
-            "plus dynamic import('electron') so pure Node unit tests run without Electron binary/display; "
-            "(2) Typed IPC router (createIpcHandlers) connecting platforms list/sync, LocalCredentialVault, "
-            "BriefingEngine, QuotaLedger/license activation, and ApiKeyStore; "
-            "(3) Clean desktop UI for the 8 creator platforms, QR login trigger, daily AI briefing, billing/quota status, "
-            "BYOK LLM config, and local Open API/MCP key management; "
-            "(4) Headless unit tests (tests/electron-ipc.test.ts) validating IPC handlers, preload contract, and renderer assets."
+            "Implement v1.0 creator studio & safety features: "
+            "(1) Draft-First default push-to-drafts flow (never auto-publish WeChat MP / Xiaohongshu / Douyin); "
+            "(2) Markdown -> Xiaohongshu 3:4 PNG card HTML/offscreen renderer (apple/paper/ink themes) and WeChat rich-text theme converter; "
+            "(3) Context-bound Left-Chat-Right-Edit with undo stack + STYLE.md injection; "
+            "(4) Pre-flight Guardrail subagent checking sensitive words, external link rules, char limits, and 3:4 aspect ratio."
         ),
         scope_notes=(
-            "Ensure importing apps/desktop/src/main/index.ts inside node --test works without crashing when Electron GUI "
-            "is unavailable (guard app.whenReady / BrowserWindow with lazy or optional Electron import). "
-            "Keep all TypeScript syntax erasable for Node 24 native execution."
+            "All renderer colors must come from design-tokens.css. Include deterministic unit tests for renderer, undo stack, STYLE.md, and guardrail."
+        ),
+    ),
+    Workstream(
+        slug="slice-4-live-adapters-batch1",
+        title="X、抖音、小红书、微信公众号真机扫码/OAuth 会话与适配器对接",
+        goal=(
+            "Implement Electron BrowserWindow session capture (persist:mediadesk-<platform>) and live metric + push-to-drafts adapters "
+            "for the 4 v1.0 primary platforms: X, Douyin, Xiaohongshu, and WeChat Official Accounts, with sanitized fixture recording and "
+            "explicit human-in-the-loop pause on any CAPTCHA/QR verification."
+        ),
+        scope_notes=(
+            "STRICT BOUNDARY: apps/desktop/src/adapters/* MUST NEVER import billing. Never bypass anti-bot/CAPTCHA checks; surface manual login window cleanly."
         ),
     ),
 )
@@ -207,25 +206,45 @@ def ensure_worktree(repo_root: Path, slug: str, *, dry_run: bool) -> Path:
     wt_path = repo_root.parent / f"wt-{repo_root.name}-{slug}"
     if dry_run:
         return wt_path
-    if wt_path.is_dir():
+    if not wt_path.is_dir():
+        pai_wt = shutil.which("pai-wt") or str(PAI_ROOT / "bin" / "pai-wt")
+        branch_exists = subprocess.run(
+            ["git", "-C", str(repo_root), "show-ref", "--verify", "--quiet", f"refs/heads/feat/{slug}"]
+        ).returncode == 0
+        cmd = [pai_wt, "new", slug, "--repo", str(repo_root)]
+        if branch_exists:
+            cmd.append("--existing")
+        run_cmd(cmd, cwd=repo_root, capture=False)
+    else:
         print(f"[worktree] reusing existing worktree: {wt_path}")
-        return wt_path
-    pai_wt = shutil.which("pai-wt") or str(PAI_ROOT / "bin" / "pai-wt")
-    branch_exists = subprocess.run(
-        ["git", "-C", str(repo_root), "show-ref", "--verify", "--quiet", f"refs/heads/feat/{slug}"]
-    ).returncode == 0
-    cmd = [pai_wt, "new", slug, "--repo", str(repo_root)]
-    if branch_exists:
-        cmd.append("--existing")
-    run_cmd(cmd, cwd=repo_root, capture=False)
+    nm_src = repo_root / "node_modules"
+    nm_dst = wt_path / "node_modules"
+    if nm_src.is_dir() and not nm_dst.exists():
+        os.symlink(nm_src, nm_dst)
     return wt_path
 
 
 def cleanup_worktree(repo_root: Path, slug: str, *, dry_run: bool) -> None:
     if dry_run:
         return
+    wt_path = repo_root.parent / f"wt-{repo_root.name}-{slug}"
+    nm_dst = wt_path / "node_modules"
+    if nm_dst.is_symlink():
+        nm_dst.unlink()
     pai_wt = shutil.which("pai-wt") or str(PAI_ROOT / "bin" / "pai-wt")
     run_cmd([pai_wt, "rm", slug, "--repo", str(repo_root), "--delete-branch"], cwd=repo_root, capture=False)
+
+
+def verify_gate0_approved(repo_root: Path) -> None:
+    prd = repo_root / ".ai" / "specs" / "00-prd-outline.md"
+    tech = repo_root / ".ai" / "specs" / "01-tech-baseline.md"
+    if not prd.is_file() or not tech.is_file():
+        raise RuntimeError("Gate 0 check failed: .ai/specs/00-prd-outline.md and 01-tech-baseline.md must exist.")
+    prd_text = prd.read_text(encoding="utf-8")
+    if "Status: approved" not in prd_text:
+        raise RuntimeError(
+            "Gate 0 check failed: .ai/specs/00-prd-outline.md is not marked 'Status: approved'. Complete Gate 0 first."
+        )
 
 
 def already_merged(repo_root: Path, slug: str) -> bool:
@@ -470,6 +489,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--interactive-gates", action="store_true", help="Pause for human confirmation at Gate 1 and Gate 2")
     parser.add_argument("--no-merge", action="store_true", help="Leave verified worktree branch unmerged for manual Gate 2")
     parser.add_argument("--force-rerun", action="store_true", help="Do not skip workstreams marked completed")
+    parser.add_argument("--allow-unapproved-gate0", action="store_true", help="Bypass Gate 0 approval check (not recommended)")
     parser.add_argument("--dry-run", action="store_true", help="Log planned Claude Code invocations without executing")
     return parser.parse_args(argv)
 
@@ -477,6 +497,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     repo_root = Path(__file__).resolve().parent.parent
+    if not args.allow_unapproved_gate0:
+        verify_gate0_approved(repo_root)
     run_stamp = datetime.now(TZ_CN).strftime("%Y%m%d-%H%M%S")
     run_dir = repo_root / ".ai" / "runs" / run_stamp
     run_dir.mkdir(parents=True, exist_ok=True)

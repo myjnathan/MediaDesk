@@ -36,8 +36,9 @@ function handlerFor(handlers: IpcHandlers, channel: string): Handler {
 }
 
 function expectOk<T>(result: IpcResult<unknown>): T {
-  assert.equal(result.ok, true, `expected ok, got ${JSON.stringify(result)}`);
-  if (!result.ok) throw new Error(result.error.code);
+  if (!result.ok) {
+    assert.fail(`expected ok, got ${JSON.stringify(result)}`);
+  }
   return result.data as T;
 }
 
