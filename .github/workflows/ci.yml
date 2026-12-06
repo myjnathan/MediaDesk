@@ -56,9 +56,10 @@ jobs:
           chmod +x scripts/verify.sh
           ./scripts/verify.sh
 
-      - name: Verify Electron binary and package manifest
+      - name: Verify Electron binary, desktop build, and unsigned package dir
         run: |
           npx electron --version
+          npm run dist:dir
           npm pack --dry-run
 
   verify-windows:

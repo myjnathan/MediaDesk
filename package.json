@@ -1,18 +1,26 @@
 {
   "name": "creatorhub-desktop",
   "version": "0.1.0",
+  "author": "Nathan",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "description": "Standalone multi-platform creator management desktop client with local encrypted vault, quota billing, and local open API.",
-  "main": "dist/apps/desktop/src/main/index.js",
+  "main": "dist/desktop/main/index.mjs",
   "scripts": {
     "test": "node --test tests/*.test.ts",
-    "lint": "node --check scripts/check-erasable.mjs && node scripts/check-erasable.mjs",
+    "lint": "node --check scripts/check-erasable.mjs && node --check scripts/build-desktop.mjs && node scripts/check-erasable.mjs",
     "typecheck": "tsc --noEmit",
+    "build": "node scripts/build-desktop.mjs",
+    "dist:dir": "npm run build && electron-builder --dir -c.mac.identity=null",
+    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:win": "npm run build && electron-builder --win",
     "dev:license-server": "node apps/license-server/src/server.ts"
   },
   "devDependencies": {
     "electron": "^35.0.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
     "typescript": "^5.8.0"
   }
 }

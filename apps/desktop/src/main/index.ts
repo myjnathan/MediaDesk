@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AccountMetricSnapshot, PlatformId } from "../adapters/platforms.ts";
@@ -510,6 +511,8 @@ function asElectronModule(value: unknown): ElectronModuleLike | null {
 }
 
 function defaultPreloadPath(): string {
+  const cjsPath = fileURLToPath(new URL("../preload/index.cjs", import.meta.url));
+  if (fs.existsSync(cjsPath)) return cjsPath;
   return fileURLToPath(new URL("../preload/index.js", import.meta.url));
 }
 

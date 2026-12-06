@@ -14,10 +14,20 @@ else
   echo "SKIP: node_modules/.bin/tsc missing locally (run npm install to enable)."
 fi
 
-echo "[3/4] Running tests..."
+echo "[3/5] Running tests..."
 npm test
 
-echo "[4/4] Scanning tracked files for accidental secrets..."
+echo "[4/5] Building Electron and package bundles..."
+if [ -d "./node_modules/esbuild" ]; then
+  npm run build
+elif [ "${CI:-}" = "true" ]; then
+  echo "ERROR: esbuild not found in CI environment; run npm ci first." >&2
+  exit 1
+else
+  echo "SKIP: node_modules/esbuild missing locally (run npm install to enable)."
+fi
+
+echo "[5/5] Scanning tracked files for accidental secrets..."
 PEM_PREFIX="-----BEGIN "
 SECRET_PATTERN="(${PEM_PREFIX}(RSA |OPENSSH |EC )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|ch_live_[A-Za-z0-9]{16,})"
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
