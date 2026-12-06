@@ -9,6 +9,13 @@ import { ApiKeyStore, createLocalApiServer } from "../api-server/local-api.ts";
 import { LocalCredentialVault } from "../vault/credential-vault.ts";
 import { SnapshotStore } from "../core/snapshot-store.ts";
 import {
+  FileStorageDriver,
+  resolveDataDir,
+} from "../../../../packages/core/src/storage/storage-driver.ts";
+import type { StorageDriver } from "../../../../packages/core/src/storage/storage-driver.ts";
+import { McpClientManager } from "../../../../packages/core/src/mcp-client/manager.ts";
+import { MediaDeskRuntime } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
+import {
   BriefingConfigError,
   BriefingEngine,
   MissingApiKeyError,
@@ -122,7 +129,11 @@ export interface DesktopIpcDependencies {
   now?: () => Date;
 }
 
-export type DesktopServices = DesktopIpcDependencies;
+export interface DesktopServices extends DesktopIpcDependencies {
+  storage: StorageDriver;
+  mcp: McpClientManager;
+  runtime: MediaDeskRuntime;
+}
 
 export type IpcHandlers = {
   [C in IpcChannel]: (payload: unknown) => Promise<IpcResult<unknown>>;
@@ -391,6 +402,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
 export interface CreateDesktopServicesOptions {
   vaultPassphrase?: string;
   snapshotFilePath?: string;
+  dataDir?: string;
   licenseSecret?: string;
   now?: () => Date;
   llmClient?: LlmClient;
@@ -413,7 +425,10 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
   const ledger = new QuotaLedger(options.initialTier ?? "free", options.initialQuota ?? 3);
   const apiKeyStore = new ApiKeyStore();
 
-  const services: DesktopServices = {
+  const dataDir = options.dataDir ?? resolveDataDir();
+  const storage = new FileStorageDriver({ rootDir: dataDir });
+  const mcp = new McpClientManager({ vault, requestTimeoutMs: 30_000 });
+  const dependencies: DesktopIpcDependencies = {
     vault,
     snapshotStore,
     briefingEngine,
@@ -421,6 +436,22 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     apiKeyStore,
     now,
   };
+  const runtime = new MediaDeskRuntime({
+    storage,
+    vault,
+    mcp,
+    now,
+    syncPlatforms: async (platforms) => {
+      const ids = (
+        platforms && platforms.length > 0
+          ? platforms
+          : SUPPORTED_PLATFORMS.map((p) => p.id)
+      ) as PlatformId[];
+      return runDefaultSync(dependencies, ids);
+    },
+  });
+
+  const services: DesktopServices = { ...dependencies, storage, mcp, runtime };
 
   const licenseSecret = options.licenseSecret ?? process.env.CREATORHUB_LICENSE_SECRET;
   if (typeof licenseSecret === "string" && licenseSecret.length > 0) {

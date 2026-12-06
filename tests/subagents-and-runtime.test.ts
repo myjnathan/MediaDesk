@@ -1,0 +1,271 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  SubagentCoordinator,
+  SubagentError,
+} from "../packages/core/src/subagents/subagent-coordinator.ts";
+import {
+  MediaDeskRuntime,
+  MediaDeskRuntimeError,
+} from "../packages/core/src/facade/media-desk-runtime.ts";
+import { MemoryStorageDriver } from "../packages/core/src/storage/storage-driver.ts";
+import { LocalCredentialVault } from "../packages/core/src/vault/credential-vault.ts";
+import type {
+  McpContentSource,
+  McpDraft,
+  McpDraftRequest,
+} from "../packages/core/src/mcp-client/index.ts";
+
+const NOW = new Date("2026-12-06T12:00:00.000Z");
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolveFn: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((resolve) => {
+    resolveFn = resolve;
+  });
+  return { promise, resolve: resolveFn };
+}
+
+test("coordinator runs a subagent and emits queued/running/succeeded states", async () => {
+  const coordinator = new SubagentCoordinator({ now: () => NOW });
+  coordinator.register("echo", async (input) => input);
+  const states: string[] = [];
+  coordinator.on("state", (record) => {
+    states.push(record.state);
+  });
+
+  const handle = coordinator.submit("echo", { ok: true });
+  const record = await handle.done;
+
+  assert.equal(record.id, handle.id);
+  assert.equal(record.type, "echo");
+  assert.equal(record.state, "succeeded");
+  assert.deepEqual(record.result, { ok: true });
+  assert.equal(record.createdAt, NOW.toISOString());
+  assert.equal(record.startedAt, NOW.toISOString());
+  assert.equal(record.finishedAt, NOW.toISOString());
+  assert.deepEqual(states, ["queued", "running", "succeeded"]);
+  assert.equal(coordinator.get(handle.id)?.state, "succeeded");
+  assert.equal(coordinator.list().length, 1);
+  await coordinator.close();
+});
+
+test("coordinator enforces maxConcurrent and queues the rest", async () => {
+  const gate = deferred<void>();
+  const started = deferred<void>();
+  let invocations = 0;
+  const coordinator = new SubagentCoordinator({ now: () => NOW, maxConcurrent: 1 });
+  coordinator.register("gated", async (input) => {
+    invocations += 1;
+    started.resolve();
+    await gate.promise;
+    return input;
+  });
+
+  const first = coordinator.submit("gated", "a");
+  await started.promise;
+  const second = coordinator.submit("gated", "b");
+
+  assert.equal(coordinator.get(first.id)?.state, "running");
+  assert.equal(coordinator.get(second.id)?.state, "queued");
+  assert.equal(invocations, 1);
+
+  gate.resolve();
+  const [firstRecord, secondRecord] = await Promise.all([first.done, second.done]);
+  assert.equal(firstRecord.state, "succeeded");
+  assert.equal(secondRecord.state, "succeeded");
+  assert.equal(invocations, 2);
+  await coordinator.close();
+});
+
+test("coordinator records failures and reports progress without rejecting done", async () => {
+  const coordinator = new SubagentCoordinator({ now: () => NOW });
+  coordinator.register("fail", async () => {
+    throw new Error("handler boom");
+  });
+  coordinator.register("progress", async (_input, context) => {
+    context.emit("phase-1");
+    context.emit("phase-2");
+    return "done";
+  });
+
+  const failed = await coordinator.submit("fail").done;
+  assert.equal(failed.state, "failed");
+  assert.equal(failed.error, "handler boom");
+
+  const messages: string[] = [];
+  coordinator.on("progress", (_record, message) => {
+    if (message) messages.push(message);
+  });
+  const handle = coordinator.submit("progress");
+  const finished = await handle.done;
+  assert.deepEqual(finished.progress, ["phase-1", "phase-2"]);
+  assert.deepEqual(messages, ["phase-1", "phase-2"]);
+  assert.equal(finished.result, "done");
+  await coordinator.close();
+});
+
+test("coordinator cancels queued and running subagents", async () => {
+  const gate = deferred<void>();
+  const started = deferred<void>();
+  let aborted = false;
+  const coordinator = new SubagentCoordinator({ now: () => NOW, maxConcurrent: 1 });
+  coordinator.register("slow", async (_input, context) => {
+    started.resolve();
+    await gate.promise;
+    return "released";
+  });
+  coordinator.register("abortable", async (_input, context) => {
+    context.signal.addEventListener("abort", () => {
+      aborted = true;
+    });
+    started.resolve();
+    await new Promise<void>((resolve) => context.signal.addEventListener("abort", () => resolve()));
+    throw new Error("aborted by signal");
+  });
+
+  const running = coordinator.submit("slow", null);
+  await started.promise;
+  const queued = coordinator.submit("slow", null);
+  assert.equal(coordinator.cancel(queued.id), true);
+  assert.equal((await queued.done).state, "cancelled");
+
+  gate.resolve();
+  assert.equal((await running.done).state, "succeeded");
+
+  const abortStarted = deferred<void>();
+  started.promise.then(() => abortStarted.resolve());
+  const abortable = coordinator.submit("abortable", null);
+  await abortStarted.promise;
+  assert.equal(coordinator.cancel(abortable.id), true);
+  const cancelled = await abortable.done;
+  assert.equal(cancelled.state, "cancelled");
+  assert.equal(aborted, true);
+  assert.equal(coordinator.cancel(abortable.id), false);
+  await coordinator.close();
+});
+
+test("coordinator rejects unknown types and duplicate registration", async () => {
+  const coordinator = new SubagentCoordinator();
+  assert.throws(() => coordinator.submit("missing"), SubagentError);
+  coordinator.register("once", async () => undefined);
+  assert.throws(() => coordinator.register("once", async () => undefined), SubagentError);
+  await coordinator.close();
+});
+
+function fakeMcp(draft: McpDraft): McpContentSource {
+  return {
+    listServers: () => [],
+    fetchDocumentAsDraft: async (input: McpDraftRequest): Promise<McpDraft> => ({
+      ...draft,
+      serverId: input.serverId,
+      sourceDocumentId: input.documentId,
+    }),
+  };
+}
+
+test("runtime persists briefings, drafts, snapshots, and subagent results", async () => {
+  const storage = new MemoryStorageDriver();
+  const vault = new LocalCredentialVault("runtime-passphrase");
+  const source = fakeMcp({
+    id: "notion:page-1",
+    serverId: "notion",
+    source: "notion",
+    sourceDocumentId: "page-1",
+    title: "Imported",
+    markdown: "# Imported",
+    fetchedAt: NOW.toISOString(),
+  });
+  const runtime = await MediaDeskRuntime.create({
+    storage,
+    vault,
+    mcp: source,
+    now: () => NOW,
+    generateBriefing: async () => ({
+      status: "generated",
+      generatedAt: NOW.toISOString(),
+      summary: "今日简报",
+      model: "gpt-test",
+      sourceCount: 2,
+    }),
+    syncPlatforms: async (platforms) =>
+      (platforms ?? []).map((platform) => ({
+        platform,
+        accountName: `${platform}-account`,
+        followers: 1,
+        viewsLast7d: 2,
+        syncedAt: NOW.toISOString(),
+      })),
+  });
+
+  const briefing = await runtime.generateBriefing();
+  assert.ok(briefing.id.startsWith("brief_"));
+  assert.equal(briefing.summary, "今日简报");
+  assert.equal((await runtime.listBriefings()).length, 1);
+  assert.equal((await runtime.latestBriefing())?.id, briefing.id);
+
+  const snapshots = await runtime.syncPlatforms(["x", "douyin"]);
+  assert.equal(snapshots.length, 2);
+  assert.equal((await runtime.listSnapshots()).length, 2);
+
+  const draft = await runtime.importMcpDraft({ serverId: "notion", documentId: "page-1" });
+  assert.ok(draft.id.startsWith("draft_"));
+  assert.equal(draft.title, "Imported");
+  assert.equal(draft.status, "draft");
+  assert.equal((await runtime.listDrafts()).length, 1);
+
+  const pushed = await runtime.pushDraft(draft.id);
+  assert.equal(pushed.status, "pushed");
+  assert.equal((await runtime.listDrafts())[0].status, "pushed");
+
+  runtime.subagents.register("echo", async (input) => input);
+  assert.deepEqual(await runtime.runSubagent("echo", { value: 7 }), { value: 7 });
+  const records = await runtime.listSubagents();
+  assert.equal(records.length, 1);
+  assert.equal(records[0].state, "succeeded");
+
+  const started = await runtime.startSubagent("echo", "again");
+  assert.equal(started.type, "echo");
+  assert.ok(["queued", "running", "succeeded"].includes(started.state));
+
+  const reopened = await MediaDeskRuntime.create({ storage, vault, now: () => NOW });
+  assert.equal((await reopened.listDrafts())[0].status, "pushed");
+  assert.equal((await reopened.listBriefings()).length, 1);
+  assert.equal((await reopened.listSnapshots()).length, 2);
+
+  await reopened.close();
+  await runtime.close();
+});
+
+test("runtime reports unconfigured capabilities and missing drafts", async () => {
+  const runtime = await MediaDeskRuntime.create({
+    storage: new MemoryStorageDriver(),
+    vault: new LocalCredentialVault("runtime-passphrase"),
+    now: () => NOW,
+  });
+
+  await assert.rejects(runtime.generateBriefing(), (error: unknown) => {
+    assert.ok(error instanceof MediaDeskRuntimeError);
+    assert.equal(error.code, "briefing_not_configured");
+    return true;
+  });
+  await assert.rejects(runtime.syncPlatforms(["x"]), (error: unknown) => {
+    assert.ok(error instanceof MediaDeskRuntimeError);
+    assert.equal(error.code, "sync_not_configured");
+    return true;
+  });
+  await assert.rejects(
+    runtime.importMcpDraft({ serverId: "notion", documentId: "x" }),
+    (error: unknown) => {
+      assert.ok(error instanceof MediaDeskRuntimeError);
+      assert.equal(error.code, "mcp_not_configured");
+      return true;
+    },
+  );
+  await assert.rejects(runtime.pushDraft("missing"), (error: unknown) => {
+    assert.ok(error instanceof MediaDeskRuntimeError);
+    assert.equal(error.code, "draft_not_found");
+    return true;
+  });
+  await runtime.close();
+});
