@@ -20,6 +20,12 @@ import {
   renderGuardrailReport,
   renderSessionGrid,
   sessionNeedsHuman,
+  buildScheduleWeek,
+  renderScheduleWeek,
+  renderScheduleList,
+  renderDraftBatchResults,
+  scheduleCatchUpSummary,
+  syncScheduleEmptyState,
 } from "./ui-state.mjs";
 
 const ERROR_TEXT = {
@@ -48,6 +54,10 @@ const ERROR_TEXT = {
   SESSION_EXPIRED: "平台会话已过期，请重新登录。",
   HUMAN_ACTION_REQUIRED: "需要人工验证，请在登录窗口完成验证。",
   DRAFT_UNSUPPORTED: "该平台暂不支持草稿箱推送。",
+  SCHEDULE_NOT_FOUND: "排期不存在或已删除。",
+  SCHEDULE_INVALID: "排期参数不合法，请检查后重试。",
+  TWEET_EMPTY: "推文清洗后为空，无法复制。",
+  COMPOSER_UNAVAILABLE: "当前环境无法打开 X 发帖页。",
 };
 
 const FALLBACK_TEXT = "操作失败，请稍后重试。";
@@ -65,6 +75,10 @@ let selectedPresetId = null;
 let styleDirty = false;
 let editorCanUndo = false;
 let editorCanRedo = false;
+let scheduleItems = [];
+let scheduleScan = null;
+let scheduleView = "week";
+let scheduleAnchor = new Date().toISOString();
 const repliedSubagents = new Set();
 
 function byId(id) {
@@ -137,6 +151,7 @@ function selectTab(tab) {
   state = setActiveTab(state, tab);
   renderTabs();
   syncSessionPolling();
+  if (state.activeTab === "schedule") void loadSchedule();
 }
 
 function wireTabs() {
@@ -459,12 +474,214 @@ function wireEditor() {
 
 function renderSchedule() {
   const snapshot = snapshotOf();
-  const drafts = snapshot && Array.isArray(snapshot.drafts) ? snapshot.drafts.length : 0;
+  const drafts = snapshot && Array.isArray(snapshot.drafts) ? snapshot.drafts : [];
   const subagents = snapshot && Array.isArray(snapshot.subagents) ? snapshot.subagents.length : 0;
   const draftCount = byId("schedule-draft-count");
   const subagentCount = byId("schedule-subagent-count");
-  if (draftCount) draftCount.textContent = `草稿 ${drafts} 篇`;
+  if (draftCount) draftCount.textContent = `草稿 ${drafts.length} 篇`;
   if (subagentCount) subagentCount.textContent = `子代理 ${subagents} 个`;
+  renderScheduleDraftOptions(drafts);
+}
+
+function renderScheduleDraftOptions(drafts) {
+  const select = byId("schedule-draft");
+  if (!select) return;
+  const previous = typeof select.value === "string" ? select.value : "";
+  select.replaceChildren();
+  if (drafts.length === 0) {
+    const option = element("option", "", "暂无草稿");
+    option.value = "";
+    option.disabled = true;
+    select.append(option);
+    return;
+  }
+  for (const draft of drafts) {
+    const option = element("option", "", draft.title || "未命名");
+    option.value = draft.id;
+    select.append(option);
+  }
+  if (drafts.some((draft) => draft.id === previous)) select.value = previous;
+}
+
+function enrichScheduleItems() {
+  const drafts = draftsOf();
+  return scheduleItems.map((item) => {
+    const draft = drafts.find((entry) => entry.id === item.draftId);
+    return {
+      ...item,
+      title: draft && typeof draft.title === "string" ? draft.title : "",
+    };
+  });
+}
+
+function renderScheduleCatchup() {
+  const banner = byId("schedule-catchup");
+  if (!banner) return;
+  const scan = scheduleScan && typeof scheduleScan === "object" ? scheduleScan : {};
+  const derived = scheduleCatchUpSummary(scheduleItems, new Date().toISOString());
+  const count = Math.max(Number(scan.catchUpCount) || 0, derived.count);
+  banner.hidden = count <= 0;
+  banner.textContent =
+    count > 0
+      ? scan.message || derived.message || `您有 ${count} 条定时创作计划已到时间`
+      : "";
+}
+
+function renderScheduleViews() {
+  const weekButton = byId("btn-schedule-view-week");
+  const listButton = byId("btn-schedule-view-list");
+  const weekView = byId("schedule-week-view");
+  const listView = byId("schedule-list-view");
+  const showWeek = scheduleView === "week";
+  if (weekButton) weekButton.setAttribute("aria-pressed", showWeek ? "true" : "false");
+  if (listButton) listButton.setAttribute("aria-pressed", showWeek ? "false" : "true");
+  if (weekView) weekView.hidden = !showWeek;
+  if (listView) listView.hidden = showWeek;
+
+  const items = enrichScheduleItems();
+  const week = buildScheduleWeek(scheduleAnchor, items);
+  const label = byId("schedule-week-label");
+  if (label) label.textContent = week.label;
+  const grid = byId("schedule-week-grid");
+  if (grid) renderScheduleWeek(document, grid, week);
+  const list = byId("schedule-list");
+  if (list) renderScheduleList(document, list, items);
+  syncScheduleEmptyState(byId("schedule-empty"), scheduleItems);
+  renderScheduleCatchup();
+}
+
+async function loadSchedule() {
+  try {
+    const data = await call("schedule:list");
+    scheduleItems = data && Array.isArray(data.items) ? data.items : [];
+    scheduleScan = data && data.scan && typeof data.scan === "object" ? data.scan : null;
+    renderScheduleViews();
+  } catch (error) {
+    setStatus("schedule-status-line", errorText(error), "error");
+  }
+}
+
+function selectedValue(id) {
+  const node = byId(id);
+  return node && typeof node.value === "string" ? node.value : "";
+}
+
+function shiftScheduleWeek(days) {
+  const parsed = new Date(scheduleAnchor);
+  const base = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  scheduleAnchor = new Date(base.getFullYear(), base.getMonth(), base.getDate() + days).toISOString();
+  renderScheduleViews();
+}
+
+async function createSchedule(event) {
+  if (event) event.preventDefault();
+  const draftId = selectedValue("schedule-draft");
+  if (!draftId) {
+    setStatus("schedule-status-line", "请先选择草稿。", "error");
+    return;
+  }
+  const raw = selectedValue("schedule-planned-at");
+  if (raw.length === 0) {
+    setStatus("schedule-status-line", "请选择计划时间。", "error");
+    return;
+  }
+  const plannedAt = new Date(raw);
+  if (Number.isNaN(plannedAt.getTime())) {
+    setStatus("schedule-status-line", "计划时间不合法。", "error");
+    return;
+  }
+  await submitScheduleCreate({
+    draftId,
+    platform: selectedValue("schedule-platform") || "wechat-mp",
+    plannedAt: plannedAt.toISOString(),
+  });
+}
+
+async function saveScheduleDraft() {
+  const draftId = selectedValue("schedule-draft");
+  if (!draftId) {
+    setStatus("schedule-status-line", "请先选择草稿。", "error");
+    return;
+  }
+  await submitScheduleCreate({
+    draftId,
+    platform: selectedValue("schedule-platform") || "wechat-mp",
+    plannedAt: null,
+  });
+}
+
+async function submitScheduleCreate(payload) {
+  try {
+    await call("schedule:create", payload);
+    setStatus(
+      "schedule-status-line",
+      payload.plannedAt ? "已创建定时排期（仅提醒，不自动发布）。" : "已保存为排期草稿。",
+      "ok",
+    );
+    await loadSchedule();
+  } catch (error) {
+    setStatus("schedule-status-line", errorText(error), "error");
+  }
+}
+
+async function handleScheduleAction(event) {
+  const target = event && event.target;
+  const button =
+    target && typeof target.closest === "function" ? target.closest("button[data-action]") : null;
+  if (!button) return;
+  const id = button.dataset.scheduleId;
+  if (!id) return;
+  try {
+    if (button.dataset.action === "complete") {
+      await call("schedule:complete", { id });
+      setStatus("schedule-status-line", "已标记完成。", "ok");
+    } else if (button.dataset.action === "reschedule") {
+      const input =
+        button.parentElement && typeof button.parentElement.querySelector === "function"
+          ? button.parentElement.querySelector("input.schedule-reschedule-input")
+          : null;
+      const raw = input && typeof input.value === "string" ? input.value : "";
+      const plannedAt = raw.length > 0 ? new Date(raw) : null;
+      if (!plannedAt || Number.isNaN(plannedAt.getTime())) {
+        setStatus("schedule-status-line", "请选择改期时间。", "error");
+        return;
+      }
+      await call("schedule:reschedule", { id, plannedAt: plannedAt.toISOString() });
+      setStatus("schedule-status-line", "已更新计划时间。", "ok");
+    } else {
+      return;
+    }
+    await loadSchedule();
+  } catch (error) {
+    setStatus("schedule-status-line", errorText(error), "error");
+  }
+}
+
+function wireSchedule() {
+  const weekButton = byId("btn-schedule-view-week");
+  const listButton = byId("btn-schedule-view-list");
+  const prev = byId("btn-schedule-prev-week");
+  const next = byId("btn-schedule-next-week");
+  const form = byId("schedule-create-form");
+  const saveDraft = byId("btn-schedule-save-draft");
+  const list = byId("schedule-list");
+  if (weekButton) {
+    weekButton.addEventListener("click", () => {
+      scheduleView = "week";
+      renderScheduleViews();
+    });
+  }
+  if (listButton) {
+    listButton.addEventListener("click", () => {
+      scheduleView = "list";
+      renderScheduleViews();
+    });
+  }
+  if (prev) prev.addEventListener("click", () => shiftScheduleWeek(-7));
+  if (next) next.addEventListener("click", () => shiftScheduleWeek(7));
+  if (form) form.addEventListener("submit", (event) => void createSchedule(event));
+  if (saveDraft) saveDraft.addEventListener("click", () => void saveScheduleDraft());
+  if (list) list.addEventListener("click", (event) => void handleScheduleAction(event));
 }
 
 function appendBubble(role, text) {
@@ -1049,6 +1266,66 @@ async function pushToDrafts() {
   }
 }
 
+function selectedPlatforms() {
+  const select = byId("push-platforms");
+  if (!select || !select.options) return [];
+  return Array.from(select.options)
+    .filter((option) => option.selected)
+    .map((option) => option.value);
+}
+
+async function pushDraftsBatch() {
+  if (!state.selectedDraftId) {
+    setStatus("push-batch-status", "请先选择草稿。", "error");
+    return;
+  }
+  if (state.editorDirty) {
+    setStatus("push-batch-status", "请先保存草稿。", "error");
+    return;
+  }
+  const platforms = selectedPlatforms();
+  if (platforms.length === 0) {
+    setStatus("push-batch-status", "请选择至少一个平台。", "error");
+    return;
+  }
+  try {
+    const data = await call("studio:push-drafts-batch", {
+      draftId: state.selectedDraftId,
+      platforms,
+    });
+    const results = data && Array.isArray(data.results) ? data.results : [];
+    const container = byId("push-batch-status");
+    if (container) {
+      renderDraftBatchResults(document, container, results);
+      const pushed = results.filter((result) => result.status === "pushed").length;
+      container.dataset.tone = results.length > 0 && pushed === results.length ? "ok" : "error";
+    }
+    await loadSchedule();
+    await refreshSnapshot();
+  } catch (error) {
+    setStatus("push-batch-status", errorText(error), "error");
+  }
+}
+
+async function copyCompliantTweet() {
+  if (!state.selectedDraftId) {
+    setStatus("tweet-status", "请先选择草稿。", "error");
+    return;
+  }
+  if (state.editorDirty) {
+    setStatus("tweet-status", "请先保存草稿。", "error");
+    return;
+  }
+  try {
+    const data = await call("x:copy-compliant-tweet", { draftId: state.selectedDraftId });
+    const warnings = data && Array.isArray(data.warnings) ? data.warnings : [];
+    const suffix = warnings.length > 0 ? `（已处理 ${warnings.length} 条提醒）` : "";
+    setStatus("tweet-status", `已复制合规文本并打开 X 发帖页（未发布）${suffix}。`, "ok");
+  } catch (error) {
+    setStatus("tweet-status", errorText(error), "error");
+  }
+}
+
 function wireStudio() {
   const card = byId("btn-render-card");
   const wechat = byId("btn-render-wechat");
@@ -1059,6 +1336,8 @@ function wireStudio() {
   const openExport = byId("btn-open-export");
   const guardrail = byId("btn-guardrail");
   const push = byId("btn-push-drafts");
+  const pushBatch = byId("btn-push-drafts-batch");
+  const copyTweet = byId("btn-copy-tweet");
   if (card) card.addEventListener("click", () => void renderCardPreview());
   if (wechat) wechat.addEventListener("click", () => void renderWechatSource());
   if (copy) copy.addEventListener("click", () => void copyWechatSource());
@@ -1068,6 +1347,8 @@ function wireStudio() {
   if (openExport) openExport.addEventListener("click", () => void revealExport());
   if (guardrail) guardrail.addEventListener("click", () => void runGuardrailPreview());
   if (push) push.addEventListener("click", () => void pushToDrafts());
+  if (pushBatch) pushBatch.addEventListener("click", () => void pushDraftsBatch());
+  if (copyTweet) copyTweet.addEventListener("click", () => void copyCompliantTweet());
 }
 
 // --- accounts ----------------------------------------------------------------
@@ -1420,6 +1701,7 @@ async function init() {
   wireAccounts();
   wireEditor();
   wireStudio();
+  wireSchedule();
   renderTabs();
   syncSubagentVisibility();
   syncStyleVisibility();

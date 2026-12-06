@@ -59,6 +59,16 @@ import {
   LLM_CONFIG_ID,
   type CardCaptureFn,
 } from "./studio.ts";
+import type { MediaAsset } from "../adapters/media-upload.ts";
+import { ScheduleStore } from "../../../../packages/core/src/schedule/schedule-store.ts";
+import { ScheduleError } from "../../../../packages/core/src/schedule/schedule-store.ts";
+import type { ScheduleNotification } from "../../../../packages/core/src/schedule/scheduler.ts";
+import { isDraftTarget } from "../../../../packages/core/src/studio/draft-first.ts";
+import {
+  createElectronNotifier,
+  createScheduleServices,
+  type ScheduleServices,
+} from "./schedule.ts";
 import type { DraftPushTransport } from "../../../../packages/core/src/studio/draft-first.ts";
 import {
   createElectronCardCapture,
@@ -88,7 +98,12 @@ import {
 } from "../adapters/live-metrics.ts";
 import { recordFixture } from "../adapters/fixture-recorder.ts";
 import { createLiveDraftTransport } from "../adapters/draft-push.ts";
+import { runSerial } from "../../../../packages/core/src/sync/serial-queue.ts";
 import { IPC_CHANNELS } from "../shared/ipc-contract.ts";
+import {
+  buildCompliantTweet,
+  buildComposerUrl,
+} from "../../../../packages/core/src/studio/tweet.ts";
 import type {
   BillingActivateResponse,
   BillingStatus,
@@ -98,9 +113,12 @@ import type {
   IpcResult,
   IssuedApiKeyView,
   LlmConfigView,
+  PlatformsSyncBatchResponse,
+  PlatformsSyncBatchResult,
   PlatformsSyncResponse,
   StyleSaveResponse,
   SubagentCancelResponse,
+  SyncBatchStatus,
   WorkspaceDraft,
   WorkspaceSnapshot,
   WorkspaceStyleView,
@@ -146,6 +164,10 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   CLIPBOARD_UNAVAILABLE: "Clipboard is not available",
   EXPORT_FAILED: "Card export failed",
   PATH_NOT_ALLOWED: "Path is not part of this export",
+  SCHEDULE_NOT_FOUND: "Schedule item not found",
+  SCHEDULE_INVALID: "Schedule request is not valid",
+  TWEET_EMPTY: "There is no tweet text to copy",
+  COMPOSER_UNAVAILABLE: "The X composer is not available",
 };
 
 class MissingCookieError extends Error {
@@ -216,7 +238,11 @@ export interface DesktopIpcDependencies {
   storage?: StorageDriver;
   mcp?: McpClientManager;
   dataDir?: string;
-  clipboard?: { write(data: { text: string; html?: string }): void };
+  clipboard?: {
+    write(data: { text: string; html?: string }): void;
+    writeText?(text: string): void;
+  };
+  openExternal?: (url: string) => void | Promise<void>;
   chooseDirectory?: () => Promise<string | null>;
   writeFile?: (path: string, data: Uint8Array) => Promise<void>;
   revealPath?: (path: string) => void;
@@ -227,12 +253,17 @@ export interface DesktopIpcDependencies {
   captureCardHtml?: CardCaptureFn;
   rendererDir?: string;
   sessions?: SessionCaptureManager;
+  sleep?: (ms: number) => Promise<void>;
+  random?: () => number;
+  readMediaAsset?: (src: string) => Promise<MediaAsset | null>;
+  scheduleStore?: ScheduleStore;
 }
 
 export interface DesktopServices extends DesktopIpcDependencies {
   storage: StorageDriver;
   mcp: McpClientManager;
   runtime: MediaDeskRuntime;
+  schedule?: ScheduleServices;
 }
 
 export type IpcHandlers = {
@@ -252,6 +283,27 @@ function mapSessionError(error: unknown): IpcErrorCode | null {
   if (error instanceof SessionExpiredError) return "SESSION_EXPIRED";
   if (error instanceof SessionNotReadyError) return "SESSION_NOT_READY";
   return null;
+}
+
+function batchSyncStatus(code: IpcErrorCode): SyncBatchStatus {
+  switch (code) {
+    case "SESSION_EXPIRED":
+      return "session_expired";
+    case "HUMAN_ACTION_REQUIRED":
+      return "human_action_required";
+    case "SESSION_NOT_READY":
+      return "session_not_ready";
+    case "VAULT_MISSING_COOKIE":
+      return "missing_cookie";
+    default:
+      return "failed";
+  }
+}
+
+function mapScheduleError(error: unknown): IpcErrorCode {
+  return error instanceof ScheduleError && error.code === "not_found"
+    ? "SCHEDULE_NOT_FOUND"
+    : "SCHEDULE_INVALID";
 }
 
 function sessionHeaders(platform: PlatformId, context: SessionContext): Record<string, string> {
@@ -367,6 +419,11 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
         writeFile: deps.writeFile,
         revealPath: deps.revealPath,
         rendererDir: deps.rendererDir,
+        sessions: deps.sessions,
+        readMediaAsset: deps.readMediaAsset,
+        scheduleStore: deps.scheduleStore,
+        sleep: deps.sleep,
+        random: deps.random,
       })
     : null;
   const unavailable = async () => fail("INTERNAL_ERROR");
@@ -483,6 +540,135 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
         if (mapped) return fail(mapped);
         if (error instanceof MissingCookieError) return fail("VAULT_MISSING_COOKIE");
         return fail("SYNC_FAILED");
+      }
+    },
+
+    "platforms:sync-batch": async (payload) => {
+      const record = readOptionalRecord(payload);
+      if (!record) return fail("INVALID_PAYLOAD");
+      const platforms = parsePlatforms(record.platforms);
+      if (!platforms) return fail("INVALID_PAYLOAD");
+      const requestId = resolveRequestId(record.requestId);
+      if (!requestId) return fail("INVALID_PAYLOAD");
+
+      const run = await runSerial(
+        platforms,
+        async (platform): Promise<PlatformsSyncBatchResult> => {
+          const platformRequestId = `${requestId}:${platform}`;
+          const sessionCode = precheckSessions(deps, [platform]);
+          if (sessionCode) {
+            return { platform, status: batchSyncStatus(sessionCode), errorCode: sessionCode };
+          }
+          try {
+            deps.ledger.reserve(platformRequestId, 1);
+          } catch (error) {
+            const code: IpcErrorCode =
+              error instanceof QuotaExceededError ? "QUOTA_EXCEEDED" : "REQUEST_CONFLICT";
+            return { platform, status: "failed", errorCode: code };
+          }
+          try {
+            const snapshots = deps.syncPlatforms
+              ? await deps.syncPlatforms([platform])
+              : await runDefaultSync(deps, [platform]);
+            const snapshot = snapshots[0];
+            if (!snapshot) throw new Error("sync returned no snapshot");
+            if (deps.syncPlatforms) await deps.snapshotStore.save(snapshot);
+            deps.ledger.commit(platformRequestId);
+            return { platform, status: "succeeded", snapshot };
+          } catch (error) {
+            deps.ledger.rollback(platformRequestId);
+            const mapped = mapSessionError(error);
+            if (mapped) {
+              return { platform, status: batchSyncStatus(mapped), errorCode: mapped };
+            }
+            if (error instanceof MissingCookieError) {
+              return { platform, status: "missing_cookie", errorCode: "VAULT_MISSING_COOKIE" };
+            }
+            return { platform, status: "failed", errorCode: "SYNC_FAILED" };
+          }
+        },
+        { sleep: deps.sleep, random: deps.random },
+      );
+
+      const results = run.results.map((entry) => entry.result.value!);
+      return ok<PlatformsSyncBatchResponse>({
+        results,
+        remainingQuota: deps.ledger.remaining,
+      });
+    },
+
+    "schedule:list": async () => {
+      if (!deps.scheduleStore) return fail("INTERNAL_ERROR");
+      try {
+        const items = await deps.scheduleStore.list();
+        const scan = await deps.scheduleStore.scan();
+        return ok({
+          items,
+          scan: {
+            dueCount: scan.summary.dueCount,
+            catchUpCount: scan.summary.catchUpCount,
+            staleCount: scan.summary.staleCount,
+            message: scan.summary.message,
+          },
+        });
+      } catch {
+        return fail("INTERNAL_ERROR");
+      }
+    },
+
+    "schedule:create": async (payload) => {
+      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+      const draftId = nonEmptyString(payload.draftId);
+      if (!draftId || !isDraftTarget(payload.platform)) return fail("INVALID_PAYLOAD");
+      if (
+        payload.plannedAt !== undefined &&
+        payload.plannedAt !== null &&
+        typeof payload.plannedAt !== "string"
+      ) {
+        return fail("INVALID_PAYLOAD");
+      }
+      if (payload.guardrailPassed !== undefined && typeof payload.guardrailPassed !== "boolean") {
+        return fail("INVALID_PAYLOAD");
+      }
+      if (!deps.scheduleStore) return fail("INTERNAL_ERROR");
+      try {
+        const item = await deps.scheduleStore.create({
+          draftId,
+          platform: payload.platform,
+          plannedAt:
+            typeof payload.plannedAt === "string" ? payload.plannedAt : (payload.plannedAt ?? null),
+          guardrailPassed:
+            typeof payload.guardrailPassed === "boolean" ? payload.guardrailPassed : undefined,
+        });
+        return ok({ item });
+      } catch (error) {
+        return fail(mapScheduleError(error));
+      }
+    },
+
+    "schedule:reschedule": async (payload) => {
+      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+      const id = nonEmptyString(payload.id);
+      if (!id || typeof payload.plannedAt !== "string") return fail("INVALID_PAYLOAD");
+      if (!deps.scheduleStore) return fail("INTERNAL_ERROR");
+      try {
+        const item = await deps.scheduleStore.reschedule(id, payload.plannedAt);
+        return ok({ item });
+      } catch (error) {
+        return fail(mapScheduleError(error));
+      }
+    },
+
+    "schedule:complete": async (payload) => {
+      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+      const id = nonEmptyString(payload.id);
+      if (!id) return fail("INVALID_PAYLOAD");
+      if (!deps.scheduleStore) return fail("INTERNAL_ERROR");
+      try {
+        const item = await deps.scheduleStore.complete(id);
+        return ok({ item });
+      } catch (error) {
+        return fail(mapScheduleError(error));
       }
     },
 
@@ -842,9 +1028,60 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "studio:wechat-theme": studioHandlers?.["studio:wechat-theme"] ?? unavailable,
     "studio:guardrail": studioHandlers?.["studio:guardrail"] ?? unavailable,
     "studio:push-drafts": studioHandlers?.["studio:push-drafts"] ?? unavailable,
+    "studio:push-drafts-batch": studioHandlers?.["studio:push-drafts-batch"] ?? unavailable,
     "studio:copy-wechat": studioHandlers?.["studio:copy-wechat"] ?? unavailable,
     "studio:export-cards": studioHandlers?.["studio:export-cards"] ?? unavailable,
     "studio:reveal-export": studioHandlers?.["studio:reveal-export"] ?? unavailable,
+
+    "x:copy-compliant-tweet": async (payload) => {
+      const record = readOptionalRecord(payload);
+      if (!record) return fail("INVALID_PAYLOAD");
+      const hasDraft = record.draftId !== undefined;
+      const hasMarkdown = record.markdown !== undefined;
+      if (hasDraft === hasMarkdown) return fail("INVALID_PAYLOAD");
+      if (record.title !== undefined && typeof record.title !== "string") {
+        return fail("INVALID_PAYLOAD");
+      }
+      if (!deps.clipboard || !deps.openExternal) return fail("COMPOSER_UNAVAILABLE");
+
+      let markdown: string;
+      let title: string | undefined;
+      if (hasDraft) {
+        const draftId = nonEmptyString(record.draftId);
+        if (!draftId || !deps.runtime) return fail("INVALID_PAYLOAD");
+        try {
+          const draft = await deps.runtime.getDraft(draftId);
+          markdown = draft.markdown;
+          title = typeof record.title === "string" ? record.title : draft.title;
+        } catch (error) {
+          if (error instanceof MediaDeskRuntimeError && error.code === "draft_not_found") {
+            return fail("DRAFT_NOT_FOUND");
+          }
+          return fail("INTERNAL_ERROR");
+        }
+      } else {
+        if (typeof record.markdown !== "string") return fail("INVALID_PAYLOAD");
+        markdown = record.markdown;
+        title = typeof record.title === "string" ? record.title : undefined;
+      }
+
+      const tweet = buildCompliantTweet({ title, markdown });
+      if (tweet.text.trim().length === 0) return fail("TWEET_EMPTY");
+      try {
+        if (deps.clipboard.writeText) deps.clipboard.writeText(tweet.text);
+        else deps.clipboard.write({ text: tweet.text });
+        const composerUrl = buildComposerUrl(tweet.text);
+        await deps.openExternal(composerUrl);
+        return ok({
+          copied: true as const,
+          text: tweet.text,
+          composerUrl,
+          warnings: tweet.warnings,
+        });
+      } catch {
+        return fail("COMPOSER_UNAVAILABLE");
+      }
+    },
   };
 
   return new Proxy(table, {
@@ -871,6 +1108,9 @@ export interface CreateDesktopServicesOptions {
   captureCardHtml?: CardCaptureFn;
   rendererDir?: string;
   sessions?: SessionCaptureManager;
+  scheduleNotify?: (notification: ScheduleNotification) => void | Promise<void>;
+  scheduleIntervalMs?: number;
+  scheduleOnError?: (error: unknown) => void;
 }
 
 function isMcpServerConfigEntry(value: unknown): value is McpServerConfig {
@@ -1029,7 +1269,16 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
   });
   registerGuardrailSubagent(runtime);
 
-  const services: DesktopServices = { ...dependencies, storage, mcp, runtime };
+  const schedule = createScheduleServices({
+    storage,
+    notify: options.scheduleNotify ?? (async () => undefined),
+    now,
+    intervalMs: options.scheduleIntervalMs,
+    onError: options.scheduleOnError,
+  });
+  dependencies.scheduleStore = schedule.store;
+
+  const services: DesktopServices = { ...dependencies, storage, mcp, runtime, schedule };
   if (options.captureCardHtml) services.captureCardHtml = options.captureCardHtml;
   if (options.rendererDir) services.rendererDir = options.rendererDir;
 
@@ -1074,6 +1323,7 @@ export interface LaunchDesktopAppOptions {
   preloadPath?: string;
   rendererPath?: string;
   window?: { width: number; height: number; show: boolean };
+  onCompanionNotify?: (notification: ScheduleNotification) => void | Promise<void>;
 }
 
 export type LaunchResult =
@@ -1095,13 +1345,23 @@ interface ElectronModuleLike {
       listener: (event: unknown, payload: unknown) => unknown,
     ): void;
   };
-  clipboard?: { write(data: { text: string; html?: string }): void };
+  clipboard?: {
+    write(data: { text: string; html?: string }): void;
+    writeText?(text: string): void;
+  };
   dialog?: {
     showOpenDialog(options: {
       properties: string[];
     }): Promise<{ canceled: boolean; filePaths: string[] }>;
   };
-  shell?: { showItemInFolder(path: string): void };
+  shell?: {
+    showItemInFolder(path: string): void;
+    openExternal?(url: string): void | Promise<void>;
+  };
+  Notification?: {
+    isSupported?: () => boolean;
+    new (options: { title: string; body: string }): { show: () => void };
+  };
   safeStorage?: SafeStorageLike;
 }
 
@@ -1155,6 +1415,7 @@ export async function launchDesktopApp(
       const serviceOptions: CreateDesktopServicesOptions = {};
       if (sessions) serviceOptions.sessions = sessions;
       if (isSafeStorageLike(electron.safeStorage)) serviceOptions.safeStorage = electron.safeStorage;
+      serviceOptions.scheduleNotify = createElectronNotifier(electron, options.onCompanionNotify);
       return createDesktopServices(serviceOptions);
     })();
   const preloadPath = options.preloadPath ?? defaultPreloadPath();
@@ -1175,12 +1436,15 @@ export async function launchDesktopApp(
   if (electron.shell) {
     const shell = electron.shell;
     deps.revealPath = (target: string) => shell.showItemInFolder(target);
+    if (shell.openExternal) deps.openExternal = (url) => shell.openExternal!(url);
   }
   deps.rendererDir = deps.rendererDir ?? path.dirname(rendererPath);
   const handlers = createIpcHandlers(deps);
   const bounds = options.window ?? { width: 1200, height: 800, show: true };
 
   await electron.app.whenReady();
+
+  (deps as DesktopServices).schedule?.scheduler.start();
 
   const window = new electron.BrowserWindow({
     ...bounds,
@@ -1199,6 +1463,7 @@ export async function launchDesktopApp(
   await window.loadFile(rendererPath);
 
   electron.app.on("window-all-closed", () => {
+    (deps as DesktopServices).schedule?.dispose();
     if (process.platform !== "darwin") electron.app.quit();
   });
 

@@ -1008,3 +1008,236 @@ textarea:focus {
     align-items: stretch;
   }
 }
+
+/* --- Slice 7: schedule week/list and batch push results --------------------- */
+
+.schedule-view-toggle {
+  display: flex;
+  gap: 6px;
+}
+
+.schedule-catchup {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--status-green-soft);
+  color: var(--status-green);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.schedule-catchup[hidden] {
+  display: none;
+}
+
+.schedule-week-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px 0 10px;
+}
+
+.schedule-week-label {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.schedule-week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.schedule-day {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 120px;
+  padding: 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  background: var(--bg-card);
+}
+
+.schedule-day-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.schedule-weekday {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.schedule-day-date {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.schedule-day-items,
+.schedule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.schedule-day-empty,
+.schedule-week-empty,
+.schedule-list-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.schedule-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  background: var(--surface-card);
+}
+
+.schedule-platform {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-blue-soft);
+  color: var(--brand-blue-strong);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.schedule-platform.platform-x {
+  background: var(--bg-chip-subtle);
+  color: var(--text-muted);
+}
+
+.schedule-item-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.schedule-title {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule-time {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.schedule-status {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.schedule-status.brand,
+.batch-status.brand {
+  background: var(--brand-blue-soft);
+  color: var(--brand-blue-strong);
+}
+
+.schedule-status.ok,
+.batch-status.ok {
+  background: var(--status-green-soft);
+  color: var(--status-green);
+}
+
+.schedule-status.error,
+.batch-status.error {
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+}
+
+.schedule-status.muted,
+.batch-status.muted {
+  background: var(--bg-chip-subtle);
+  color: var(--text-muted);
+}
+
+.schedule-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.schedule-reschedule-input {
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+
+.schedule-list-view {
+  margin-top: 16px;
+}
+
+.batch-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.batch-platform {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.batch-status {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.batch-code,
+.batch-warning {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.batch-summary {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (max-width: 960px) {
+  .schedule-week-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

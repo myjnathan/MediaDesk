@@ -374,3 +374,350 @@ export function renderSessionGrid(document, views, onStart) {
   }
   return grid;
 }
+
+// --- Slice 7: schedule and batch push rendering ------------------------------
+
+export const PLATFORM_LABELS = {
+  "wechat-mp": "公众号",
+  xiaohongshu: "小红书",
+  douyin: "抖音",
+  x: "X",
+};
+
+const SCHEDULE_STATUS_TEXT = {
+  draft: "草稿",
+  scheduled: "已排期",
+  ready_in_draftbox: "已入草稿箱",
+  completed: "已完成",
+  attention_needed: "需处理",
+};
+
+const SCHEDULE_STATUS_TONE = {
+  draft: "muted",
+  scheduled: "brand",
+  ready_in_draftbox: "ok",
+  completed: "muted",
+  attention_needed: "error",
+};
+
+const DRAFT_BATCH_TEXT = {
+  pushed: "已入草稿箱",
+  copy_required: "需复制到 X",
+  guardrail_blocked: "合规阻断",
+  session_expired: "会话过期",
+  human_action_required: "需人工验证",
+  session_not_ready: "会话未就绪",
+  push_not_configured: "未配置草稿箱",
+  draft_unsupported: "平台不支持",
+  failed: "失败",
+};
+
+const DRAFT_BATCH_TONE = {
+  pushed: "ok",
+  copy_required: "muted",
+  guardrail_blocked: "error",
+  session_expired: "error",
+  human_action_required: "error",
+  session_not_ready: "error",
+  push_not_configured: "error",
+  draft_unsupported: "error",
+  failed: "error",
+};
+
+const WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+
+export function platformLabel(platform) {
+  return PLATFORM_LABELS[platform] ?? "未知平台";
+}
+
+export function scheduleStatusLabel(status) {
+  return SCHEDULE_STATUS_TEXT[status] ?? "未知状态";
+}
+
+export function scheduleStatusTone(status) {
+  return SCHEDULE_STATUS_TONE[status] ?? "muted";
+}
+
+function pad2(value) {
+  return String(value).padStart(2, "0");
+}
+
+export function localDateKey(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+function startOfLocalDay(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return new Date();
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function parseTime(value) {
+  if (typeof value !== "string" || value.length === 0) return Number.POSITIVE_INFINITY;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? Number.POSITIVE_INFINITY : parsed;
+}
+
+function compareScheduleItems(a, b) {
+  const left = parseTime(a && a.plannedAt);
+  const right = parseTime(b && b.plannedAt);
+  if (left !== right) return left < right ? -1 : 1;
+  const leftCreated = typeof (a && a.createdAt) === "string" ? a.createdAt : "";
+  const rightCreated = typeof (b && b.createdAt) === "string" ? b.createdAt : "";
+  return leftCreated.localeCompare(rightCreated);
+}
+
+export function formatScheduleTime(value) {
+  if (typeof value !== "string" || value.length === 0) return "未设时间";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "未设时间";
+  return `${pad2(date.getMonth() + 1)}/${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}
+
+export function toDateTimeLocal(value) {
+  if (typeof value !== "string" || value.length === 0) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}T${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}
+
+export function groupScheduleItems(items) {
+  const list = Array.isArray(items) ? items.filter((item) => item && typeof item === "object") : [];
+  const planned = [];
+  const unscheduled = [];
+  for (const item of list) {
+    if (typeof item.plannedAt === "string" && Number.isFinite(Date.parse(item.plannedAt))) {
+      planned.push(item);
+    } else {
+      unscheduled.push(item);
+    }
+  }
+  planned.sort(compareScheduleItems);
+  unscheduled.sort(compareScheduleItems);
+  const days = [];
+  const byKey = new Map();
+  for (const item of planned) {
+    const dateKey = localDateKey(item.plannedAt);
+    let group = byKey.get(dateKey);
+    if (!group) {
+      group = { dateKey, items: [] };
+      byKey.set(dateKey, group);
+      days.push(group);
+    }
+    group.items.push(item);
+  }
+  days.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  return { days, unscheduled };
+}
+
+export function buildScheduleWeek(anchorIso, items) {
+  const anchor = startOfLocalDay(anchorIso);
+  const offset = (anchor.getDay() + 6) % 7;
+  const monday = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - offset);
+  const grouped = groupScheduleItems(items);
+  const byKey = new Map(grouped.days.map((group) => [group.dateKey, group.items]));
+  const days = [];
+  for (let index = 0; index < 7; index += 1) {
+    const date = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + index);
+    const dateKey = localDateKey(date);
+    days.push({
+      dateKey,
+      weekday: WEEKDAYS[index],
+      dateLabel: `${pad2(date.getMonth() + 1)}/${pad2(date.getDate())}`,
+      items: byKey.get(dateKey) ?? [],
+    });
+  }
+  const end = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+  const label =
+    monday.getMonth() === end.getMonth()
+      ? `${monday.getFullYear()}年${monday.getMonth() + 1}月${monday.getDate()}日 – ${end.getDate()}日`
+      : `${monday.getFullYear()}年${monday.getMonth() + 1}月${monday.getDate()}日 – ${end.getMonth() + 1}月${end.getDate()}日`;
+  return { weekStart: localDateKey(monday), label, days };
+}
+
+function scheduleTitle(item) {
+  if (item && typeof item.title === "string" && item.title.length > 0) return item.title;
+  if (item && typeof item.draftId === "string" && item.draftId.length > 0) return item.draftId;
+  return "未命名草稿";
+}
+
+function scheduleStatusBadge(document, status) {
+  const badge = document.createElement("span");
+  badge.className = `schedule-status ${scheduleStatusTone(status)}`;
+  badge.textContent = scheduleStatusLabel(status);
+  return badge;
+}
+
+function scheduleItemNode(document, item, compact) {
+  const row = document.createElement("li");
+  row.className = "schedule-item";
+  row.dataset.scheduleId = typeof item.id === "string" ? item.id : "";
+
+  const platform = document.createElement("span");
+  platform.className = `schedule-platform platform-${item.platform}`;
+  platform.textContent = platformLabel(item.platform);
+
+  const body = document.createElement("div");
+  body.className = "schedule-item-body";
+  const title = document.createElement("span");
+  title.className = "schedule-title";
+  title.textContent = scheduleTitle(item);
+  const time = document.createElement("span");
+  time.className = "schedule-time";
+  time.textContent = formatScheduleTime(item.plannedAt);
+  body.append(title, time);
+
+  row.append(platform, body, scheduleStatusBadge(document, item.status));
+  if (compact) return row;
+
+  const actions = document.createElement("div");
+  actions.className = "schedule-actions";
+  const input = document.createElement("input");
+  input.type = "datetime-local";
+  input.className = "schedule-reschedule-input";
+  input.dataset.scheduleId = row.dataset.scheduleId;
+  input.value = toDateTimeLocal(item.plannedAt);
+
+  const save = document.createElement("button");
+  save.type = "button";
+  save.className = "btn small";
+  save.dataset.action = "reschedule";
+  save.dataset.scheduleId = row.dataset.scheduleId;
+  save.textContent = "保存改期";
+
+  const complete = document.createElement("button");
+  complete.type = "button";
+  complete.className = "btn small";
+  complete.dataset.action = "complete";
+  complete.dataset.scheduleId = row.dataset.scheduleId;
+  complete.textContent = "完成";
+
+  actions.append(input, save, complete);
+  row.append(actions);
+  return row;
+}
+
+export function renderScheduleWeek(document, container, view) {
+  const days = view && Array.isArray(view.days) ? view.days : [];
+  const nodes = [];
+  for (const day of days) {
+    const cell = document.createElement("section");
+    cell.className = "schedule-day";
+    cell.dataset.date = day.dateKey;
+
+    const head = document.createElement("div");
+    head.className = "schedule-day-head";
+    const weekday = document.createElement("span");
+    weekday.className = "schedule-weekday";
+    weekday.textContent = day.weekday;
+    const date = document.createElement("span");
+    date.className = "schedule-day-date";
+    date.textContent = day.dateLabel;
+    head.append(weekday, date);
+    cell.append(head);
+
+    if (!Array.isArray(day.items) || day.items.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "schedule-day-empty";
+      empty.textContent = "无排期";
+      cell.append(empty);
+    } else {
+      const list = document.createElement("ul");
+      list.className = "schedule-day-items";
+      for (const item of day.items) list.append(scheduleItemNode(document, item, true));
+      cell.append(list);
+    }
+    nodes.push(cell);
+  }
+  if (nodes.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "schedule-week-empty";
+    empty.textContent = "暂无排期。";
+    nodes.push(empty);
+  }
+  container.replaceChildren(...nodes);
+  return container;
+}
+
+export function renderScheduleList(document, container, items) {
+  const grouped = groupScheduleItems(items);
+  const ordered = [...grouped.days.flatMap((day) => day.items), ...grouped.unscheduled];
+  const nodes = ordered.map((item) => scheduleItemNode(document, item, false));
+  if (nodes.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "schedule-list-empty";
+    empty.textContent = "暂无排期。";
+    nodes.push(empty);
+  }
+  container.replaceChildren(...nodes);
+  return container;
+}
+
+export function renderDraftBatchResults(document, container, results) {
+  const list = Array.isArray(results) ? results : [];
+  const nodes = [];
+  const pushed = list.filter((result) => result && result.status === "pushed").length;
+  const summary = document.createElement("p");
+  summary.className = "batch-summary";
+  summary.textContent = list.length === 0 ? "尚未批量推送。" : `批量结果：成功 ${pushed} / 共 ${list.length}`;
+  nodes.push(summary);
+
+  for (const result of list) {
+    if (!result || typeof result !== "object") continue;
+    const row = document.createElement("div");
+    row.className = "batch-result";
+    row.dataset.status = typeof result.status === "string" ? result.status : "failed";
+
+    const platform = document.createElement("span");
+    platform.className = "batch-platform";
+    platform.textContent = platformLabel(result.platform);
+
+    const status = document.createElement("span");
+    const tone = DRAFT_BATCH_TONE[result.status] ?? "muted";
+    status.className = `batch-status ${tone}`;
+    status.textContent = DRAFT_BATCH_TEXT[result.status] ?? "未知结果";
+
+    row.append(platform, status);
+    if (typeof result.errorCode === "string" && result.errorCode.length > 0) {
+      const code = document.createElement("span");
+      code.className = "batch-code";
+      code.textContent = result.errorCode;
+      row.append(code);
+    }
+    const warnings = Array.isArray(result.warnings) ? result.warnings : [];
+    if (warnings.length > 0) {
+      const warn = document.createElement("span");
+      warn.className = "batch-warning";
+      warn.textContent = `提醒 ${warnings.length} 项`;
+      row.append(warn);
+    }
+    nodes.push(row);
+  }
+  container.replaceChildren(...nodes);
+  return container;
+}
+
+export function scheduleCatchUpSummary(items, nowIso, windowMs = 24 * 60 * 60 * 1000) {
+  const now = Date.parse(nowIso);
+  if (!Number.isFinite(now)) return { count: 0, message: null };
+  let count = 0;
+  for (const item of Array.isArray(items) ? items : []) {
+    if (!item || item.status !== "scheduled") continue;
+    const planned = parseTime(item.plannedAt);
+    if (!Number.isFinite(planned)) continue;
+    const overdueMs = now - planned;
+    if (overdueMs >= 0 && overdueMs <= windowMs) count += 1;
+  }
+  return {
+    count,
+    message: count > 0 ? `您有 ${count} 条定时创作计划已到时间` : null,
+  };
+}
+
+export function syncScheduleEmptyState(empty, items) {
+  if (!empty) return null;
+  empty.hidden = Array.isArray(items) && items.length > 0;
+  return empty;
+}

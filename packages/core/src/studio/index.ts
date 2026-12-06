@@ -7,5 +7,7 @@ export * from "./images.ts";
 export * from "./export.ts";
 export * from "./zip.ts";
 export * from "./draft-first.ts";
+export * from "./media-rewrite.ts";
+export * from "./tweet.ts";
 export * from "./undo-stack.ts";
 export * from "./edit-session.ts";

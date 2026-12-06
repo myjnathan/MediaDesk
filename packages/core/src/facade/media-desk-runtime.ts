@@ -234,6 +234,7 @@ export class MediaDeskRuntime {
   async pushDraftToDrafts(
     draftId: string,
     platform: DraftTargetPlatform,
+    options?: { markdown?: string },
   ): Promise<DraftRecord> {
     const drafts = await this.listDrafts();
     const index = drafts.findIndex((draft) => draft.id === draftId);
@@ -249,7 +250,7 @@ export class MediaDeskRuntime {
         platform,
         draftId,
         title: draft.title,
-        markdown: draft.markdown,
+        markdown: options?.markdown ?? draft.markdown,
       },
       this.#draftTransport,
     );
