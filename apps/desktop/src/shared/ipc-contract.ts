@@ -12,8 +12,12 @@ import type {
   RemoteSubagent,
 } from "../../../../packages/core/src/contracts/remote-api.ts";
 import type { McpServerSummary } from "../../../../packages/core/src/mcp-client/types.ts";
+import type { StudioTheme } from "../../../../packages/core/src/studio/tokens.ts";
+import type { DraftTargetPlatform } from "../../../../packages/core/src/studio/draft-first.ts";
+import type { GuardrailCardPage, GuardrailFinding } from "../../../../packages/core/src/studio/guardrail.ts";
 
 export type { AccountMetricSnapshot, PlatformDescriptor, PlatformId };
+export type { StudioTheme, DraftTargetPlatform, GuardrailCardPage, GuardrailFinding };
 export type { LoginWindowMetadata };
 export type { MaskedApiKey };
 export type { PlanTier };
@@ -41,7 +45,12 @@ export type IpcChannel =
   | "subagents:start"
   | "subagents:cancel"
   | "mcp:import-draft"
-  | "style:save";
+  | "style:save"
+  | "studio:edit"
+  | "studio:render-card"
+  | "studio:wechat-theme"
+  | "studio:guardrail"
+  | "studio:push-drafts";
 
 export type IpcErrorCode =
   | "UNKNOWN_CHANNEL"
@@ -59,7 +68,36 @@ export type IpcErrorCode =
   | "LICENSE_NOT_CONFIGURED"
   | "UNKNOWN_SUBAGENT"
   | "MCP_NOT_CONFIGURED"
-  | "MCP_IMPORT_FAILED";
+  | "MCP_IMPORT_FAILED"
+  | "DRAFT_NOT_FOUND"
+  | "PUSH_NOT_CONFIGURED"
+  | "RENDER_FAILED"
+  | "EDIT_FAILED"
+  | "GUARDRAIL_BLOCKED";
+
+export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
+  "UNKNOWN_CHANNEL",
+  "INVALID_PAYLOAD",
+  "INTERNAL_ERROR",
+  "PRO_PLAN_REQUIRED",
+  "QUOTA_EXCEEDED",
+  "REQUEST_CONFLICT",
+  "SYNC_FAILED",
+  "VAULT_MISSING_COOKIE",
+  "MISSING_API_KEY",
+  "INVALID_LLM_CONFIG",
+  "BRIEFING_FAILED",
+  "INVALID_LICENSE",
+  "LICENSE_NOT_CONFIGURED",
+  "UNKNOWN_SUBAGENT",
+  "MCP_NOT_CONFIGURED",
+  "MCP_IMPORT_FAILED",
+  "DRAFT_NOT_FOUND",
+  "PUSH_NOT_CONFIGURED",
+  "RENDER_FAILED",
+  "EDIT_FAILED",
+  "GUARDRAIL_BLOCKED",
+];
 
 export interface IpcError {
   code: IpcErrorCode;
@@ -87,6 +125,11 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "subagents:cancel",
   "mcp:import-draft",
   "style:save",
+  "studio:edit",
+  "studio:render-card",
+  "studio:wechat-theme",
+  "studio:guardrail",
+  "studio:push-drafts",
 ];
 
 const CHANNEL_SET: ReadonlySet<string> = new Set(IPC_CHANNELS);
@@ -218,4 +261,86 @@ export interface StyleSaveRequest {
 
 export interface StyleSaveResponse {
   saved: true;
+}
+
+export type StudioAction = "save" | "rewrite" | "undo" | "redo";
+
+export interface StudioEditRequest {
+  draftId: string;
+  action: StudioAction;
+  message?: string;
+  selection?: string;
+  markdown?: string;
+  title?: string;
+}
+
+export interface StudioEditResponse {
+  draftId: string;
+  content: string;
+  title: string;
+  canUndo: boolean;
+  canRedo: boolean;
+  reply?: string;
+}
+
+export interface StudioCardPageView {
+  index: number;
+  width: number;
+  height: number;
+  html: string;
+  pngDataUrl?: string;
+}
+
+export interface StudioCardRenderRequest {
+  draftId?: string;
+  markdown?: string;
+  title?: string;
+  theme: StudioTheme;
+}
+
+export interface StudioCardRenderResponse {
+  theme: StudioTheme;
+  pages: StudioCardPageView[];
+  captured: boolean;
+}
+
+export interface StudioWechatRenderRequest {
+  markdown: string;
+  title?: string;
+  theme: StudioTheme;
+}
+
+export interface StudioWechatRenderResponse {
+  theme: StudioTheme;
+  html: string;
+}
+
+export interface StudioGuardrailRequest {
+  draftId?: string;
+  markdown?: string;
+  title?: string;
+  platform: DraftTargetPlatform;
+  cardPages?: GuardrailCardPage[];
+}
+
+export interface StudioGuardrailResponse {
+  platform: DraftTargetPlatform;
+  ok: boolean;
+  findings: GuardrailFinding[];
+  counts: { block: number; warn: number };
+}
+
+export interface StudioPushRequest {
+  draftId: string;
+  platform: DraftTargetPlatform;
+  cardPages?: GuardrailCardPage[];
+}
+
+export interface StudioPushResponse {
+  draftId: string;
+  platform: DraftTargetPlatform;
+  mode: "drafts";
+  autoPublish: false;
+  remoteDraftId?: string;
+  url?: string;
 }

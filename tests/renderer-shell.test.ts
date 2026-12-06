@@ -120,13 +120,80 @@ test("index.html keeps CSP, local assets, and design tokens before styles", () =
   assert.ok(!/https?:\/\//i.test(html), "no remote URLs allowed");
 });
 
+test("index.html adds the workshop editor, render, guardrail, and draft-box controls", () => {
+  const html = readRenderer("index.html");
+  for (const id of [
+    "chat-context",
+    "editor-context",
+    "draft-title",
+    "draft-editor",
+    "btn-editor-save",
+    "btn-editor-undo",
+    "btn-editor-redo",
+    "btn-editor-close",
+    "editor-status",
+    "card-theme",
+    "card-preview",
+    "btn-render-card",
+    "card-status",
+    "wechat-output",
+    "btn-render-wechat",
+    "btn-copy-wechat",
+    "wechat-status",
+    "guardrail-platform",
+    "btn-guardrail",
+    "guardrail-summary",
+    "guardrail-report",
+    "push-platform",
+    "btn-push-drafts",
+    "push-status",
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
+  }
+  assert.match(html, /img-src 'self' data:/);
+  assert.ok(html.includes("推入草稿箱"));
+  assert.ok(!html.includes('id="btn-publish"'), "no publish button allowed");
+  assert.ok(!html.includes("studio:publish"), "no publish channel allowed");
+  assert.ok(!/\bstyle\s*=/i.test(html), "no inline style attributes allowed");
+});
+
+test("design tokens define three studio themes and every studio token", () => {
+  const css = readRenderer("design-tokens.css");
+  for (const theme of ["apple", "paper", "ink"]) {
+    assert.match(css, new RegExp(`\\.studio-theme-${theme}\\s*\\{`), `missing ${theme} theme`);
+  }
+  for (const token of [
+    "--studio-bg",
+    "--studio-fg",
+    "--studio-muted",
+    "--studio-accent",
+    "--studio-rule",
+    "--studio-quote-bg",
+    "--studio-code-bg",
+    "--studio-title",
+  ]) {
+    assert.match(css, new RegExp(`${token}\\s*:`), `missing ${token}`);
+  }
+  assert.doesNotMatch(css, /#(?:ff9500|ff9f0a|ff8c00|f97316|ea580c|d94e28)\b/i);
+});
+
+test("packages/core/src/studio contains no raw color literals", () => {
+  const studioDir = path.join(REPO_ROOT, "packages/core/src/studio");
+  const colorLiteral = /#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/;
+  for (const file of fs.readdirSync(studioDir).filter((name) => name.endsWith(".ts"))) {
+    const source = fs.readFileSync(path.join(studioDir, file), "utf8");
+    assert.ok(!colorLiteral.test(source), `${file} contains a raw hex color`);
+    assert.ok(!/\b(?:rgba?|hsla?)\s*\(/i.test(source), `${file} contains a functional color`);
+  }
+});
+
 // --- Task 10: app wiring static checks ---------------------------------------
 
 test("app.mjs binds only allowlisted channels and safe DOM APIs", () => {
   const source = readRenderer("app.mjs");
   const literals = [
     ...source.matchAll(
-      /["']((?:platforms|vault|llm|briefing|billing|apikeys|workspace|subagents|mcp|style):[a-z-]+)["']/g,
+      /["']((?:platforms|vault|llm|briefing|billing|apikeys|workspace|subagents|mcp|style|studio):[a-z-]+)["']/g,
     ),
   ].map((match) => match[1]!);
   assert.ok(literals.length > 0);
@@ -148,9 +215,15 @@ test("app.mjs binds only allowlisted channels and safe DOM APIs", () => {
     "llm:get-config",
     "apikeys:list",
     "apikeys:issue",
+    "studio:edit",
+    "studio:render-card",
+    "studio:wechat-theme",
+    "studio:guardrail",
+    "studio:push-drafts",
   ]) {
     assert.ok(literals.includes(required), `missing interaction ${required}`);
   }
+  assert.ok(!source.includes("studio:publish"), "no publish channel allowed");
   for (const banned of [
     "innerHTML",
     "outerHTML",
@@ -189,6 +262,8 @@ interface FakeElement {
   disabled: boolean;
   selected: boolean;
   value: string;
+  src: string;
+  alt: string;
   dataset: Record<string, string>;
   children: FakeElement[];
   attrs: Map<string, string>;
@@ -208,6 +283,8 @@ function makeFakeElement(tagName: string): FakeElement {
     disabled: false,
     selected: false,
     value: "",
+    src: "",
+    alt: "",
     dataset: {},
     children: [],
     attrs: new Map<string, string>(),
@@ -234,6 +311,10 @@ interface UiState {
   activeTab: string;
   subagentsCollapsed: boolean;
   styleOpen: boolean;
+  selectedDraftId: string | null;
+  editorContent: string;
+  editorTitle: string;
+  editorDirty: boolean;
   messages: Array<Record<string, unknown>>;
   snapshot: unknown;
 }
@@ -266,6 +347,19 @@ interface UiModule {
   ): string | null;
   renderTabBar(document: FakeDocument, state: UiState): FakeElement;
   renderSubagentList(document: FakeDocument, records: Array<Record<string, unknown>>): FakeElement;
+  selectDraft(state: UiState, draft: Record<string, unknown>): UiState;
+  setEditorContent(state: UiState, content: string, title?: string): UiState;
+  markEditorSaved(state: UiState, result: Record<string, unknown>): UiState;
+  applyStudioEditResult(state: UiState, result: Record<string, unknown>): UiState;
+  clearDraftSelection(state: UiState): UiState;
+  guardrailTone(finding: Record<string, unknown>): string;
+  renderDraftList(
+    document: FakeDocument,
+    drafts: Array<Record<string, unknown>>,
+    selectedId: string | null,
+  ): FakeElement;
+  renderCardPages(document: FakeDocument, pages: Array<Record<string, unknown>>): FakeElement;
+  renderGuardrailReport(document: FakeDocument, report: Record<string, unknown>): FakeElement;
 }
 
 async function loadUiState(): Promise<UiModule> {
@@ -311,6 +405,10 @@ test("ui-state defaults and tab switching are pure", async () => {
   assert.equal(state.activeTab, "today");
   assert.equal(state.subagentsCollapsed, true);
   assert.equal(state.styleOpen, false);
+  assert.equal(state.selectedDraftId, null);
+  assert.equal(state.editorContent, "");
+  assert.equal(state.editorTitle, "");
+  assert.equal(state.editorDirty, false);
   assert.deepEqual(state.messages, []);
   assert.equal(state.snapshot, null);
 
@@ -369,6 +467,11 @@ test("subagent labels and rendered lists use Chinese states and stable classes",
     tone: "ok",
   });
   assert.equal(ui.subagentLabel({ type: "x", state: "cancelled" }).stateText, "已取消");
+  assert.deepEqual(ui.subagentLabel({ type: "guardrail", state: "succeeded" }), {
+    typeText: "合规预检",
+    stateText: "已完成",
+    tone: "ok",
+  });
 
   const list = ui.renderSubagentList(makeFakeDocument(), records);
   assert.equal(list.children.length, 4);
@@ -536,6 +639,108 @@ test("renderMcpServerSelect shows the empty hint on first render and caches afte
 
   assert.equal(ui.renderMcpServerSelect(document, select, [], "notion|google-docs"), "");
   assert.equal(select.disabled, true);
+});
+
+test("ui-state draft selection, dirty tracking, and edit results are pure", async () => {
+  const ui = await loadUiState();
+  const state = ui.createUiState();
+  const selected = ui.selectDraft(state, {
+    id: "draft_1",
+    title: "原标题",
+    markdown: "# 原正文",
+  });
+  assert.equal(selected.selectedDraftId, "draft_1");
+  assert.equal(selected.editorTitle, "原标题");
+  assert.equal(selected.editorContent, "# 原正文");
+  assert.equal(selected.editorDirty, false);
+  assert.equal(state.selectedDraftId, null);
+
+  const dirty = ui.setEditorContent(selected, "# 新正文", "新标题");
+  assert.equal(dirty.editorContent, "# 新正文");
+  assert.equal(dirty.editorTitle, "新标题");
+  assert.equal(dirty.editorDirty, true);
+  assert.equal(selected.editorDirty, false);
+
+  const saved = ui.markEditorSaved(dirty, { content: "# 新正文", title: "新标题" });
+  assert.equal(saved.editorDirty, false);
+  assert.equal(saved.editorContent, "# 新正文");
+
+  const applied = ui.applyStudioEditResult(selected, {
+    content: "# AI 正文",
+    title: "AI 标题",
+    canUndo: true,
+    canRedo: false,
+  });
+  assert.equal(applied.editorContent, "# AI 正文");
+  assert.equal(applied.editorTitle, "AI 标题");
+  assert.equal(applied.editorDirty, false);
+
+  const cleared = ui.clearDraftSelection(dirty);
+  assert.equal(cleared.selectedDraftId, null);
+  assert.equal(cleared.editorContent, "");
+  assert.equal(cleared.editorTitle, "");
+  assert.equal(cleared.editorDirty, false);
+});
+
+test("ui-state renders drafts, card pages, and guardrail findings safely", async () => {
+  const ui = await loadUiState();
+  const document = makeFakeDocument();
+
+  const list = ui.renderDraftList(
+    document,
+    [
+      { id: "draft_1", title: "甲", source: "notion", status: "draft" },
+      { id: "draft_2", title: "乙", source: "notion", status: "pushed" },
+    ],
+    "draft_2",
+  );
+  assert.equal(list.children.length, 2);
+  assert.ok(!list.children[0]!.className.includes("selected"));
+  assert.ok(list.children[1]!.className.includes("selected"));
+  const firstButton = list.children[0]!.children.find((child) => child.tagName === "button")!;
+  assert.equal(firstButton.dataset.draftId, "draft_1");
+  assert.equal(firstButton.textContent, "甲");
+  assert.equal(
+    ui.renderDraftList(document, [], null).children[0]!.textContent,
+    "暂无导入草稿。",
+  );
+
+  const pages = ui.renderCardPages(document, [
+    {
+      index: 0,
+      width: 1080,
+      height: 1440,
+      pngDataUrl: "data:image/png;base64,AA",
+    },
+    { index: 1, width: 1080, height: 1440 },
+  ]);
+  assert.equal(pages.children.length, 2);
+  const image = pages.children[0]!.children[0]!;
+  assert.equal(image.tagName, "img");
+  assert.equal(image.className, "card-page");
+  assert.equal(image.src, "data:image/png;base64,AA");
+  assert.ok(pages.children[1]!.textContent.includes("PNG 需桌面运行"));
+
+  const report = ui.renderGuardrailReport(document, {
+    platform: "douyin",
+    ok: false,
+    findings: [
+      { code: "SENSITIVE_WORD", severity: "block", message: "阻断项" },
+      { code: "EXTERNAL_LINK", severity: "warn", message: "提醒项" },
+    ],
+    counts: { block: 1, warn: 1 },
+  });
+  assert.equal(report.children.length, 2);
+  assert.ok(report.children[0]!.className.includes("block"));
+  assert.equal(report.children[0]!.textContent, "阻断项");
+  assert.ok(report.children[1]!.className.includes("warn"));
+  assert.equal(report.children[1]!.textContent, "提醒项");
+  assert.equal(ui.guardrailTone({ severity: "block" }), "block");
+  assert.equal(ui.guardrailTone({ severity: "warn" }), "warn");
+  assert.equal(
+    ui.renderGuardrailReport(document, { findings: [] }).children[0]!.textContent,
+    "未发现合规问题。",
+  );
 });
 
 // --- Task 11: single-file renderer build -------------------------------------

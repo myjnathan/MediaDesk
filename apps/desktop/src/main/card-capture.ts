@@ -1,0 +1,61 @@
+import { renderCardHtmlPages, type CardPage } from "../../../../packages/core/src/studio/card-renderer.ts";
+import type { StudioTheme, TokenMap } from "../../../../packages/core/src/studio/tokens.ts";
+import type { CardCaptureFn } from "./studio.ts";
+
+export interface CapturedImage {
+  toDataURL(): string;
+}
+
+export interface OffscreenWindow {
+  loadURL(url: string): Promise<void>;
+  webContents: {
+    capturePage(): Promise<CapturedImage>;
+  };
+  destroy(): void;
+}
+
+export interface ElectronCaptureModule {
+  BrowserWindow: new (options: Record<string, unknown>) => OffscreenWindow;
+}
+
+const CAPTURE_WEB_PREFERENCES = Object.freeze({
+  offscreen: true as const,
+  contextIsolation: true as const,
+  nodeIntegration: false as const,
+  sandbox: true as const,
+  webSecurity: true as const,
+});
+
+export function createElectronCardCapture(electron: ElectronCaptureModule): CardCaptureFn {
+  return async (html, page) => {
+    const window = new electron.BrowserWindow({
+      width: page.width,
+      height: page.height,
+      show: false,
+      webPreferences: { ...CAPTURE_WEB_PREFERENCES },
+    });
+    try {
+      await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+      const image = await window.webContents.capturePage();
+      return image.toDataURL();
+    } finally {
+      window.destroy();
+    }
+  };
+}
+
+export async function renderCardPagesToPng(
+  pages: CardPage[],
+  options: { theme: StudioTheme; tokens: TokenMap },
+  capture: CardCaptureFn,
+): Promise<string[]> {
+  const htmls = renderCardHtmlPages(pages, options);
+  const dataUrls: string[] = [];
+  for (const [index, html] of htmls.entries()) {
+    const page = pages[index]!;
+    dataUrls.push(
+      await capture(html, { index: page.index, width: page.width, height: page.height }),
+    );
+  }
+  return dataUrls;
+}

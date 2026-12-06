@@ -50,3 +50,37 @@
     "Microsoft YaHei", "Helvetica Neue", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
 }
+
+/* Studio themes are the single color source for card and WeChat rendering. */
+.studio-theme-apple {
+  --studio-bg: #ffffff;
+  --studio-fg: #1d1d1f;
+  --studio-muted: #6e6e73;
+  --studio-accent: #007aff;
+  --studio-rule: #d2d2d7;
+  --studio-quote-bg: #f5f5f7;
+  --studio-code-bg: #f5f5f7;
+  --studio-title: #1d1d1f;
+}
+
+.studio-theme-paper {
+  --studio-bg: #fbf7ef;
+  --studio-fg: #2b2b2b;
+  --studio-muted: #7a6f5f;
+  --studio-accent: #8a6d3b;
+  --studio-rule: #e3d8c8;
+  --studio-quote-bg: #f3ece0;
+  --studio-code-bg: #efe7d9;
+  --studio-title: #2b2b2b;
+}
+
+.studio-theme-ink {
+  --studio-bg: #14161a;
+  --studio-fg: #e6e6e6;
+  --studio-muted: #9a9fa8;
+  --studio-accent: #4da3ff;
+  --studio-rule: #2c3037;
+  --studio-quote-bg: #1c2026;
+  --studio-code-bg: #1c2026;
+  --studio-title: #f5f5f7;
+}
