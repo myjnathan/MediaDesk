@@ -5,6 +5,7 @@ import type { AccountMetricSnapshot, PlatformId } from "../apps/desktop/src/adap
 import { SUPPORTED_PLATFORMS } from "../apps/desktop/src/adapters/platforms.ts";
 import {
   ApiKeyStore,
+  LlmNotConfiguredError,
   createLocalApiServer,
   type LocalApiDependencies,
 } from "../apps/desktop/src/api-server/local-api.ts";
@@ -40,7 +41,7 @@ async function startHarness(options: {
   quota?: number;
   syncConfigured?: boolean;
   syncFails?: () => boolean;
-  briefingFails?: () => boolean;
+  briefingError?: () => unknown;
   snapshots?: AccountMetricSnapshot[];
 } = {}): Promise<Harness> {
   const ledger = new QuotaLedger(options.tier ?? "pro", options.quota ?? 5);
@@ -51,7 +52,8 @@ async function startHarness(options: {
     ledger,
     getSnapshots: async () => options.snapshots ?? [snapshot("douyin"), snapshot("x")],
     generateBriefing: async () => {
-      if (options.briefingFails?.()) throw new Error("upstream llm timeout");
+      const error = options.briefingError?.();
+      if (error) throw error;
       return "daily briefing ok";
     },
   };
@@ -300,8 +302,8 @@ test("MCP list_platforms and get_account_metrics do not consume quota", async ()
   }
 });
 
-test("MCP generate_daily_briefing charges one unit and is idempotent per request id", async () => {
-  const harness = await startHarness({ quota: 2 });
+test("MCP generate_daily_briefing returns BYOK output on the free tier without plan gating or quota spend", async () => {
+  const harness = await startHarness({ tier: "free", quota: 0 });
   try {
     const first = await rpc(
       harness,
@@ -311,8 +313,8 @@ test("MCP generate_daily_briefing charges one unit and is idempotent per request
     assert.equal(first.status, 200);
     const firstJson = (await first.json()) as { result: { summary: string; remainingQuota: number } };
     assert.equal(firstJson.result.summary, "daily briefing ok");
-    assert.equal(firstJson.result.remainingQuota, 1);
-    assert.equal(harness.ledger.remaining, 1);
+    assert.equal(firstJson.result.remainingQuota, 0);
+    assert.equal(harness.ledger.remaining, 0);
 
     const replay = await rpc(
       harness,
@@ -320,15 +322,18 @@ test("MCP generate_daily_briefing charges one unit and is idempotent per request
       { "x-request-id": "mcp-brief-1" },
     );
     const replayJson = (await replay.json()) as { result: { remainingQuota: number } };
-    assert.equal(replayJson.result.remainingQuota, 1);
-    assert.equal(harness.ledger.remaining, 1);
+    assert.equal(replayJson.result.remainingQuota, 0);
+    assert.equal(harness.ledger.remaining, 0);
   } finally {
     harness.server.close();
   }
 });
 
-test("MCP briefing rolls back and maps quota/tier/upstream failures", async () => {
-  const failing = await startHarness({ quota: 2, briefingFails: () => true });
+test("MCP briefing maps upstream and unconfigured LLM failures without spending quota", async () => {
+  const failing = await startHarness({
+    quota: 2,
+    briefingError: () => new Error("upstream llm timeout"),
+  });
   try {
     const res = await rpc(failing, {
       jsonrpc: "2.0",
@@ -337,7 +342,9 @@ test("MCP briefing rolls back and maps quota/tier/upstream failures", async () =
       params: { requestId: "mcp-fail" },
     });
     assert.equal(res.status, 200);
-    const json = (await res.json()) as { error: { code: number; data?: { code?: string } } };
+    const text = await res.text();
+    assert.ok(!text.includes("upstream llm timeout"));
+    const json = JSON.parse(text) as { error: { code: number; data?: { code?: string } } };
     assert.equal(json.error.code, -32003);
     assert.equal(json.error.data?.code, "BRIEFING_UPSTREAM_FAILED");
     assert.equal(failing.ledger.remaining, 2);
@@ -345,24 +352,23 @@ test("MCP briefing rolls back and maps quota/tier/upstream failures", async () =
     failing.server.close();
   }
 
-  const free = await startHarness({ tier: "free", quota: 5 });
+  const unconfigured = await startHarness({
+    quota: 2,
+    briefingError: () => new LlmNotConfiguredError(),
+  });
   try {
-    const res = await rpc(free, { jsonrpc: "2.0", id: 4, method: "generate_daily_briefing" });
-    const json = (await res.json()) as { error: { code: number } };
-    assert.equal(json.error.code, -32001);
-    assert.equal(free.ledger.remaining, 5);
+    const res = await rpc(unconfigured, {
+      jsonrpc: "2.0",
+      id: 4,
+      method: "generate_daily_briefing",
+      params: {},
+    });
+    const json = (await res.json()) as { error: { code: number; data?: { code?: string } } };
+    assert.equal(json.error.code, -32004);
+    assert.equal(json.error.data?.code, "LLM_NOT_CONFIGURED");
+    assert.equal(unconfigured.ledger.remaining, 2);
   } finally {
-    free.server.close();
-  }
-
-  const empty = await startHarness({ quota: 0 });
-  try {
-    const res = await rpc(empty, { jsonrpc: "2.0", id: 5, method: "generate_daily_briefing" });
-    const json = (await res.json()) as { error: { code: number } };
-    assert.equal(json.error.code, -32002);
-    assert.equal(empty.ledger.remaining, 0);
-  } finally {
-    empty.server.close();
+    unconfigured.server.close();
   }
 });
 

@@ -7,3 +7,12 @@ export interface LocalApiDependencies {
   generateBriefing: () => Promise<string>;
   syncPlatforms?: (platforms: PlatformId[]) => Promise<AccountMetricSnapshot[]>;
 }
+
+export class LlmNotConfiguredError extends Error {
+  readonly code = "LLM_NOT_CONFIGURED";
+
+  constructor() {
+    super("LLM_NOT_CONFIGURED");
+    this.name = "LlmNotConfiguredError";
+  }
+}

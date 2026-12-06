@@ -32,7 +32,7 @@ test("supports all 8 expected creator platforms and masks vault secrets", () => 
   assert.equal(vault.getSecret("douyin:cookie"), "sessionid=secret-value-123");
 });
 
-test("enforces quota limits, concurrency safety, API key auth, and failure rollback", async () => {
+test("enforces API key auth, isolates upstream failures, and keeps BYOK briefings free", async () => {
   const ledger = new QuotaLedger("pro", 1);
   const keyStore = new ApiKeyStore();
   const { plainKey, record } = keyStore.issue();
@@ -72,16 +72,18 @@ test("enforces quota limits, concurrency safety, API key auth, and failure rollb
     const metricsJson = (await metricsRes.json()) as { items: Array<{ platform: string }> };
     assert.equal(metricsJson.items[0]?.platform, "xiaohongshu");
 
-    // 3. Failure auto-rollback preserves remaining quota = 1
+    // 3. Upstream failure surfaces 502 without spending quota
     shouldFailBriefing = true;
     const failRes = await fetch(`${baseUrl}/v1/briefings/daily`, {
       method: "POST",
       headers: { Authorization: `Bearer ${plainKey}` },
     });
     assert.equal(failRes.status, 502);
+    const failJson = (await failRes.json()) as { error: string; remainingQuota: number };
+    assert.equal(failJson.error, "BRIEFING_UPSTREAM_FAILED");
     assert.equal(ledger.remaining, 1);
 
-    // 4. Concurrent requests when remaining = 1: exactly one succeeds and one gets 402
+    // 4. BYOK briefings are free and never plan-gated: concurrent requests all succeed
     shouldFailBriefing = false;
     const [r1, r2] = await Promise.all([
       fetch(`${baseUrl}/v1/briefings/daily`, {
@@ -94,8 +96,8 @@ test("enforces quota limits, concurrency safety, API key auth, and failure rollb
       }),
     ]);
     const statuses = [r1.status, r2.status].sort();
-    assert.deepEqual(statuses, [200, 402]);
-    assert.equal(ledger.remaining, 0);
+    assert.deepEqual(statuses, [200, 200]);
+    assert.equal(ledger.remaining, 1);
 
     // 5. Revoked API key is rejected immediately
     assert.equal(keyStore.revokeById(record.id), true);

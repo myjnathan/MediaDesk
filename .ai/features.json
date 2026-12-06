@@ -75,8 +75,8 @@
         "No 'placeholder' string or PRO_PLAN_REQUIRED remains in apps/desktop/src or packages",
         "Local API /mcp generate_daily_briefing returns real LLM output via injected client in a test and a structured LLM_NOT_CONFIGURED error otherwise"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (all 6 gates; 400 tests pass; build clean; real BYOK headless briefing, LLM_NOT_CONFIGURED mapping, zero PRO_PLAN_REQUIRED/stub placeholder) @ 2026-12-06"
     },
     {
       "id": "FE-001",

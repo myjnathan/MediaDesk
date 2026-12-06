@@ -1,20 +1,18 @@
 import type http from "node:http";
 import type { PlatformDescriptor } from "../adapters/platforms.ts";
 import { SUPPORTED_PLATFORMS } from "../adapters/platforms.ts";
-import { QuotaExceededError } from "../billing/quota-ledger.ts";
+import { LlmNotConfiguredError } from "./api-types.ts";
 import type { LocalApiDependencies } from "./api-types.ts";
 import {
   PLATFORM_IDS,
   isRecord,
   parseRpcRequest,
-  resolveRequestId,
   rpcError,
   rpcResult,
 } from "./http-utils.ts";
 
 export async function handleRpc(
   parsed: unknown,
-  req: http.IncomingMessage,
   res: http.ServerResponse,
   deps: LocalApiDependencies,
 ): Promise<void> {
@@ -62,35 +60,14 @@ export async function handleRpc(
       return;
     }
     case "generate_daily_briefing": {
-      if (deps.ledger.tier === "free") {
-        rpcError(res, id, -32001, "Pro plan required", "PRO_PLAN_REQUIRED");
-        return;
-      }
-      const requestId = resolveRequestId(req.headers["x-request-id"], params.requestId);
-      if (!requestId.ok) {
-        rpcError(res, id, -32602, "Invalid params", "INVALID_PARAMS");
-        return;
-      }
-      if (deps.ledger.getReservationState(requestId.value) === "rolled_back") {
-        rpcError(res, id, -32002, "Quota exceeded", "QUOTA_EXCEEDED");
-        return;
-      }
-      try {
-        deps.ledger.reserve(requestId.value, 1);
-      } catch (error) {
-        if (error instanceof QuotaExceededError) {
-          rpcError(res, id, -32002, "Quota exceeded", "QUOTA_EXCEEDED");
-          return;
-        }
-        rpcError(res, id, -32002, "Quota exceeded", "QUOTA_EXCEEDED");
-        return;
-      }
       try {
         const summary = await deps.generateBriefing();
-        deps.ledger.commit(requestId.value);
         rpcResult(res, id, { summary, remainingQuota: deps.ledger.remaining });
-      } catch {
-        deps.ledger.rollback(requestId.value);
+      } catch (error) {
+        if (error instanceof LlmNotConfiguredError) {
+          rpcError(res, id, -32004, "LLM not configured", "LLM_NOT_CONFIGURED");
+          return;
+        }
         rpcError(res, id, -32003, "Briefing upstream failed", "BRIEFING_UPSTREAM_FAILED");
       }
       return;

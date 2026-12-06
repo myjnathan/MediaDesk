@@ -1,7 +1,7 @@
-import crypto from "node:crypto";
 import http from "node:http";
 import { QuotaExceededError } from "../billing/quota-ledger.ts";
 import { ApiKeyStore } from "./api-key-store.ts";
+import { LlmNotConfiguredError } from "./api-types.ts";
 import type { LocalApiDependencies } from "./api-types.ts";
 import {
   bearerToken,
@@ -17,6 +17,7 @@ import { handleRpc } from "./rpc-handler.ts";
 
 export { ApiKeyStore } from "./api-key-store.ts";
 export type { ApiKeyRecord, MaskedApiKey } from "./api-key-store.ts";
+export { LlmNotConfiguredError } from "./api-types.ts";
 export type { LocalApiDependencies } from "./api-types.ts";
 
 export function createLocalApiServer(
@@ -84,27 +85,14 @@ export function createLocalApiServer(
       }
 
       if (method === "POST" && pathname === "/v1/briefings/daily") {
-        if (deps.ledger.tier === "free") {
-          sendJson(res, 403, { error: "PRO_PLAN_REQUIRED" });
-          return;
-        }
-        const requestId = (req.headers["x-request-id"] as string | undefined) || crypto.randomUUID();
-        try {
-          deps.ledger.reserve(requestId, 1);
-        } catch (error) {
-          if (error instanceof QuotaExceededError) {
-            sendJson(res, 402, { error: error.code });
-            return;
-          }
-          throw error;
-        }
-
         try {
           const summary = await deps.generateBriefing();
-          deps.ledger.commit(requestId);
           sendJson(res, 200, { summary, remainingQuota: deps.ledger.remaining });
-        } catch {
-          deps.ledger.rollback(requestId);
+        } catch (error) {
+          if (error instanceof LlmNotConfiguredError) {
+            sendJson(res, 503, { error: "LLM_NOT_CONFIGURED" });
+            return;
+          }
           sendJson(res, 502, { error: "BRIEFING_UPSTREAM_FAILED", remainingQuota: deps.ledger.remaining });
         }
         return;
@@ -189,7 +177,7 @@ export function createLocalApiServer(
           rpcError(res, null, -32700, "Parse error", "PARSE_ERROR");
           return;
         }
-        await handleRpc(parsed, req, res, deps);
+        await handleRpc(parsed, res, deps);
         return;
       }
 
