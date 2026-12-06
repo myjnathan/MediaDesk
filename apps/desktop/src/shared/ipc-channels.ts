@@ -28,6 +28,7 @@ export type IpcChannel =
   | "mcp:list-tools"
   | "style:save"
   | "studio:edit"
+  | "studio:apply-diff"
   | "studio:render-card"
   | "studio:wechat-theme"
   | "studio:guardrail"
@@ -55,6 +56,10 @@ export type IpcErrorCode =
   | "VAULT_MISSING_COOKIE"
   | "MISSING_API_KEY"
   | "INVALID_LLM_CONFIG"
+  | "LLM_AUTH_FAILED"
+  | "LLM_RATE_LIMITED"
+  | "LLM_NETWORK_ERROR"
+  | "LLM_UPSTREAM_ERROR"
   | "BRIEFING_FAILED"
   | "INVALID_LICENSE"
   | "LICENSE_NOT_CONFIGURED"
@@ -91,6 +96,10 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "VAULT_MISSING_COOKIE",
   "MISSING_API_KEY",
   "INVALID_LLM_CONFIG",
+  "LLM_AUTH_FAILED",
+  "LLM_RATE_LIMITED",
+  "LLM_NETWORK_ERROR",
+  "LLM_UPSTREAM_ERROR",
   "BRIEFING_FAILED",
   "INVALID_LICENSE",
   "LICENSE_NOT_CONFIGURED",
@@ -155,6 +164,7 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "mcp:list-tools",
   "style:save",
   "studio:edit",
+  "studio:apply-diff",
   "studio:render-card",
   "studio:wechat-theme",
   "studio:guardrail",

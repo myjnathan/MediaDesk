@@ -530,6 +530,99 @@
   color: var(--text-secondary);
 }
 
+.chat-message.chat-message-error {
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+}
+
+.chat-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.chat-diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chat-diff-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.chat-diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-diff-hunk {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+
+.chat-diff-hunk.is-accepted {
+  border-left-color: var(--status-green);
+}
+
+.chat-diff-hunk.is-rejected {
+  border-left-color: var(--status-danger);
+}
+
+.chat-diff-hunk-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.chat-diff-position {
+  color: var(--text-muted);
+}
+
+.chat-diff-state {
+  color: var(--text-secondary);
+}
+
+.chat-diff-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.chat-diff-old,
+.chat-diff-new {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.chat-diff-old {
+  color: var(--status-danger);
+}
+
+.chat-diff-new {
+  color: var(--status-green);
+}
+
 .chat-empty {
   max-width: 100%;
 }

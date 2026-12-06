@@ -1,6 +1,7 @@
 export interface ChatMessage {
   role: "user" | "assistant";
   text: string;
+  tone?: "error";
 }
 
 export interface SubagentRecord {
@@ -64,6 +65,12 @@ export function chatReplyFrom(record: SubagentRecord): string | null {
     return (result as { reply: string }).reply;
   }
   return null;
+}
+
+const ERROR_REPLY_PREFIX = /^【[A-Z][A-Z0-9_]*】/;
+
+export function replyTone(reply: string): "error" | undefined {
+  return ERROR_REPLY_PREFIX.test(reply) ? "error" : undefined;
 }
 
 export function replyIdentity(record: SubagentRecord): string {

@@ -13,6 +13,10 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   VAULT_MISSING_COOKIE: "Platform credentials are missing",
   MISSING_API_KEY: "LLM API key is not configured",
   INVALID_LLM_CONFIG: "Invalid LLM configuration",
+  LLM_AUTH_FAILED: "LLM rejected the API key",
+  LLM_RATE_LIMITED: "LLM rate limit reached",
+  LLM_NETWORK_ERROR: "LLM network request failed",
+  LLM_UPSTREAM_ERROR: "LLM upstream error",
   BRIEFING_FAILED: "Briefing generation failed",
   INVALID_LICENSE: "Invalid license",
   LICENSE_NOT_CONFIGURED: "License verification is not configured",
@@ -51,8 +55,9 @@ export function ok<T>(data: T): IpcResult<T> {
   return { ok: true, data };
 }
 
-export function fail(code: IpcErrorCode): IpcResult<never> {
-  return { ok: false, error: { code, message: ERROR_MESSAGES[code] } };
+export function fail(code: IpcErrorCode, message?: string): IpcResult<never> {
+  const detail = typeof message === "string" && message.trim().length > 0 ? message : ERROR_MESSAGES[code];
+  return { ok: false, error: { code, message: detail } };
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

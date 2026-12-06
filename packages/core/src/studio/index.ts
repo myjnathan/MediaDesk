@@ -11,3 +11,4 @@ export * from "./media-rewrite.ts";
 export * from "./tweet.ts";
 export * from "./undo-stack.ts";
 export * from "./edit-session.ts";
+export * from "./diff.ts";

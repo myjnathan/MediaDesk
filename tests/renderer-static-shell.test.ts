@@ -133,6 +133,9 @@ test("React panes expose the full Workbench, Accounts and Today control surface"
     "chat-form",
     "chat-input",
     "btn-chat-send",
+    "chat-diff",
+    "btn-apply-diff",
+    "btn-discard-diff",
     "editor-context",
     "draft-title",
     "draft-editor",
@@ -220,7 +223,12 @@ test("React shell keeps tabs, Chat, settings and Craft Floor conventions", () =>
   assert.ok(tabBar.includes("aria-selected"));
   assert.ok(tabBar.includes("panel-"));
 
-  assert.ok(readShell("components/workshop/ChatPanel.tsx").includes("chat-message"));
+  const chatPanel = readShell("components/workshop/ChatPanel.tsx");
+  assert.ok(chatPanel.includes("chat-message"));
+  assert.ok(chatPanel.includes("data-hunk-id"));
+  assert.ok(chatPanel.includes("hunk-${hunk.id}-accept"));
+  assert.ok(chatPanel.includes("hunk-${hunk.id}-reject"));
+  assert.ok(chatPanel.includes('data-tone={message.tone}'));
   assert.ok(readShell("components/accounts/LlmSection.tsx").includes("settings-disclosure"));
   assert.ok(readShell("components/accounts/LicenseSection.tsx").includes("settings-disclosure"));
   assert.ok(readShell("panes/AccountsPane.tsx").includes("accounts-pane"));

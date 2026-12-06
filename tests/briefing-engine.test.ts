@@ -10,6 +10,8 @@ import {
   MissingApiKeyError,
   buildBriefingPrompt,
   createOpenAiCompatibleClient,
+  detectLlmProvider,
+  parseLlmErrorPayload,
 } from "../apps/desktop/src/core/briefing-engine.ts";
 
 const API_KEY = "test-briefing-sentinel-123";
@@ -207,6 +209,156 @@ test("OpenAI-compatible client reports upstream failures without leaking the key
   await assert.rejects(
     noContentClient.complete("PROMPT", { apiKey: API_KEY, model: "gpt-4o-mini" }),
     BriefingUpstreamError,
+  );
+});
+
+test("provider detection and error payload parsing cover DeepSeek, OpenAI and Ollama", () => {
+  assert.equal(detectLlmProvider("https://api.deepseek.com/v1"), "DeepSeek");
+  assert.equal(detectLlmProvider("https://api.openai.com/v1"), "OpenAI");
+  assert.equal(detectLlmProvider("http://127.0.0.1:11434/v1"), "Ollama");
+  assert.equal(detectLlmProvider("https://localhost/ollama/v1"), "Ollama");
+  assert.equal(detectLlmProvider(undefined), "LLM");
+  assert.equal(detectLlmProvider("https://llm.example.test/v1"), "LLM");
+  assert.equal(detectLlmProvider(undefined, "deepseek-chat"), "DeepSeek");
+  assert.equal(detectLlmProvider("https://proxy.example.test/v1", "deepseek-chat"), "DeepSeek");
+  assert.equal(detectLlmProvider("https://proxy.example.test/v1", "gpt-4o-mini"), "OpenAI");
+  assert.equal(detectLlmProvider("https://proxy.example.test/v1", "qwen2.5"), "LLM");
+
+  assert.deepEqual(
+    parseLlmErrorPayload(
+      JSON.stringify({
+        error: {
+          message: "Incorrect API key provided",
+          type: "invalid_request_error",
+          code: "invalid_api_key",
+        },
+      }),
+    ),
+    { message: "Incorrect API key provided", code: "invalid_api_key" },
+  );
+  assert.deepEqual(parseLlmErrorPayload(JSON.stringify({ error: "model not found" })), {
+    message: "model not found",
+  });
+  assert.deepEqual(parseLlmErrorPayload(JSON.stringify({ message: "rate limited" })), {
+    message: "rate limited",
+  });
+  assert.deepEqual(parseLlmErrorPayload(JSON.stringify({ error: { type: "server_error" } })), {
+    message: "server_error",
+  });
+  assert.equal(parseLlmErrorPayload("plain text failure").message, "plain text failure");
+  assert.equal(parseLlmErrorPayload("").message, "");
+});
+
+test("completeChat sends the supplied multi-turn messages untouched", async () => {
+  let capturedMessages: Array<{ role: string; content: string }> = [];
+  const fakeFetch: typeof fetch = async (_input, init) => {
+    const body = JSON.parse(String(init?.body)) as {
+      messages: Array<{ role: string; content: string }>;
+    };
+    capturedMessages = body.messages;
+    return new Response(JSON.stringify({ choices: [{ message: { content: "reply" } }] }), {
+      status: 200,
+    });
+  };
+
+  const client = createOpenAiCompatibleClient(fakeFetch);
+  const messages = [
+    { role: "system" as const, content: "SYSTEM" },
+    { role: "user" as const, content: "第一轮要求" },
+    { role: "assistant" as const, content: "第一轮结果" },
+    { role: "user" as const, content: "第二轮要求" },
+  ];
+  const content = await client.completeChat!(messages, { apiKey: API_KEY, model: "deepseek-chat" });
+
+  assert.equal(content, "reply");
+  assert.deepEqual(capturedMessages, messages);
+});
+
+test("structured provider failures keep status, provider and body detail without the key", async () => {
+  const deepSeek = createOpenAiCompatibleClient(
+    async () =>
+      new Response(
+        JSON.stringify({
+          error: { message: "Incorrect API key provided", code: "invalid_api_key" },
+        }),
+        { status: 401 },
+      ),
+  );
+  await assert.rejects(
+    deepSeek.complete("PROMPT", {
+      apiKey: API_KEY,
+      model: "deepseek-chat",
+      baseUrl: "https://api.deepseek.com/v1",
+    }),
+    (error: unknown) => {
+      assert.ok(error instanceof BriefingUpstreamError);
+      assert.equal(error.status, 401);
+      assert.equal(error.reason, "http");
+      assert.equal(error.provider, "DeepSeek");
+      assert.equal(error.providerMessage, "Incorrect API key provided");
+      assert.equal(error.providerCode, "invalid_api_key");
+      assert.ok(!error.message.includes(API_KEY));
+      return true;
+    },
+  );
+
+  const openAi = createOpenAiCompatibleClient(
+    async () => new Response(JSON.stringify({ error: { message: "Rate limit reached" } }), { status: 429 }),
+  );
+  await assert.rejects(
+    openAi.complete("PROMPT", { apiKey: API_KEY, model: "gpt-4o-mini" }),
+    (error: unknown) => {
+      assert.ok(error instanceof BriefingUpstreamError);
+      assert.equal(error.provider, "OpenAI");
+      assert.equal(error.status, 429);
+      return true;
+    },
+  );
+
+  const ollama = createOpenAiCompatibleClient(
+    async () => new Response(JSON.stringify({ error: "model not found" }), { status: 404 }),
+  );
+  await assert.rejects(
+    ollama.complete("PROMPT", {
+      apiKey: "ollama",
+      model: "qwen2.5",
+      baseUrl: "http://127.0.0.1:11434/v1",
+    }),
+    (error: unknown) => {
+      assert.ok(error instanceof BriefingUpstreamError);
+      assert.equal(error.provider, "Ollama");
+      assert.equal(error.providerMessage, "model not found");
+      return true;
+    },
+  );
+});
+
+test("network and timeout failures carry their reason", async () => {
+  const offline = createOpenAiCompatibleClient(async () => {
+    throw new TypeError("fetch failed");
+  });
+  await assert.rejects(
+    offline.complete("PROMPT", { apiKey: API_KEY, model: "gpt-4o-mini" }),
+    (error: unknown) => {
+      assert.ok(error instanceof BriefingUpstreamError);
+      assert.equal(error.reason, "network");
+      assert.equal(error.status, 0);
+      return true;
+    },
+  );
+
+  const timedOut = createOpenAiCompatibleClient(async () => {
+    const abort = new Error("aborted");
+    abort.name = "AbortError";
+    throw abort;
+  });
+  await assert.rejects(
+    timedOut.complete("PROMPT", { apiKey: API_KEY, model: "gpt-4o-mini" }),
+    (error: unknown) => {
+      assert.ok(error instanceof BriefingUpstreamError);
+      assert.equal(error.reason, "timeout");
+      return true;
+    },
   );
 });
 

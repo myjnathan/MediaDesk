@@ -45,6 +45,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     ...createMcpHandlers(deps),
 
     "studio:edit": studioHandlers?.["studio:edit"] ?? unavailable,
+    "studio:apply-diff": studioHandlers?.["studio:apply-diff"] ?? unavailable,
     "studio:render-card": studioHandlers?.["studio:render-card"] ?? unavailable,
     "studio:wechat-theme": studioHandlers?.["studio:wechat-theme"] ?? unavailable,
     "studio:guardrail": studioHandlers?.["studio:guardrail"] ?? unavailable,

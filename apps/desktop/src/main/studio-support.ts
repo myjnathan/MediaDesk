@@ -2,6 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { LlmClient } from "../core/briefing-engine.ts";
+import {
+  BriefingConfigError,
+  BriefingUpstreamError,
+  MissingApiKeyError,
+} from "../core/briefing-engine.ts";
 import type { StorageDriver } from "../../../../packages/core/src/storage/storage-driver.ts";
 import {
   MediaDeskRuntime,
@@ -144,6 +149,10 @@ const STUDIO_ERROR_MESSAGES: Partial<Record<IpcErrorCode, string>> = {
   DRAFT_NOT_FOUND: "Draft not found",
   MISSING_API_KEY: "LLM API key is not configured",
   INVALID_LLM_CONFIG: "Invalid LLM configuration",
+  LLM_AUTH_FAILED: "LLM rejected the API key",
+  LLM_RATE_LIMITED: "LLM rate limit reached",
+  LLM_NETWORK_ERROR: "LLM network request failed",
+  LLM_UPSTREAM_ERROR: "LLM upstream error",
   PUSH_NOT_CONFIGURED: "Draft push is not configured",
   RENDER_FAILED: "Card render failed",
   EDIT_FAILED: "Edit failed",
@@ -174,8 +183,52 @@ export function ok<T>(data: T): IpcResult<T> {
   return { ok: true, data };
 }
 
-export function fail(code: IpcErrorCode): IpcResult<never> {
-  return { ok: false, error: { code, message: STUDIO_ERROR_MESSAGES[code] ?? code } };
+export function fail(code: IpcErrorCode, message?: string): IpcResult<never> {
+  const detail =
+    typeof message === "string" && message.trim().length > 0
+      ? message
+      : (STUDIO_ERROR_MESSAGES[code] ?? code);
+  return { ok: false, error: { code, message: detail } };
+}
+
+export interface LlmFailure {
+  code: IpcErrorCode;
+  message?: string;
+}
+
+export function mapLlmError(error: unknown): LlmFailure {
+  if (error instanceof MissingApiKeyError) return { code: "MISSING_API_KEY" };
+  if (error instanceof BriefingConfigError) return { code: "INVALID_LLM_CONFIG" };
+  if (!(error instanceof BriefingUpstreamError)) return { code: "EDIT_FAILED" };
+  const provider = error.provider || "LLM";
+  const providerMessage = error.providerMessage ? `：${error.providerMessage}` : "";
+  const providerCode = error.providerCode ? ` (${error.providerCode})` : "";
+  if (error.status === 401 || error.status === 403) {
+    return {
+      code: "LLM_AUTH_FAILED",
+      message: `${provider} 拒绝了 API Key（HTTP ${error.status}）${providerMessage}${providerCode}`,
+    };
+  }
+  if (error.status === 429) {
+    return {
+      code: "LLM_RATE_LIMITED",
+      message: `${provider} 请求频率受限（HTTP 429）${providerMessage}${providerCode}`,
+    };
+  }
+  if (error.reason === "network") {
+    return { code: "LLM_NETWORK_ERROR", message: `${provider} 网络请求失败，请检查 Base URL 与网络` };
+  }
+  if (error.reason === "timeout") {
+    return { code: "LLM_NETWORK_ERROR", message: `${provider} 请求超时，请检查 Base URL 与网络` };
+  }
+  if (error.reason === "malformed") {
+    return { code: "LLM_UPSTREAM_ERROR", message: `${provider} 返回了非法 JSON 响应` };
+  }
+  if (error.reason === "empty") {
+    return { code: "LLM_UPSTREAM_ERROR", message: `${provider} 未返回可用的正文内容` };
+  }
+  const status = error.status ? `HTTP ${error.status}` : "服务错误";
+  return { code: "LLM_UPSTREAM_ERROR", message: `${provider} ${status}${providerMessage}${providerCode}` };
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

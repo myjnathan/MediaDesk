@@ -10,6 +10,7 @@ import {
   chatReplyFrom,
   createPoller,
   replyIdentity,
+  replyTone,
   subagentLabel,
 } from "../apps/desktop/src/renderer-react/domain/chat.ts";
 import {
@@ -155,6 +156,14 @@ test("chat history caps at 200 and only surfaces succeeded replies", () => {
   assert.equal(chatReplyFrom({ state: "failed", result: { reply: "x" } }), null);
   assert.equal(chatReplyFrom({ state: "succeeded", result: { other: 1 } }), null);
   assert.equal(chatReplyFrom({ state: "running" }), null);
+});
+
+test("structured LLM diagnostics render as error-toned chat replies", () => {
+  assert.equal(replyTone("【LLM_AUTH_FAILED】DeepSeek 拒绝了 API Key"), "error");
+  assert.equal(replyTone("【LLM_RATE_LIMITED】请求频率受限"), "error");
+  assert.equal(replyTone("【MISSING_API_KEY】请先配置"), "error");
+  assert.equal(replyTone("改写已完成。"), undefined);
+  assert.equal(replyTone("【引用】正常内容"), undefined);
 });
 
 test("reply identity separates a new session from a reused coordinator id", () => {

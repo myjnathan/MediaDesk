@@ -101,7 +101,7 @@ import {
 } from "../apps/desktop/src/main/vault-bootstrap.ts";
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 45 documented channels", () => {
+test("IPC contract covers exactly the 46 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -132,6 +132,7 @@ test("IPC contract covers exactly the 45 documented channels", () => {
     "mcp:list-tools",
     "style:save",
     "studio:edit",
+    "studio:apply-diff",
     "studio:render-card",
     "studio:wechat-theme",
     "studio:guardrail",
@@ -150,7 +151,7 @@ test("IPC contract covers exactly the 45 documented channels", () => {
     "schedule:complete",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 45);
+  assert.equal(IPC_CHANNELS.length, 46);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -158,7 +159,7 @@ test("IPC contract covers exactly the 45 documented channels", () => {
   }
 });
 
-test("IPC error codes cover exactly the 34 documented codes", () => {
+test("IPC error codes cover exactly the 38 documented codes", () => {
   const expected = [
     "UNKNOWN_CHANNEL",
     "INVALID_PAYLOAD",
@@ -169,6 +170,10 @@ test("IPC error codes cover exactly the 34 documented codes", () => {
     "VAULT_MISSING_COOKIE",
     "MISSING_API_KEY",
     "INVALID_LLM_CONFIG",
+    "LLM_AUTH_FAILED",
+    "LLM_RATE_LIMITED",
+    "LLM_NETWORK_ERROR",
+    "LLM_UPSTREAM_ERROR",
     "BRIEFING_FAILED",
     "INVALID_LICENSE",
     "LICENSE_NOT_CONFIGURED",
@@ -195,7 +200,7 @@ test("IPC error codes cover exactly the 34 documented codes", () => {
     "TWEET_EMPTY",
     "COMPOSER_UNAVAILABLE",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 34);
+  assert.equal(IPC_ERROR_CODES.length, 38);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });

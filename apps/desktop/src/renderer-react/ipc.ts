@@ -17,6 +17,8 @@ class IpcCallError extends Error {
 }
 
 function describeFailure(result: IpcFailure | null | undefined): string {
+  const message = result?.error?.message;
+  if (typeof message === "string" && message.trim().length > 0) return message;
   const code = result?.error?.code;
   if (code && code in ERROR_TEXT) return ERROR_TEXT[code as IpcErrorCode] ?? FALLBACK_TEXT;
   return FALLBACK_TEXT;

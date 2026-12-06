@@ -12,7 +12,11 @@ import {
   createOpenAiCompatibleClient,
 } from "../core/briefing-engine.ts";
 import type { LlmClient } from "../core/briefing-engine.ts";
-import { buildChatPrompt } from "../core/chat-prompt.ts";
+import {
+  buildChatMessages,
+  buildChatPrompt,
+  type ChatHistoryTurn,
+} from "../core/chat-prompt.ts";
 import { FileStorageDriver, resolveDataDir } from "../../../../packages/core/src/storage/storage-driver.ts";
 import { McpClientManager } from "../../../../packages/core/src/mcp-client/manager.ts";
 import { MCP_SERVERS_FILE, protectConfigSecrets } from "../../../../packages/core/src/mcp-client/config.ts";
@@ -31,7 +35,7 @@ import type { DraftPushTransport } from "../../../../packages/core/src/studio/dr
 import type { SessionCaptureManager } from "./session-capture.ts";
 import { readLocalMediaAsset } from "./studio-media.ts";
 import { registerGuardrailSubagent } from "./studio-guardrail.ts";
-import { readLlmSettings, STUDIO_STYLE_KEY } from "./studio-support.ts";
+import { mapLlmError, readLlmSettings, STUDIO_STYLE_KEY } from "./studio-support.ts";
 import type { CardCaptureFn } from "./studio-support.ts";
 import type { DesktopIpcDependencies, DesktopServices } from "./ipc-types.ts";
 import { persistMcpConfigs, readMcpServerConfigs } from "./mcp-config-file.ts";
@@ -182,7 +186,20 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     } catch {
       styleMarkdown = "";
     }
-    const prompt = buildChatPrompt({
+    const history: ChatHistoryTurn[] = [];
+    if (isRecord(input) && Array.isArray(input.history)) {
+      for (const turn of input.history) {
+        if (
+          isRecord(turn) &&
+          (turn.role === "user" || turn.role === "assistant") &&
+          typeof turn.content === "string" &&
+          turn.content.trim().length > 0
+        ) {
+          history.push({ role: turn.role, content: turn.content });
+        }
+      }
+    }
+    const promptInput = {
       styleMarkdown,
       briefings: (await runtime.listBriefings()).map((item) => ({
         summary: item.summary,
@@ -199,19 +216,36 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
         updatedAt: item.updatedAt,
       })),
       message,
-    });
+    };
+    const config = {
+      apiKey: settings.apiKey,
+      model: settings.model,
+      baseUrl: settings.baseUrl.length > 0 ? settings.baseUrl : undefined,
+      temperature: settings.temperature,
+      maxTokens: 4096,
+      timeoutMs: 60000,
+    };
     try {
-      const reply = await llmClient.complete(prompt, {
-        apiKey: settings.apiKey,
-        model: settings.model,
-        baseUrl: settings.baseUrl.length > 0 ? settings.baseUrl : undefined,
-        temperature: settings.temperature,
-        maxTokens: 4096,
-        timeoutMs: 60000,
-      });
+      const reply = llmClient.completeChat
+        ? await llmClient.completeChat(buildChatMessages({ ...promptInput, history }), config)
+        : await llmClient.complete(
+            buildChatPrompt({
+              ...promptInput,
+              message:
+                history.length > 0
+                  ? `【对话历史】\n${history
+                      .map((turn) => `${turn.role === "user" ? "用户" : "助手"}：${turn.content}`)
+                      .join("\n")}\n\n${message}`
+                  : message,
+            }),
+            config,
+          );
       return { reply: reply.trim() };
-    } catch {
-      return { reply: "LLM 请求失败，请检查 Base URL、模型与网络后重试。" };
+    } catch (error) {
+      const failure = mapLlmError(error);
+      return {
+        reply: `【${failure.code}】${failure.message ?? "LLM 请求失败，请检查 Base URL、模型与网络后重试。"}`,
+      };
     }
   });
   registerGuardrailSubagent(runtime);

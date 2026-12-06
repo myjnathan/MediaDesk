@@ -30,6 +30,11 @@ const MAX_STYLE_CHARS = 8000;
 const MAX_DRAFT_CHARS = 20000;
 const MAX_SELECTION_CHARS = 4000;
 const MAX_MESSAGE_CHARS = 2000;
+const MAX_HISTORY_TURNS = 12;
+const MAX_HISTORY_TURN_CHARS = 4000;
+const EDIT_SYSTEM_PROMPT =
+  "你是 CreatorHub 的专业中文改稿助手。请理解多轮对话上下文，按最新要求改写草稿。" +
+  "只输出改写后的完整 Markdown 正文，不要解释、不要代码围栏、不要前后缀。";
 
 function capChars(text: string, limit: number): string {
   const chars = [...text];
@@ -115,11 +120,40 @@ export function buildStyleSection(styleMarkdown: string, maxChars: number = MAX_
   return `${chars.slice(0, maxChars).join("")}\n…`;
 }
 
+export interface EditHistoryTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface EditChatMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+export function normalizeEditHistory(
+  history: readonly EditHistoryTurn[] | undefined,
+): EditHistoryTurn[] {
+  const turns: EditHistoryTurn[] = [];
+  for (const turn of history ?? []) {
+    if (!turn || (turn.role !== "user" && turn.role !== "assistant")) continue;
+    if (typeof turn.content !== "string" || turn.content.trim().length === 0) continue;
+    turns.push({ role: turn.role, content: capChars(turn.content, MAX_HISTORY_TURN_CHARS) });
+  }
+  return turns.length > MAX_HISTORY_TURNS ? turns.slice(turns.length - MAX_HISTORY_TURNS) : turns;
+}
+
+function historySection(history: EditHistoryTurn[]): string {
+  return history
+    .map((turn) => `${turn.role === "user" ? "用户" : "助手"}：${turn.content}`)
+    .join("\n");
+}
+
 export interface EditPromptInput {
   styleMarkdown: string;
   draftMarkdown: string;
   message: string;
   selection?: string;
+  history?: readonly EditHistoryTurn[];
 }
 
 export function buildEditPrompt(input: EditPromptInput): string {
@@ -130,6 +164,25 @@ export function buildEditPrompt(input: EditPromptInput): string {
   if (input.selection !== undefined && input.selection.trim().length > 0) {
     sections.push(`【选段】\n${capChars(input.selection, MAX_SELECTION_CHARS)}`);
   }
+  const history = normalizeEditHistory(input.history);
+  if (history.length > 0) sections.push(`【对话历史】\n${historySection(history)}`);
   sections.push(`【修改要求】\n${capChars(input.message, MAX_MESSAGE_CHARS)}`);
   return sections.join("\n\n");
+}
+
+export function buildEditMessages(input: EditPromptInput): EditChatMessage[] {
+  const sections: string[] = [];
+  const style = buildStyleSection(input.styleMarkdown);
+  if (style.length > 0) sections.push(`【个人风格】\n${style}`);
+  sections.push(`【当前草稿】\n${capChars(input.draftMarkdown, MAX_DRAFT_CHARS)}`);
+  if (input.selection !== undefined && input.selection.trim().length > 0) {
+    sections.push(`【选段】\n${capChars(input.selection, MAX_SELECTION_CHARS)}`);
+  }
+  sections.push("请先阅读以上草稿与写作风格，后续对话将给出逐轮修改要求。");
+  return [
+    { role: "system", content: EDIT_SYSTEM_PROMPT },
+    { role: "user", content: sections.join("\n\n") },
+    ...normalizeEditHistory(input.history),
+    { role: "user", content: capChars(input.message, MAX_MESSAGE_CHARS) },
+  ];
 }

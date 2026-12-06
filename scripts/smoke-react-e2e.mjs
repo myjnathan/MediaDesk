@@ -5,6 +5,8 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright-core";
+import { BAD_KEY, GOOD_KEY, startLlmStub } from "./smoke-llm-stub.mjs";
+import { runChatFlow } from "./smoke-chat-flow.mjs";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const MAIN = path.join(ROOT, "dist/electron-vite/main/index.mjs");
@@ -53,8 +55,10 @@ async function main() {
   const exportDir = path.join(workDir, "export-out");
   const problems = [];
   let app;
+  let stub;
 
   try {
+    stub = await startLlmStub();
     app = await electron.launch({
       executablePath,
       args: [MAIN],
@@ -314,8 +318,12 @@ async function main() {
     await page.click("#api-key-create");
     await page.waitForSelector("#api-key-list .key-item", { timeout: 10_000 });
 
+    // --- Live LLM dialogue: structured bad-key alert and paragraph-level diff accept/reject
+    await runChatFlow({ page, stub, goodKey: GOOD_KEY, badKey: BAD_KEY, problems });
+
     const ipcFailures = await app.evaluate(() => globalThis.__mediadeskIpcAudit ?? []);
     for (const failure of ipcFailures) {
+      if (failure.channel === "studio:edit" && failure.code === "LLM_AUTH_FAILED") continue;
       problems.push(`ipc failure: ${failure.channel} -> ${failure.code}`);
     }
   } catch (error) {
@@ -327,6 +335,7 @@ async function main() {
     throw new Error(`${message}${detail}`);
   } finally {
     if (app) await app.close().catch(() => undefined);
+    if (stub) await stub.close().catch(() => undefined);
     await fs.rm(dataDir, { recursive: true, force: true });
     await fs.rm(workDir, { recursive: true, force: true });
   }

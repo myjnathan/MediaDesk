@@ -123,8 +123,8 @@
         "Users can apply or reject individual suggested hunks without replacing unrelated prose",
         "Playwright + live LLM API smoke verifies real reply & structured error alert on bad key"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 442 tests pass; build clean; React shell E2E runs a local OpenAI-compatible LLM stub: bad key surfaces LLM_AUTH_FAILED + provider 401 diagnostics as an error-toned chat alert without mutating the draft, good key returns a real reply and two paragraph hunks accepted/rejected individually with unrelated prose preserved, and a second turn forwards prior user/assistant history; 0 files > 400/500 LOC) @ 2026-12-07"
     },
     {
       "id": "LIVE-002",

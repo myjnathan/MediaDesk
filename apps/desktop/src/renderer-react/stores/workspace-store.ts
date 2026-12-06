@@ -7,6 +7,7 @@ import {
   chatReplyFrom,
   createPoller,
   replyIdentity,
+  replyTone,
   type ChatMessage,
   type Poller,
 } from "../domain/chat.ts";
@@ -82,12 +83,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const reply = chatReplyFrom(record);
       if (reply !== null) {
         replied.add(identity);
-        get().appendChat({ role: "assistant", text: reply });
+        get().appendChat({ role: "assistant", text: reply, tone: replyTone(reply) });
         continue;
       }
       if (record.state === "failed" || record.state === "cancelled") {
         replied.add(identity);
-        get().appendChat({ role: "assistant", text: "对话处理失败，请稍后重试。" });
+        get().appendChat({ role: "assistant", text: "对话处理失败，请稍后重试。", tone: "error" });
       }
     }
   },

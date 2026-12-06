@@ -10,7 +10,10 @@ import { SUPPORTED_PLATFORMS } from "../apps/desktop/src/adapters/platforms.ts";
 import { ApiKeyStore } from "../apps/desktop/src/api-server/local-api.ts";
 import { QuotaLedger } from "../apps/desktop/src/billing/quota-ledger.ts";
 import type { BriefingByokConfig, LlmClient } from "../apps/desktop/src/core/briefing-engine.ts";
-import { BriefingEngine } from "../apps/desktop/src/core/briefing-engine.ts";
+import {
+  BriefingEngine,
+  BriefingUpstreamError,
+} from "../apps/desktop/src/core/briefing-engine.ts";
 import { SnapshotStore } from "../apps/desktop/src/core/snapshot-store.ts";
 import type { LicenseClaims } from "../apps/license-server/src/server.ts";
 import { LocalCredentialVault } from "../apps/desktop/src/vault/credential-vault.ts";
@@ -103,7 +106,7 @@ import { expectError, expectOk } from "./helpers/ipc-base-harness.ts";
 import { makeStudioHarness } from "./helpers/ipc-studio-harness.ts";
 import { TERMINAL_SUBAGENT_STATES } from "./helpers/ipc-workspace-harness.ts";
 
-test("studio:edit rewrite injects STYLE.md and the draft prompt into the LLM", async () => {
+test("studio:edit rewrite returns a paragraph diff proposal without touching the draft", async () => {
   const harness = await makeStudioHarness({ styleMarkdown: "语气：克制、少形容词。" });
   const result = expectOk<StudioEditResponse>(
     await harness.handlers["studio:edit"]({
@@ -111,13 +114,22 @@ test("studio:edit rewrite injects STYLE.md and the draft prompt into the LLM", a
       action: "rewrite",
       message: "更简洁",
       selection: "原始正文",
+      history: [
+        { role: "user", content: "先把标题改短" },
+        { role: "assistant", content: "标题已改短" },
+      ],
     }),
   );
 
   assert.equal(result.draftId, harness.draftId);
-  assert.equal(result.content, "改写后的正文");
-  assert.equal(result.canUndo, true);
+  assert.equal(result.content, "# 原始标题\n\n原始正文");
+  assert.equal(result.canUndo, false);
   assert.equal(result.canRedo, false);
+  assert.equal(result.diff?.base, "# 原始标题\n\n原始正文");
+  assert.equal(result.diff?.proposed, "改写后的正文");
+  assert.equal(result.diff?.hunks.length, 1);
+  assert.equal(result.diff?.hunks[0]!.kind, "replace");
+  assert.ok(result.reply?.includes("段落修改建议"));
 
   assert.equal(harness.prompts.length, 1);
   const { prompt, config } = harness.prompts[0]!;
@@ -126,14 +138,45 @@ test("studio:edit rewrite injects STYLE.md and the draft prompt into the LLM", a
   assert.ok(prompt.includes("【当前草稿】"));
   assert.ok(prompt.includes("原始正文"));
   assert.ok(prompt.includes("【选段】"));
+  assert.ok(prompt.includes("【对话历史】\n用户：先把标题改短\n助手：标题已改短"));
   assert.ok(prompt.includes("【修改要求】\n更简洁"));
-  assert.ok(prompt.indexOf("【个人风格】") < prompt.indexOf("【当前草稿】"));
-  assert.ok(prompt.indexOf("【当前草稿】") < prompt.indexOf("【选段】"));
   assert.equal(config.apiKey, "sk-test-secret");
   assert.equal(config.model, "gpt-studio");
   assert.ok(!JSON.stringify(result).includes("sk-test-secret"));
 
-  assert.equal((await harness.runtime.getDraft(harness.draftId)).markdown, "改写后的正文");
+  assert.equal((await harness.runtime.getDraft(harness.draftId)).markdown, "# 原始标题\n\n原始正文");
+});
+
+test("studio:edit rewrite sends real multi-turn chat messages to completeChat", async () => {
+  const calls: { role: string; content: string }[][] = [];
+  const harness = await makeStudioHarness({
+    llmClient: {
+      complete: async () => "unused",
+      completeChat: async (messages) => {
+        calls.push(messages);
+        return "# 新标题\n\n新正文";
+      },
+    },
+  });
+  expectOk<StudioEditResponse>(
+    await harness.handlers["studio:edit"]({
+      draftId: harness.draftId,
+      action: "rewrite",
+      message: "再改一次",
+      history: [
+        { role: "user", content: "第一轮要求" },
+        { role: "assistant", content: "第一轮结果" },
+      ],
+    }),
+  );
+  assert.equal(calls.length, 1);
+  assert.deepEqual(
+    calls[0]!.map((message) => message.role),
+    ["system", "user", "user", "assistant", "user"],
+  );
+  assert.equal(calls[0]!.at(-1)!.content, "再改一次");
+  assert.equal(calls[0]![2]!.content, "第一轮要求");
+  assert.equal(calls[0]![3]!.content, "第一轮结果");
 });
 
 test("studio:edit save, undo and redo persist editor history per draft", async () => {
@@ -297,6 +340,121 @@ test("studio:wechat-theme renders semantic HTML with token colors", async () => 
     expectError(await harness.handlers["studio:wechat-theme"]({ markdown: "x", theme: "bad" }))
       .code,
     "INVALID_PAYLOAD",
+  );
+});
+
+test("studio:apply-diff applies only accepted hunks and preserves rejected prose", async () => {
+  const original = "# 标题\n\n第一段原文\n\n保持不变的段落\n\n第二段原文";
+  const revised = "# 标题\n\n第一段改后\n\n保持不变的段落\n\n第二段改后";
+  const harness = await makeStudioHarness({
+    draftMarkdown: original,
+    llmClient: { complete: async () => revised },
+  });
+  const proposal = expectOk<StudioEditResponse>(
+    await harness.handlers["studio:edit"]({
+      draftId: harness.draftId,
+      action: "rewrite",
+      message: "改两段",
+    }),
+  );
+  assert.equal(proposal.content, original);
+  assert.equal(proposal.diff?.hunks.length, 2);
+  const first = proposal.diff!.hunks[0]!;
+  const second = proposal.diff!.hunks[1]!;
+  assert.equal(first.kind, "replace");
+  assert.deepEqual(first.oldLines, ["第一段原文"]);
+  assert.deepEqual(first.newLines, ["第一段改后"]);
+
+  const applied = expectOk<StudioEditResponse>(
+    await harness.handlers["studio:apply-diff"]({
+      draftId: harness.draftId,
+      baseContent: proposal.diff!.base,
+      proposedContent: proposal.diff!.proposed,
+      acceptedHunkIds: [first.id],
+    }),
+  );
+  assert.equal(applied.content, "# 标题\n\n第一段改后\n\n保持不变的段落\n\n第二段原文");
+  assert.equal(applied.canUndo, true);
+  assert.equal((await harness.runtime.getDraft(harness.draftId)).markdown, applied.content);
+
+  assert.equal(
+    expectError(
+      await harness.handlers["studio:apply-diff"]({
+        draftId: harness.draftId,
+        baseContent: original,
+        proposedContent: revised,
+        acceptedHunkIds: [second.id],
+      }),
+    ).code,
+    "REQUEST_CONFLICT",
+  );
+  assert.equal(
+    expectError(
+      await harness.handlers["studio:apply-diff"]({
+        draftId: harness.draftId,
+        baseContent: applied.content,
+        proposedContent: revised,
+        acceptedHunkIds: ["hunk-99"],
+      }),
+    ).code,
+    "INVALID_PAYLOAD",
+  );
+  assert.equal(
+    expectError(await harness.handlers["studio:apply-diff"]({ draftId: harness.draftId })).code,
+    "INVALID_PAYLOAD",
+  );
+});
+
+test("studio:edit maps structured provider diagnostics to LLM error codes", async () => {
+  const makeFailingHarness = (status: number, reason?: "network" | "timeout") =>
+    makeStudioHarness({
+      llmClient: {
+        complete: async () => {
+          throw new BriefingUpstreamError(reason ?? "http", status, {
+            provider: "DeepSeek",
+            providerMessage: status === 401 ? "Incorrect API key provided" : undefined,
+            providerCode: status === 401 ? "invalid_api_key" : undefined,
+          });
+        },
+      },
+    });
+
+  const unauthorized = await makeFailingHarness(401);
+  const authError = expectError(
+    await unauthorized.handlers["studio:edit"]({
+      draftId: unauthorized.draftId,
+      action: "rewrite",
+      message: "改",
+    }),
+  );
+  assert.equal(authError.code, "LLM_AUTH_FAILED");
+  assert.ok(authError.message.includes("DeepSeek"));
+  assert.ok(authError.message.includes("Incorrect API key provided"));
+  assert.ok(authError.message.includes("invalid_api_key"));
+  assert.ok(!authError.message.includes("sk-test-secret"));
+
+  const limited = await makeFailingHarness(429);
+  assert.equal(
+    expectError(
+      await limited.handlers["studio:edit"]({
+        draftId: limited.draftId,
+        action: "rewrite",
+        message: "改",
+      }),
+    ).code,
+    "LLM_RATE_LIMITED",
+  );
+
+  const offline = await makeFailingHarness(0, "network");
+  assert.equal(
+    expectError(
+      await offline.handlers["studio:edit"]({
+        draftId: offline.draftId,
+        action: "rewrite",
+        message: "改",
+      }),
+    ).code,
+    "LLM_NETWORK_ERROR",
   );
 });
 

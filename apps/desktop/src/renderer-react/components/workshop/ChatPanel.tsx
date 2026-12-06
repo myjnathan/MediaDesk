@@ -8,6 +8,12 @@ export function ChatPanel() {
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
   const editorTitle = useWorkshopStore((state) => state.editorTitle);
   const submitChat = useWorkshopStore((state) => state.submitChat);
+  const pendingDiff = useWorkshopStore((state) => state.pendingDiff);
+  const acceptedHunks = useWorkshopStore((state) => state.acceptedHunks);
+  const acceptHunk = useWorkshopStore((state) => state.acceptHunk);
+  const rejectHunk = useWorkshopStore((state) => state.rejectHunk);
+  const applyPendingDiff = useWorkshopStore((state) => state.applyPendingDiff);
+  const discardPendingDiff = useWorkshopStore((state) => state.discardPendingDiff);
   const [value, setValue] = useState("");
   const logRef = useRef<HTMLDivElement | null>(null);
 
@@ -43,12 +49,90 @@ export function ChatPanel() {
           </div>
         ) : (
           messages.map((message, index) => (
-            <div key={`${index}-${message.role}`} className={`chat-message ${message.role}`}>
+            <div
+              key={`${index}-${message.role}`}
+              className={`chat-message ${message.role}${
+                message.tone === "error" ? " chat-message-error" : ""
+              }`}
+              data-tone={message.tone}
+              role={message.tone === "error" ? "alert" : undefined}
+            >
               {message.text}
             </div>
           ))
         )}
       </div>
+      {pendingDiff && pendingDiff.hunks.length > 0 ? (
+        <div id="chat-diff" className="chat-diff" aria-label="段落修改建议">
+          <div className="chat-diff-head">
+            <span className="chat-diff-title">段落修改建议 · {pendingDiff.hunks.length} 处</span>
+            <button
+              id="btn-discard-diff"
+              type="button"
+              className="btn small ghost"
+              onClick={discardPendingDiff}
+            >
+              放弃
+            </button>
+          </div>
+          <ul className="chat-diff-list">
+            {pendingDiff.hunks.map((hunk) => {
+              const accepted = Boolean(acceptedHunks[hunk.id]);
+              return (
+                <li
+                  key={hunk.id}
+                  className={`chat-diff-hunk${accepted ? " is-accepted" : " is-rejected"}`}
+                  data-hunk-id={hunk.id}
+                  data-accepted={accepted ? "true" : "false"}
+                >
+                  <div className="chat-diff-hunk-head">
+                    <span className="chat-diff-position">第 {hunk.oldStart + 1} 段</span>
+                    <span className="chat-diff-state">{accepted ? "将应用" : "已拒绝"}</span>
+                    <span className="chat-diff-actions">
+                      <button
+                        id={`hunk-${hunk.id}-accept`}
+                        type="button"
+                        className="btn small"
+                        aria-pressed={accepted}
+                        onClick={() => acceptHunk(hunk.id)}
+                      >
+                        接受
+                      </button>
+                      <button
+                        id={`hunk-${hunk.id}-reject`}
+                        type="button"
+                        className="btn small ghost"
+                        aria-pressed={!accepted}
+                        onClick={() => rejectHunk(hunk.id)}
+                      >
+                        拒绝
+                      </button>
+                    </span>
+                  </div>
+                  {hunk.oldLines.map((line, lineIndex) => (
+                    <p key={`old-${lineIndex}`} className="chat-diff-old">
+                      - {line}
+                    </p>
+                  ))}
+                  {hunk.newLines.map((line, lineIndex) => (
+                    <p key={`new-${lineIndex}`} className="chat-diff-new">
+                      + {line}
+                    </p>
+                  ))}
+                </li>
+              );
+            })}
+          </ul>
+          <button
+            id="btn-apply-diff"
+            type="button"
+            className="btn small primary"
+            onClick={() => void applyPendingDiff()}
+          >
+            应用选中修改
+          </button>
+        </div>
+      ) : null}
       <form
         id="chat-form"
         className="chat-form"

@@ -1,6 +1,11 @@
 import { create } from "zustand";
 import type { DraftCreateResponse } from "../../shared/ipc-workspace-types.ts";
-import type { StudioEditResponse } from "../../shared/ipc-studio-types.ts";
+import type {
+  StudioApplyDiffRequest,
+  StudioChatTurn,
+  StudioDiffProposal,
+  StudioEditResponse,
+} from "../../shared/ipc-studio-types.ts";
 import { call, errorText } from "../ipc.ts";
 import {
   clearDraftSelection,
@@ -22,6 +27,8 @@ interface WorkshopState {
   subagentsCollapsed: boolean;
   styleOpen: boolean;
   styleDraft: string | null;
+  pendingDiff: StudioDiffProposal | null;
+  acceptedHunks: Record<string, boolean>;
   chooseDraft(draft: DraftLike): void;
   updateEditor(content: string, title?: string): void;
   closeEditor(): void;
@@ -33,6 +40,10 @@ interface WorkshopState {
   setStyleDraft(value: string): void;
   saveStyle(): Promise<void>;
   submitChat(text: string): Promise<void>;
+  acceptHunk(id: string): void;
+  rejectHunk(id: string): void;
+  applyPendingDiff(): Promise<void>;
+  discardPendingDiff(): void;
   cancelSubagent(id: string): Promise<void>;
 }
 
@@ -70,6 +81,8 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
   subagentsCollapsed: true,
   styleOpen: false,
   styleDraft: null,
+  pendingDiff: null,
+  acceptedHunks: {},
 
   chooseDraft(draft) {
     const next = selectDraft(
@@ -88,6 +101,8 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       editorDirty: next.editorDirty,
       canUndo: false,
       canRedo: false,
+      pendingDiff: null,
+      acceptedHunks: {},
     });
     setStatus("editor-status", "", "");
     setStatus("push-status", "", "");
@@ -122,6 +137,8 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       editorDirty: next.editorDirty,
       canUndo: false,
       canRedo: false,
+      pendingDiff: null,
+      acceptedHunks: {},
     });
     setStatus("editor-status", "", "");
   },
@@ -201,6 +218,10 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
     const trimmed = text.trim();
     if (trimmed.length === 0) return;
     const workspace = useWorkspaceStore.getState();
+    const history: StudioChatTurn[] = workspace.messages
+      .filter((message) => message.tone !== "error")
+      .slice(-12)
+      .map((message) => ({ role: message.role, content: message.text }));
     workspace.appendChat({ role: "user", text: trimmed });
     const { selectedDraftId } = get();
     if (selectedDraftId) {
@@ -209,22 +230,89 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
           draftId: selectedDraftId,
           action: "rewrite",
           message: trimmed,
+          history,
         });
+        const hunks = result.diff?.hunks ?? [];
+        if (result.diff && hunks.length > 0) {
+          const accepted: Record<string, boolean> = {};
+          for (const hunk of hunks) accepted[hunk.id] = true;
+          set({ pendingDiff: result.diff, acceptedHunks: accepted });
+          const reply = result.reply ?? `已生成 ${hunks.length} 处段落修改建议。`;
+          setStatus("editor-status", reply, "warn");
+          workspace.appendChat({ role: "assistant", text: reply });
+          return;
+        }
+        if (result.diff) {
+          workspace.appendChat({
+            role: "assistant",
+            text: result.reply ?? "AI 未给出段落级修改，草稿保持不变。",
+          });
+          return;
+        }
         applyEditResult(result);
         setStatus("editor-status", "改稿已应用并保存。", "ok");
-        workspace.appendChat({ role: "assistant", text: "已根据你的要求改写草稿。" });
+        workspace.appendChat({ role: "assistant", text: result.reply ?? "已根据你的要求改写草稿。" });
         await workspace.refreshSnapshot();
       } catch (error) {
-        workspace.appendChat({ role: "assistant", text: errorText(error) });
+        workspace.appendChat({ role: "assistant", text: errorText(error), tone: "error" });
       }
       return;
     }
     try {
-      await call("subagents:start", { type: "chat-reply", input: { message: trimmed } });
+      await call("subagents:start", { type: "chat-reply", input: { message: trimmed, history } });
       await workspace.refreshSnapshot();
     } catch (error) {
-      workspace.appendChat({ role: "assistant", text: errorText(error) });
+      workspace.appendChat({ role: "assistant", text: errorText(error), tone: "error" });
     }
+  },
+
+  acceptHunk(id) {
+    set((state) => ({ acceptedHunks: { ...state.acceptedHunks, [id]: true } }));
+  },
+
+  rejectHunk(id) {
+    set((state) => ({ acceptedHunks: { ...state.acceptedHunks, [id]: false } }));
+  },
+
+  async applyPendingDiff() {
+    const { pendingDiff, acceptedHunks, selectedDraftId } = get();
+    if (!pendingDiff || !selectedDraftId) return;
+    const acceptedHunkIds = pendingDiff.hunks
+      .filter((hunk) => acceptedHunks[hunk.id])
+      .map((hunk) => hunk.id);
+    if (acceptedHunkIds.length === 0) {
+      setStatus("editor-status", "请至少接受一处修改。", "warn");
+      return;
+    }
+    try {
+      const payload: StudioApplyDiffRequest = {
+        draftId: selectedDraftId,
+        baseContent: pendingDiff.base,
+        proposedContent: pendingDiff.proposed,
+        acceptedHunkIds,
+      };
+      const result = await call<StudioEditResponse>("studio:apply-diff", payload);
+      applyEditResult(result);
+      set({ pendingDiff: null, acceptedHunks: {} });
+      const reply = result.reply ?? "已应用段落修改。";
+      setStatus("editor-status", reply, "ok");
+      useWorkspaceStore.getState().appendChat({ role: "assistant", text: reply });
+      await useWorkspaceStore.getState().refreshSnapshot();
+    } catch (error) {
+      setStatus("editor-status", errorText(error), "error");
+      useWorkspaceStore.getState().appendChat({
+        role: "assistant",
+        text: errorText(error),
+        tone: "error",
+      });
+    }
+  },
+
+  discardPendingDiff() {
+    if (!get().pendingDiff) return;
+    set({ pendingDiff: null, acceptedHunks: {} });
+    setStatus("editor-status", "已放弃本次修改建议。", "");
+    useWorkspaceStore.getState().appendChat({ role: "assistant", text: "已放弃本次修改建议。" });
   },
 
   async cancelSubagent(id) {

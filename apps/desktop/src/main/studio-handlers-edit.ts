@@ -1,14 +1,19 @@
 import type { BriefingByokConfig } from "../core/briefing-engine.ts";
-import { BriefingConfigError } from "../core/briefing-engine.ts";
 import {
   buildCardPages,
   renderCardHtmlPages,
 } from "../../../../packages/core/src/studio/card-renderer.ts";
 import {
+  buildEditMessages,
   buildEditPrompt,
   buildStyleSection,
   createEditSessionStore,
+  type EditHistoryTurn,
 } from "../../../../packages/core/src/studio/edit-session.ts";
+import {
+  applyParagraphHunks,
+  diffParagraphs,
+} from "../../../../packages/core/src/studio/diff.ts";
 import { parseMarkdown } from "../../../../packages/core/src/studio/markdown.ts";
 import { renderWechatHtml } from "../../../../packages/core/src/studio/wechat-theme.ts";
 import {
@@ -24,6 +29,7 @@ import {
   isTheme,
   loadDraft,
   loadThemeTokens,
+  mapLlmError,
   nonEmptyString,
   ok,
   readLlmSettings,
@@ -56,6 +62,20 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
     if (payload.selection !== undefined && typeof payload.selection !== "string") {
       return fail("INVALID_PAYLOAD");
     }
+    const history: EditHistoryTurn[] = [];
+    if (payload.history !== undefined) {
+      if (!Array.isArray(payload.history)) return fail("INVALID_PAYLOAD");
+      for (const turn of payload.history) {
+        if (
+          !isRecord(turn) ||
+          (turn.role !== "user" && turn.role !== "assistant") ||
+          typeof turn.content !== "string"
+        ) {
+          return fail("INVALID_PAYLOAD");
+        }
+        history.push({ role: turn.role, content: turn.content });
+      }
+    }
     if (action === "save" && typeof payload.markdown !== "string") {
       return fail("INVALID_PAYLOAD");
     }
@@ -81,12 +101,13 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
         if (context.storage) {
           styleMarkdown = (await context.storage.readText(STUDIO_STYLE_KEY)) ?? "";
         }
-        const prompt = buildEditPrompt({
+        const promptInput = {
           styleMarkdown: buildStyleSection(styleMarkdown),
           draftMarkdown: status.content,
           message: payload.message as string,
           selection: typeof payload.selection === "string" ? payload.selection : undefined,
-        });
+          history,
+        };
         const config: BriefingByokConfig = {
           apiKey: settings.apiKey,
           model: settings.model,
@@ -95,13 +116,28 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
         };
         let completion: string;
         try {
-          completion = await context.llmClient.complete(prompt, config);
+          completion = context.llmClient.completeChat
+            ? await context.llmClient.completeChat(buildEditMessages(promptInput), config)
+            : await context.llmClient.complete(buildEditPrompt(promptInput), config);
         } catch (error) {
-          return fail(error instanceof BriefingConfigError ? "INVALID_LLM_CONFIG" : "EDIT_FAILED");
+          const failure = mapLlmError(error);
+          return fail(failure.code, failure.message);
         }
-        const next = completion.trim();
-        if (next.length === 0) return fail("EDIT_FAILED");
-        sessions.apply(draftId, next);
+        const proposed = completion.trim();
+        if (proposed.length === 0) return fail("EDIT_FAILED");
+        const hunks = diffParagraphs(status.content, proposed);
+        return ok({
+          draftId,
+          content: status.content,
+          title: draft.title,
+          canUndo: status.canUndo,
+          canRedo: status.canRedo,
+          reply:
+            hunks.length > 0
+              ? `已生成 ${hunks.length} 处段落修改建议，请逐条接受或拒绝。`
+              : "AI 未给出段落级修改，草稿保持不变。",
+          diff: { base: status.content, proposed, hunks },
+        });
       }
 
       const nextStatus = sessions.status(draftId);
@@ -195,8 +231,63 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
     }
   };
 
+  const applyDiff: StudioHandler = async (payload) => {
+    if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+    const draftId = nonEmptyString(payload.draftId);
+    if (
+      !draftId ||
+      typeof payload.baseContent !== "string" ||
+      typeof payload.proposedContent !== "string" ||
+      !Array.isArray(payload.acceptedHunkIds)
+    ) {
+      return fail("INVALID_PAYLOAD");
+    }
+    if (payload.title !== undefined && typeof payload.title !== "string") {
+      return fail("INVALID_PAYLOAD");
+    }
+    const accepted: string[] = [];
+    for (const id of payload.acceptedHunkIds) {
+      if (typeof id !== "string") return fail("INVALID_PAYLOAD");
+      accepted.push(id);
+    }
+
+    try {
+      const draft = await loadDraft(context.runtime, draftId);
+      const status = sessions.ensure(draftId, draft.markdown);
+      if (status.content !== payload.baseContent) return fail("REQUEST_CONFLICT");
+      const hunks = diffParagraphs(payload.baseContent, payload.proposedContent);
+      const known = new Set(hunks.map((hunk) => hunk.id));
+      for (const id of accepted) {
+        if (!known.has(id)) return fail("INVALID_PAYLOAD");
+      }
+      let next: string;
+      try {
+        next = applyParagraphHunks(payload.baseContent, hunks, accepted);
+      } catch {
+        return fail("EDIT_FAILED");
+      }
+      if (next !== status.content) sessions.apply(draftId, next);
+      const nextStatus = sessions.status(draftId);
+      const patch: { markdown: string; title?: string } = { markdown: nextStatus.content };
+      if (typeof payload.title === "string") patch.title = payload.title;
+      const saved = await context.runtime.saveDraft(draftId, patch);
+      return ok({
+        draftId,
+        content: nextStatus.content,
+        title: saved.title,
+        canUndo: nextStatus.canUndo,
+        canRedo: nextStatus.canRedo,
+        reply: `已应用 ${accepted.length} 处段落修改。`,
+      });
+    } catch (error) {
+      if (error instanceof StudioRequestError) return fail(error.code);
+      return fail("EDIT_FAILED");
+    }
+  };
+
   return {
     "studio:edit": edit,
+    "studio:apply-diff": applyDiff,
     "studio:render-card": renderCard,
     "studio:wechat-theme": wechatTheme,
     "studio:guardrail": guardrail,

@@ -7,6 +7,30 @@ import type { IpcErrorCode } from "./ipc-channels.ts";
 
 export type StudioAction = "save" | "rewrite" | "undo" | "redo";
 
+export type StudioChatRole = "user" | "assistant";
+
+export interface StudioChatTurn {
+  role: StudioChatRole;
+  content: string;
+}
+
+export type StudioDiffHunkKind = "replace" | "insert" | "delete";
+
+export interface StudioDiffHunk {
+  id: string;
+  kind: StudioDiffHunkKind;
+  oldStart: number;
+  newStart: number;
+  oldLines: string[];
+  newLines: string[];
+}
+
+export interface StudioDiffProposal {
+  base: string;
+  proposed: string;
+  hunks: StudioDiffHunk[];
+}
+
 export interface StudioEditRequest {
   draftId: string;
   action: StudioAction;
@@ -14,6 +38,7 @@ export interface StudioEditRequest {
   selection?: string;
   markdown?: string;
   title?: string;
+  history?: StudioChatTurn[];
 }
 
 export interface StudioEditResponse {
@@ -23,6 +48,15 @@ export interface StudioEditResponse {
   canUndo: boolean;
   canRedo: boolean;
   reply?: string;
+  diff?: StudioDiffProposal;
+}
+
+export interface StudioApplyDiffRequest {
+  draftId: string;
+  baseContent: string;
+  proposedContent: string;
+  acceptedHunkIds: string[];
+  title?: string;
 }
 
 export interface StudioCardPageView {
