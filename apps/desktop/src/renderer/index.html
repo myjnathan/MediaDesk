@@ -7,86 +7,179 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
-    <title>CreatorHub Desktop</title>
+    <title>MediaDesk</title>
+    <link rel="stylesheet" href="design-tokens.css" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <header class="app-header">
-      <div class="brand">
-        <h1>CreatorHub</h1>
-        <p class="subtitle">多平台创作者数据工作台</p>
-      </div>
-      <div id="billing-status" class="badge" role="status">加载中…</div>
-    </header>
+    <div class="app-shell">
+      <aside id="chat-pane">
+        <header class="chat-header">
+          <div class="brand">
+            <h1>MediaDesk</h1>
+            <p class="subtitle">今日创作助手</p>
+          </div>
+          <div class="chat-status">
+            <span id="connection-status" class="connection-status" role="status" aria-live="polite"></span>
+            <div id="billing-status" class="badge" role="status">加载中…</div>
+          </div>
+        </header>
 
-    <main class="layout">
-      <section class="panel" aria-labelledby="platforms-title">
-        <div class="panel-head">
-          <h2 id="platforms-title">平台账号</h2>
-          <button id="btn-sync-all" type="button" class="btn primary">同步全部</button>
+        <button
+          id="style-capsule"
+          type="button"
+          class="capsule"
+          aria-expanded="false"
+          aria-controls="style-editor"
+        >
+          STYLE.md
+        </button>
+        <div id="style-editor" class="style-editor" hidden>
+          <textarea
+            id="style-input"
+            maxlength="20000"
+            placeholder="写下你希望 AI 遵循的写作风格…"
+          ></textarea>
+          <div class="style-foot">
+            <span id="style-count" class="muted">0 / 20000</span>
+            <button id="btn-style-save" type="button" class="btn small">保存</button>
+          </div>
+          <div id="style-status" class="status-line" role="status" aria-live="polite"></div>
         </div>
-        <div id="status-line" class="status-line" role="status" aria-live="polite"></div>
-        <div id="platform-grid" class="platform-grid"></div>
-      </section>
 
-      <section class="panel" aria-labelledby="briefing-title">
-        <div class="panel-head">
-          <h2 id="briefing-title">每日 AI 简报</h2>
-          <button id="btn-briefing" type="button" class="btn">生成简报</button>
-        </div>
-        <pre id="briefing-output" class="briefing-output">尚未生成。</pre>
-      </section>
+        <section id="subagent-strip" class="subagent-strip">
+          <button
+            id="btn-subagent-toggle"
+            type="button"
+            class="subagent-toggle"
+            aria-expanded="false"
+            aria-controls="subagent-list"
+          >
+            <span id="subagent-count">运行中 0 / 全部 0</span>
+          </button>
+          <ul id="subagent-list" class="subagent-list" hidden></ul>
+        </section>
 
-      <section class="panel" aria-labelledby="billing-title">
-        <div class="panel-head">
-          <h2 id="billing-title">订阅与额度</h2>
-        </div>
-        <p id="billing-detail" class="muted">—</p>
-        <form id="license-form" class="inline-form">
-          <label for="license-token">License Token</label>
+        <div id="chat-log" class="chat-log" role="log" aria-live="polite"></div>
+
+        <form id="chat-form" class="chat-form">
           <input
-            id="license-token"
-            type="password"
+            id="chat-input"
+            type="text"
             autocomplete="off"
-            placeholder="粘贴订阅令牌"
+            placeholder="和 AI 说说今天要做什么…"
           />
-          <button type="submit" class="btn">激活</button>
+          <button id="btn-chat-send" type="submit" class="btn primary">发送</button>
         </form>
-        <div id="license-message" class="status-line" role="status" aria-live="polite"></div>
-      </section>
+      </aside>
 
-      <section class="panel" aria-labelledby="llm-title">
-        <div class="panel-head">
-          <h2 id="llm-title">BYOK LLM 配置</h2>
+      <main id="workspace">
+        <div id="workspace-tabs" class="workspace-tabs" role="tablist">
+          <button id="tab-today" type="button" role="tab" aria-selected="true" aria-controls="panel-today">
+            今日
+          </button>
+          <button id="tab-workshop" type="button" role="tab" aria-selected="false" aria-controls="panel-workshop">
+            工坊
+          </button>
+          <button id="tab-schedule" type="button" role="tab" aria-selected="false" aria-controls="panel-schedule">
+            排期
+          </button>
+          <button id="tab-accounts" type="button" role="tab" aria-selected="false" aria-controls="panel-accounts">
+            账号
+          </button>
         </div>
-        <form id="llm-form" class="stack-form">
-          <label for="llm-api-key">API Key</label>
-          <input
-            id="llm-api-key"
-            type="password"
-            autocomplete="off"
-            placeholder="只写入本地加密保险库"
-          />
-          <label for="llm-model">模型</label>
-          <input id="llm-model" type="text" placeholder="例如 gpt-4o-mini" />
-          <label for="llm-base-url">Base URL（可选）</label>
-          <input id="llm-base-url" type="text" placeholder="自定义兼容端点" />
-          <label for="llm-temperature">Temperature</label>
-          <input id="llm-temperature" type="number" step="0.1" min="0" max="2" value="0.2" />
-          <button type="submit" class="btn primary">保存配置</button>
-        </form>
-        <p id="llm-status" class="status-line" role="status" aria-live="polite"></p>
-      </section>
 
-      <section class="panel" aria-labelledby="api-keys-title">
-        <div class="panel-head">
-          <h2 id="api-keys-title">本地 Open API / MCP Key</h2>
-          <button id="api-key-create" type="button" class="btn primary">创建 Key</button>
-        </div>
-        <p id="api-key-once" class="one-time" role="status" aria-live="polite"></p>
-        <ul id="api-key-list" class="key-list"></ul>
-      </section>
-    </main>
+        <section id="panel-today" role="tabpanel" aria-labelledby="tab-today">
+          <div class="panel-head">
+            <h2 id="today-heading">今日</h2>
+            <span id="today-date" class="muted"></span>
+          </div>
+          <p id="today-quota" class="muted">额度加载中…</p>
+          <p id="today-snapshot-count" class="muted">快照 0 条</p>
+          <div class="panel-head">
+            <h3>最新简报</h3>
+            <button id="btn-briefing" type="button" class="btn">生成简报</button>
+          </div>
+          <pre id="briefing-output" class="briefing-output">尚未生成。</pre>
+        </section>
+
+        <section id="panel-workshop" role="tabpanel" aria-labelledby="tab-workshop" hidden>
+          <div class="panel-head">
+            <h2 id="workshop-heading">工坊</h2>
+          </div>
+          <form id="mcp-import-form" class="stack-form">
+            <label for="mcp-server-select">MCP 服务器</label>
+            <select id="mcp-server-select"></select>
+            <label for="mcp-document-id">文档 ID</label>
+            <input id="mcp-document-id" type="text" autocomplete="off" placeholder="例如 Notion page id" />
+            <label for="mcp-title">标题（可选）</label>
+            <input id="mcp-title" type="text" autocomplete="off" placeholder="草稿标题" />
+            <button id="btn-mcp-import" type="submit" class="btn primary">导入为草稿</button>
+          </form>
+          <div id="mcp-status" class="status-line" role="status" aria-live="polite"></div>
+          <div class="panel-head">
+            <h3>草稿</h3>
+          </div>
+          <ul id="draft-list" class="draft-list"></ul>
+        </section>
+
+        <section id="panel-schedule" role="tabpanel" aria-labelledby="tab-schedule" hidden>
+          <div class="panel-head">
+            <h2 id="schedule-heading">排期</h2>
+          </div>
+          <p id="schedule-empty" class="muted">排期能力尚未开放，本版本不生成假数据。</p>
+          <p id="schedule-draft-count" class="muted">草稿 0 篇</p>
+          <p id="schedule-subagent-count" class="muted">子代理 0 个</p>
+        </section>
+
+        <section id="panel-accounts" role="tabpanel" aria-labelledby="tab-accounts" hidden>
+          <div class="panel-head">
+            <h2 id="accounts-heading">账号</h2>
+          </div>
+
+          <div class="panel-head">
+            <h3>平台账号</h3>
+            <button id="btn-sync-all" type="button" class="btn primary">同步全部</button>
+          </div>
+          <div id="status-line" class="status-line" role="status" aria-live="polite"></div>
+          <div id="platform-grid" class="platform-grid"></div>
+
+          <div class="panel-head">
+            <h3>订阅</h3>
+          </div>
+          <p id="billing-detail" class="muted">—</p>
+          <form id="license-form" class="inline-form">
+            <label for="license-token">License Token</label>
+            <input id="license-token" type="password" autocomplete="off" placeholder="粘贴订阅令牌" />
+            <button type="submit" class="btn">激活</button>
+          </form>
+          <div id="license-message" class="status-line" role="status" aria-live="polite"></div>
+
+          <div class="panel-head">
+            <h3>BYOK LLM 配置</h3>
+          </div>
+          <form id="llm-form" class="stack-form">
+            <label for="llm-api-key">API Key</label>
+            <input id="llm-api-key" type="password" autocomplete="off" placeholder="只写入本地加密保险库" />
+            <label for="llm-model">模型</label>
+            <input id="llm-model" type="text" placeholder="例如 gpt-4o-mini" />
+            <label for="llm-base-url">Base URL（可选）</label>
+            <input id="llm-base-url" type="text" placeholder="自定义兼容端点" />
+            <label for="llm-temperature">Temperature</label>
+            <input id="llm-temperature" type="number" step="0.1" min="0" max="2" value="0.2" />
+            <button type="submit" class="btn primary">保存配置</button>
+          </form>
+          <p id="llm-status" class="status-line" role="status" aria-live="polite"></p>
+
+          <div class="panel-head">
+            <h3>本地 Open API Key</h3>
+            <button id="api-key-create" type="button" class="btn primary">创建 Key</button>
+          </div>
+          <p id="api-key-once" class="one-time" role="status" aria-live="polite"></p>
+          <ul id="api-key-list" class="key-list"></ul>
+        </section>
+      </main>
+    </div>
 
     <script type="module" src="app.mjs"></script>
   </body>

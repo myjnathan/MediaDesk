@@ -9,19 +9,6 @@ const DIST_ROOT = path.join(ROOT, "dist");
 const DIST_DESKTOP = path.join(DIST_ROOT, "desktop");
 const DIST_PACKAGES = path.join(DIST_ROOT, "packages");
 
-async function copyDir(srcDir, destDir) {
-  await fsp.mkdir(destDir, { recursive: true });
-  for (const entry of await fsp.readdir(srcDir, { withFileTypes: true })) {
-    const src = path.join(srcDir, entry.name);
-    const dest = path.join(destDir, entry.name);
-    if (entry.isDirectory()) {
-      await copyDir(src, dest);
-    } else {
-      await fsp.copyFile(src, dest);
-    }
-  }
-}
-
 async function runBuild() {
   await fsp.rm(DIST_ROOT, { recursive: true, force: true });
   await fsp.mkdir(DIST_DESKTOP, { recursive: true });
@@ -49,10 +36,23 @@ async function runBuild() {
     sourcemap: true,
   });
 
-  await copyDir(
-    path.join(ROOT, "apps/desktop/src/renderer"),
-    path.join(DIST_DESKTOP, "renderer"),
-  );
+  const rendererDistDir = path.join(DIST_DESKTOP, "renderer");
+  await fsp.mkdir(rendererDistDir, { recursive: true });
+  await build({
+    entryPoints: [path.join(ROOT, "apps/desktop/src/renderer/app.mjs")],
+    outfile: path.join(DIST_DESKTOP, "renderer/app.mjs"),
+    bundle: true,
+    platform: "browser",
+    format: "esm",
+    target: "chrome120",
+    sourcemap: true,
+  });
+  for (const asset of ["index.html", "styles.css", "design-tokens.css"]) {
+    await fsp.copyFile(
+      path.join(ROOT, "apps/desktop/src/renderer", asset),
+      path.join(rendererDistDir, asset),
+    );
+  }
 
   await build({
     entryPoints: [path.join(ROOT, "packages/server/src/index.ts")],

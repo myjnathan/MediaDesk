@@ -47,11 +47,51 @@ for (const file of tsFiles) {
   }
 }
 
-const bannedColorRegex = /#(d94e28|f97316|ea580c)\b/i;
+const ORANGE_REGEX = /#(?:ff9500|ff9f0a|ff8c00|f97316|ea580c|d94e28)\b/i;
+const RAW_COLOR_REGEX = /#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/;
+const FUNCTIONAL_COLOR_REGEX = /\b(?:rgba?|hsla?)\s*\(/i;
+const designTokensFile = path.join("apps", "desktop", "src", "renderer", "design-tokens.css");
+
 for (const file of rendererFiles) {
   const content = fs.readFileSync(file, "utf8");
-  if (bannedColorRegex.test(content)) {
-    console.error(`Design token violation in ${file}: banned orange hex color detected (use Apple blue/graphite tokens).`);
+  if (ORANGE_REGEX.test(content)) {
+    console.error(
+      `Design token violation in ${file}: banned orange color detected (use Apple blue/graphite tokens).`,
+    );
+    process.exit(1);
+  }
+  if (path.resolve(file) === path.resolve(designTokensFile)) continue;
+  if (RAW_COLOR_REGEX.test(content)) {
+    console.error(
+      `Design token violation in ${file}: raw hex color detected; consume design-tokens.css variables instead.`,
+    );
+    process.exit(1);
+  }
+  if (FUNCTIONAL_COLOR_REGEX.test(content)) {
+    console.error(
+      `Design token violation in ${file}: raw rgb()/hsl() color detected; consume design-tokens.css variables instead.`,
+    );
+    process.exit(1);
+  }
+}
+
+if (!fs.existsSync(designTokensFile)) {
+  console.error(`Missing design tokens file: ${designTokensFile}`);
+  process.exit(1);
+}
+const tokens = fs.readFileSync(designTokensFile, "utf8");
+for (const token of [
+  "--brand-blue",
+  "--brand-blue-strong",
+  "--graphite-900",
+  "--graphite-700",
+  "--graphite-500",
+  "--graphite-300",
+  "--graphite-100",
+  "--graphite-50",
+]) {
+  if (!new RegExp(`${token}\\s*:`).test(tokens)) {
+    console.error(`Design token violation: ${designTokensFile} is missing ${token}.`);
     process.exit(1);
   }
 }

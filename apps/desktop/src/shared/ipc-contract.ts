@@ -5,6 +5,13 @@ import type { PlanTier } from "../billing/quota-ledger.ts";
 import type { DailyBriefing } from "../core/briefing-engine.ts";
 import type { StoredSecretPreview } from "../vault/credential-vault.ts";
 import type { LicenseClaims } from "../../../license-server/src/server.ts";
+import type {
+  RemoteBriefing,
+  RemoteDraft,
+  RemotePlatformSnapshot,
+  RemoteSubagent,
+} from "../../../../packages/core/src/contracts/remote-api.ts";
+import type { McpServerSummary } from "../../../../packages/core/src/mcp-client/types.ts";
 
 export type { AccountMetricSnapshot, PlatformDescriptor, PlatformId };
 export type { LoginWindowMetadata };
@@ -13,6 +20,8 @@ export type { PlanTier };
 export type { DailyBriefing };
 export type { StoredSecretPreview };
 export type { LicenseClaims };
+export type { RemoteBriefing, RemoteDraft, RemotePlatformSnapshot, RemoteSubagent };
+export type { McpServerSummary };
 
 export type IpcChannel =
   | "platforms:list"
@@ -27,7 +36,12 @@ export type IpcChannel =
   | "billing:activate"
   | "apikeys:list"
   | "apikeys:issue"
-  | "apikeys:revoke";
+  | "apikeys:revoke"
+  | "workspace:snapshot"
+  | "subagents:start"
+  | "subagents:cancel"
+  | "mcp:import-draft"
+  | "style:save";
 
 export type IpcErrorCode =
   | "UNKNOWN_CHANNEL"
@@ -42,7 +56,10 @@ export type IpcErrorCode =
   | "INVALID_LLM_CONFIG"
   | "BRIEFING_FAILED"
   | "INVALID_LICENSE"
-  | "LICENSE_NOT_CONFIGURED";
+  | "LICENSE_NOT_CONFIGURED"
+  | "UNKNOWN_SUBAGENT"
+  | "MCP_NOT_CONFIGURED"
+  | "MCP_IMPORT_FAILED";
 
 export interface IpcError {
   code: IpcErrorCode;
@@ -65,6 +82,11 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "apikeys:list",
   "apikeys:issue",
   "apikeys:revoke",
+  "workspace:snapshot",
+  "subagents:start",
+  "subagents:cancel",
+  "mcp:import-draft",
+  "style:save",
 ];
 
 const CHANNEL_SET: ReadonlySet<string> = new Set(IPC_CHANNELS);
@@ -142,4 +164,58 @@ export interface ApiKeyRevokeRequest {
 export interface ApiKeyRevokeResponse {
   id: string;
   revoked: boolean;
+}
+
+export interface WorkspaceStyleView {
+  exists: boolean;
+  content: string;
+}
+
+export interface WorkspaceTodayView {
+  latestBriefing: RemoteBriefing | null;
+  snapshots: RemotePlatformSnapshot[];
+  tier: PlanTier;
+  remaining: number;
+}
+
+export type WorkspaceDraft = RemoteDraft & {
+  sourceDocumentId: string;
+  importedAt: string;
+  url?: string;
+};
+
+export interface WorkspaceSnapshot {
+  today: WorkspaceTodayView;
+  drafts: WorkspaceDraft[];
+  subagents: RemoteSubagent[];
+  mcpServers: McpServerSummary[];
+  style: WorkspaceStyleView;
+}
+
+export interface SubagentStartRequest {
+  type: string;
+  input?: unknown;
+}
+
+export interface SubagentCancelRequest {
+  id: string;
+}
+
+export interface SubagentCancelResponse {
+  id: string;
+  cancelled: boolean;
+}
+
+export interface McpImportDraftRequest {
+  serverId: string;
+  documentId: string;
+  title?: string;
+}
+
+export interface StyleSaveRequest {
+  content: string;
+}
+
+export interface StyleSaveResponse {
+  saved: true;
 }

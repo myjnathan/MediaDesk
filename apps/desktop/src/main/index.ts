@@ -15,7 +15,17 @@ import {
 } from "../../../../packages/core/src/storage/storage-driver.ts";
 import type { StorageDriver } from "../../../../packages/core/src/storage/storage-driver.ts";
 import { McpClientManager } from "../../../../packages/core/src/mcp-client/manager.ts";
-import { MediaDeskRuntime } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
+import type { McpServerConfig, McpServerSummary } from "../../../../packages/core/src/mcp-client/types.ts";
+import {
+  MediaDeskRuntime,
+  MediaDeskRuntimeError,
+} from "../../../../packages/core/src/facade/media-desk-runtime.ts";
+import { SubagentError } from "../../../../packages/core/src/subagents/subagent-coordinator.ts";
+import type {
+  RemoteBriefing,
+  RemotePlatformSnapshot,
+  RemoteSubagent,
+} from "../../../../packages/core/src/contracts/remote-api.ts";
 import {
   BriefingConfigError,
   BriefingEngine,
@@ -40,11 +50,22 @@ import type {
   IssuedApiKeyView,
   LlmConfigView,
   PlatformsSyncResponse,
+  StyleSaveResponse,
+  SubagentCancelResponse,
+  WorkspaceDraft,
+  WorkspaceSnapshot,
+  WorkspaceStyleView,
+  WorkspaceTodayView,
 } from "../shared/ipc-contract.ts";
 
 const LLM_API_KEY_ID = "llm:apiKey";
 const LLM_CONFIG_ID = "llm:config";
 const DEFAULT_TEMPERATURE = 0.2;
+const STYLE_KEY = "style/STYLE.md";
+const MAX_STYLE_CONTENT = 20000;
+const MAX_SUBAGENT_TYPE = 64;
+const MAX_SUBAGENT_INPUT = 16384;
+const MAX_MCP_ID_LENGTH = 256;
 
 const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   UNKNOWN_CHANNEL: "Unknown channel",
@@ -60,6 +81,9 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   BRIEFING_FAILED: "Briefing generation failed",
   INVALID_LICENSE: "Invalid license",
   LICENSE_NOT_CONFIGURED: "License verification is not configured",
+  UNKNOWN_SUBAGENT: "Unknown subagent type",
+  MCP_NOT_CONFIGURED: "MCP import is not configured",
+  MCP_IMPORT_FAILED: "MCP import failed",
 };
 
 class MissingCookieError extends Error {
@@ -126,6 +150,9 @@ export interface DesktopIpcDependencies {
   getSnapshots?: () => Promise<AccountMetricSnapshot[]>;
   syncPlatforms?: (platforms: PlatformId[]) => Promise<AccountMetricSnapshot[]>;
   verifyLicenseToken?: (token: string) => LicenseClaims | null;
+  runtime?: MediaDeskRuntime;
+  storage?: StorageDriver;
+  mcp?: McpClientManager;
   openApi?: { host: "127.0.0.1"; port: number };
   now?: () => Date;
 }
@@ -388,6 +415,117 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
         return fail("INTERNAL_ERROR");
       }
     },
+
+    "workspace:snapshot": async () => {
+      try {
+        let latestBriefing: RemoteBriefing | null = null;
+        let snapshots: RemotePlatformSnapshot[] = [];
+        let drafts: WorkspaceDraft[] = [];
+        let subagents: RemoteSubagent[] = [];
+        let mcpServers: McpServerSummary[] = [];
+        let style: WorkspaceStyleView = { exists: false, content: "" };
+
+        if (deps.runtime) {
+          latestBriefing = await deps.runtime.latestBriefing();
+          snapshots = await deps.runtime.listSnapshots();
+          drafts = await deps.runtime.listDrafts();
+          const byId = new Map<string, RemoteSubagent>();
+          for (const record of await deps.runtime.listSubagents()) byId.set(record.id, record);
+          for (const record of deps.runtime.subagents.list()) byId.set(record.id, record);
+          subagents = [...byId.values()];
+        }
+        if (deps.mcp) mcpServers = deps.mcp.listServers();
+        if (deps.storage) {
+          const content = await deps.storage.readText(STYLE_KEY);
+          style = { exists: content !== null, content: content ?? "" };
+        }
+
+        const today: WorkspaceTodayView = {
+          latestBriefing,
+          snapshots,
+          tier: deps.ledger.tier,
+          remaining: deps.ledger.remaining,
+        };
+        return ok<WorkspaceSnapshot>({ today, drafts, subagents, mcpServers, style });
+      } catch {
+        return fail("INTERNAL_ERROR");
+      }
+    },
+
+    "subagents:start": async (payload) => {
+      if (!isRecord(payload) || typeof payload.type !== "string") return fail("INVALID_PAYLOAD");
+      const type = payload.type.trim();
+      if (type.length < 1 || type.length > MAX_SUBAGENT_TYPE) return fail("INVALID_PAYLOAD");
+      if (payload.input !== undefined) {
+        let serialized: string | undefined;
+        try {
+          serialized = JSON.stringify(payload.input);
+        } catch {
+          return fail("INVALID_PAYLOAD");
+        }
+        if (typeof serialized === "string" && serialized.length > MAX_SUBAGENT_INPUT) {
+          return fail("INVALID_PAYLOAD");
+        }
+      }
+      if (!deps.runtime) return fail("INTERNAL_ERROR");
+      try {
+        return ok<RemoteSubagent>(await deps.runtime.startSubagent(type, payload.input));
+      } catch (error) {
+        if (error instanceof SubagentError && error.code === "unknown_type") {
+          return fail("UNKNOWN_SUBAGENT");
+        }
+        return fail("INTERNAL_ERROR");
+      }
+    },
+
+    "subagents:cancel": async (payload) => {
+      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+      const id = nonEmptyString(payload.id);
+      if (!id) return fail("INVALID_PAYLOAD");
+      if (!deps.runtime) return fail("INTERNAL_ERROR");
+      return ok<SubagentCancelResponse>({ id, cancelled: deps.runtime.subagents.cancel(id) });
+    },
+
+    "mcp:import-draft": async (payload) => {
+      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+      const serverId = nonEmptyString(payload.serverId);
+      const documentId = nonEmptyString(payload.documentId);
+      if (!serverId || !documentId) return fail("INVALID_PAYLOAD");
+      if (serverId.length > MAX_MCP_ID_LENGTH || documentId.length > MAX_MCP_ID_LENGTH) {
+        return fail("INVALID_PAYLOAD");
+      }
+      if (payload.title !== undefined && typeof payload.title !== "string") {
+        return fail("INVALID_PAYLOAD");
+      }
+      if (!deps.runtime || !deps.mcp) return fail("MCP_NOT_CONFIGURED");
+      try {
+        const draft = await deps.runtime.importMcpDraft({
+          serverId,
+          documentId,
+          title: typeof payload.title === "string" ? payload.title : undefined,
+        });
+        return ok<WorkspaceDraft>(draft);
+      } catch (error) {
+        if (error instanceof MediaDeskRuntimeError && error.code === "mcp_not_configured") {
+          return fail("MCP_NOT_CONFIGURED");
+        }
+        return fail("MCP_IMPORT_FAILED");
+      }
+    },
+
+    "style:save": async (payload) => {
+      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+      if (typeof payload.content !== "string" || payload.content.length > MAX_STYLE_CONTENT) {
+        return fail("INVALID_PAYLOAD");
+      }
+      if (!deps.storage) return fail("INTERNAL_ERROR");
+      try {
+        await deps.storage.writeText(STYLE_KEY, payload.content);
+        return ok<StyleSaveResponse>({ saved: true });
+      } catch {
+        return fail("INTERNAL_ERROR");
+      }
+    },
   };
 
   return new Proxy(table, {
@@ -411,6 +549,34 @@ export interface CreateDesktopServicesOptions {
   initialQuota?: number;
 }
 
+function isMcpServerConfigEntry(value: unknown): value is McpServerConfig {
+  if (!isRecord(value)) return false;
+  if (typeof value.id !== "string" || value.id.trim().length === 0) return false;
+  if (typeof value.name !== "string" || value.name.trim().length === 0) return false;
+  return value.transport === "stdio" || value.transport === "http";
+}
+
+function readMcpServerConfigs(filePath: string): McpServerConfig[] {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(filePath, "utf8");
+  } catch {
+    return [];
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    console.warn("mcp-servers.json is not valid JSON; skipping MCP server registration.");
+    return [];
+  }
+  if (!Array.isArray(parsed)) {
+    console.warn("mcp-servers.json must contain an array of server configs; skipping.");
+    return [];
+  }
+  return parsed.filter(isMcpServerConfigEntry);
+}
+
 export function createDesktopServices(options: CreateDesktopServicesOptions = {}): DesktopServices {
   const now = options.now ?? (() => new Date());
   const passphrase =
@@ -429,6 +595,13 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
   const dataDir = options.dataDir ?? resolveDataDir();
   const storage = new FileStorageDriver({ rootDir: dataDir });
   const mcp = new McpClientManager({ vault, requestTimeoutMs: 30_000 });
+  for (const config of readMcpServerConfigs(path.join(dataDir, "mcp-servers.json"))) {
+    try {
+      mcp.registerServer(config);
+    } catch {
+      console.warn(`Skipping invalid MCP server config: ${config.id}`);
+    }
+  }
   const dependencies: DesktopIpcDependencies = {
     vault,
     snapshotStore,
@@ -450,6 +623,10 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
       ) as PlatformId[];
       return runDefaultSync(dependencies, ids);
     },
+  });
+  runtime.subagents.register("chat-reply", async (input) => {
+    const message = isRecord(input) && typeof input.message === "string" ? input.message : "";
+    return { reply: `收到：${message}` };
   });
 
   const services: DesktopServices = { ...dependencies, storage, mcp, runtime };
@@ -545,6 +722,8 @@ export async function launchDesktopApp(
   const window = new electron.BrowserWindow({
     width: bounds.width,
     height: bounds.height,
+    minWidth: 960,
+    minHeight: 640,
     show: bounds.show,
     webPreferences: secureWebPreferences(preloadPath),
   });
