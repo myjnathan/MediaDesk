@@ -267,10 +267,13 @@ interface FakeElement {
   dataset: Record<string, string>;
   children: FakeElement[];
   attrs: Map<string, string>;
+  listeners: Map<string, Array<() => void>>;
   append(...nodes: FakeElement[]): void;
   replaceChildren(...nodes: FakeElement[]): void;
   setAttribute(name: string, value: string): void;
   getAttribute(name: string): string | null;
+  addEventListener(event: string, listener: () => void): void;
+  click(): void;
 }
 
 function makeFakeElement(tagName: string): FakeElement {
@@ -288,6 +291,7 @@ function makeFakeElement(tagName: string): FakeElement {
     dataset: {},
     children: [],
     attrs: new Map<string, string>(),
+    listeners: new Map<string, Array<() => void>>(),
     append(...nodes: FakeElement[]): void {
       this.children.push(...nodes);
     },
@@ -299,6 +303,14 @@ function makeFakeElement(tagName: string): FakeElement {
     },
     getAttribute(name: string): string | null {
       return this.attrs.get(name) ?? null;
+    },
+    addEventListener(event: string, listener: () => void): void {
+      const existing = this.listeners.get(event) ?? [];
+      existing.push(listener);
+      this.listeners.set(event, existing);
+    },
+    click(): void {
+      for (const listener of this.listeners.get("click") ?? []) listener();
     },
   };
 }
@@ -360,6 +372,14 @@ interface UiModule {
   ): FakeElement;
   renderCardPages(document: FakeDocument, pages: Array<Record<string, unknown>>): FakeElement;
   renderGuardrailReport(document: FakeDocument, report: Record<string, unknown>): FakeElement;
+  SESSION_STATE_TEXT: Record<string, string>;
+  sessionStateText(view: Record<string, unknown> | null | undefined): string;
+  sessionNeedsHuman(view: Record<string, unknown> | null | undefined): boolean;
+  renderSessionGrid(
+    document: FakeDocument,
+    views: Array<Record<string, unknown>>,
+    onStart?: (platform: string) => void,
+  ): FakeElement;
 }
 
 async function loadUiState(): Promise<UiModule> {
@@ -755,4 +775,76 @@ test("build-desktop bundles app.mjs as browser ESM and copies only static assets
   for (const asset of ["index.html", "styles.css", "design-tokens.css"]) {
     assert.ok(source.includes(asset), `build must copy ${asset}`);
   }
+});
+
+// --- Slice 4: account session status UI -------------------------------------
+
+test("accounts panel exposes session status, login controls, and the human-action alert", () => {
+  const html = readRenderer("index.html");
+  assert.ok(html.includes('id="session-grid"'));
+  assert.match(html, /id="session-alert"[^>]*role="alert"/);
+  assert.match(html, /id="session-alert"[^>]*\bhidden\b/);
+  assert.ok(html.includes("人工验证"));
+
+  const css = readRenderer("styles.css");
+  for (const selector of [".session-alert", ".session-grid", ".session-card", ".session-state"]) {
+    assert.ok(css.includes(selector), `missing ${selector}`);
+  }
+  assert.ok(css.includes(".session-alert[hidden]"));
+});
+
+test("ui-state renders session state labels and flags human action", async () => {
+  const ui = await loadUiState();
+  assert.deepEqual(ui.SESSION_STATE_TEXT, {
+    idle: "未登录",
+    opening: "打开中",
+    awaiting_user: "等待扫码",
+    human_action_required: "需要人工验证",
+    authenticated: "已登录",
+    expired: "已过期",
+    closed: "已关闭",
+    error: "出错",
+  });
+  assert.equal(ui.sessionStateText({ state: "human_action_required" }), "需要人工验证");
+  assert.equal(ui.sessionStateText(null), "未登录");
+  assert.equal(ui.sessionNeedsHuman({ state: "human_action_required" }), true);
+  assert.equal(ui.sessionNeedsHuman({ state: "authenticated" }), false);
+
+  const starts: string[] = [];
+  const grid = ui.renderSessionGrid(
+    makeFakeDocument(),
+    [
+      { platform: "douyin", displayName: "抖音", state: "human_action_required" },
+      { platform: "x", displayName: "X", state: "authenticated" },
+    ],
+    (platform) => starts.push(platform),
+  );
+  assert.equal(grid.children.length, 2);
+
+  const humanCard = grid.children[0]!;
+  assert.ok(humanCard.className.includes("state-human_action_required"));
+  assert.equal(humanCard.children[0]!.textContent, "抖音");
+  assert.equal(humanCard.children[1]!.textContent, "需要人工验证");
+  const humanButton = humanCard.children[2]!;
+  assert.equal(humanButton.textContent, "打开登录");
+  assert.equal(humanButton.dataset.platform, "douyin");
+  humanButton.click();
+  assert.deepEqual(starts, ["douyin"]);
+
+  const authedCard = grid.children[1]!;
+  assert.equal(authedCard.children[2]!.textContent, "重新登录");
+});
+
+test("app.mjs starts sessions and only polls status while the accounts tab is active", () => {
+  const source = readRenderer("app.mjs");
+  assert.ok(source.includes('call("platforms:session-start"'));
+  assert.ok(source.includes('call("platforms:session-status"'));
+  assert.match(source, /state\.activeTab === "accounts"/);
+  assert.match(source, /sessionPoller\.stop\(\)/);
+  assert.match(source, /beforeunload/);
+  assert.ok(source.includes("syncSessionPolling"));
+  assert.ok(
+    !/state:\s*["']idle["']/.test(source),
+    "status errors must surface instead of being replaced with idle",
+  );
 });

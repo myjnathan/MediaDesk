@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AccountMetricSnapshot, PlatformId } from "../adapters/platforms.ts";
@@ -51,6 +52,26 @@ import {
   createElectronCardCapture,
   type ElectronCaptureModule,
 } from "./card-capture.ts";
+import {
+  createElectronSessionCapture,
+  type SessionCaptureManager,
+} from "./session-capture.ts";
+import {
+  HumanActionRequiredError,
+  SessionExpiredError,
+  SessionNotReadyError,
+  detectChallenge,
+  type SessionContext,
+} from "../adapters/session-protocol.ts";
+import { AdapterHttpError } from "../adapters/base-adapter.ts";
+import {
+  buildMetricsRequest,
+  isLiveMetricsPlatform,
+  parseLiveMetrics,
+  type LiveMetricsPlatform,
+} from "../adapters/live-metrics.ts";
+import { recordFixture } from "../adapters/fixture-recorder.ts";
+import { createLiveDraftTransport } from "../adapters/draft-push.ts";
 import { IPC_CHANNELS } from "../shared/ipc-contract.ts";
 import type {
   BillingActivateResponse,
@@ -99,6 +120,10 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   RENDER_FAILED: "Card render failed",
   EDIT_FAILED: "Edit failed",
   GUARDRAIL_BLOCKED: "Guardrail blocked the draft",
+  SESSION_NOT_READY: "Platform session is not ready",
+  SESSION_EXPIRED: "Platform session expired",
+  HUMAN_ACTION_REQUIRED: "Human verification is required",
+  DRAFT_UNSUPPORTED: "Draft push is not supported for this platform",
 };
 
 class MissingCookieError extends Error {
@@ -174,6 +199,7 @@ export interface DesktopIpcDependencies {
   draftTransport?: DraftPushTransport;
   captureCardHtml?: CardCaptureFn;
   rendererDir?: string;
+  sessions?: SessionCaptureManager;
 }
 
 export interface DesktopServices extends DesktopIpcDependencies {
@@ -186,15 +212,114 @@ export type IpcHandlers = {
   [C in IpcChannel]: (payload: unknown) => Promise<IpcResult<unknown>>;
 };
 
+function readSessionPlatform(payload: unknown): PlatformId | null {
+  const record = readOptionalRecord(payload);
+  if (!record) return null;
+  const platform = record.platform;
+  if (typeof platform !== "string" || !PLATFORM_IDS.has(platform)) return null;
+  return platform as PlatformId;
+}
+
+function mapSessionError(error: unknown): IpcErrorCode | null {
+  if (error instanceof HumanActionRequiredError) return "HUMAN_ACTION_REQUIRED";
+  if (error instanceof SessionExpiredError) return "SESSION_EXPIRED";
+  if (error instanceof SessionNotReadyError) return "SESSION_NOT_READY";
+  return null;
+}
+
+function sessionHeaders(platform: PlatformId, context: SessionContext): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (platform === "x") {
+    if (context.csrfToken) headers["X-CSRF-Token"] = context.csrfToken;
+    if (context.bearerToken) headers.Authorization = `Bearer ${context.bearerToken}`;
+  }
+  return headers;
+}
+
+async function sessionContextOrNull(
+  deps: DesktopIpcDependencies,
+  platform: PlatformId,
+): Promise<SessionContext | null> {
+  if (!deps.sessions) return null;
+  if (deps.sessions.status(platform).state !== "authenticated") return null;
+  return deps.sessions.getContext(platform);
+}
+
+// A session that exists but is not authenticated blocks sync without reserving quota;
+// an idle/closed/absent session falls back to the vault path.
+function precheckSessions(
+  deps: DesktopIpcDependencies,
+  platforms: PlatformId[],
+): IpcErrorCode | null {
+  if (!deps.sessions) return null;
+  for (const platform of platforms) {
+    const view = deps.sessions.status(platform);
+    if (view.state === "human_action_required") return "HUMAN_ACTION_REQUIRED";
+    if (view.state === "expired") return "SESSION_EXPIRED";
+    if (view.state === "opening" || view.state === "awaiting_user" || view.state === "error") {
+      return "SESSION_NOT_READY";
+    }
+  }
+  return null;
+}
+
+async function fetchLiveMetrics(
+  deps: DesktopIpcDependencies,
+  platform: LiveMetricsPlatform,
+  context: SessionContext,
+): Promise<AccountMetricSnapshot> {
+  const request = buildMetricsRequest(platform, context);
+  const response = await fetch(request.url, request.init);
+  if (response.status === 401 || response.status === 403) {
+    throw new SessionExpiredError(platform);
+  }
+  if (!response.ok) throw new AdapterHttpError(platform, response.status);
+
+  const text = await response.text();
+  const challenge = detectChallenge({
+    platform,
+    url: response.url || request.url,
+    title: "",
+    bodyText: text,
+  });
+  if (challenge) throw new HumanActionRequiredError(platform, challenge.kind);
+
+  const contentType = response.headers.get("content-type") ?? "";
+  if (process.env.MEDIADESK_RECORD_FIXTURES === "1" && !/html/i.test(contentType)) {
+    const outputDir =
+      process.env.MEDIADESK_FIXTURES_DIR ?? path.join(os.tmpdir(), "mediadesk-fixtures");
+    await recordFixture({
+      platform,
+      raw: text,
+      capturedAt: context.capturedAt,
+      outputDir,
+      enabled: true,
+      now: deps.now,
+    });
+  }
+  return parseLiveMetrics(platform, text, contentType, context.capturedAt);
+}
+
 async function runDefaultSync(
   deps: DesktopIpcDependencies,
   platforms: PlatformId[],
 ): Promise<AccountMetricSnapshot[]> {
   const snapshots: AccountMetricSnapshot[] = [];
   for (const platform of platforms) {
-    const cookie = deps.vault.getSecret(`platform:${platform}:cookie`);
-    if (!cookie) throw new MissingCookieError();
-    const snapshot = await getPlatformAdapter(platform).fetchMetrics(cookie);
+    const context = await sessionContextOrNull(deps, platform);
+    let snapshot: AccountMetricSnapshot;
+    if (context && isLiveMetricsPlatform(platform)) {
+      snapshot = await fetchLiveMetrics(deps, platform, context);
+    } else if (context) {
+      snapshot = await getPlatformAdapter(platform).fetchMetrics(context.cookieHeader, {
+        userAgent: context.userAgent,
+        headers: sessionHeaders(platform, context),
+      });
+    } else {
+      const cookie = deps.vault.getSecret(`platform:${platform}:cookie`);
+      if (!cookie) throw new MissingCookieError();
+      snapshot = await getPlatformAdapter(platform).fetchMetrics(cookie);
+    }
     await deps.snapshotStore.save(snapshot);
     snapshots.push(snapshot);
   }
@@ -270,6 +395,32 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
       }
     },
 
+    "platforms:session-start": async (payload) => {
+      const platform = readSessionPlatform(payload);
+      if (!platform) return fail("INVALID_PAYLOAD");
+      if (!deps.sessions) return fail("SESSION_NOT_READY");
+      try {
+        return ok(await deps.sessions.start(platform, { force: true }));
+      } catch (error) {
+        return fail(mapSessionError(error) ?? "SESSION_NOT_READY");
+      }
+    },
+
+    "platforms:session-status": async (payload) => {
+      const platform = readSessionPlatform(payload);
+      if (!platform) return fail("INVALID_PAYLOAD");
+      if (!deps.sessions) return fail("SESSION_NOT_READY");
+      return ok(deps.sessions.status(platform));
+    },
+
+    "platforms:session-close": async (payload) => {
+      const platform = readSessionPlatform(payload);
+      if (!platform) return fail("INVALID_PAYLOAD");
+      if (!deps.sessions) return fail("SESSION_NOT_READY");
+      await deps.sessions.close(platform);
+      return ok({ platform, state: "closed" as const });
+    },
+
     "platforms:sync": async (payload) => {
       const record = readOptionalRecord(payload);
       if (!record) return fail("INVALID_PAYLOAD");
@@ -281,6 +432,8 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
       if (deps.ledger.getReservationState(requestId) === "rolled_back") {
         return fail("REQUEST_CONFLICT");
       }
+      const sessionCode = precheckSessions(deps, platforms);
+      if (sessionCode) return fail(sessionCode);
       try {
         deps.ledger.reserve(requestId, platforms.length);
       } catch (error) {
@@ -295,6 +448,8 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
         return ok<PlatformsSyncResponse>({ snapshots, remainingQuota: deps.ledger.remaining });
       } catch (error) {
         deps.ledger.rollback(requestId);
+        const mapped = mapSessionError(error);
+        if (mapped) return fail(mapped);
         if (error instanceof MissingCookieError) return fail("VAULT_MISSING_COOKIE");
         return fail("SYNC_FAILED");
       }
@@ -586,6 +741,7 @@ export interface CreateDesktopServicesOptions {
   draftTransport?: DraftPushTransport;
   captureCardHtml?: CardCaptureFn;
   rendererDir?: string;
+  sessions?: SessionCaptureManager;
 }
 
 function isMcpServerConfigEntry(value: unknown): value is McpServerConfig {
@@ -651,12 +807,20 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     now,
     llmClient,
   };
+  if (options.sessions) dependencies.sessions = options.sessions;
+  const draftTransport =
+    options.draftTransport ??
+    (options.sessions
+      ? createLiveDraftTransport({
+          getSession: (platform) => options.sessions!.getContext(platform),
+        })
+      : undefined);
   const runtime = new MediaDeskRuntime({
     storage,
     vault,
     mcp,
     now,
-    draftTransport: options.draftTransport,
+    draftTransport,
     syncPlatforms: async (platforms) => {
       const ids = (
         platforms && platforms.length > 0
@@ -756,7 +920,12 @@ export async function launchDesktopApp(
   const electron = asElectronModule(imported);
   if (!electron) return { started: false, reason: "invalid-electron-module" };
 
-  const deps = options.deps ?? createDesktopServices();
+  const deps =
+    options.deps ??
+    (() => {
+      const sessions = createElectronSessionCapture(electron);
+      return createDesktopServices(sessions ? { sessions } : {});
+    })();
   const preloadPath = options.preloadPath ?? defaultPreloadPath();
   const rendererPath = options.rendererPath ?? defaultRendererPath();
   if (!deps.captureCardHtml) {

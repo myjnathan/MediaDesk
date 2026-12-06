@@ -1,4 +1,4 @@
-export const DRAFT_TARGETS = ["wechat-mp", "xiaohongshu", "douyin"] as const;
+export const DRAFT_TARGETS = ["wechat-mp", "xiaohongshu", "douyin", "x"] as const;
 
 export type DraftTargetPlatform = (typeof DRAFT_TARGETS)[number];
 

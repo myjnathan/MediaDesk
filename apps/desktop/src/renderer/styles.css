@@ -680,6 +680,54 @@ textarea:focus {
   color: var(--status-green);
 }
 
+.session-alert {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--status-danger);
+  border-radius: var(--radius-control);
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+  font-size: 13px;
+}
+
+.session-alert[hidden] {
+  display: none;
+}
+
+.session-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.session-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+
+.session-name {
+  flex: 1;
+  font-weight: 600;
+}
+
+.session-state {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.session-card.state-authenticated .session-state {
+  color: var(--status-green);
+}
+
+.session-card.state-human_action_required .session-state {
+  color: var(--status-danger);
+}
+
 @media (max-width: 960px) {
   .app-shell {
     grid-template-columns: 1fr;

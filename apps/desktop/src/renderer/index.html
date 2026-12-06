@@ -180,6 +180,7 @@
                 <option value="wechat-mp">公众号</option>
                 <option value="xiaohongshu">小红书</option>
                 <option value="douyin">抖音</option>
+                <option value="x">X</option>
               </select>
               <button id="btn-guardrail" type="button" class="btn primary">预检</button>
             </div>
@@ -197,6 +198,7 @@
                 <option value="wechat-mp">公众号</option>
                 <option value="xiaohongshu">小红书</option>
                 <option value="douyin">抖音</option>
+                <option value="x">X</option>
               </select>
               <button id="btn-push-drafts" type="button" class="btn primary">推入草稿箱</button>
             </div>
@@ -224,6 +226,14 @@
           </div>
           <div id="status-line" class="status-line" role="status" aria-live="polite"></div>
           <div id="platform-grid" class="platform-grid"></div>
+
+          <div class="panel-head">
+            <h3>会话状态</h3>
+          </div>
+          <div id="session-alert" class="session-alert" role="alert" hidden>
+            检测到人工验证，请在登录窗口完成验证后再继续。
+          </div>
+          <div id="session-grid" class="session-grid"></div>
 
           <div class="panel-head">
             <h3>订阅</h3>

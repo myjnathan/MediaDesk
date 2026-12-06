@@ -18,6 +18,8 @@ import {
   renderDraftList,
   renderCardPages,
   renderGuardrailReport,
+  renderSessionGrid,
+  sessionNeedsHuman,
 } from "./ui-state.mjs";
 
 const ERROR_TEXT = {
@@ -42,6 +44,10 @@ const ERROR_TEXT = {
   RENDER_FAILED: "卡片渲染失败，请重试。",
   EDIT_FAILED: "改稿失败，请重试。",
   GUARDRAIL_BLOCKED: "存在合规阻断项，请先处理。",
+  SESSION_NOT_READY: "平台会话尚未就绪，请先完成登录。",
+  SESSION_EXPIRED: "平台会话已过期，请重新登录。",
+  HUMAN_ACTION_REQUIRED: "需要人工验证，请在登录窗口完成验证。",
+  DRAFT_UNSUPPORTED: "该平台暂不支持草稿箱推送。",
 };
 
 const FALLBACK_TEXT = "操作失败，请稍后重试。";
@@ -51,6 +57,8 @@ const MAX_STYLE_LENGTH = 20000;
 
 let state = createUiState();
 let poller = null;
+let sessionPoller = null;
+let platformsCache = [];
 let mcpOptionsKey = null;
 let styleDirty = false;
 let editorCanUndo = false;
@@ -130,6 +138,7 @@ function wireTabs() {
     button.addEventListener("click", () => {
       state = setActiveTab(state, tab);
       renderTabs();
+      syncSessionPolling();
     });
   }
 }
@@ -717,7 +726,72 @@ function renderPlatforms(platforms) {
 async function loadPlatforms() {
   try {
     const platforms = await call("platforms:list");
+    platformsCache = Array.isArray(platforms) ? platforms : [];
     renderPlatforms(platforms);
+  } catch (error) {
+    setStatus("status-line", errorText(error), "error");
+  }
+}
+
+function renderSessions(views) {
+  const grid = byId("session-grid");
+  if (grid) {
+    grid.replaceChildren(
+      ...renderSessionGrid(document, views, (platform) => void startSession(platform)).children,
+    );
+  }
+  const alert = byId("session-alert");
+  if (alert) alert.hidden = !views.some((view) => sessionNeedsHuman(view));
+}
+
+async function fetchSessionStatuses() {
+  const views = [];
+  for (const platform of platformsCache) {
+    const view = await call("platforms:session-status", { platform: platform.id });
+    views.push({ ...view, displayName: platform.displayName });
+  }
+  return views;
+}
+
+async function refreshSessions() {
+  try {
+    renderSessions(await fetchSessionStatuses());
+  } catch (error) {
+    setStatus("status-line", errorText(error), "error");
+  }
+}
+
+function syncSessionPolling() {
+  if (state.activeTab === "accounts") {
+    if (!sessionPoller) {
+      sessionPoller = createPoller(
+        () => fetchSessionStatuses(),
+        (views) => renderSessions(views),
+        {
+          setInterval: (callback, intervalMs) => window.setInterval(callback, intervalMs),
+          clearInterval: (handle) => window.clearInterval(handle),
+        },
+        POLL_INTERVAL_MS,
+        () => setStatus("status-line", INTERRUPTED_TEXT, "error"),
+      );
+      sessionPoller.start();
+    }
+    void refreshSessions();
+  } else if (sessionPoller) {
+    sessionPoller.stop();
+    sessionPoller = null;
+  }
+}
+
+async function startSession(platformId) {
+  try {
+    const view = await call("platforms:session-start", { platform: platformId });
+    setStatus(
+      "status-line",
+      `${platformId} 会话：${view.state}。`,
+      view.state === "authenticated" ? "ok" : "",
+    );
+    await refreshSessions();
   } catch (error) {
     setStatus("status-line", errorText(error), "error");
   }
@@ -978,11 +1052,13 @@ async function init() {
 
   await loadSnapshot();
   await Promise.all([loadPlatforms(), loadBilling(), loadLlmConfig(), loadApiKeys()]);
+  syncSessionPolling();
   startPolling();
 }
 
 window.addEventListener("beforeunload", () => {
   if (poller) poller.stop();
+  if (sessionPoller) sessionPoller.stop();
 });
 
 void init();

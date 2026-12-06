@@ -584,6 +584,32 @@ test("pushToDrafts calls the transport once per target with drafts-only mode", a
   }
 });
 
+test("DRAFT_TARGETS includes X as a drafts-only target with no publish path", async () => {
+  assert.deepEqual([...DRAFT_TARGETS], ["wechat-mp", "xiaohongshu", "douyin", "x"]);
+  assert.equal(draftFirst.isDraftTarget("x"), true);
+  assert.equal(draftFirst.isDraftTarget("weibo"), false);
+
+  const { transport, calls } = fakeTransport();
+  const result = await pushToDrafts(
+    { platform: "x", draftId: "draft_x", title: "标题", markdown: "# 正文" },
+    transport,
+  );
+  assert.equal(result.mode, "drafts");
+  assert.equal(result.autoPublish, false);
+  assert.equal(result.platform, "x");
+  assert.equal("publish" in result, false);
+  assert.deepEqual(Object.keys(result).sort(), [
+    "autoPublish",
+    "mode",
+    "platform",
+    "remoteDraftId",
+    "url",
+  ]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.platform, "x");
+  assert.equal(typeof (draftFirst as Record<string, unknown>).publishToPlatform, "undefined");
+});
+
 test("pushToDrafts rejects unknown platforms and missing transports without calling anything", async () => {
   const { transport, calls } = fakeTransport();
   await assert.rejects(

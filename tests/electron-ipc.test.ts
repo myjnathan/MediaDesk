@@ -18,6 +18,14 @@ import type {
   DesktopIpcDependencies,
   IpcHandlers,
 } from "../apps/desktop/src/main/index.ts";
+import type { SessionCaptureManager } from "../apps/desktop/src/main/session-capture.ts";
+import { DraftUnsupportedError } from "../apps/desktop/src/adapters/draft-push.ts";
+import { SessionNotReadyError } from "../apps/desktop/src/adapters/session-protocol.ts";
+import type {
+  SessionContext,
+  SessionPhase,
+  SessionStatusView,
+} from "../apps/desktop/src/adapters/session-protocol.ts";
 import {
   SECURE_WEB_PREFERENCES,
   createDesktopServices,
@@ -111,6 +119,7 @@ interface HarnessOptions {
   getSnapshots?: () => Promise<AccountMetricSnapshot[]>;
   llmClient?: LlmClient;
   verifyLicenseToken?: (token: string) => LicenseClaims | null;
+  sessions?: SessionCaptureManager;
 }
 
 async function makeHarness(options: HarnessOptions = {}): Promise<Harness> {
@@ -133,6 +142,7 @@ async function makeHarness(options: HarnessOptions = {}): Promise<Harness> {
   if (options.syncPlatforms) deps.syncPlatforms = options.syncPlatforms;
   if (options.getSnapshots) deps.getSnapshots = options.getSnapshots;
   if (options.verifyLicenseToken) deps.verifyLicenseToken = options.verifyLicenseToken;
+  if (options.sessions) deps.sessions = options.sessions;
   return { deps, vault, snapshotStore, ledger, apiKeyStore };
 }
 
@@ -141,11 +151,14 @@ const RENDERER_DIR = path.join(REPO_ROOT, "apps/desktop/src/renderer");
 
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 23 documented channels", () => {
+test("IPC contract covers exactly the 26 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
     "platforms:qr-login",
+    "platforms:session-start",
+    "platforms:session-status",
+    "platforms:session-close",
     "vault:list",
     "vault:set",
     "llm:get-config",
@@ -168,7 +181,7 @@ test("IPC contract covers exactly the 23 documented channels", () => {
     "studio:push-drafts",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 23);
+  assert.equal(IPC_CHANNELS.length, 26);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -176,7 +189,7 @@ test("IPC contract covers exactly the 23 documented channels", () => {
   }
 });
 
-test("IPC error codes cover exactly the 21 documented codes", () => {
+test("IPC error codes cover exactly the 25 documented codes", () => {
   const expected = [
     "UNKNOWN_CHANNEL",
     "INVALID_PAYLOAD",
@@ -199,8 +212,12 @@ test("IPC error codes cover exactly the 21 documented codes", () => {
     "RENDER_FAILED",
     "EDIT_FAILED",
     "GUARDRAIL_BLOCKED",
+    "SESSION_NOT_READY",
+    "SESSION_EXPIRED",
+    "HUMAN_ACTION_REQUIRED",
+    "DRAFT_UNSUPPORTED",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 21);
+  assert.equal(IPC_ERROR_CODES.length, 25);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });
@@ -304,6 +321,7 @@ interface StudioHarnessOptions {
   draftMarkdown?: string;
   draftTitle?: string;
   styleMarkdown?: string;
+  transportError?: Error;
 }
 
 async function makeStudioHarness(options: StudioHarnessOptions = {}): Promise<StudioHarness> {
@@ -333,6 +351,7 @@ async function makeStudioHarness(options: StudioHarnessOptions = {}): Promise<St
       ? undefined
       : {
           pushToDraftBox: async (input) => {
+            if (options.transportError) throw options.transportError;
             pushes.push(input);
             return { remoteDraftId: "remote-1", url: "https://drafts.example.com/remote-1" };
           },
@@ -1803,4 +1822,493 @@ test("createDesktopServices tolerates a missing or corrupt mcp-servers.json", as
   });
   assert.deepEqual(corrupt.mcp.listServers(), []);
   await corrupt.runtime.close();
+});
+
+// --- Slice 4: session IPC channels & sync gating -----------------------------
+
+interface FakeSessions {
+  manager: SessionCaptureManager;
+  startCalls: PlatformId[];
+  closeCalls: PlatformId[];
+  setState(
+    platform: PlatformId,
+    state: SessionPhase,
+    challenge?: SessionStatusView["challenge"],
+  ): void;
+  setContext(context: SessionContext): void;
+}
+
+function makeFakeSessions(): FakeSessions {
+  const states = new Map<PlatformId, SessionStatusView>();
+  const contexts = new Map<PlatformId, SessionContext>();
+  const startCalls: PlatformId[] = [];
+  const closeCalls: PlatformId[] = [];
+
+  const view = (
+    platform: PlatformId,
+    state: SessionPhase,
+    challenge: SessionStatusView["challenge"] = null,
+  ): SessionStatusView => ({
+    platform,
+    partition: `persist:mediadesk-${platform}`,
+    state,
+    challenge,
+    updatedAt: "2026-12-06T00:00:00.000Z",
+  });
+
+  const setState: FakeSessions["setState"] = (platform, state, challenge = null) => {
+    states.set(platform, view(platform, state, challenge));
+  };
+
+  const manager = {
+    async start(platform: PlatformId): Promise<SessionStatusView> {
+      startCalls.push(platform);
+      setState(platform, "awaiting_user");
+      return states.get(platform)!;
+    },
+    async refresh(platform: PlatformId): Promise<SessionStatusView> {
+      return manager.status(platform);
+    },
+    status(platform: PlatformId): SessionStatusView {
+      return states.get(platform) ?? view(platform, "idle");
+    },
+    async getContext(platform: PlatformId): Promise<SessionContext> {
+      const context = contexts.get(platform);
+      if (!context) throw new SessionNotReadyError(platform);
+      return context;
+    },
+    async close(platform: PlatformId): Promise<void> {
+      closeCalls.push(platform);
+      setState(platform, "closed");
+    },
+    on(): () => void {
+      return () => undefined;
+    },
+  };
+
+  return {
+    manager: manager as unknown as SessionCaptureManager,
+    startCalls,
+    closeCalls,
+    setState,
+    setContext(context) {
+      contexts.set(context.platform, context);
+    },
+  };
+}
+
+function sessionContext(
+  platform: PlatformId,
+  overrides: Partial<SessionContext> = {},
+): SessionContext {
+  return {
+    platform,
+    partition: `persist:mediadesk-${platform}`,
+    cookieHeader: "sessionid=session-secret",
+    userAgent: "SessionAgent/9.9",
+    capturedAt: "2026-12-06T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+const SESSION_CHANNELS = [
+  "platforms:session-start",
+  "platforms:session-status",
+  "platforms:session-close",
+] as const;
+
+test("session IPC channels return views, validate payloads, and require a manager", async () => {
+  const sessions = makeFakeSessions();
+  const harness = await makeHarness({ sessions: sessions.manager });
+  const handlers = createIpcHandlers(harness.deps);
+
+  const started = expectOk<SessionStatusView>(
+    await handlers["platforms:session-start"]({ platform: "douyin" }),
+  );
+  assert.equal(started.state, "awaiting_user");
+  assert.equal(started.partition, "persist:mediadesk-douyin");
+  assert.deepEqual(sessions.startCalls, ["douyin"]);
+
+  const status = expectOk<SessionStatusView>(
+    await handlers["platforms:session-status"]({ platform: "douyin" }),
+  );
+  assert.equal(status.state, "awaiting_user");
+
+  const closed = expectOk<{ platform: PlatformId; state: string }>(
+    await handlers["platforms:session-close"]({ platform: "douyin" }),
+  );
+  assert.deepEqual(closed, { platform: "douyin", state: "closed" });
+  assert.deepEqual(sessions.closeCalls, ["douyin"]);
+
+  for (const channel of SESSION_CHANNELS) {
+    assert.equal(expectError(await handlers[channel]({})).code, "INVALID_PAYLOAD");
+    assert.equal(
+      expectError(await handlers[channel]({ platform: "myspace" })).code,
+      "INVALID_PAYLOAD",
+    );
+    assert.equal(
+      expectError(await handlers[channel]({ platform: 42 })).code,
+      "INVALID_PAYLOAD",
+    );
+  }
+
+  const bare = createIpcHandlers((await makeHarness()).deps);
+  for (const channel of SESSION_CHANNELS) {
+    assert.equal(
+      expectError(await bare[channel]({ platform: "douyin" })).code,
+      "SESSION_NOT_READY",
+    );
+  }
+});
+
+test("platforms:sync blocks unready sessions before reserving any quota", async () => {
+  const cases = [
+    { state: "awaiting_user", code: "SESSION_NOT_READY" },
+    { state: "human_action_required", code: "HUMAN_ACTION_REQUIRED" },
+    { state: "expired", code: "SESSION_EXPIRED" },
+  ] as const;
+  for (const entry of cases) {
+    const sessions = makeFakeSessions();
+    sessions.setState(
+      "douyin",
+      entry.state,
+      entry.state === "human_action_required"
+        ? { kind: "captcha", reason: "human_verification" }
+        : null,
+    );
+    const harness = await makeHarness({ quota: 2, sessions: sessions.manager });
+    const requestId = `session-${entry.state}`;
+    const result = await createIpcHandlers(harness.deps)["platforms:sync"]({
+      platforms: ["douyin"],
+      requestId,
+    });
+    assert.equal(expectError(result).code, entry.code);
+    assert.equal(harness.ledger.remaining, 2);
+    assert.equal(harness.ledger.getReservationState(requestId), undefined);
+  }
+});
+
+test("platforms:sync sends the session cookie/UA and maps 401/403 to SESSION_EXPIRED", async () => {
+  const fixture = fs.readFileSync(
+    path.join(REPO_ROOT, "tests/fixtures/adapters/live/douyin.json"),
+    "utf8",
+  );
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+
+  try {
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({
+        url: String(url),
+        headers: (init?.headers ?? {}) as Record<string, string>,
+      });
+      return new Response(fixture, {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const sessions = makeFakeSessions();
+    sessions.setState("douyin", "authenticated");
+    sessions.setContext(
+      sessionContext("douyin", {
+        cookieHeader: "sessionid=session-secret",
+        userAgent: "SessionAgent/9.9",
+      }),
+    );
+    const harness = await makeHarness({ quota: 2, sessions: sessions.manager });
+    const data = expectOk<{ snapshots: AccountMetricSnapshot[]; remainingQuota: number }>(
+      await createIpcHandlers(harness.deps)["platforms:sync"]({
+        platforms: ["douyin"],
+        requestId: "session-ok",
+      }),
+    );
+    assert.equal(data.snapshots[0]!.accountName, "<account>");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.headers.Cookie, "sessionid=session-secret");
+    assert.equal(calls[0]!.headers["User-Agent"], "SessionAgent/9.9");
+    assert.ok(!JSON.stringify(data).includes("session-secret"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  for (const status of [401, 403]) {
+    const original = globalThis.fetch;
+    try {
+      globalThis.fetch = (async () =>
+        new Response("", { status })) as typeof fetch;
+      const sessions = makeFakeSessions();
+      sessions.setState("douyin", "authenticated");
+      sessions.setContext(sessionContext("douyin"));
+      const harness = await makeHarness({ quota: 2, sessions: sessions.manager });
+      const requestId = `session-${status}`;
+      const result = await createIpcHandlers(harness.deps)["platforms:sync"]({
+        platforms: ["douyin"],
+        requestId,
+      });
+      assert.equal(expectError(result).code, "SESSION_EXPIRED");
+      assert.equal(harness.ledger.remaining, 2);
+      assert.equal(harness.ledger.getReservationState(requestId), "rolled_back");
+    } finally {
+      globalThis.fetch = original;
+    }
+  }
+});
+
+test("platforms:sync falls back to the vault cookie when no session is authenticated", async () => {
+  const fixture = fs.readFileSync(
+    path.join(REPO_ROOT, "tests/fixtures/adapters/live/douyin.json"),
+    "utf8",
+  );
+  const originalFetch = globalThis.fetch;
+  let seenCookie: string | undefined;
+  try {
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      seenCookie = ((init?.headers ?? {}) as Record<string, string>).Cookie;
+      return new Response(fixture, {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const sessions = makeFakeSessions();
+    const harness = await makeHarness({ quota: 2, sessions: sessions.manager });
+    harness.vault.setSecret("platform:douyin:cookie", "vault-cookie=1");
+    const data = expectOk<{ snapshots: AccountMetricSnapshot[] }>(
+      await createIpcHandlers(harness.deps)["platforms:sync"]({
+        platforms: ["douyin"],
+        requestId: "vault-fallback",
+      }),
+    );
+    assert.equal(data.snapshots.length, 1);
+    assert.equal(seenCookie, "vault-cookie=1");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("studio:push-drafts maps DraftUnsupportedError to DRAFT_UNSUPPORTED without leaking reason", async () => {
+  const harness = await makeStudioHarness({
+    transportError: new DraftUnsupportedError("x", "missing bearer token"),
+  });
+  const result = await harness.handlers["studio:push-drafts"]({
+    draftId: harness.draftId,
+    platform: "x",
+  });
+  const error = expectError(result);
+  assert.equal(error.code, "DRAFT_UNSUPPORTED");
+  assert.ok(!JSON.stringify(result).includes("missing bearer token"));
+});
+
+test("platforms:sync parses live WeChat HTML with the URL token and maps live challenges", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    const urls: string[] = [];
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      urls.push(String(url));
+      return new Response(
+        '<div id="nick_name">测试公众号</div><span id="total_followers">5566</span><span id="weekly_reads">778899</span>',
+        { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
+      );
+    }) as typeof fetch;
+    const sessions = makeFakeSessions();
+    sessions.setState("wechat-mp", "authenticated");
+    sessions.setContext(sessionContext("wechat-mp", { urlToken: "url-token" }));
+    const harness = await makeHarness({ quota: 2, sessions: sessions.manager });
+    const data = expectOk<{ snapshots: AccountMetricSnapshot[] }>(
+      await createIpcHandlers(harness.deps)["platforms:sync"]({
+        platforms: ["wechat-mp"],
+        requestId: "wechat-live",
+      }),
+    );
+    assert.deepEqual(
+      { ...data.snapshots[0], syncedAt: undefined },
+      {
+        platform: "wechat-mp",
+        accountName: "测试公众号",
+        followers: 5566,
+        viewsLast7d: 778899,
+        syncedAt: undefined,
+      },
+    );
+    assert.ok(urls[0]!.endsWith("?token=url-token"));
+
+    globalThis.fetch = (async () =>
+      new Response("请输入验证码完成人机验证", {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })) as typeof fetch;
+    const challengeSessions = makeFakeSessions();
+    challengeSessions.setState("douyin", "authenticated");
+    challengeSessions.setContext(sessionContext("douyin"));
+    const challengeHarness = await makeHarness({ quota: 2, sessions: challengeSessions.manager });
+    const result = await createIpcHandlers(challengeHarness.deps)["platforms:sync"]({
+      platforms: ["douyin"],
+      requestId: "live-challenge",
+    });
+    assert.equal(expectError(result).code, "HUMAN_ACTION_REQUIRED");
+    assert.equal(challengeHarness.ledger.remaining, 2);
+    assert.equal(challengeHarness.ledger.getReservationState("live-challenge"), "rolled_back");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("platforms:sync records sanitized fixtures only when MEDIADESK_RECORD_FIXTURES=1", async () => {
+  const fixture = fs.readFileSync(path.join(REPO_ROOT, "tests/fixtures/adapters/live/douyin.json"), "utf8");
+  const enabledDir = await fsp.mkdtemp(path.join(os.tmpdir(), "mediadesk-record-"));
+  const disabledDir = await fsp.mkdtemp(path.join(os.tmpdir(), "mediadesk-norecord-"));
+  const originalFetch = globalThis.fetch;
+  const originalGate = process.env.MEDIADESK_RECORD_FIXTURES;
+  const originalDir = process.env.MEDIADESK_FIXTURES_DIR;
+  try {
+    globalThis.fetch = (async () =>
+      new Response(fixture, {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })) as typeof fetch;
+
+    process.env.MEDIADESK_RECORD_FIXTURES = "1";
+    process.env.MEDIADESK_FIXTURES_DIR = enabledDir;
+    const sessions = makeFakeSessions();
+    sessions.setState("douyin", "authenticated");
+    sessions.setContext(sessionContext("douyin"));
+    const harness = await makeHarness({ quota: 2, sessions: sessions.manager });
+    expectOk(
+      await createIpcHandlers(harness.deps)["platforms:sync"]({
+        platforms: ["douyin"],
+        requestId: "record-on",
+      }),
+    );
+    const recorded = await fsp.readdir(enabledDir);
+    assert.equal(recorded.length, 1);
+    const content = await fsp.readFile(path.join(enabledDir, recorded[0]!), "utf8");
+    assert.ok(content.includes("<account>"));
+    assert.deepEqual(Object.keys(JSON.parse(content) as Record<string, unknown>).sort(), [
+      "metrics",
+      "stats",
+      "user",
+    ]);
+
+    delete process.env.MEDIADESK_RECORD_FIXTURES;
+    process.env.MEDIADESK_FIXTURES_DIR = disabledDir;
+    const offSessions = makeFakeSessions();
+    offSessions.setState("douyin", "authenticated");
+    offSessions.setContext(sessionContext("douyin"));
+    const offHarness = await makeHarness({ quota: 2, sessions: offSessions.manager });
+    expectOk(
+      await createIpcHandlers(offHarness.deps)["platforms:sync"]({
+        platforms: ["douyin"],
+        requestId: "record-off",
+      }),
+    );
+    assert.deepEqual(await fsp.readdir(disabledDir), []);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalGate === undefined) delete process.env.MEDIADESK_RECORD_FIXTURES;
+    else process.env.MEDIADESK_RECORD_FIXTURES = originalGate;
+    if (originalDir === undefined) delete process.env.MEDIADESK_FIXTURES_DIR;
+    else process.env.MEDIADESK_FIXTURES_DIR = originalDir;
+  }
+});
+
+test("launchDesktopApp wires session capture and the live draft transport without injected deps", async () => {
+  const dataDir = await fsp.mkdtemp(path.join(os.tmpdir(), "mediadesk-launch-"));
+  const originalDataDir = process.env.MEDIADESK_DATA_DIR;
+  process.env.MEDIADESK_DATA_DIR = dataDir;
+  try {
+    await fsp.mkdir(path.join(dataDir, "runtime"), { recursive: true });
+    const iso = "2026-12-06T00:00:00.000Z";
+    await fsp.writeFile(
+      path.join(dataDir, "runtime", "drafts.json"),
+      JSON.stringify([
+        {
+          id: "draft-douyin",
+          title: "标题",
+          markdown: "正文内容",
+          status: "draft",
+          source: "mcp",
+          createdAt: iso,
+          updatedAt: iso,
+        },
+      ]),
+    );
+
+    const windows: Array<{ options: Record<string, unknown>; urls: string[] }> = [];
+    class LaunchWindow {
+      readonly record: { options: Record<string, unknown>; urls: string[] };
+      readonly webContents = {
+        getURL: () => "",
+        getTitle: () => "",
+        executeJavaScript: async () => "",
+        on: () => undefined,
+      };
+      constructor(options: Record<string, unknown>) {
+        this.record = { options, urls: [] };
+        windows.push(this.record);
+      }
+      async loadURL(url: string) {
+        this.record.urls.push(url);
+      }
+      async loadFile() {}
+      show() {}
+      focus() {}
+      destroy() {}
+      isDestroyed() {
+        return false;
+      }
+    }
+    const handles = new Map<string, (event: unknown, payload: unknown) => Promise<unknown>>();
+    const electron = {
+      app: { whenReady: async () => undefined, on: () => undefined, quit: () => undefined },
+      BrowserWindow: LaunchWindow,
+      ipcMain: {
+        handle: (channel: string, fn: (event: unknown, payload: unknown) => Promise<unknown>) => {
+          handles.set(channel, fn);
+        },
+      },
+      session: {
+        fromPartition: () => ({
+          cookies: { get: async () => [] },
+          getUserAgent: () => "FakeAgent/1.0",
+        }),
+      },
+    };
+
+    const result = await launchDesktopApp({
+      importElectron: async () => electron,
+      preloadPath: "/secure/preload.cjs",
+      rendererPath: "/app/renderer/index.html",
+      window: { width: 1200, height: 800, show: false },
+    });
+    assert.deepEqual(result, { started: true });
+    assert.equal(handles.size, IPC_CHANNELS.length);
+
+    const status = expectOk<SessionStatusView>(
+      (await handles.get("platforms:session-status")!(null, { platform: "douyin" })) as IpcResult<unknown>,
+    );
+    assert.equal(status.partition, "persist:mediadesk-douyin");
+    assert.equal(status.state, "idle");
+
+    const started = expectOk<SessionStatusView>(
+      (await handles.get("platforms:session-start")!(null, { platform: "douyin" })) as IpcResult<unknown>,
+    );
+    assert.equal(started.state, "awaiting_user");
+    const sessionWindow = windows.find((record) => record.urls.length > 0);
+    assert.ok(sessionWindow);
+    const webPreferences = sessionWindow.options.webPreferences as Record<string, unknown>;
+    assert.equal(webPreferences.partition, "persist:mediadesk-douyin");
+    assert.equal(webPreferences.nodeIntegration, false);
+    assert.equal(webPreferences.contextIsolation, true);
+    assert.equal(webPreferences.sandbox, true);
+
+    const push = await handles.get("studio:push-drafts")!(null, {
+      draftId: "draft-douyin",
+      platform: "douyin",
+    });
+    assert.equal(expectError(push as IpcResult<unknown>).code, "SESSION_NOT_READY");
+  } finally {
+    if (originalDataDir === undefined) delete process.env.MEDIADESK_DATA_DIR;
+    else process.env.MEDIADESK_DATA_DIR = originalDataDir;
+  }
 });

@@ -323,3 +323,53 @@ export function renderSubagentList(document, records) {
   }
   return list;
 }
+
+export const SESSION_STATE_TEXT = {
+  idle: "未登录",
+  opening: "打开中",
+  awaiting_user: "等待扫码",
+  human_action_required: "需要人工验证",
+  authenticated: "已登录",
+  expired: "已过期",
+  closed: "已关闭",
+  error: "出错",
+};
+
+export function sessionStateText(view) {
+  const state = view && typeof view.state === "string" ? view.state : "idle";
+  return SESSION_STATE_TEXT[state] ?? "未知";
+}
+
+export function sessionNeedsHuman(view) {
+  return Boolean(view && view.state === "human_action_required");
+}
+
+export function renderSessionGrid(document, views, onStart) {
+  const grid = document.createElement("div");
+  grid.className = "session-grid";
+  for (const view of Array.isArray(views) ? views : []) {
+    const card = document.createElement("article");
+    card.className = `session-card state-${view.state}`;
+
+    const name = document.createElement("span");
+    name.className = "session-name";
+    name.textContent = view.displayName || view.platform;
+
+    const state = document.createElement("span");
+    state.className = "session-state";
+    state.textContent = sessionStateText(view);
+
+    const start = document.createElement("button");
+    start.type = "button";
+    start.className = "btn small session-start";
+    start.textContent = view.state === "authenticated" ? "重新登录" : "打开登录";
+    start.dataset.platform = view.platform;
+    if (typeof onStart === "function") {
+      start.addEventListener("click", () => onStart(view.platform));
+    }
+
+    card.append(name, state, start);
+    grid.append(card);
+  }
+  return grid;
+}

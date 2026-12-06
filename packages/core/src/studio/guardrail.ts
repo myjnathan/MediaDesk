@@ -70,12 +70,14 @@ export const PLATFORM_LIMITS: Record<DraftTargetPlatform, { title: number; body:
   "wechat-mp": { title: 64, body: 20000 },
   xiaohongshu: { title: 20, body: 1000 },
   douyin: { title: 55, body: 1000 },
+  x: { title: 280, body: 25000 },
 };
 
 export const LINK_POLICY: Record<DraftTargetPlatform, { allow: readonly string[] }> = {
   "wechat-mp": { allow: ["mp.weixin.qq.com"] },
   xiaohongshu: { allow: [] },
   douyin: { allow: [] },
+  x: { allow: ["x.com", "twitter.com"] },
 };
 
 const MAX_SENSITIVE_FINDINGS = 50;
