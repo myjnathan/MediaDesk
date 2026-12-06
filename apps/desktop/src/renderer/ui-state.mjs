@@ -37,6 +37,7 @@ export function createUiState() {
     subagentsCollapsed: true,
     styleOpen: false,
     selectedDraftId: null,
+    exportPath: null,
     editorContent: "",
     editorTitle: "",
     editorDirty: false,

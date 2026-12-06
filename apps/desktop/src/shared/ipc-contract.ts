@@ -18,6 +18,12 @@ import type {
   RemoteSubagent,
 } from "../../../../packages/core/src/contracts/remote-api.ts";
 import type { McpServerSummary } from "../../../../packages/core/src/mcp-client/types.ts";
+import type {
+  McpConnectionTestResult,
+  McpServerConfig,
+  McpToolDescriptor,
+} from "../../../../packages/core/src/mcp-client/types.ts";
+import type { McpServerPresetView } from "../../../../packages/core/src/mcp-client/server-presets.ts";
 import type { StudioTheme } from "../../../../packages/core/src/studio/tokens.ts";
 import type { DraftTargetPlatform } from "../../../../packages/core/src/studio/draft-first.ts";
 import type { GuardrailCardPage, GuardrailFinding } from "../../../../packages/core/src/studio/guardrail.ts";
@@ -33,6 +39,8 @@ export type { StoredSecretPreview };
 export type { LicenseClaims };
 export type { RemoteBriefing, RemoteDraft, RemotePlatformSnapshot, RemoteSubagent };
 export type { McpServerSummary };
+export type { McpConnectionTestResult, McpServerConfig, McpToolDescriptor };
+export type { McpServerPresetView };
 
 export type IpcChannel =
   | "platforms:list"
@@ -55,12 +63,21 @@ export type IpcChannel =
   | "subagents:start"
   | "subagents:cancel"
   | "mcp:import-draft"
+  | "mcp:list-servers"
+  | "mcp:import-json"
+  | "mcp:save-server"
+  | "mcp:remove-server"
+  | "mcp:test-connection"
+  | "mcp:list-tools"
   | "style:save"
   | "studio:edit"
   | "studio:render-card"
   | "studio:wechat-theme"
   | "studio:guardrail"
-  | "studio:push-drafts";
+  | "studio:push-drafts"
+  | "studio:copy-wechat"
+  | "studio:export-cards"
+  | "studio:reveal-export";
 
 export type IpcErrorCode =
   | "UNKNOWN_CHANNEL"
@@ -87,7 +104,13 @@ export type IpcErrorCode =
   | "SESSION_NOT_READY"
   | "SESSION_EXPIRED"
   | "HUMAN_ACTION_REQUIRED"
-  | "DRAFT_UNSUPPORTED";
+  | "DRAFT_UNSUPPORTED"
+  | "MCP_INVALID_JSON"
+  | "MCP_UNKNOWN_SERVER"
+  | "MCP_SECRET_MISSING"
+  | "CLIPBOARD_UNAVAILABLE"
+  | "EXPORT_FAILED"
+  | "PATH_NOT_ALLOWED";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -115,6 +138,12 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "SESSION_EXPIRED",
   "HUMAN_ACTION_REQUIRED",
   "DRAFT_UNSUPPORTED",
+  "MCP_INVALID_JSON",
+  "MCP_UNKNOWN_SERVER",
+  "MCP_SECRET_MISSING",
+  "CLIPBOARD_UNAVAILABLE",
+  "EXPORT_FAILED",
+  "PATH_NOT_ALLOWED",
 ];
 
 export interface IpcError {
@@ -145,12 +174,21 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "subagents:start",
   "subagents:cancel",
   "mcp:import-draft",
+  "mcp:list-servers",
+  "mcp:import-json",
+  "mcp:save-server",
+  "mcp:remove-server",
+  "mcp:test-connection",
+  "mcp:list-tools",
   "style:save",
   "studio:edit",
   "studio:render-card",
   "studio:wechat-theme",
   "studio:guardrail",
   "studio:push-drafts",
+  "studio:copy-wechat",
+  "studio:export-cards",
+  "studio:reveal-export",
 ];
 
 const CHANNEL_SET: ReadonlySet<string> = new Set(IPC_CHANNELS);
@@ -373,4 +411,91 @@ export interface StudioPushResponse {
   autoPublish: false;
   remoteDraftId?: string;
   url?: string;
+}
+
+export interface McpListServersResponse {
+  servers: McpServerSummary[];
+  presets: McpServerPresetView[];
+}
+
+export interface McpImportJsonRequest {
+  json: string;
+}
+
+export interface McpImportJsonResponse {
+  imported: McpServerSummary[];
+}
+
+export interface McpSaveServerRequest {
+  server: McpServerConfig;
+  secrets?: Record<string, string>;
+}
+
+export interface McpSaveServerResponse {
+  server: McpServerSummary;
+}
+
+export interface McpRemoveServerRequest {
+  id: string;
+}
+
+export interface McpRemoveServerResponse {
+  id: string;
+  removed: boolean;
+}
+
+export interface McpTestConnectionRequest {
+  id: string;
+}
+
+export type McpTestConnectionResponse = McpConnectionTestResult;
+
+export interface McpListToolsRequest {
+  id: string;
+}
+
+export interface McpListToolsResponse {
+  serverId: string;
+  tools: McpToolDescriptor[];
+}
+
+export interface StudioCopyWechatRequest {
+  draftId?: string;
+  markdown?: string;
+  title?: string;
+  theme: StudioTheme;
+}
+
+export interface StudioCopyWechatResponse {
+  copied: true;
+  html: string;
+  warnings: GuardrailFinding[];
+}
+
+export interface StudioExportCardsRequest {
+  draftId?: string;
+  markdown?: string;
+  title?: string;
+  theme: StudioTheme;
+  scale: 1 | 2;
+  format: "png" | "zip";
+}
+
+export type StudioExportCardsResponse =
+  | {
+      cancelled: false;
+      directory: string;
+      files: string[];
+      zipPath?: string;
+      pageCount: number;
+      scale: 1 | 2;
+    }
+  | { cancelled: true };
+
+export interface StudioRevealExportRequest {
+  path: string;
+}
+
+export interface StudioRevealExportResponse {
+  revealed: true;
 }

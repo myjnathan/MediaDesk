@@ -36,7 +36,8 @@ export class VaultError extends Error {
 }
 
 const FILE_VERSION = 1;
-const DEFAULT_STORAGE_KEY = "vault/credentials.json";
+export const VAULT_STORAGE_KEY = "vault/credentials.json";
+const DEFAULT_STORAGE_KEY = VAULT_STORAGE_KEY;
 const KDF_SALT = "mediadesk-core-vault-v1";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -71,7 +72,10 @@ export class LocalCredentialVault {
     if (!this.#driver) return;
     const parsed = await this.#driver.readJson<unknown>(this.#storageKey);
     if (parsed === null) return;
+    this.loadFromSnapshot(parsed);
+  }
 
+  loadFromSnapshot(parsed: unknown): void {
     if (!isRecord(parsed) || parsed.version !== FILE_VERSION || !Array.isArray(parsed.records)) {
       throw new VaultError("corrupt_store", "credential store has an invalid format");
     }

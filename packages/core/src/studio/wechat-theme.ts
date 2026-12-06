@@ -1,10 +1,22 @@
-import { escapeHtml, renderInlineHtml, type MarkdownBlock } from "./markdown.ts";
+import type { GuardrailFinding } from "./guardrail.ts";
+import { scanMarkdownImages } from "./images.ts";
+import { escapeHtml, parseMarkdown, plainText, renderInlineHtml, type MarkdownBlock } from "./markdown.ts";
 import type { StudioTheme, TokenMap } from "./tokens.ts";
 
 export interface WechatRenderOptions {
   title?: string;
   theme: StudioTheme;
   tokens: TokenMap;
+}
+
+export interface WechatCompileOptions extends WechatRenderOptions {
+  markdown: string;
+}
+
+export interface WechatCompiledDocument {
+  html: string;
+  text: string;
+  warnings: GuardrailFinding[];
 }
 
 const FONT_STACK =
@@ -65,4 +77,96 @@ export function renderWechatHtml(blocks: MarkdownBlock[], options: WechatRenderO
   }
   for (const block of blocks) parts.push(renderBlock(block, options.tokens));
   return parts.join("\n");
+}
+
+const INLINE_STYLES = {
+  strong: "font-weight:600;",
+  em: "font-style:italic;",
+  code: "padding:2px 6px;border-radius:4px;background:@code;color:@fg;font-size:14px;",
+  link: "color:@accent;text-decoration:underline;",
+  image: "max-width:100%;height:auto;display:block;margin:16px 0;",
+  placeholder:
+    "display:inline-block;padding:8px 12px;border:1px dashed @rule;border-radius:6px;background:@quote;color:@muted;font-size:13px;",
+} as const;
+
+function renderCompiledInline(text: string, tokens: TokenMap): string {
+  return text
+    .split(/(`[^`]*`)/g)
+    .map((part) => {
+      if (part.length >= 2 && part.startsWith("`") && part.endsWith("`")) {
+        return `<code style="${style(tokens, INLINE_STYLES.code)}">${escapeHtml(part.slice(1, -1))}</code>`;
+      }
+      let html = escapeHtml(part);
+      html = html.replace(
+        /!\[([^\]]*)\]\(([^)\s]+)\)/g,
+        (_match, alt: string, src: string) =>
+          src.toLowerCase().startsWith("https://")
+            ? `<img src="${src}" alt="${alt}" style="${style(tokens, INLINE_STYLES.image)}" />`
+            : `<span style="${style(tokens, INLINE_STYLES.placeholder)}">[图片：${alt.length > 0 ? alt : "未命名"}]</span>`,
+      );
+      html = html.replace(/\*\*([^*]+)\*\*/g, (_match, inner: string) => {
+        return `<strong style="${style(tokens, INLINE_STYLES.strong)}">${inner}</strong>`;
+      });
+      html = html.replace(/\*([^*]+)\*/g, (_match, inner: string) => {
+        return `<em style="${style(tokens, INLINE_STYLES.em)}">${inner}</em>`;
+      });
+      html = html.replace(
+        /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,
+        (_match, label: string, href: string) =>
+          `<a href="${href}" rel="noopener noreferrer" style="${style(tokens, INLINE_STYLES.link)}">${label}</a>`,
+      );
+      return html;
+    })
+    .join("");
+}
+
+function compileBlock(block: MarkdownBlock, tokens: TokenMap): string {
+  switch (block.type) {
+    case "heading":
+      return `<h${block.level} style="${style(tokens, "color:@accent;font-size:19px;line-height:1.4;margin:26px 0 12px;font-weight:600;")}">${renderCompiledInline(block.text, tokens)}</h${block.level}>`;
+    case "paragraph":
+      return `<p style="${style(tokens, "color:@fg;font-size:16px;line-height:1.75;margin:0 0 16px;")}">${withLineBreaks(renderCompiledInline(block.text, tokens))}</p>`;
+    case "quote":
+      return `<blockquote style="${style(tokens, "margin:18px 0;padding:12px 16px;border-left:3px solid @accent;background:@quote;color:@muted;font-size:15px;line-height:1.7;")}">${withLineBreaks(renderCompiledInline(block.text, tokens))}</blockquote>`;
+    case "list": {
+      const tag = block.ordered ? "ol" : "ul";
+      const items = block.items
+        .map(
+          (item) =>
+            `<li style="${style(tokens, "color:@fg;font-size:16px;line-height:1.7;margin:4px 0;")}">${renderCompiledInline(item, tokens)}</li>`,
+        )
+        .join("");
+      return `<${tag} style="${style(tokens, "margin:0 0 16px;padding-left:24px;")}">${items}</${tag}>`;
+    }
+    case "code":
+      return `<pre style="${style(tokens, "margin:16px 0;padding:14px 16px;background:@code;color:@fg;font-size:13px;line-height:1.5;overflow-x:auto;")}"><code style="${style(tokens, "font-size:13px;line-height:1.5;")}">${escapeHtml(block.text)}</code></pre>`;
+    case "divider":
+      return `<hr style="${style(tokens, "border:none;border-top:1px solid @rule;margin:22px 0;")}" />`;
+  }
+}
+
+export function compileWechatHtml(options: WechatCompileOptions): WechatCompiledDocument {
+  const blocks = parseMarkdown(options.markdown);
+  const parts: string[] = [];
+  if (options.title !== undefined) {
+    parts.push(
+      `<h1 style="${style(options.tokens, "color:@title;font-size:24px;line-height:1.35;margin:0 0 20px;font-weight:700;")}">${renderCompiledInline(options.title, options.tokens)}</h1>`,
+    );
+  }
+  for (const block of blocks) parts.push(compileBlock(block, options.tokens));
+
+  const warnings: GuardrailFinding[] = scanMarkdownImages(options.markdown)
+    .filter((image) => !image.resolved)
+    .map((image) => ({
+      code: "IMAGE_UNRESOLVED",
+      severity: "warn",
+      message: "检测到本地或非 HTTPS 图片，粘贴到公众号后需手动拖入或配置图床",
+      url: image.src,
+    }));
+
+  return {
+    html: parts.join("\n"),
+    text: plainText(blocks),
+    warnings,
+  };
 }

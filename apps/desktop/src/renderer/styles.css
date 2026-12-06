@@ -73,6 +73,21 @@ body[data-platform="darwin"] .chat-header {
   gap: 12px;
 }
 
+.mcp-source-row {
+  margin-top: 24px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  background: var(--glass-card-bg);
+  color: var(--text-secondary);
+}
+
+.mcp-source-row h3 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
 .brand h1 {
   margin: 0;
   font-size: 20px;
@@ -933,6 +948,44 @@ textarea:focus {
   outline: 2px solid var(--brand-blue);
   outline-offset: 2px;
   border-radius: var(--radius-control);
+}
+
+#mcp-drawer[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#mcp-drawer > summary {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#mcp-drawer label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+#mcp-json-input {
+  width: 100%;
+  min-height: 88px;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  resize: vertical;
+}
+
+#mcp-preset-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
 }
 
 @media (max-width: 960px) {

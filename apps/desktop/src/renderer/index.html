@@ -127,6 +127,30 @@
             <button id="btn-mcp-import" type="submit" class="btn primary">导入为草稿</button>
           </form>
           <div id="mcp-status" class="status-line" role="status" aria-live="polite"></div>
+          <details
+            id="mcp-drawer"
+            class="studio-section"
+            role="dialog"
+            aria-modal="true"
+            aria-label="MCP 配置中心"
+          >
+            <summary>MCP 配置中心</summary>
+            <div class="editor-actions">
+              <button id="btn-open-mcp-workshop" type="button" class="btn">工坊 MCP</button>
+            </div>
+            <label for="mcp-json-input">mcpServers JSON</label>
+            <textarea id="mcp-json-input" maxlength="20000" placeholder='{ "mcpServers": { } }'></textarea>
+            <div class="editor-actions">
+              <button id="btn-mcp-import-json" type="button" class="btn primary">导入配置</button>
+              <span id="mcp-drawer-status" class="status-line" role="status" aria-live="polite"></span>
+            </div>
+            <ul id="mcp-preset-list" class="draft-list"></ul>
+            <form id="mcp-preset-form" class="editor-shell"></form>
+            <ul id="mcp-server-list" class="draft-list"></ul>
+            <p class="muted">本应用遵循 Pull-Only 原则，已禁用外部写入能力</p>
+            <ul id="mcp-tool-list" class="guardrail-report"></ul>
+          </details>
+
           <div class="workbench-grid">
             <div class="workbench-column">
               <div class="panel-head">
@@ -164,10 +188,21 @@
                     <option value="paper">Paper</option>
                     <option value="ink">Ink</option>
                   </select>
+                  <label for="card-scale">倍率</label>
+                  <select id="card-scale">
+                    <option value="1">1x（1080×1440）</option>
+                    <option value="2">2x（2160×2880 HD）</option>
+                  </select>
                   <button id="btn-render-card" type="button" class="btn primary">渲染卡片</button>
                 </div>
                 <div id="card-preview" class="card-preview"></div>
                 <div id="card-status" class="status-line" role="status" aria-live="polite"></div>
+                <div class="editor-actions">
+                  <button id="btn-export-png" type="button" class="btn">导出 PNG</button>
+                  <button id="btn-export-zip" type="button" class="btn">导出 ZIP</button>
+                  <button id="btn-open-export" type="button" class="btn" disabled>在访达中打开</button>
+                  <span id="export-status" class="status-line" role="status" aria-live="polite"></span>
+                </div>
               </section>
 
               <section class="studio-section">
@@ -179,6 +214,7 @@
                 <div class="editor-actions">
                   <span id="wechat-status" class="status-line" role="status" aria-live="polite"></span>
                   <button id="btn-copy-wechat" type="button" class="btn">复制源码</button>
+                  <button id="btn-copy-wechat-rich" type="button" class="btn primary">带样式复制</button>
                 </div>
               </section>
 
@@ -256,6 +292,11 @@
             检测到人工验证，请在登录窗口完成验证后再继续。
           </div>
           <div id="session-grid" class="session-grid"></div>
+
+          <div class="panel-head mcp-source-row">
+            <h3>外部 MCP 数据源</h3>
+            <button id="btn-open-mcp-accounts" type="button" class="btn">管理 MCP</button>
+          </div>
 
           <details class="settings-disclosure">
             <summary>订阅</summary>

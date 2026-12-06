@@ -123,6 +123,7 @@ test("stdio MCP pulls Notion drafts without leaking the injected token", async (
   assert.ok(!listed.includes("MCP_TOKEN"));
   assert.deepEqual(Object.keys(manager.listServers()[0]).sort(), [
     "configured",
+    "credentialPreview",
     "id",
     "name",
     "preset",
