@@ -115,9 +115,17 @@ def cmd_next(_args: argparse.Namespace) -> int:
 
 
 def run_claude(prompt: str, *, read_only: bool, dry_run: bool) -> int:
-    cmd = ["claude", "-p", prompt]
+    cmd = ["claude", "-p", prompt, "--max-budget-usd", os.environ.get("AI_LOOP_BUDGET_USD", "12")]
     if read_only:
         cmd.extend(["--allowedTools", "Read,Grep,Glob,Bash(git diff*),Bash(git status),Bash(git log*)"])
+    else:
+        cmd.extend([
+            "--permission-mode", "acceptEdits",
+            "--allowedTools",
+            "Read,Edit,Write,Grep,Glob,Bash(npm *),Bash(npx *),Bash(node *),Bash(./scripts/*),"
+            "Bash(python3 scripts/ai-loop.py *),Bash(git add*),Bash(git commit*),Bash(git status*),"
+            "Bash(git diff*),Bash(git log*),Bash(git mv*),Bash(mkdir*),Bash(ls*),Bash(wc*)",
+        ])
     if dry_run:
         mode = "READ-ONLY REVIEWER" if read_only else "STATELESS WORKER"
         print(f"[DRY-RUN] Would run {mode}: claude -p <{len(prompt)} chars>")
