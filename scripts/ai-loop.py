@@ -148,6 +148,24 @@ DEFAULT_WORKSTREAMS: tuple[Workstream, ...] = (
             "packages/core MUST stay Electron-free; adapters MUST NEVER import billing; preserve all existing 240+ tests & v7 Liquid Glass design tokens."
         ),
     ),
+    Workstream(
+        slug="slice-8-real-capabilities-and-drivers",
+        title="实机真实能力落地：解除 BYOK 简报/对话限制 + 移植 Wechatsync/OpenCLI 真实平台接口与新建草稿",
+        goal=(
+            "Make every existing UI surface perform genuine end-to-end work following .ai/specs/03-real-capabilities-oss-reference.md: "
+            "(1) Remove the legacy PRO_PLAN_REQUIRED block on `briefing:generate` for BYOK users (and persist briefings into runtime), "
+            "wire freeform `chat-reply` subagent to the real OpenAI-compatible BYOK LLM with STYLE.md + workspace context (raising defaults to 4096 tokens / 60s timeout), "
+            "and add `llm:test-connection` + DeepSeek/OpenAI/Ollama one-click presets in UI; "
+            "(2) Add `drafts:create` IPC + `#btn-new-draft` button so creators can create local drafts without external MCP, "
+            "and wire `#platform-grid` login buttons directly to real Electron BrowserWindow `platforms:session-start` + `shell.openExternal` for X composer URLs; "
+            "(3) Port real proven open-source driver code from wechatsync/Wechatsync (`weixin.ts`: auth meta regex, `cgi-bin/filetransfer`, 44-field `operate_appmsg`, 22 WeChat error codes) "
+            "and jackwener/OpenCLI (`xiaohongshu/creator-profile` + `creator-stats` + `publish` DOM draft hook; `douyin/profile` + `stats` `item/list` + composer fill), "
+            "executed cleanly through Electron session page-context evaluation (`evaluateInPage`) so live browser cookies, `_webmsxyw`, and `a_bogus` work out of the box without bypassing human verification."
+        ),
+        scope_notes=(
+            "adapters MUST NEVER import billing; packages/core MUST stay Electron-free; never bypass CAPTCHA/QR/sliders; zero new npm deps; update any stale tests expecting PRO_PLAN_REQUIRED or '收到：'."
+        ),
+    ),
 )
 
 
