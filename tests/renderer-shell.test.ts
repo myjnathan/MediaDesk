@@ -208,7 +208,7 @@ test("app.mjs binds only allowlisted channels and safe DOM APIs", () => {
   const source = readRenderer("app.mjs");
   const literals = [
     ...source.matchAll(
-      /["']((?:platforms|vault|llm|briefing|billing|apikeys|workspace|subagents|mcp|style|studio|schedule|x):[a-z-]+)["']/g,
+      /["']((?:platforms|vault|llm|briefing|billing|apikeys|workspace|subagents|mcp|style|studio|schedule|drafts|x):[a-z-]+)["']/g,
     ),
   ].map((match) => match[1]!);
   assert.ok(literals.length > 0);
@@ -230,10 +230,13 @@ test("app.mjs binds only allowlisted channels and safe DOM APIs", () => {
     "style:save",
     "platforms:list",
     "platforms:sync",
-    "platforms:qr-login",
+    "platforms:session-start",
     "briefing:generate",
     "billing:status",
     "llm:get-config",
+    "llm:test-connection",
+    "drafts:create",
+    "x:open-composer",
     "apikeys:list",
     "apikeys:issue",
     "studio:edit",
@@ -368,6 +371,7 @@ interface UiModule {
   toggleSubagents(state: UiState): UiState;
   appendChatMessage(state: UiState, message: Record<string, unknown>): UiState;
   mergeSnapshot(state: UiState, snapshot: unknown): UiState;
+  llmPreset(name: string): { baseUrl: string; model: string; apiKey?: string } | null;
   subagentLabel(record: Record<string, unknown>): { typeText: string; stateText: string; tone: string };
   chatReplyFrom(record: Record<string, unknown>): string | null;
   replyIdentity(record: Record<string, unknown>): string;
@@ -1354,4 +1358,82 @@ test("syncScheduleEmptyState hides the empty card only when real schedules exist
   ui.syncScheduleEmptyState(card, []);
   assert.equal(card.hidden, false);
   assert.equal(ui.syncScheduleEmptyState(null as unknown as FakeElement, []), null);
+});
+
+// --- Slice 8: BYOK presets, local drafts, real login and X composer ----------
+
+test("llmPreset returns exact BYOK endpoints for the three presets", async () => {
+  const ui = await loadUiState();
+  assert.deepEqual(ui.llmPreset("deepseek"), {
+    baseUrl: "https://api.deepseek.com/v1",
+    model: "deepseek-chat",
+  });
+  assert.deepEqual(ui.llmPreset("openai"), {
+    baseUrl: "https://api.openai.com/v1",
+    model: "gpt-4o-mini",
+  });
+  assert.deepEqual(ui.llmPreset("ollama"), {
+    baseUrl: "http://127.0.0.1:11434/v1",
+    model: "qwen2.5",
+    apiKey: "ollama",
+  });
+  assert.equal(ui.llmPreset("unknown"), null);
+  assert.equal(ui.llmPreset(""), null);
+});
+
+test("index.html exposes the local draft and BYOK preset/test controls", () => {
+  const html = readRenderer("index.html");
+  for (const id of [
+    "btn-new-draft",
+    "draft-status-line",
+    "llm-preset-deepseek",
+    "llm-preset-openai",
+    "llm-preset-ollama",
+    "btn-llm-test",
+    "llm-test-status",
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
+  }
+  assert.match(html, /id="btn-new-draft"[^>]*>新建草稿</);
+  assert.match(html, /id="llm-test-status"[^>]*role="status"/);
+  for (const label of ["DeepSeek", "OpenAI", "Ollama 本地", "测试连接"]) {
+    assert.ok(html.includes(label), `missing label ${label}`);
+  }
+});
+
+test("app.mjs creates drafts, probes LLM, logs in via session-start, and opens X composer", () => {
+  const source = readRenderer("app.mjs");
+  assert.ok(source.includes('call("drafts:create"'));
+  assert.ok(source.includes('call("llm:test-connection"'));
+  assert.ok(source.includes('call("x:open-composer"'));
+  assert.ok(source.includes("startSession(platform.id)"));
+  assert.ok(source.includes("llmPreset"));
+  assert.ok(source.includes("btn-new-draft"));
+  assert.ok(source.includes("draft-status-line"));
+  assert.ok(source.includes("llm-preset-deepseek"));
+  assert.ok(source.includes("llm-preset-openai"));
+  assert.ok(source.includes("llm-preset-ollama"));
+  assert.ok(source.includes("btn-llm-test"));
+  assert.ok(source.includes("llm-test-status"));
+  assert.ok(!source.includes('call("platforms:qr-login"'), "login must not use static qr-login");
+  for (const banned of [
+    "innerHTML",
+    "outerHTML",
+    "insertAdjacentHTML",
+    "eval(",
+    "new Function",
+    "document.write",
+  ]) {
+    assert.ok(!source.includes(banned), `banned DOM API ${banned}`);
+  }
+});
+
+test("new UI styles use design tokens only and never raw colors", () => {
+  const css = readRenderer("styles.css");
+  assert.ok(css.includes(".platform-actions"));
+  assert.ok(css.includes(".llm-preset-row"));
+  const colorLiteral = /#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/;
+  assert.ok(!colorLiteral.test(css), "styles.css contains a raw hex color");
+  assert.ok(!/\b(?:rgba?|hsla?)\s*\(/i.test(css), "styles.css contains a functional color");
+  assert.doesNotMatch(css, /#(?:ff9500|ff9f0a|ff8c00|f97316|ea580c|d94e28)\b/i);
 });

@@ -29,6 +29,9 @@ const DRAFTS_KEY = "runtime/drafts.json";
 const SNAPSHOTS_KEY = "runtime/snapshots.json";
 const SUBAGENTS_KEY = "runtime/subagents.json";
 
+const DEFAULT_DRAFT_TITLE = "未命名草稿";
+const MAX_DRAFT_MARKDOWN = 20000;
+
 export class MediaDeskRuntimeError extends Error {
   readonly code: string;
 
@@ -112,6 +115,17 @@ export class MediaDeskRuntime {
     return record;
   }
 
+  async saveBriefing(
+    briefing: Omit<BriefingRecord, "id"> & { id?: string },
+  ): Promise<BriefingRecord> {
+    const record: BriefingRecord = {
+      ...briefing,
+      id: briefing.id ?? `brief_${randomUUID()}`,
+    };
+    await this.#append(BRIEFINGS_KEY, record);
+    return record;
+  }
+
   async listBriefings(): Promise<BriefingRecord[]> {
     return this.#readList<BriefingRecord>(BRIEFINGS_KEY);
   }
@@ -167,6 +181,35 @@ export class MediaDeskRuntime {
       importedAt: createdAt,
     };
     if (fetched.url) draft.url = fetched.url;
+    await this.#append(DRAFTS_KEY, draft);
+    return draft;
+  }
+
+  async createDraft(
+    input: { title?: string; markdown?: string } = {},
+  ): Promise<DraftRecord> {
+    const trimmedTitle = typeof input.title === "string" ? input.title.trim() : "";
+    const markdown = typeof input.markdown === "string" ? input.markdown : "";
+    if (markdown.length > MAX_DRAFT_MARKDOWN) {
+      throw new MediaDeskRuntimeError(
+        "invalid_payload",
+        `draft markdown exceeds ${MAX_DRAFT_MARKDOWN} characters`,
+      );
+    }
+    const createdAt = this.#now().toISOString();
+    const draft: DraftRecord = {
+      id: `draft_${randomUUID()}`,
+      serverId: "",
+      sourceDocumentId: "",
+      source: "local",
+      title: trimmedTitle.length > 0 ? trimmedTitle : DEFAULT_DRAFT_TITLE,
+      markdown,
+      status: "draft",
+      createdAt,
+      updatedAt: createdAt,
+      fetchedAt: createdAt,
+      importedAt: createdAt,
+    };
     await this.#append(DRAFTS_KEY, draft);
     return draft;
   }

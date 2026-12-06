@@ -12,6 +12,7 @@ const DEFINITION: AdapterDefinition = {
   metricsUrl: "https://creator.douyin.com/creator-micro/data/overview",
   loginUrl: "https://creator.douyin.com/",
   cookieDomains: [".douyin.com"],
+  pageOrigin: "https://creator.douyin.com",
 };
 
 const MAPPING: FixtureMapping = {

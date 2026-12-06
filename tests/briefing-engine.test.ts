@@ -5,12 +5,19 @@ import {
   BriefingConfigError,
   BriefingEngine,
   BriefingUpstreamError,
+  DEFAULT_MAX_TOKENS,
+  DEFAULT_TIMEOUT_MS,
   MissingApiKeyError,
   buildBriefingPrompt,
   createOpenAiCompatibleClient,
 } from "../apps/desktop/src/core/briefing-engine.ts";
 
 const API_KEY = "test-briefing-sentinel-123";
+
+test("BYOK defaults are 4096 tokens and a 60s timeout", () => {
+  assert.equal(DEFAULT_MAX_TOKENS, 4096);
+  assert.equal(DEFAULT_TIMEOUT_MS, 60000);
+});
 
 function snap(
   platform: PlatformId,
@@ -138,7 +145,7 @@ test("OpenAI-compatible client sends BYOK requests and parses content", async ()
   };
   assert.equal(body.model, "gpt-4o-mini");
   assert.equal(body.temperature, 0.2);
-  assert.equal(body.max_tokens, 800);
+  assert.equal(body.max_tokens, 4096);
   assert.deepEqual(
     body.messages.map((message) => message.role),
     ["system", "user"],

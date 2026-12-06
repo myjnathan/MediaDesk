@@ -606,6 +606,13 @@ textarea:focus {
   min-width: 0;
 }
 
+.platform-actions,
+.llm-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .platform-name {
   margin: 0;
   max-width: 100%;

@@ -399,3 +399,63 @@ test("legacy pushDraft keeps local-only semantics without pushMode", async () =>
   assert.equal(pushed.platform, undefined);
   await runtime.close();
 });
+
+test("createDraft writes a local draft with default title and timestamp", async () => {
+  const { runtime, dir } = await makeDraftRuntime();
+  const draft = await runtime.createDraft();
+  assert.ok(draft.id.startsWith("draft_"));
+  assert.equal(draft.title, "未命名草稿");
+  assert.equal(draft.markdown, "");
+  assert.equal(draft.source, "local");
+  assert.equal(draft.serverId, "");
+  assert.equal(draft.sourceDocumentId, "");
+  assert.equal(draft.status, "draft");
+  assert.equal(draft.createdAt, NOW.toISOString());
+  assert.equal(draft.fetchedAt, NOW.toISOString());
+  assert.equal(draft.importedAt, NOW.toISOString());
+
+  const blank = await runtime.createDraft({ title: "   ", markdown: "# 正文" });
+  assert.equal(blank.title, "未命名草稿");
+  assert.equal(blank.markdown, "# 正文");
+  assert.notEqual(blank.id, draft.id);
+
+  const reopened = new FileStorageDriver({ rootDir: dir });
+  const stored = (await reopened.readJson<Array<Record<string, unknown>>>("runtime/drafts.json"))!;
+  assert.equal(stored.length, 2);
+  assert.equal(stored[1]!.source, "local");
+
+  await runtime.close();
+});
+
+test("createDraft rejects markdown above 20000 characters", async () => {
+  const { runtime } = await makeDraftRuntime();
+  await assert.rejects(
+    runtime.createDraft({ title: "长文", markdown: "x".repeat(20001) }),
+    (error: unknown) => {
+      assert.ok(error instanceof MediaDeskRuntimeError);
+      assert.equal(error.code, "invalid_payload");
+      return true;
+    },
+  );
+  assert.equal((await runtime.listDrafts()).length, 0);
+  await runtime.close();
+});
+
+test("saveBriefing persists an externally generated briefing", async () => {
+  const { runtime, dir } = await makeDraftRuntime();
+  const saved = await runtime.saveBriefing({
+    status: "generated",
+    generatedAt: NOW.toISOString(),
+    summary: "外部简报",
+    model: "gpt-test",
+    sourceCount: 1,
+  });
+  assert.ok(saved.id.startsWith("brief_"));
+  assert.equal((await runtime.latestBriefing())?.summary, "外部简报");
+
+  const reopened = new MediaDeskRuntime({ storage: new FileStorageDriver({ rootDir: dir }) });
+  assert.equal((await reopened.listBriefings()).length, 1);
+  assert.equal((await reopened.latestBriefing())?.id, saved.id);
+  await reopened.close();
+  await runtime.close();
+});

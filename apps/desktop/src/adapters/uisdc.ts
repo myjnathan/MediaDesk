@@ -12,6 +12,7 @@ const DEFINITION: AdapterDefinition = {
   metricsUrl: "https://www.uisdc.com/api/creator/member",
   loginUrl: "https://www.uisdc.com/login",
   cookieDomains: [".uisdc.com"],
+  pageOrigin: "https://www.uisdc.com",
 };
 
 const MAPPING: FixtureMapping = {

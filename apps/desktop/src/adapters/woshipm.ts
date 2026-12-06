@@ -12,6 +12,7 @@ const DEFINITION: AdapterDefinition = {
   metricsUrl: "https://www.woshipm.com/api/creator/profile",
   loginUrl: "https://www.woshipm.com/login",
   cookieDomains: [".woshipm.com"],
+  pageOrigin: "https://www.woshipm.com",
 };
 
 const MAPPING: FixtureMapping = {

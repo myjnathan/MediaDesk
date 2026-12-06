@@ -65,6 +65,17 @@ export function mergeSnapshot(state, snapshot) {
   return { ...state, snapshot };
 }
 
+const LLM_PRESETS = {
+  deepseek: { baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat" },
+  openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+  ollama: { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5", apiKey: "ollama" },
+};
+
+export function llmPreset(name) {
+  const preset = LLM_PRESETS[name];
+  return preset ? { ...preset } : null;
+}
+
 export function subagentLabel(record) {
   const type = record && typeof record.type === "string" ? record.type : "";
   const value = record && typeof record.state === "string" ? record.state : "";

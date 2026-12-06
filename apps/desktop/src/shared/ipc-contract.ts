@@ -9,6 +9,7 @@ import type {
 import type { MaskedApiKey } from "../api-server/local-api.ts";
 import type { PlanTier } from "../billing/quota-ledger.ts";
 import type { DailyBriefing } from "../core/briefing-engine.ts";
+import type { LlmProbeResult } from "../core/llm-connection.ts";
 import type { StoredSecretPreview } from "../vault/credential-vault.ts";
 import type { LicenseClaims } from "../../../license-server/src/server.ts";
 import type {
@@ -91,6 +92,9 @@ export type IpcChannel =
   | "studio:export-cards"
   | "studio:reveal-export"
   | "x:copy-compliant-tweet"
+  | "x:open-composer"
+  | "drafts:create"
+  | "llm:test-connection"
   | "schedule:list"
   | "schedule:create"
   | "schedule:reschedule"
@@ -100,7 +104,6 @@ export type IpcErrorCode =
   | "UNKNOWN_CHANNEL"
   | "INVALID_PAYLOAD"
   | "INTERNAL_ERROR"
-  | "PRO_PLAN_REQUIRED"
   | "QUOTA_EXCEEDED"
   | "REQUEST_CONFLICT"
   | "SYNC_FAILED"
@@ -137,7 +140,6 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
   "INVALID_PAYLOAD",
   "INTERNAL_ERROR",
-  "PRO_PLAN_REQUIRED",
   "QUOTA_EXCEEDED",
   "REQUEST_CONFLICT",
   "SYNC_FAILED",
@@ -217,6 +219,9 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "studio:export-cards",
   "studio:reveal-export",
   "x:copy-compliant-tweet",
+  "x:open-composer",
+  "drafts:create",
+  "llm:test-connection",
   "schedule:list",
   "schedule:create",
   "schedule:reschedule",
@@ -274,7 +279,33 @@ export interface LlmSetConfigRequest {
 
 export type BriefingGenerateRequest = { requestId?: string };
 
-export type BriefingResponse = DailyBriefing & { remainingQuota: number };
+export type BriefingResponse = DailyBriefing & { remainingQuota: number; id?: string };
+
+export interface DraftCreateRequest {
+  title?: string;
+  markdown?: string;
+}
+
+export interface DraftCreateResponse {
+  draft: WorkspaceDraft;
+}
+
+export interface LlmTestConnectionRequest {
+  apiKey?: string;
+  model?: string;
+  baseUrl?: string;
+}
+
+export type LlmTestConnectionResponse = LlmProbeResult;
+
+export interface OpenComposerRequest {
+  text: string;
+}
+
+export interface OpenComposerResponse {
+  opened: true;
+  url: string;
+}
 
 export interface BillingStatus {
   tier: PlanTier;
@@ -322,9 +353,15 @@ export interface WorkspaceTodayView {
 }
 
 export type WorkspaceDraft = RemoteDraft & {
+  serverId: string;
   sourceDocumentId: string;
+  fetchedAt: string;
   importedAt: string;
   url?: string;
+  pushedAt?: string;
+  platform?: DraftTargetPlatform;
+  pushMode?: "drafts";
+  remoteDraftId?: string;
 };
 
 export interface WorkspaceSnapshot {

@@ -12,6 +12,7 @@ const DEFINITION: AdapterDefinition = {
   metricsUrl: "https://sspai.com/api/v1/user/me",
   loginUrl: "https://sspai.com/login",
   cookieDomains: [".sspai.com"],
+  pageOrigin: "https://sspai.com",
 };
 
 const MAPPING: FixtureMapping = {

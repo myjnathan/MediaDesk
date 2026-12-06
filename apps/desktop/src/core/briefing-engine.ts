@@ -135,8 +135,8 @@ const OPENAI_SYSTEM_PROMPT =
   "你是 CreatorHub 的专业创作者运营助手，请用简体中文输出简洁、可执行的每日简报。";
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 const DEFAULT_TEMPERATURE = 0.2;
-const DEFAULT_MAX_TOKENS = 800;
-const DEFAULT_TIMEOUT_MS = 20000;
+export const DEFAULT_MAX_TOKENS = 4096;
+export const DEFAULT_TIMEOUT_MS = 60000;
 
 export function createOpenAiCompatibleClient(fetchImpl: typeof fetch = fetch): LlmClient {
   return {

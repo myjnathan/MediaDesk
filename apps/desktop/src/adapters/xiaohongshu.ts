@@ -12,6 +12,7 @@ const DEFINITION: AdapterDefinition = {
   metricsUrl: "https://creator.xiaohongshu.com/api/creator/data/overview",
   loginUrl: "https://creator.xiaohongshu.com/login",
   cookieDomains: [".xiaohongshu.com"],
+  pageOrigin: "https://creator.xiaohongshu.com",
 };
 
 const MAPPING: FixtureMapping = {

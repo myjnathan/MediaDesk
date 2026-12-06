@@ -12,6 +12,7 @@ const DEFINITION: AdapterDefinition = {
   metricsUrl: "https://api.x.com/2/users/me",
   loginUrl: "https://x.com/i/oauth2/authorize",
   cookieDomains: [".x.com"],
+  pageOrigin: "https://x.com",
 };
 
 const MAPPING: FixtureMapping = {
