@@ -14,12 +14,18 @@
 - Run lint / syntax check: `npm run lint`
 - Full local gate (run before claiming any task is done): `./scripts/verify.sh`
 
-## 3. Security & Commercial Redlines
+## 3. Anti-Slop, Security & Commercial Redlines
+- **Laziness Protocol**: solve the target problem with minimal edits; do not refactor unrelated files.
+- **No Slop Comments**: avoid "what" comments or patch explanations; keep only brief "why" comments when non-obvious.
+- **No Defensive Swallowing**: never wrap logic in silent catch-all fallbacks that mask real errors.
+- UI styles must consume `apps/desktop/src/renderer/design-tokens.css` variables rather than hardcoded ad-hoc colors.
 - NEVER log platform cookies, session tokens, user LLM API keys, or license signing keys.
 - NEVER hardcode paid-feature bypass flags or production signing secrets in `apps/`.
 - External local API must bind `127.0.0.1` by default and store API keys as SHA-256 hashes (prefix + hash only).
 
-## 4. Definition of Done (Verification Evidence)
-- Non-trivial features require an approved `.ai/specs/<YYYY-MM-DD-slug>/spec.md` before writing production code.
+## 4. Definition of Done (Prove It Works)
+- Gate 0: keep `.ai/specs/00-prd-outline.md` and UI prototype approved before building new product/UI scopes.
+- Gate 1: non-trivial features require an approved narrow `.ai/specs/<YYYY-MM-DD-slug>/spec.md` before writing production code.
+- Bug fixes must reproduce failure first (Red), then prove fix (Green + `./scripts/verify.sh` exit 0).
 - Before claiming completion, run `./scripts/verify.sh` and report the actual exit status and test summary.
 - If a fix loop fails more than twice on the same blocker, stop and report the root cause instead of guessing.

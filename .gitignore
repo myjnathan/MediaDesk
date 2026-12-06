@@ -10,3 +10,5 @@ out/
 .DS_Store
 .claude/settings.local.json
 .ai/runs/
+__pycache__/
+*.pyc

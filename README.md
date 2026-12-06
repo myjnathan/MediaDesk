@@ -1,20 +1,17 @@
-# CreatorHub Desktop
+# MediaDesk
 
-独立跨平台自媒体账号管理桌面客户端（参考 [xiaopu-ai/dsh-plugin-media](https://github.com/xiaopu-ai/dsh-plugin-media) 本地凭证与多平台聚合思路），面向**抖音、小红书、微信公众号、视频号、人人都是产品经理、少数派、优设、X** 等平台，内置商业化订阅额度校验与本地开放 API / MCP 接入能力。
+独立跨平台自媒体账号管理桌面客户端（参考 [xiaopu-ai/dsh-plugin-media](https://github.com/xiaopu-ai/dsh-plugin-media) 本地凭证与多平台聚合思路），面向**抖音、小红书、微信公众号、视频号、人人都是产品经理、少数派、优设、X** 等平台，具备商业化订阅额度校验与本地开放 API / MCP 接入能力。
+
+- GitHub 仓库：`https://github.com/myjnathan/MediaDesk`
+- 开发方法论：遵循 **5-Gate（Gate 0 产品与 UI 原型 → Gate 1 窄 Spec → Worktree TDD 循环 → Gate 1.5 独立 Anti-Slop Review → Gate 2 真实证据终审 + CI/CD 镜像）**
 
 ## 架构目录
 
-- `apps/desktop/`：Electron + TypeScript 独立客户端（平台适配器、本地加密凭证仓、额度账本、本地开放 API 网关）
+- `apps/desktop/`：Electron + TypeScript 独立客户端（平台适配器、本地加密凭证仓、额度账本、本地开放 API/MCP 网关）
 - `apps/license-server/`：轻量云端 License 签发与订阅校验后端
-- `.ai/specs/`：SDD 需求规范与任务清单（先审 Spec 再写代码）
-- `scripts/verify.sh`：本地一键验证门禁
-
-## 本地 AI 开发流程（Claude Code + SDD + Harness）
-
-1. 开新隔离工作区：`pai-wt new <slug>`，进入输出的 worktree 目录。
-2. 新需求建规范：`pai-dev-init --new-spec <slug>`，先在 `claude` 中澄清边界并确认 `spec.md`（Gate 1）。
-3. 按 `tasks.md` 跑 Red → Green → `./scripts/verify.sh` 自愈循环。
-4. 独立只读会话 Review 后人工终审（Gate 2），合并并执行 `pai-wt rm <slug> --delete-branch`。
+- `.ai/specs/`：Gate 0 产品大纲 (`00-prd-outline.md`) 与各窄切片 Spec/Tasks
+- `.github/workflows/ci.yml`：GitHub Actions CI（1:1 镜像本地 `./scripts/verify.sh`）
+- `scripts/ai-loop.py`：多角色 Claude Code 编排器
 
 ## 快速验证
 

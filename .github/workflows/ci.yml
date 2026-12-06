@@ -1,0 +1,34 @@
+name: MediaDesk CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Run local-mirrored verification gate
+        run: |
+          chmod +x scripts/verify.sh
+          ./scripts/verify.sh
+
+      - name: Verify Gate 0 and methodology anchors exist
+        run: |
+          test -f AGENTS.md
+          test -f CLAUDE.md
+          test -f .ai/specs/00-prd-outline.md
+          test -f apps/desktop/src/renderer/design-tokens.css
