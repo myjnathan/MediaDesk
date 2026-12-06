@@ -47,11 +47,28 @@ import {
 import { renderWechatHtml, compileWechatHtml } from "../../../../packages/core/src/studio/wechat-theme.ts";
 import { DraftUnsupportedError } from "../adapters/draft-push.ts";
 import {
+  createSessionMediaUploader,
+  type MediaAsset,
+  type MediaPlatform,
+} from "../adapters/media-upload.ts";
+import { runSerial } from "../../../../packages/core/src/sync/serial-queue.ts";
+import {
+  rewriteMarkdownMedia,
+  type MediaWarning,
+} from "../../../../packages/core/src/studio/media-rewrite.ts";
+import {
   HumanActionRequiredError,
   SessionExpiredError,
   SessionNotReadyError,
 } from "../adapters/session-protocol.ts";
-import type { IpcErrorCode, IpcResult } from "../shared/ipc-contract.ts";
+import type { SessionContext } from "../adapters/session-protocol.ts";
+import type {
+  DraftBatchStatus,
+  IpcErrorCode,
+  IpcResult,
+  StudioPushBatchResponse,
+  StudioPushBatchResult,
+} from "../shared/ipc-contract.ts";
 
 export const LLM_API_KEY_ID = "llm:apiKey";
 export const LLM_CONFIG_ID = "llm:config";
@@ -134,6 +151,19 @@ export type CardCaptureFn = (
   page: { index: number; width: number; height: number },
 ) => Promise<string>;
 
+export interface ScheduleLinkage {
+  markReadyForDraft(
+    draftId: string,
+    platform: DraftTargetPlatform,
+    remoteDraftId?: string,
+  ): Promise<unknown>;
+  markAttentionForDraft(
+    draftId: string,
+    platform: DraftTargetPlatform,
+    reason: string,
+  ): Promise<unknown>;
+}
+
 export interface StudioIpcDependencies extends StudioFileDependencies {
   runtime: MediaDeskRuntime;
   vault: SecretReader;
@@ -141,6 +171,11 @@ export interface StudioIpcDependencies extends StudioFileDependencies {
   storage?: StorageDriver;
   captureCardHtml?: CardCaptureFn;
   rendererDir?: string;
+  sessions?: { getContext(platform: MediaPlatform): Promise<SessionContext> };
+  readMediaAsset?: (src: string) => Promise<MediaAsset | null>;
+  scheduleStore?: ScheduleLinkage;
+  sleep?: (ms: number) => Promise<void>;
+  random?: () => number;
 }
 
 type StudioHandler = (payload: unknown) => Promise<IpcResult<unknown>>;
@@ -240,6 +275,11 @@ interface StudioInputContext {
   writeFile?: (path: string, data: Uint8Array) => Promise<void>;
   revealPath?: (path: string) => void;
   rendererDir: string;
+  sessions?: { getContext(platform: MediaPlatform): Promise<SessionContext> };
+  readMediaAsset: (src: string) => Promise<MediaAsset | null>;
+  scheduleStore?: ScheduleLinkage;
+  sleep?: (ms: number) => Promise<void>;
+  random?: () => number;
 }
 
 function defaultRendererDir(): string {
@@ -324,6 +364,69 @@ export function registerGuardrailSubagent(runtime: MediaDeskRuntime): void {
   });
 }
 
+const MEDIA_CONTENT_TYPES: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+};
+
+async function readLocalMediaAsset(src: string): Promise<MediaAsset | null> {
+  if (/^https?:\/\//i.test(src) || src.startsWith("data:")) return null;
+  let filePath = src;
+  try {
+    if (src.startsWith("file://")) filePath = fileURLToPath(src);
+  } catch {
+    return null;
+  }
+  try {
+    const bytes = await fs.promises.readFile(filePath);
+    return {
+      bytes: new Uint8Array(bytes),
+      fileName: path.basename(filePath),
+      contentType: MEDIA_CONTENT_TYPES[path.extname(filePath).toLowerCase()] ?? "application/octet-stream",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function isMediaPlatform(platform: DraftTargetPlatform): platform is MediaPlatform {
+  return platform === "wechat-mp" || platform === "xiaohongshu";
+}
+
+function mapBatchPushError(error: unknown): {
+  status: DraftBatchStatus;
+  errorCode: IpcErrorCode;
+} {
+  if (error instanceof StudioError && error.code === "push_not_configured") {
+    return { status: "push_not_configured", errorCode: "PUSH_NOT_CONFIGURED" };
+  }
+  if (error instanceof MediaDeskRuntimeError && error.code === "draft_not_found") {
+    return { status: "failed", errorCode: "DRAFT_NOT_FOUND" };
+  }
+  if (error instanceof DraftUnsupportedError) {
+    return { status: "draft_unsupported", errorCode: "DRAFT_UNSUPPORTED" };
+  }
+  if (error instanceof HumanActionRequiredError) {
+    return { status: "human_action_required", errorCode: "HUMAN_ACTION_REQUIRED" };
+  }
+  if (error instanceof SessionExpiredError) {
+    return { status: "session_expired", errorCode: "SESSION_EXPIRED" };
+  }
+  if (error instanceof SessionNotReadyError) {
+    return { status: "session_not_ready", errorCode: "SESSION_NOT_READY" };
+  }
+  return { status: "failed", errorCode: "INTERNAL_ERROR" };
+}
+
+const ATTENTION_STATUSES: ReadonlySet<DraftBatchStatus> = new Set([
+  "session_expired",
+  "human_action_required",
+  "session_not_ready",
+]);
+
 export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<string, StudioHandler> {
   const sessions = createEditSessionStore();
   const context: StudioInputContext = {
@@ -337,6 +440,11 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     writeFile: deps.writeFile,
     revealPath: deps.revealPath,
     rendererDir: deps.rendererDir ?? defaultRendererDir(),
+    sessions: deps.sessions,
+    readMediaAsset: deps.readMediaAsset ?? readLocalMediaAsset,
+    scheduleStore: deps.scheduleStore,
+    sleep: deps.sleep,
+    random: deps.random,
   };
 
   const edit: StudioHandler = async (payload) => {
@@ -547,6 +655,100 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     }
   };
 
+  const pushDraftsBatch: StudioHandler = async (payload) => {
+    if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+    const draftId = nonEmptyString(payload.draftId);
+    if (!draftId || !Array.isArray(payload.platforms) || payload.platforms.length === 0) {
+      return fail("INVALID_PAYLOAD");
+    }
+    const platforms: DraftTargetPlatform[] = [];
+    for (const item of payload.platforms) {
+      if (!isPlatform(item)) return fail("INVALID_PAYLOAD");
+      if (!platforms.includes(item)) platforms.push(item);
+    }
+
+    let draft: DraftRecord;
+    let cardPages: GuardrailCardPage[] | undefined;
+    try {
+      draft = await loadDraft(context.runtime, draftId);
+      cardPages = parseCardPages(payload.cardPages);
+    } catch (error) {
+      if (error instanceof StudioRequestError) return fail(error.code);
+      return fail("DRAFT_NOT_FOUND");
+    }
+
+    const run = await runSerial(
+      platforms,
+      async (platform): Promise<StudioPushBatchResult> => {
+        if (platform === "x") return { platform, status: "copy_required" };
+
+        let markdown = draft.markdown;
+        let warnings: MediaWarning[] | undefined;
+        if (isMediaPlatform(platform)) {
+          const rewritten = await rewriteMarkdownMedia({
+            markdown,
+            platform,
+            uploader: context.sessions
+              ? createSessionMediaUploader({
+                  getSession: (mediaPlatform) => context.sessions!.getContext(mediaPlatform),
+                  readAsset: context.readMediaAsset,
+                })
+              : undefined,
+          });
+          markdown = rewritten.markdown;
+          if (rewritten.warnings.length > 0) warnings = rewritten.warnings;
+        }
+
+        const report = runGuardrail({
+          title: draft.title,
+          markdown,
+          platform,
+          cardPages,
+        });
+        if (!report.ok) return { platform, status: "guardrail_blocked" };
+
+        try {
+          const pushed = await context.runtime.pushDraftToDrafts(draftId, platform, { markdown });
+          const result: StudioPushBatchResult = { platform, status: "pushed" };
+          if (pushed.remoteDraftId !== undefined) result.remoteDraftId = pushed.remoteDraftId;
+          if (pushed.url !== undefined) result.url = pushed.url;
+          if (warnings) result.warnings = warnings;
+          if (context.scheduleStore) {
+            try {
+              await context.scheduleStore.markReadyForDraft(draftId, platform, pushed.remoteDraftId);
+            } catch (error) {
+              console.warn("Unable to mark the schedule item ready.", error);
+            }
+          }
+          return result;
+        } catch (error) {
+          const mapped = mapBatchPushError(error);
+          const result: StudioPushBatchResult = {
+            platform,
+            status: mapped.status,
+            errorCode: mapped.errorCode,
+          };
+          if (warnings) result.warnings = warnings;
+          if (context.scheduleStore && ATTENTION_STATUSES.has(mapped.status)) {
+            try {
+              await context.scheduleStore.markAttentionForDraft(draftId, platform, mapped.status);
+            } catch (scheduleError) {
+              console.warn("Unable to mark the schedule item for attention.", scheduleError);
+            }
+          }
+          return result;
+        }
+      },
+      { sleep: context.sleep, random: context.random },
+    );
+
+    const response: StudioPushBatchResponse = {
+      draftId,
+      results: run.results.map((entry) => entry.result.value!),
+    };
+    return ok(response);
+  };
+
   const copyWechat: StudioHandler = async (payload) => {
     if (!isRecord(payload) || !isTheme(payload.theme)) return fail("INVALID_PAYLOAD");
     if (payload.title !== undefined && typeof payload.title !== "string") {
@@ -667,6 +869,7 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     "studio:wechat-theme": wechatTheme,
     "studio:guardrail": guardrail,
     "studio:push-drafts": pushDrafts,
+    "studio:push-drafts-batch": pushDraftsBatch,
     "studio:copy-wechat": copyWechat,
     "studio:export-cards": exportCards,
     "studio:reveal-export": revealExport,

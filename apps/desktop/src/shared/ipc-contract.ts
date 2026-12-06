@@ -27,9 +27,19 @@ import type { McpServerPresetView } from "../../../../packages/core/src/mcp-clie
 import type { StudioTheme } from "../../../../packages/core/src/studio/tokens.ts";
 import type { DraftTargetPlatform } from "../../../../packages/core/src/studio/draft-first.ts";
 import type { GuardrailCardPage, GuardrailFinding } from "../../../../packages/core/src/studio/guardrail.ts";
+import type { MediaWarning } from "../../../../packages/core/src/studio/media-rewrite.ts";
+import type { TweetWarning } from "../../../../packages/core/src/studio/tweet.ts";
+import type {
+  ScheduleCreateInput,
+  ScheduleItem,
+  ScheduleScanResult,
+  ScheduleStatus,
+} from "../../../../packages/core/src/schedule/types.ts";
 
 export type { AccountMetricSnapshot, PlatformDescriptor, PlatformId };
 export type { StudioTheme, DraftTargetPlatform, GuardrailCardPage, GuardrailFinding };
+export type { MediaWarning, TweetWarning };
+export type { ScheduleCreateInput, ScheduleItem, ScheduleScanResult, ScheduleStatus };
 export type { LoginWindowMetadata };
 export type { ChallengeKind, ChallengeSignal, SessionPhase, SessionStatusView };
 export type { MaskedApiKey };
@@ -45,6 +55,7 @@ export type { McpServerPresetView };
 export type IpcChannel =
   | "platforms:list"
   | "platforms:sync"
+  | "platforms:sync-batch"
   | "platforms:qr-login"
   | "platforms:session-start"
   | "platforms:session-status"
@@ -75,9 +86,15 @@ export type IpcChannel =
   | "studio:wechat-theme"
   | "studio:guardrail"
   | "studio:push-drafts"
+  | "studio:push-drafts-batch"
   | "studio:copy-wechat"
   | "studio:export-cards"
-  | "studio:reveal-export";
+  | "studio:reveal-export"
+  | "x:copy-compliant-tweet"
+  | "schedule:list"
+  | "schedule:create"
+  | "schedule:reschedule"
+  | "schedule:complete";
 
 export type IpcErrorCode =
   | "UNKNOWN_CHANNEL"
@@ -110,7 +127,11 @@ export type IpcErrorCode =
   | "MCP_SECRET_MISSING"
   | "CLIPBOARD_UNAVAILABLE"
   | "EXPORT_FAILED"
-  | "PATH_NOT_ALLOWED";
+  | "PATH_NOT_ALLOWED"
+  | "SCHEDULE_NOT_FOUND"
+  | "SCHEDULE_INVALID"
+  | "TWEET_EMPTY"
+  | "COMPOSER_UNAVAILABLE";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -144,6 +165,10 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "CLIPBOARD_UNAVAILABLE",
   "EXPORT_FAILED",
   "PATH_NOT_ALLOWED",
+  "SCHEDULE_NOT_FOUND",
+  "SCHEDULE_INVALID",
+  "TWEET_EMPTY",
+  "COMPOSER_UNAVAILABLE",
 ];
 
 export interface IpcError {
@@ -156,6 +181,7 @@ export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: IpcError 
 export const IPC_CHANNELS: readonly IpcChannel[] = [
   "platforms:list",
   "platforms:sync",
+  "platforms:sync-batch",
   "platforms:qr-login",
   "platforms:session-start",
   "platforms:session-status",
@@ -186,9 +212,15 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "studio:wechat-theme",
   "studio:guardrail",
   "studio:push-drafts",
+  "studio:push-drafts-batch",
   "studio:copy-wechat",
   "studio:export-cards",
   "studio:reveal-export",
+  "x:copy-compliant-tweet",
+  "schedule:list",
+  "schedule:create",
+  "schedule:reschedule",
+  "schedule:complete",
 ];
 
 const CHANNEL_SET: ReadonlySet<string> = new Set(IPC_CHANNELS);
@@ -499,3 +531,101 @@ export interface StudioRevealExportRequest {
 export interface StudioRevealExportResponse {
   revealed: true;
 }
+
+export type SyncBatchStatus =
+  | "succeeded"
+  | "session_expired"
+  | "human_action_required"
+  | "session_not_ready"
+  | "missing_cookie"
+  | "failed";
+
+export interface PlatformsSyncBatchResult {
+  platform: PlatformId;
+  status: SyncBatchStatus;
+  snapshot?: AccountMetricSnapshot;
+  errorCode?: IpcErrorCode;
+}
+
+export interface PlatformsSyncBatchResponse {
+  results: PlatformsSyncBatchResult[];
+  remainingQuota: number;
+}
+
+export type DraftBatchStatus =
+  | "pushed"
+  | "copy_required"
+  | "guardrail_blocked"
+  | "session_expired"
+  | "human_action_required"
+  | "session_not_ready"
+  | "push_not_configured"
+  | "draft_unsupported"
+  | "failed";
+
+export interface StudioPushBatchResult {
+  platform: DraftTargetPlatform;
+  status: DraftBatchStatus;
+  remoteDraftId?: string;
+  url?: string;
+  warnings?: MediaWarning[];
+  errorCode?: IpcErrorCode;
+}
+
+export interface StudioPushBatchRequest {
+  draftId: string;
+  platforms: DraftTargetPlatform[];
+  cardPages?: GuardrailCardPage[];
+}
+
+export interface StudioPushBatchResponse {
+  draftId: string;
+  results: StudioPushBatchResult[];
+}
+
+export interface XCopyCompliantTweetRequest {
+  draftId?: string;
+  markdown?: string;
+  title?: string;
+}
+
+export interface XCopyCompliantTweetResponse {
+  copied: true;
+  text: string;
+  composerUrl: string;
+  warnings: TweetWarning[];
+}
+
+export interface ScheduleListResponse {
+  items: ScheduleItem[];
+  scan: {
+    dueCount: number;
+    catchUpCount: number;
+    staleCount: number;
+    message: string | null;
+  };
+}
+
+export type ScheduleCreateRequest = ScheduleCreateInput;
+
+export interface ScheduleCreateResponse {
+  item: ScheduleItem;
+}
+
+export interface ScheduleRescheduleRequest {
+  id: string;
+  plannedAt: string;
+}
+
+export interface ScheduleRescheduleResponse {
+  item: ScheduleItem;
+}
+
+export interface ScheduleCompleteRequest {
+  id: string;
+}
+
+export interface ScheduleCompleteResponse {
+  item: ScheduleItem;
+}
+

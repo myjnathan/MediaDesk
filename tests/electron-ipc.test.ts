@@ -20,7 +20,11 @@ import type {
 } from "../apps/desktop/src/main/index.ts";
 import type { SessionCaptureManager } from "../apps/desktop/src/main/session-capture.ts";
 import { DraftUnsupportedError } from "../apps/desktop/src/adapters/draft-push.ts";
-import { SessionNotReadyError } from "../apps/desktop/src/adapters/session-protocol.ts";
+import type { MediaAsset } from "../apps/desktop/src/adapters/media-upload.ts";
+import {
+  SessionExpiredError,
+  SessionNotReadyError,
+} from "../apps/desktop/src/adapters/session-protocol.ts";
 import type {
   SessionContext,
   SessionPhase,
@@ -53,6 +57,7 @@ import type {
   StudioWechatRenderResponse,
   WorkspaceDraft,
   WorkspaceSnapshot,
+  DraftTargetPlatform,
 } from "../apps/desktop/src/shared/ipc-contract.ts";
 import {
   IPC_CHANNELS,
@@ -69,6 +74,13 @@ import type {
   McpServerSummary,
 } from "../packages/core/src/mcp-client/index.ts";
 import { FileStorageDriver } from "../packages/core/src/storage/storage-driver.ts";
+import { MemoryStorageDriver } from "../packages/core/src/storage/storage-driver.ts";
+import { ScheduleStore, SCHEDULE_STORAGE_KEY } from "../packages/core/src/schedule/index.ts";
+import type { ScheduleNotification } from "../packages/core/src/schedule/index.ts";
+import {
+  createElectronNotifier,
+  createScheduleServices,
+} from "../apps/desktop/src/main/schedule.ts";
 import type { DraftPushInput, DraftPushTransport } from "../packages/core/src/studio/draft-first.ts";
 import type { GuardrailReport } from "../packages/core/src/studio/guardrail.ts";
 import { registerGuardrailSubagent } from "../apps/desktop/src/main/studio.ts";
@@ -160,10 +172,11 @@ const RENDERER_DIR = path.join(REPO_ROOT, "apps/desktop/src/renderer");
 
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 35 documented channels", () => {
+test("IPC contract covers exactly the 42 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
+    "platforms:sync-batch",
     "platforms:qr-login",
     "platforms:session-start",
     "platforms:session-status",
@@ -194,12 +207,18 @@ test("IPC contract covers exactly the 35 documented channels", () => {
     "studio:wechat-theme",
     "studio:guardrail",
     "studio:push-drafts",
+    "studio:push-drafts-batch",
     "studio:copy-wechat",
     "studio:export-cards",
     "studio:reveal-export",
+    "x:copy-compliant-tweet",
+    "schedule:list",
+    "schedule:create",
+    "schedule:reschedule",
+    "schedule:complete",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 35);
+  assert.equal(IPC_CHANNELS.length, 42);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -207,7 +226,7 @@ test("IPC contract covers exactly the 35 documented channels", () => {
   }
 });
 
-test("IPC error codes cover exactly the 31 documented codes", () => {
+test("IPC error codes cover exactly the 35 documented codes", () => {
   const expected = [
     "UNKNOWN_CHANNEL",
     "INVALID_PAYLOAD",
@@ -240,8 +259,12 @@ test("IPC error codes cover exactly the 31 documented codes", () => {
     "CLIPBOARD_UNAVAILABLE",
     "EXPORT_FAILED",
     "PATH_NOT_ALLOWED",
+    "SCHEDULE_NOT_FOUND",
+    "SCHEDULE_INVALID",
+    "TWEET_EMPTY",
+    "COMPOSER_UNAVAILABLE",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 31);
+  assert.equal(IPC_ERROR_CODES.length, 35);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });
@@ -349,10 +372,30 @@ interface StudioHarnessOptions {
   draftTitle?: string;
   styleMarkdown?: string;
   transportError?: Error;
-  clipboard?: { write(data: { text: string; html?: string }): void };
+  clipboard?: {
+    write(data: { text: string; html?: string }): void;
+    writeText?(text: string): void;
+  };
+  openExternal?: (url: string) => void | Promise<void>;
   chooseDirectory?: () => Promise<string | null>;
   writeFile?: (path: string, data: Uint8Array) => Promise<void>;
   revealPath?: (path: string) => void;
+  sessions?: SessionCaptureManager;
+  readMediaAsset?: (src: string) => Promise<MediaAsset | null>;
+  transportErrorFor?: Partial<Record<string, Error>>;
+  scheduleStore?: {
+    markReadyForDraft(
+      draftId: string,
+      platform: DraftTargetPlatform,
+      remoteDraftId?: string,
+    ): Promise<unknown>;
+    markAttentionForDraft(
+      draftId: string,
+      platform: DraftTargetPlatform,
+      reason: string,
+    ): Promise<unknown>;
+  };
+  sleep?: (ms: number) => Promise<void>;
 }
 
 async function makeStudioHarness(options: StudioHarnessOptions = {}): Promise<StudioHarness> {
@@ -382,6 +425,8 @@ async function makeStudioHarness(options: StudioHarnessOptions = {}): Promise<St
       ? undefined
       : {
           pushToDraftBox: async (input) => {
+            const platformError = options.transportErrorFor?.[input.platform];
+            if (platformError) throw platformError;
             if (options.transportError) throw options.transportError;
             pushes.push(input);
             return { remoteDraftId: "remote-1", url: "https://drafts.example.com/remote-1" };
@@ -430,9 +475,18 @@ async function makeStudioHarness(options: StudioHarnessOptions = {}): Promise<St
   };
   if (options.captureCardHtml) deps.captureCardHtml = options.captureCardHtml;
   if (options.clipboard) deps.clipboard = options.clipboard;
+  if (options.openExternal) deps.openExternal = options.openExternal;
   if (options.chooseDirectory) deps.chooseDirectory = options.chooseDirectory;
   if (options.writeFile) deps.writeFile = options.writeFile;
   if (options.revealPath) deps.revealPath = options.revealPath;
+  if (options.sessions) deps.sessions = options.sessions;
+  if (options.readMediaAsset) deps.readMediaAsset = options.readMediaAsset;
+  if (options.scheduleStore) {
+    deps.scheduleStore = options.scheduleStore as unknown as NonNullable<
+      DesktopIpcDependencies["scheduleStore"]
+    >;
+  }
+  if (options.sleep) deps.sleep = options.sleep;
 
   return {
     deps,
@@ -2462,6 +2516,344 @@ test("platforms:sync falls back to the vault cookie when no session is authentic
   }
 });
 
+test("platforms:sync-batch isolates a 401 platform and persists successful snapshots", async () => {
+  const harness = await makeHarness({ quota: 5 });
+  harness.deps.sleep = async () => {};
+  harness.deps.syncPlatforms = async (platforms) => {
+    const platform = platforms[0]!;
+    if (platform === "douyin") throw new SessionExpiredError(platform);
+    return [snapshot(platform)];
+  };
+  const data = expectOk<{
+    results: Array<{
+      platform: PlatformId;
+      status: string;
+      snapshot?: AccountMetricSnapshot;
+      errorCode?: string;
+    }>;
+    remainingQuota: number;
+  }>(
+    await createIpcHandlers(harness.deps)["platforms:sync-batch"]({
+      platforms: ["douyin", "xiaohongshu", "wechat-mp"],
+      requestId: "batch-one",
+    }),
+  );
+
+  assert.equal(data.results.length, 3);
+  assert.deepEqual(data.results.map((result) => result.platform), [
+    "douyin",
+    "xiaohongshu",
+    "wechat-mp",
+  ]);
+  assert.equal(data.results[0]!.status, "session_expired");
+  assert.equal(data.results[0]!.errorCode, "SESSION_EXPIRED");
+  assert.equal(data.results[0]!.snapshot, undefined);
+  assert.equal(data.results[1]!.status, "succeeded");
+  assert.equal(data.results[2]!.status, "succeeded");
+  assert.equal(data.remainingQuota, 3);
+
+  const stored = await harness.snapshotStore.list();
+  assert.deepEqual(stored.map((item) => item.platform).sort(), ["wechat-mp", "xiaohongshu"]);
+  assert.equal(harness.ledger.getReservationState("batch-one:douyin"), "rolled_back");
+  assert.equal(harness.ledger.getReservationState("batch-one:xiaohongshu"), "committed");
+  assert.equal(harness.ledger.getReservationState("batch-one:wechat-mp"), "committed");
+});
+
+test("platforms:sync-batch runs serially with jitter in [800,1500]", async () => {
+  const events: string[] = [];
+  const slept: number[] = [];
+  const harness = await makeHarness({ quota: 5 });
+  harness.deps.random = () => 0.5;
+  harness.deps.sleep = async (ms) => {
+    slept.push(ms);
+    events.push("sleep");
+  };
+  harness.deps.syncPlatforms = async (platforms) => {
+    const platform = platforms[0]!;
+    events.push(`start:${platform}`);
+    events.push(`end:${platform}`);
+    return [snapshot(platform)];
+  };
+
+  expectOk(
+    await createIpcHandlers(harness.deps)["platforms:sync-batch"]({
+      platforms: ["douyin", "xiaohongshu", "wechat-mp"],
+      requestId: "batch-serial",
+    }),
+  );
+
+  assert.deepEqual(events, [
+    "start:douyin",
+    "end:douyin",
+    "sleep",
+    "start:xiaohongshu",
+    "end:xiaohongshu",
+    "sleep",
+    "start:wechat-mp",
+    "end:wechat-mp",
+  ]);
+  assert.equal(slept.length, 2);
+  for (const delay of slept) {
+    assert.ok(delay >= 800 && delay <= 1500, `delay ${delay} out of range`);
+  }
+});
+
+test("platforms:sync-batch validates payloads and unready sessions without reserving quota", async () => {
+  const harness = await makeHarness({ quota: 5 });
+  for (const payload of [
+    { platforms: ["unknown"] },
+    { platforms: ["douyin"], requestId: 42 },
+    { platforms: "douyin" },
+  ]) {
+    const result = await createIpcHandlers(harness.deps)["platforms:sync-batch"](payload);
+    assert.equal(expectError(result).code, "INVALID_PAYLOAD");
+  }
+  assert.equal(harness.ledger.remaining, 5);
+
+  const sessions = makeFakeSessions();
+  sessions.setState("douyin", "awaiting_user");
+  const sessionHarness = await makeHarness({ quota: 5, sessions: sessions.manager });
+  const data = expectOk<{ results: Array<{ platform: PlatformId; status: string }> }>(
+    await createIpcHandlers(sessionHarness.deps)["platforms:sync-batch"]({
+      platforms: ["douyin"],
+      requestId: "batch-unready",
+    }),
+  );
+  assert.equal(data.results[0]!.status, "session_not_ready");
+  assert.equal(sessionHarness.ledger.remaining, 5);
+});
+
+test("studio:push-drafts-batch rewrites media before guardrail and pushing", async () => {
+  const originalFetch = globalThis.fetch;
+  const uploads: Array<{ url: string; headers: Record<string, string> }> = [];
+  try {
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      uploads.push({
+        url: String(url),
+        headers: (init?.headers ?? {}) as Record<string, string>,
+      });
+      return new Response(
+        JSON.stringify({ url: "https://mp.weixin.qq.com/cgi-bin/media/a.png" }),
+        {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        },
+      );
+    }) as typeof fetch;
+
+    const sessions = makeFakeSessions();
+    sessions.setState("wechat-mp", "authenticated");
+    sessions.setContext(
+      sessionContext("wechat-mp", { cookieHeader: "sessionid=media-secret" }),
+    );
+    const harness = await makeStudioHarness({
+      draftMarkdown: "# 标题\n\n![封面](local://cover.png)",
+      sessions: sessions.manager,
+      readMediaAsset: async () => ({
+        bytes: new Uint8Array([1, 2, 3]),
+        fileName: "cover.png",
+        contentType: "image/png",
+      }),
+      sleep: async () => {},
+    });
+
+    const data = expectOk<{
+      draftId: string;
+      results: Array<{ platform: string; status: string; warnings?: Array<{ code: string }> }>;
+    }>(
+      await harness.handlers["studio:push-drafts-batch"]({
+        draftId: harness.draftId,
+        platforms: ["wechat-mp"],
+      }),
+    );
+
+    assert.deepEqual(data.results.map((result) => result.status), ["pushed"]);
+    assert.equal(data.results[0]!.warnings, undefined);
+    assert.equal(uploads.length, 1);
+    assert.ok(uploads[0]!.url.includes("mp.weixin.qq.com"));
+    assert.equal(uploads[0]!.headers.Cookie, "sessionid=media-secret");
+    assert.equal(harness.pushes.length, 1);
+    assert.ok(harness.pushes[0]!.markdown.includes("https://mp.weixin.qq.com/cgi-bin/media/a.png"));
+    assert.ok(!harness.pushes[0]!.markdown.includes("local://"));
+    assert.ok(!JSON.stringify(data).includes("media-secret"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("studio:push-drafts-batch keeps the original image and warns when no session is available", async () => {
+  const harness = await makeStudioHarness({
+    draftMarkdown: "![封面](local://cover.png)",
+    sleep: async () => {},
+  });
+  const data = expectOk<{
+    results: Array<{ platform: string; status: string; warnings?: Array<{ code: string; src: string }> }>;
+  }>(
+    await harness.handlers["studio:push-drafts-batch"]({
+      draftId: harness.draftId,
+      platforms: ["xiaohongshu"],
+    }),
+  );
+  assert.equal(data.results[0]!.status, "pushed");
+  assert.equal(data.results[0]!.warnings?.[0]?.code, "MEDIA_SESSION_UNAVAILABLE");
+  assert.equal(data.results[0]!.warnings?.[0]?.src, "local://cover.png");
+  assert.ok(harness.pushes[0]!.markdown.includes("local://cover.png"));
+});
+
+test("studio:push-drafts-batch returns copy_required for X without calling the transport", async () => {
+  const harness = await makeStudioHarness({ sleep: async () => {} });
+  const data = expectOk<{ results: Array<{ platform: string; status: string }> }>(
+    await harness.handlers["studio:push-drafts-batch"]({
+      draftId: harness.draftId,
+      platforms: ["x"],
+    }),
+  );
+  assert.equal(data.results[0]!.status, "copy_required");
+  assert.equal(harness.pushes.length, 0);
+});
+
+test("studio:push-drafts-batch isolates failures and updates schedule state", async () => {
+  const ready: Array<{ draftId: string; platform: string; remoteDraftId?: string }> = [];
+  const attention: Array<{ draftId: string; platform: string; reason: string }> = [];
+  const harness = await makeStudioHarness({
+    transportErrorFor: { "wechat-mp": new SessionExpiredError("wechat-mp") },
+    scheduleStore: {
+      markReadyForDraft: async (draftId, platform, remoteDraftId) => {
+        ready.push({ draftId, platform, remoteDraftId });
+        return [];
+      },
+      markAttentionForDraft: async (draftId, platform, reason) => {
+        attention.push({ draftId, platform, reason });
+        return [];
+      },
+    },
+    sleep: async () => {},
+  });
+
+  const data = expectOk<{ results: Array<{ platform: string; status: string; errorCode?: string }> }>(
+    await harness.handlers["studio:push-drafts-batch"]({
+      draftId: harness.draftId,
+      platforms: ["wechat-mp", "douyin"],
+    }),
+  );
+
+  assert.deepEqual(data.results.map((result) => result.status), [
+    "session_expired",
+    "pushed",
+  ]);
+  assert.equal(data.results[0]!.errorCode, "SESSION_EXPIRED");
+  assert.equal(harness.pushes.length, 1);
+  assert.equal(harness.pushes[0]!.platform, "douyin");
+  assert.deepEqual(ready, [
+    { draftId: harness.draftId, platform: "douyin", remoteDraftId: "remote-1" },
+  ]);
+  assert.deepEqual(attention, [
+    { draftId: harness.draftId, platform: "wechat-mp", reason: "session_expired" },
+  ]);
+});
+
+test("studio:push-drafts-batch validates its payload", async () => {
+  const harness = await makeStudioHarness({ sleep: async () => {} });
+  for (const payload of [
+    { platforms: ["douyin"] },
+    { draftId: harness.draftId },
+    { draftId: harness.draftId, platforms: [] },
+    { draftId: harness.draftId, platforms: ["unknown"] },
+  ]) {
+    const result = await harness.handlers["studio:push-drafts-batch"](payload);
+    assert.equal(expectError(result).code, "INVALID_PAYLOAD");
+  }
+  assert.equal(harness.pushes.length, 0);
+});
+
+test("x:copy-compliant-tweet copies once and opens the encoded composer without network", async () => {
+  const originalFetch = globalThis.fetch;
+  let fetches = 0;
+  globalThis.fetch = (async () => {
+    fetches += 1;
+    throw new Error("unexpected network request");
+  }) as typeof fetch;
+  try {
+    const written: string[] = [];
+    const opened: string[] = [];
+    const harness = await makeStudioHarness({
+      draftMarkdown: "# 标题\n\n看看 https://example.com/a 这个内容",
+      clipboard: {
+        write: () => {},
+        writeText: (text) => written.push(text),
+      },
+      openExternal: async (url) => {
+        opened.push(url);
+      },
+    });
+
+    const data = expectOk<{
+      copied: true;
+      text: string;
+      composerUrl: string;
+      warnings: Array<{ code: string }>;
+    }>(
+      await harness.handlers["x:copy-compliant-tweet"]({
+        draftId: harness.draftId,
+      }),
+    );
+
+    assert.equal(data.copied, true);
+    assert.equal(written.length, 1);
+    assert.equal(written[0], data.text);
+    assert.ok(!data.text.includes("https://example.com/a"));
+    assert.equal(
+      data.composerUrl,
+      `https://x.com/intent/tweet?text=${encodeURIComponent(data.text)}`,
+    );
+    assert.deepEqual(opened, [data.composerUrl]);
+    assert.equal(data.warnings[0]?.code, "LINK_STRIPPED");
+    assert.equal(fetches, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("x:copy-compliant-tweet rejects empty text, missing tooling, and invalid payloads", async () => {
+  const clipboardWrites: string[] = [];
+  const opened: string[] = [];
+  const empty = await makeStudioHarness({
+    draftMarkdown: "   ",
+    clipboard: { write: () => {}, writeText: (text) => clipboardWrites.push(text) },
+    openExternal: async (url) => {
+      opened.push(url);
+    },
+  });
+  assert.equal(
+    expectError(await empty.handlers["x:copy-compliant-tweet"]({ markdown: "   " })).code,
+    "TWEET_EMPTY",
+  );
+  assert.equal(clipboardWrites.length, 0);
+  assert.equal(opened.length, 0);
+
+  const missingTooling = await makeStudioHarness({ draftMarkdown: "正文" });
+  assert.equal(
+    expectError(
+      await missingTooling.handlers["x:copy-compliant-tweet"]({ markdown: "正文" }),
+    ).code,
+    "COMPOSER_UNAVAILABLE",
+  );
+
+  const harness = await makeStudioHarness({
+    draftMarkdown: "正文",
+    clipboard: { write: () => {}, writeText: (text) => clipboardWrites.push(text) },
+    openExternal: async (url) => {
+      opened.push(url);
+    },
+  });
+  for (const payload of [{}, { draftId: harness.draftId, markdown: "正文" }, { markdown: 42 }]) {
+    assert.equal(
+      expectError(await harness.handlers["x:copy-compliant-tweet"](payload)).code,
+      "INVALID_PAYLOAD",
+    );
+  }
+});
+
 test("studio:push-drafts maps DraftUnsupportedError to DRAFT_UNSUPPORTED without leaking reason", async () => {
   const harness = await makeStudioHarness({
     transportError: new DraftUnsupportedError("x", "missing bearer token"),
@@ -2686,4 +3078,176 @@ test("launchDesktopApp wires session capture and the live draft transport withou
     if (originalDataDir === undefined) delete process.env.MEDIADESK_DATA_DIR;
     else process.env.MEDIADESK_DATA_DIR = originalDataDir;
   }
+});
+
+// --- Task 11: schedule services, notifier, IPC wiring -------------------------
+
+test("createScheduleServices ticks on start, notifies once, and stops on dispose", async () => {
+  let current = new Date("2026-12-06T12:00:00.000Z");
+  const now = () => current;
+  const storage = new MemoryStorageDriver();
+  const notifications: ScheduleNotification[] = [];
+  const services = createScheduleServices({
+    storage,
+    notify: (notification) => {
+      notifications.push(notification);
+    },
+    now,
+    intervalMs: 5,
+  });
+  const due = await services.store.create({
+    draftId: "due-on-start",
+    platform: "wechat-mp",
+    plannedAt: "2026-12-06T11:00:00.000Z",
+  });
+  services.scheduler.start();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(notifications.length, 1);
+  assert.deepEqual(notifications[0]!.itemIds, [due.id]);
+  assert.equal((await services.store.list())[0]!.remindedAt, current.toISOString());
+
+  current = new Date("2026-12-06T13:00:00.000Z");
+  await services.store.create({
+    draftId: "due-on-tick",
+    platform: "douyin",
+    plannedAt: "2026-12-06T12:30:00.000Z",
+  });
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(notifications.length, 2);
+
+  services.dispose();
+  services.dispose();
+  current = new Date("2026-12-06T14:00:00.000Z");
+  await services.store.create({
+    draftId: "due-after-dispose",
+    platform: "x",
+    plannedAt: "2026-12-06T13:30:00.000Z",
+  });
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(notifications.length, 2);
+});
+
+test("createElectronNotifier forwards to the companion and tolerates a missing Notification API", async () => {
+  const notification: ScheduleNotification = {
+    title: "创作排期提醒",
+    body: "您有 1 条定时创作计划已到时间",
+    dueCount: 1,
+    itemIds: ["item-1"],
+  };
+  const seen: ScheduleNotification[] = [];
+  const notifier = createElectronNotifier({}, (value) => {
+    seen.push(value);
+  });
+  await notifier(notification);
+  assert.deepEqual(seen, [notification]);
+
+  let shown = 0;
+  const silent = createElectronNotifier({
+    Notification: class {
+      static isSupported(): boolean {
+        return false;
+      }
+      show(): void {
+        shown += 1;
+      }
+    },
+  });
+  await silent(notification);
+  assert.equal(shown, 0);
+});
+
+test("schedule IPC handlers list, create, reschedule, and complete with mapped errors", async () => {
+  const now = new Date("2026-12-06T12:00:00.000Z");
+  const store = new ScheduleStore(new MemoryStorageDriver(), { now: () => now });
+  const harness = await makeStudioHarness({ scheduleStore: store });
+
+  const created = expectOk<{ item: { id: string; status: string; plannedAt: string | null } }>(
+    await harness.handlers["schedule:create"]({
+      draftId: harness.draftId,
+      platform: "wechat-mp",
+      plannedAt: "2026-12-06T11:00:00.000Z",
+      guardrailPassed: true,
+    }),
+  );
+  assert.equal(created.item.status, "scheduled");
+  assert.equal(created.item.plannedAt, "2026-12-06T11:00:00.000Z");
+
+  const draftItem = expectOk<{ item: { status: string } }>(
+    await harness.handlers["schedule:create"]({
+      draftId: harness.draftId,
+      platform: "x",
+    }),
+  );
+  assert.equal(draftItem.item.status, "draft");
+
+  for (const payload of [
+    {},
+    { draftId: harness.draftId, platform: "weibo" },
+    { draftId: harness.draftId, platform: "x", plannedAt: 123 },
+  ]) {
+    assert.equal(
+      expectError(await harness.handlers["schedule:create"](payload)).code,
+      "INVALID_PAYLOAD",
+    );
+  }
+
+  const listed = expectOk<{
+    items: Array<{ id: string; draftId: string }>;
+    scan: { dueCount: number; catchUpCount: number; staleCount: number; message: string | null };
+  }>(await harness.handlers["schedule:list"](null));
+  assert.equal(listed.items.length, 2);
+  assert.deepEqual(listed.scan, {
+    dueCount: 1,
+    catchUpCount: 1,
+    staleCount: 0,
+    message: "您有 1 条定时创作计划已到时间",
+  });
+  assert.ok(!JSON.stringify(listed).includes("sk-test-secret"));
+
+  const rescheduled = expectOk<{ item: { status: string; plannedAt: string } }>(
+    await harness.handlers["schedule:reschedule"]({
+      id: created.item.id,
+      plannedAt: "2026-12-07T09:00:00.000Z",
+    }),
+  );
+  assert.equal(rescheduled.item.plannedAt, "2026-12-07T09:00:00.000Z");
+
+  const completed = expectOk<{ item: { status: string } }>(
+    await harness.handlers["schedule:complete"]({ id: created.item.id }),
+  );
+  assert.equal(completed.item.status, "completed");
+
+  assert.equal(
+    expectError(
+      await harness.handlers["schedule:reschedule"]({
+        id: "missing",
+        plannedAt: "2026-12-08T00:00:00.000Z",
+      }),
+    ).code,
+    "SCHEDULE_NOT_FOUND",
+  );
+  assert.equal(
+    expectError(await harness.handlers["schedule:complete"]({ id: "missing" })).code,
+    "SCHEDULE_NOT_FOUND",
+  );
+  assert.equal(
+    expectError(
+      await harness.handlers["schedule:reschedule"]({
+        id: created.item.id,
+        plannedAt: "not-a-date",
+      }),
+    ).code,
+    "SCHEDULE_INVALID",
+  );
+});
+
+test("schedule:list maps corrupt storage to INTERNAL_ERROR instead of rejecting", async () => {
+  const storage = new MemoryStorageDriver();
+  const store = new ScheduleStore(storage, { now: () => new Date("2026-12-06T12:00:00.000Z") });
+  const harness = await makeStudioHarness({ scheduleStore: store });
+  await storage.writeText(SCHEDULE_STORAGE_KEY, "{not json");
+  assert.equal(
+    expectError(await harness.handlers["schedule:list"](null)).code,
+    "INTERNAL_ERROR",
+  );
 });

@@ -251,6 +251,21 @@
                   <button id="btn-push-drafts" type="button" class="btn primary">推入草稿箱</button>
                 </div>
                 <div id="push-status" class="status-line" role="status" aria-live="polite"></div>
+                <div class="inline-controls">
+                  <label for="push-platforms">批量平台</label>
+                  <select id="push-platforms" multiple size="4">
+                    <option value="wechat-mp" selected>公众号</option>
+                    <option value="xiaohongshu">小红书</option>
+                    <option value="douyin">抖音</option>
+                    <option value="x">X</option>
+                  </select>
+                  <button id="btn-push-drafts-batch" type="button" class="btn">批量推入</button>
+                </div>
+                <div id="push-batch-status" class="status-line" role="status" aria-live="polite"></div>
+                <div class="inline-controls">
+                  <button id="btn-copy-tweet" type="button" class="btn">复制合规推文</button>
+                  <span id="tweet-status" class="status-line" role="status" aria-live="polite"></span>
+                </div>
               </section>
             </div>
           </div>
@@ -259,10 +274,17 @@
         <section id="panel-schedule" role="tabpanel" aria-labelledby="tab-schedule" hidden>
           <div class="panel-head">
             <h2 id="schedule-heading">排期</h2>
+            <div class="schedule-view-toggle" role="group" aria-label="排期视图">
+              <button id="btn-schedule-view-week" type="button" class="btn small" aria-pressed="true">周视图</button>
+              <button id="btn-schedule-view-list" type="button" class="btn small" aria-pressed="false">列表视图</button>
+            </div>
           </div>
+
+          <div id="schedule-catchup" class="schedule-catchup" role="alert" hidden></div>
+
           <div class="bento-grid">
             <article class="bento-card">
-              <p id="schedule-empty" class="muted">排期能力尚未开放，本版本不生成假数据。</p>
+              <p id="schedule-empty" class="muted">暂无排期，创建后会显示在这里。</p>
             </article>
             <article class="bento-card">
               <p id="schedule-draft-count" class="muted">草稿 0 篇</p>
@@ -271,6 +293,41 @@
               <p id="schedule-subagent-count" class="muted">子代理 0 个</p>
             </article>
           </div>
+
+          <section class="studio-section">
+            <div class="panel-head">
+              <h3>创建排期</h3>
+            </div>
+            <form id="schedule-create-form" class="inline-controls">
+              <label for="schedule-draft">草稿</label>
+              <select id="schedule-draft"></select>
+              <label for="schedule-platform">平台</label>
+              <select id="schedule-platform">
+                <option value="wechat-mp">公众号</option>
+                <option value="xiaohongshu">小红书</option>
+                <option value="douyin">抖音</option>
+                <option value="x">X</option>
+              </select>
+              <label for="schedule-planned-at">计划时间</label>
+              <input id="schedule-planned-at" type="datetime-local" />
+              <button id="btn-schedule-create" type="submit" class="btn primary">创建排期</button>
+              <button id="btn-schedule-save-draft" type="button" class="btn">仅存草稿</button>
+            </form>
+            <div id="schedule-status-line" class="status-line" role="status" aria-live="polite"></div>
+          </section>
+
+          <section id="schedule-week-view" class="schedule-week-view">
+            <div class="schedule-week-head">
+              <button id="btn-schedule-prev-week" type="button" class="btn small" aria-label="上一周">‹</button>
+              <span id="schedule-week-label" class="schedule-week-label"></span>
+              <button id="btn-schedule-next-week" type="button" class="btn small" aria-label="下一周">›</button>
+            </div>
+            <div id="schedule-week-grid" class="schedule-week-grid"></div>
+          </section>
+
+          <section id="schedule-list-view" class="schedule-list-view" hidden>
+            <ul id="schedule-list" class="schedule-list"></ul>
+          </section>
         </section>
 
         <section id="panel-accounts" role="tabpanel" aria-labelledby="tab-accounts" hidden>
