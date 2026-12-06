@@ -20,7 +20,7 @@ export interface DraftPushInput {
 }
 
 export interface DraftPushResult {
-  remoteDraftId: string;
+  remoteDraftId?: string;
   url?: string;
 }
 

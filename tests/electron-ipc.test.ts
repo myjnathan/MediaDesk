@@ -83,7 +83,11 @@ import {
 } from "../apps/desktop/src/main/schedule.ts";
 import type { DraftPushInput, DraftPushTransport } from "../packages/core/src/studio/draft-first.ts";
 import type { GuardrailReport } from "../packages/core/src/studio/guardrail.ts";
-import { registerGuardrailSubagent } from "../apps/desktop/src/main/studio.ts";
+import {
+  LLM_API_KEY_ID,
+  LLM_CONFIG_ID,
+  registerGuardrailSubagent,
+} from "../apps/desktop/src/main/studio.ts";
 import {
   createElectronCardCapture,
   renderCardPagesToPng,
@@ -172,7 +176,7 @@ const RENDERER_DIR = path.join(REPO_ROOT, "apps/desktop/src/renderer");
 
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 42 documented channels", () => {
+test("IPC contract covers exactly the 45 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -212,13 +216,16 @@ test("IPC contract covers exactly the 42 documented channels", () => {
     "studio:export-cards",
     "studio:reveal-export",
     "x:copy-compliant-tweet",
+    "x:open-composer",
+    "drafts:create",
+    "llm:test-connection",
     "schedule:list",
     "schedule:create",
     "schedule:reschedule",
     "schedule:complete",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 42);
+  assert.equal(IPC_CHANNELS.length, 45);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -226,12 +233,11 @@ test("IPC contract covers exactly the 42 documented channels", () => {
   }
 });
 
-test("IPC error codes cover exactly the 35 documented codes", () => {
+test("IPC error codes cover exactly the 34 documented codes", () => {
   const expected = [
     "UNKNOWN_CHANNEL",
     "INVALID_PAYLOAD",
     "INTERNAL_ERROR",
-    "PRO_PLAN_REQUIRED",
     "QUOTA_EXCEEDED",
     "REQUEST_CONFLICT",
     "SYNC_FAILED",
@@ -264,7 +270,7 @@ test("IPC error codes cover exactly the 35 documented codes", () => {
     "TWEET_EMPTY",
     "COMPOSER_UNAVAILABLE",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 35);
+  assert.equal(IPC_ERROR_CODES.length, 34);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });
@@ -1249,38 +1255,34 @@ test("platforms:sync is idempotent per requestId and conflicts on rolled-back id
 
 // --- Task 6: briefing, billing, license --------------------------------------
 
-test("briefing:generate is Pro-only and leaves free quota untouched", async () => {
-  const harness = await makeHarness({ tier: "free", quota: 5 });
-  const handlers = createIpcHandlers(harness.deps);
-  assert.equal(
-    expectError(await handlers["briefing:generate"]({})).code,
-    "PRO_PLAN_REQUIRED",
-  );
-  assert.equal(harness.ledger.remaining, 5);
-});
-
-test("briefing:generate charges one unit, returns a briefing, and never leaks the key", async () => {
+test("briefing:generate succeeds for free BYOK users, persists, and leaves quota untouched", async () => {
   const rawKey = "byok-secret-value-abcdef";
   const harness = await makeHarness({
-    quota: 3,
+    tier: "free",
+    quota: 5,
     getSnapshots: async () => [snapshot("douyin")],
   });
-  const handlers = createIpcHandlers(harness.deps);
+  const runtime = new MediaDeskRuntime({ storage: new MemoryStorageDriver() });
+  const handlers = createIpcHandlers({ ...harness.deps, runtime });
   await handlers["llm:set-config"]({ apiKey: rawKey, model: "gpt-demo" });
 
   const data = expectOk<{
     status: string;
     summary: string;
     remainingQuota: number;
+    id?: string;
   }>(await handlers["briefing:generate"]({}));
   assert.equal(data.status, "generated");
   assert.equal(data.summary, "每日简报摘要");
-  assert.equal(data.remainingQuota, 2);
+  assert.equal(data.remainingQuota, 5);
+  assert.equal(harness.ledger.remaining, 5);
+  assert.equal(typeof data.id, "string");
+  assert.equal((await runtime.latestBriefing())?.id, data.id);
   assert.ok(!JSON.stringify(data).includes(rawKey));
-  assert.equal(harness.ledger.remaining, 2);
+  await runtime.close();
 });
 
-test("briefing:generate maps missing key, upstream failure, and rolls back", async () => {
+test("briefing:generate maps missing key, empty model, and upstream failure without spending quota", async () => {
   const harness = await makeHarness({ quota: 3 });
   const handlers = createIpcHandlers(harness.deps);
   assert.equal(
@@ -1288,6 +1290,14 @@ test("briefing:generate maps missing key, upstream failure, and rolls back", asy
     "MISSING_API_KEY",
   );
   assert.equal(harness.ledger.remaining, 3);
+
+  const emptyModel = await makeHarness({ quota: 3, getSnapshots: async () => [snapshot("douyin")] });
+  emptyModel.vault.setSecret(LLM_API_KEY_ID, "byok-empty-model");
+  emptyModel.vault.setSecret(LLM_CONFIG_ID, JSON.stringify({ model: "", baseUrl: "" }));
+  assert.equal(
+    expectError(await createIpcHandlers(emptyModel.deps)["briefing:generate"]({})).code,
+    "INVALID_LLM_CONFIG",
+  );
 
   const rawKey = "byok-secret-value-upstream";
   const failing = await makeHarness({
@@ -1301,12 +1311,11 @@ test("briefing:generate maps missing key, upstream failure, and rolls back", asy
   });
   const failingHandlers = createIpcHandlers(failing.deps);
   await failingHandlers["llm:set-config"]({ apiKey: rawKey, model: "gpt-demo" });
-  const result = await failingHandlers["briefing:generate"]({ requestId: "brief-fail-1" });
+  const result = await failingHandlers["briefing:generate"]({});
   const error = expectError(result);
   assert.equal(error.code, "BRIEFING_FAILED");
   assert.ok(!JSON.stringify(result).includes(rawKey));
   assert.equal(failing.ledger.remaining, 3);
-  assert.equal(failing.ledger.getReservationState("brief-fail-1"), "rolled_back");
 });
 
 test("billing:status reflects tier, remaining quota, and the activated license", async () => {
@@ -1662,7 +1671,7 @@ test("app.mjs only uses known channels and safe DOM APIs", () => {
   for (const required of [
     "platforms:list",
     "platforms:sync",
-    "platforms:qr-login",
+    "platforms:session-start",
     "briefing:generate",
     "billing:status",
     "llm:get-config",
@@ -1869,7 +1878,7 @@ test("subagents:start launches registered work and exposes the terminal result",
     const message = input && typeof input === "object" && "message" in input
       ? String((input as { message?: unknown }).message ?? "")
       : "";
-    return { reply: `收到：${message}` };
+    return { reply: `回复：${message}` };
   });
   const handlers = createIpcHandlers(harness.deps);
 
@@ -1894,7 +1903,7 @@ test("subagents:start launches registered work and exposes the terminal result",
     (record) => record.id === chat.id && record.state === "succeeded",
   );
   assert.deepEqual(chatSnapshot.subagents.find((record) => record.id === chat.id)?.result, {
-    reply: "收到：你好",
+    reply: "回复：你好",
   });
 
   await harness.runtime.close();
@@ -2031,12 +2040,17 @@ test("mcp:import-draft maps configuration, payload, and redacted upstream failur
   await failing.runtime.close();
 });
 
-test("createDesktopServices registers a deterministic chat-reply subagent", async () => {
+test("createDesktopServices chat-reply guides the user when BYOK is not configured", async () => {
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-services-"));
   const services = createDesktopServices({
     dataDir: dir,
     snapshotFilePath: path.join(dir, "snapshots.json"),
     vaultPassphrase: "test-passphrase",
+    llmClient: {
+      complete: async () => {
+        throw new Error("chat-reply must not call the LLM without a key");
+      },
+    },
   });
   const handlers = createIpcHandlers(services);
 
@@ -2047,9 +2061,72 @@ test("createDesktopServices registers a deterministic chat-reply subagent", asyn
     handlers,
     (record) => record.id === started.id && record.state === "succeeded",
   );
-  assert.deepEqual(snapshot.subagents.find((record) => record.id === started.id)?.result, {
-    reply: "收到：你好",
+  const result = snapshot.subagents.find((record) => record.id === started.id)?.result as {
+    reply: string;
+  };
+  assert.match(result.reply, /BYOK LLM 配置/);
+  assert.ok(!JSON.stringify(result).includes("收到："));
+  await services.runtime.close();
+});
+
+test("createDesktopServices chat-reply calls the LLM with a contextual deterministic prompt", async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-services-"));
+  let captured: { prompt: string; config: BriefingByokConfig } | undefined;
+  const services = createDesktopServices({
+    dataDir: dir,
+    snapshotFilePath: path.join(dir, "snapshots.json"),
+    vaultPassphrase: "test-passphrase",
+    llmClient: {
+      complete: async (prompt, config) => {
+        captured = { prompt, config };
+        return "真实回复内容";
+      },
+    },
   });
+  const rawKey = "chat-reply-secret-key";
+  services.vault.setSecret(LLM_API_KEY_ID, rawKey);
+  services.vault.setSecret(LLM_CONFIG_ID, JSON.stringify({ model: "gpt-test", baseUrl: "" }));
+  await services.storage.writeText("style/STYLE.md", "# 我的风格\n保持真诚");
+  await services.runtime.saveBriefing({
+    status: "generated",
+    generatedAt: "2026-12-06T00:00:00.000Z",
+    summary: "今日简报内容",
+    model: "gpt-test",
+    sourceCount: 1,
+  });
+  await services.runtime.createDraft({ title: "草稿A", markdown: "# 草稿" });
+  await services.storage.writeJson("runtime/snapshots.json", [
+    {
+      id: "snap_1",
+      platform: "douyin",
+      accountName: "douyin-account",
+      followers: 10,
+      viewsLast7d: 20,
+      syncedAt: "2026-12-06T00:00:00.000Z",
+    },
+  ]);
+
+  const handlers = createIpcHandlers(services);
+  const started = expectOk<RemoteSubagent>(
+    await handlers["subagents:start"]({ type: "chat-reply", input: { message: "你好" } }),
+  );
+  const snapshot = await waitForSnapshotSubagent(
+    handlers,
+    (record) => record.id === started.id && record.state === "succeeded",
+  );
+  const result = snapshot.subagents.find((record) => record.id === started.id)?.result as {
+    reply: string;
+  };
+  assert.equal(result.reply, "真实回复内容");
+  assert.ok(captured);
+  assert.ok(captured.prompt.includes("# 我的风格"));
+  assert.ok(captured.prompt.includes("今日简报内容"));
+  assert.ok(captured.prompt.includes("douyin-account"));
+  assert.ok(captured.prompt.includes("草稿A"));
+  assert.ok(captured.prompt.endsWith("你好"));
+  assert.equal(captured.config.maxTokens, 4096);
+  assert.equal(captured.config.timeoutMs, 60000);
+  assert.ok(!JSON.stringify(result).includes(rawKey));
   await services.runtime.close();
 });
 
@@ -2852,6 +2929,151 @@ test("x:copy-compliant-tweet rejects empty text, missing tooling, and invalid pa
       "INVALID_PAYLOAD",
     );
   }
+});
+
+test("drafts:create creates a local draft and rejects invalid or oversized payloads", async () => {
+  const runtime = new MediaDeskRuntime({ storage: new MemoryStorageDriver() });
+  const harness = await makeHarness();
+  const handlers = createIpcHandlers({ ...harness.deps, runtime });
+
+  const blank = expectOk<{ draft: WorkspaceDraft }>(await handlers["drafts:create"]({}));
+  assert.ok(blank.draft.id.startsWith("draft_"));
+  assert.equal(blank.draft.title, "未命名草稿");
+  assert.equal(blank.draft.source, "local");
+  assert.equal(blank.draft.serverId, "");
+
+  const second = expectOk<{ draft: WorkspaceDraft }>(
+    await handlers["drafts:create"]({ title: "我的草稿", markdown: "# 正文" }),
+  );
+  assert.notEqual(second.draft.id, blank.draft.id);
+  assert.equal(second.draft.title, "我的草稿");
+  assert.equal((await runtime.listDrafts()).length, 2);
+
+  assert.equal(
+    expectError(await handlers["drafts:create"]({ title: 42 })).code,
+    "INVALID_PAYLOAD",
+  );
+  assert.equal(
+    expectError(await handlers["drafts:create"]({ markdown: "x".repeat(20001) })).code,
+    "INVALID_PAYLOAD",
+  );
+  assert.equal(
+    expectError(await handlers["drafts:create"]("nope")).code,
+    "INVALID_PAYLOAD",
+  );
+
+  const bare = await makeHarness();
+  assert.equal(
+    expectError(await createIpcHandlers(bare.deps)["drafts:create"]({})).code,
+    "INTERNAL_ERROR",
+  );
+  await runtime.close();
+});
+
+test("llm:test-connection probes the injected client, falls back to the vault, and validates input", async () => {
+  const harness = await makeHarness();
+  let captured: { apiKey: string; model: string; baseUrl?: string } | undefined;
+  const handlers = createIpcHandlers({
+    ...harness.deps,
+    probeLlm: async (config) => {
+      captured = config;
+      return { ok: true, latencyMs: 15, model: config.model, status: 200 };
+    },
+  });
+
+  assert.equal(
+    expectError(await handlers["llm:test-connection"]({})).code,
+    "MISSING_API_KEY",
+  );
+  assert.equal(
+    expectError(await handlers["llm:test-connection"]({ apiKey: "k" })).code,
+    "INVALID_LLM_CONFIG",
+  );
+
+  const result = expectOk<{ ok: boolean; latencyMs: number; model: string }>(
+    await handlers["llm:test-connection"]({
+      apiKey: "k",
+      model: "gpt",
+      baseUrl: "https://llm.test/v1/",
+    }),
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.latencyMs, 15);
+  assert.deepEqual(captured, { apiKey: "k", model: "gpt", baseUrl: "https://llm.test/v1/" });
+
+  await handlers["llm:set-config"]({ apiKey: "vault-key", model: "vault-model" });
+  const fromVault = expectOk<{ model: string }>(await handlers["llm:test-connection"]({}));
+  assert.equal(fromVault.model, "vault-model");
+
+  const failing = createIpcHandlers({
+    ...harness.deps,
+    probeLlm: async () => {
+      throw new Error("boom");
+    },
+  });
+  assert.equal(
+    expectError(await failing["llm:test-connection"]({ apiKey: "k", model: "m" })).code,
+    "INTERNAL_ERROR",
+  );
+
+  for (const payload of [{ apiKey: 42 }, { model: 42 }, { baseUrl: 42 }, "nope"]) {
+    assert.equal(
+      expectError(await handlers["llm:test-connection"](payload)).code,
+      "INVALID_PAYLOAD",
+    );
+  }
+});
+
+test("x:open-composer opens the fixed composer URL, truncates at 280, and rejects bad input", async () => {
+  const harness = await makeHarness();
+  const opened: string[] = [];
+  const handlers = createIpcHandlers({
+    ...harness.deps,
+    openExternal: async (url) => {
+      opened.push(url);
+    },
+  });
+
+  const data = expectOk<{ opened: true; url: string }>(
+    await handlers["x:open-composer"]({ text: "hello 世界" }),
+  );
+  assert.equal(data.opened, true);
+  assert.equal(data.url, `https://x.com/compose/post?text=${encodeURIComponent("hello 世界")}`);
+  assert.deepEqual(opened, [data.url]);
+
+  const truncated = expectOk<{ url: string }>(
+    await handlers["x:open-composer"]({
+      text: "a".repeat(400),
+      url: "https://evil.example/phish",
+    }),
+  );
+  assert.equal(truncated.url, `https://x.com/compose/post?text=${"a".repeat(280)}`);
+  assert.ok(!truncated.url.includes("evil"));
+
+  assert.equal(
+    expectError(await handlers["x:open-composer"]({ text: 42 })).code,
+    "INVALID_PAYLOAD",
+  );
+  assert.equal(
+    expectError(await handlers["x:open-composer"]("nope")).code,
+    "INVALID_PAYLOAD",
+  );
+
+  const missing = createIpcHandlers(harness.deps);
+  assert.equal(
+    expectError(await missing["x:open-composer"]({ text: "hi" })).code,
+    "COMPOSER_UNAVAILABLE",
+  );
+  const failing = createIpcHandlers({
+    ...harness.deps,
+    openExternal: async () => {
+      throw new Error("no opener");
+    },
+  });
+  assert.equal(
+    expectError(await failing["x:open-composer"]({ text: "hi" })).code,
+    "COMPOSER_UNAVAILABLE",
+  );
 });
 
 test("studio:push-drafts maps DraftUnsupportedError to DRAFT_UNSUPPORTED without leaking reason", async () => {

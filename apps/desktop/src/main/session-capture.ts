@@ -32,7 +32,20 @@ export interface SessionWindow {
   currentUrl(): string;
   pageTitle(): string;
   readPageText(): Promise<string>;
+  evaluate(script: string): Promise<unknown>;
   on(event: "did-navigate" | "did-finish-load" | "closed", listener: () => void): void;
+}
+
+export type PageContextErrorCode = "origin_not_allowed" | "timeout" | "script_failed";
+
+export class PageContextError extends Error {
+  readonly code: PageContextErrorCode;
+
+  constructor(code: PageContextErrorCode) {
+    super(`PageContextError: ${code}`);
+    this.name = "PageContextError";
+    this.code = code;
+  }
 }
 
 export interface SessionProvider {
@@ -67,6 +80,23 @@ export interface SessionCaptureOptions {
 }
 
 const MAX_PAGE_TEXT = 4000;
+const DEFAULT_PAGE_CONTEXT_TIMEOUT_MS = 20000;
+
+function withTimeout<T>(run: () => Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new PageContextError("timeout")), timeoutMs);
+    run().then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
 
 function cookieAllowed(domain: string, allowed: readonly string[]): boolean {
   const normalized = domain.toLowerCase();
@@ -254,6 +284,93 @@ export class SessionCaptureManager {
     return context;
   }
 
+  async evaluateInPage(
+    platform: PlatformId,
+    targetUrl: string,
+    script: string,
+    options: { keepOpen?: boolean; timeoutMs?: number } = {},
+  ): Promise<unknown> {
+    const adapter = getPlatformAdapter(platform);
+    let origin: string;
+    try {
+      origin = new URL(targetUrl).origin;
+    } catch {
+      throw new PageContextError("origin_not_allowed");
+    }
+    if (origin !== adapter.definition.pageOrigin) {
+      throw new PageContextError("origin_not_allowed");
+    }
+
+    const view = this.status(platform);
+    if (view.state === "human_action_required") {
+      throw new HumanActionRequiredError(platform, view.challenge?.kind ?? "unknown");
+    }
+    if (view.state !== "authenticated") {
+      throw new SessionNotReadyError(platform);
+    }
+
+    const partition = sessionPartition(platform);
+    const existing = this.#windows.get(platform);
+    const reusable = existing && !existing.isDestroyed();
+    const window: SessionWindow = reusable
+      ? existing
+      : this.#options.createWindow({
+          platform,
+          url: targetUrl,
+          partition,
+          userAgent: ADAPTER_USER_AGENT,
+          cookieDomains: [...adapter.definition.cookieDomains],
+          width: 1024,
+          height: 720,
+          show: false,
+          webPreferences: {
+            partition,
+            nodeIntegration: false,
+            contextIsolation: true,
+            sandbox: true,
+          },
+        });
+    const temporary = !reusable;
+    let keepWindowOpen = Boolean(options.keepOpen);
+
+    try {
+      return await withTimeout(async () => {
+        await window.loadURL(targetUrl);
+        const bodyText = await window.readPageText();
+        const challenge = detectChallenge({
+          platform,
+          url: window.currentUrl() || targetUrl,
+          title: window.pageTitle(),
+          bodyText: bodyText.slice(0, MAX_PAGE_TEXT),
+        });
+        if (challenge) {
+          keepWindowOpen = true;
+          window.show();
+          window.focus();
+          this.#publish(
+            this.#view(platform, "human_action_required", {
+              kind: challenge.kind,
+              reason: challenge.reason,
+            }),
+          );
+          throw new HumanActionRequiredError(platform, challenge.kind);
+        }
+        return window.evaluate(script);
+      }, options.timeoutMs ?? DEFAULT_PAGE_CONTEXT_TIMEOUT_MS);
+    } catch (error) {
+      if (
+        error instanceof HumanActionRequiredError ||
+        error instanceof SessionNotReadyError ||
+        error instanceof PageContextError
+      ) {
+        throw error;
+      }
+      throw new PageContextError("script_failed");
+    } finally {
+      if (temporary && !keepWindowOpen) window.close();
+    }
+  }
+
   async close(platform: PlatformId): Promise<void> {
     const window = this.#windows.get(platform);
     if (window && !window.isDestroyed()) window.close();
@@ -350,7 +467,7 @@ export function createElectronSessionCapture(
       const window = new module.BrowserWindow({
         width: options.width,
         height: options.height,
-        show: true,
+        show: options.show,
         webPreferences: options.webPreferences,
       });
       return {
@@ -365,6 +482,7 @@ export function createElectronSessionCapture(
           const text = await window.webContents.executeJavaScript(READ_PAGE_TEXT_SCRIPT);
           return typeof text === "string" ? text.slice(0, MAX_PAGE_TEXT) : "";
         },
+        evaluate: (script) => window.webContents.executeJavaScript(script),
         on: (event, listener) => window.webContents.on(event, listener),
       };
     },

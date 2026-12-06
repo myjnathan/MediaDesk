@@ -155,8 +155,10 @@
             <div class="workbench-column">
               <div class="panel-head">
                 <h3>草稿</h3>
+                <button id="btn-new-draft" type="button" class="btn small" aria-label="新建草稿">新建草稿</button>
               </div>
               <ul id="draft-list" class="draft-list"></ul>
+              <div id="draft-status-line" class="status-line" role="status" aria-live="polite"></div>
 
               <section class="editor-shell">
                 <div class="panel-head">
@@ -368,6 +370,11 @@
 
           <details class="settings-disclosure">
             <summary>BYOK LLM 配置</summary>
+            <div class="llm-preset-row" role="group" aria-label="LLM 预设">
+              <button id="llm-preset-deepseek" type="button" class="btn small">DeepSeek</button>
+              <button id="llm-preset-openai" type="button" class="btn small">OpenAI</button>
+              <button id="llm-preset-ollama" type="button" class="btn small">Ollama 本地</button>
+            </div>
             <form id="llm-form" class="stack-form">
               <label for="llm-api-key">API Key</label>
               <input id="llm-api-key" type="password" autocomplete="off" placeholder="只写入本地加密保险库" />
@@ -380,6 +387,10 @@
               <button type="submit" class="btn primary">保存配置</button>
             </form>
             <p id="llm-status" class="status-line" role="status" aria-live="polite"></p>
+            <div class="inline-controls">
+              <button id="btn-llm-test" type="button" class="btn">测试连接</button>
+            </div>
+            <div id="llm-test-status" class="status-line" role="status" aria-live="polite"></div>
           </details>
 
           <details class="settings-disclosure">

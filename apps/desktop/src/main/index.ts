@@ -55,11 +55,17 @@ import type { LicenseClaims } from "../../../license-server/src/server.ts";
 import {
   createStudioIpcHandlers,
   registerGuardrailSubagent,
+  readLlmSettings,
+  readLocalMediaAsset,
+  STUDIO_STYLE_KEY,
   LLM_API_KEY_ID,
   LLM_CONFIG_ID,
   type CardCaptureFn,
 } from "./studio.ts";
-import type { MediaAsset } from "../adapters/media-upload.ts";
+import { buildChatPrompt } from "../core/chat-prompt.ts";
+import { probeLlmConnection } from "../core/llm-connection.ts";
+import type { LlmProbeConfig, LlmProbeResult } from "../core/llm-connection.ts";
+import { createSessionMediaUploader, type MediaAsset } from "../adapters/media-upload.ts";
 import { ScheduleStore } from "../../../../packages/core/src/schedule/schedule-store.ts";
 import { ScheduleError } from "../../../../packages/core/src/schedule/schedule-store.ts";
 import type { ScheduleNotification } from "../../../../packages/core/src/schedule/scheduler.ts";
@@ -98,6 +104,13 @@ import {
 } from "../adapters/live-metrics.ts";
 import { recordFixture } from "../adapters/fixture-recorder.ts";
 import { createLiveDraftTransport } from "../adapters/draft-push.ts";
+import {
+  createPageContextDraftTransport,
+  createPageContextMediaUploader,
+  fetchPageContextSnapshot,
+  isPageDriverPlatform,
+} from "./page-drivers.ts";
+import type { MediaUploader } from "../../../../packages/core/src/studio/media-rewrite.ts";
 import { runSerial } from "../../../../packages/core/src/sync/serial-queue.ts";
 import { IPC_CHANNELS } from "../shared/ipc-contract.ts";
 import {
@@ -108,11 +121,13 @@ import type {
   BillingActivateResponse,
   BillingStatus,
   BriefingResponse,
+  DraftCreateResponse,
   IpcChannel,
   IpcErrorCode,
   IpcResult,
   IssuedApiKeyView,
   LlmConfigView,
+  OpenComposerResponse,
   PlatformsSyncBatchResponse,
   PlatformsSyncBatchResult,
   PlatformsSyncResponse,
@@ -136,7 +151,6 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   UNKNOWN_CHANNEL: "Unknown channel",
   INVALID_PAYLOAD: "Invalid payload",
   INTERNAL_ERROR: "Internal error",
-  PRO_PLAN_REQUIRED: "Pro plan required",
   QUOTA_EXCEEDED: "Quota exceeded",
   REQUEST_CONFLICT: "Request conflict",
   SYNC_FAILED: "Platform sync failed",
@@ -249,7 +263,12 @@ export interface DesktopIpcDependencies {
   openApi?: { host: "127.0.0.1"; port: number };
   now?: () => Date;
   llmClient?: LlmClient;
+  probeLlm?: (
+    config: LlmProbeConfig,
+    options?: Parameters<typeof probeLlmConnection>[1],
+  ) => Promise<LlmProbeResult>;
   draftTransport?: DraftPushTransport;
+  mediaUploader?: MediaUploader;
   captureCardHtml?: CardCaptureFn;
   rendererDir?: string;
   sessions?: SessionCaptureManager;
@@ -383,11 +402,22 @@ async function runDefaultSync(
   deps: DesktopIpcDependencies,
   platforms: PlatformId[],
 ): Promise<AccountMetricSnapshot[]> {
+  const pageSessions =
+    deps.sessions && typeof deps.sessions.evaluateInPage === "function" ? deps.sessions : null;
   const snapshots: AccountMetricSnapshot[] = [];
   for (const platform of platforms) {
     const context = await sessionContextOrNull(deps, platform);
     let snapshot: AccountMetricSnapshot;
-    if (context && isLiveMetricsPlatform(platform)) {
+    if (context && pageSessions && isPageDriverPlatform(platform)) {
+      const pageSnapshot = await fetchPageContextSnapshot(
+        {
+          evaluateInPage: (target, url, script, options) =>
+            pageSessions.evaluateInPage(target, url, script, options),
+        },
+        platform,
+      );
+      snapshot = pageSnapshot ?? (await fetchLiveMetrics(deps, platform, context));
+    } else if (context && isLiveMetricsPlatform(platform)) {
       snapshot = await fetchLiveMetrics(deps, platform, context);
     } else if (context) {
       snapshot = await getPlatformAdapter(platform).fetchMetrics(context.cookieHeader, {
@@ -421,6 +451,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
         rendererDir: deps.rendererDir,
         sessions: deps.sessions,
         readMediaAsset: deps.readMediaAsset,
+        mediaUploader: deps.mediaUploader,
         scheduleStore: deps.scheduleStore,
         sleep: deps.sleep,
         random: deps.random,
@@ -720,25 +751,50 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
       }
     },
 
+    "llm:test-connection": async (payload) => {
+      const record = readOptionalRecord(payload);
+      if (!record) return fail("INVALID_PAYLOAD");
+      if (record.apiKey !== undefined && typeof record.apiKey !== "string") {
+        return fail("INVALID_PAYLOAD");
+      }
+      if (record.model !== undefined && typeof record.model !== "string") {
+        return fail("INVALID_PAYLOAD");
+      }
+      if (record.baseUrl !== undefined && typeof record.baseUrl !== "string") {
+        return fail("INVALID_PAYLOAD");
+      }
+
+      const settings = readLlmSettings(deps.vault);
+      const apiKey = nonEmptyString(record.apiKey) ?? settings?.apiKey ?? "";
+      const model = nonEmptyString(record.model) ?? settings?.model ?? "";
+      if (apiKey.trim().length === 0) return fail("MISSING_API_KEY");
+      if (model.trim().length === 0) return fail("INVALID_LLM_CONFIG");
+      const requestedBaseUrl = typeof record.baseUrl === "string" ? record.baseUrl.trim() : "";
+      const baseUrl =
+        requestedBaseUrl.length > 0 ? requestedBaseUrl : (settings?.baseUrl ?? "");
+
+      try {
+        const probe = deps.probeLlm ?? probeLlmConnection;
+        const result = await probe({
+          apiKey,
+          model,
+          baseUrl: baseUrl.length > 0 ? baseUrl : undefined,
+        });
+        return ok(result);
+      } catch (error) {
+        if (error instanceof MissingApiKeyError) return fail("MISSING_API_KEY");
+        if (error instanceof BriefingConfigError) return fail("INVALID_LLM_CONFIG");
+        return fail("INTERNAL_ERROR");
+      }
+    },
+
     "briefing:generate": async (payload) => {
       const record = readOptionalRecord(payload);
       if (!record) return fail("INVALID_PAYLOAD");
-      if (deps.ledger.tier === "free") return fail("PRO_PLAN_REQUIRED");
 
       const apiKey = deps.vault.getSecret(LLM_API_KEY_ID);
       if (!apiKey) return fail("MISSING_API_KEY");
       const config = readLlmConfig();
-
-      const requestId = resolveRequestId(record.requestId);
-      if (!requestId) return fail("INVALID_PAYLOAD");
-      if (deps.ledger.getReservationState(requestId) === "rolled_back") {
-        return fail("REQUEST_CONFLICT");
-      }
-      try {
-        deps.ledger.reserve(requestId, 1);
-      } catch (error) {
-        return fail(error instanceof QuotaExceededError ? "QUOTA_EXCEEDED" : "INTERNAL_ERROR");
-      }
 
       try {
         const snapshots = deps.getSnapshots
@@ -750,10 +806,18 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
           baseUrl: config.baseUrl.length > 0 ? config.baseUrl : undefined,
           temperature: config.temperature,
         });
-        deps.ledger.commit(requestId);
-        return ok<BriefingResponse>({ ...briefing, remainingQuota: deps.ledger.remaining });
+        let id: string | undefined;
+        if (deps.runtime) {
+          try {
+            id = (await deps.runtime.saveBriefing(briefing)).id;
+          } catch (error) {
+            console.warn("Unable to persist the generated briefing.", error);
+          }
+        }
+        const response: BriefingResponse = { ...briefing, remainingQuota: deps.ledger.remaining };
+        if (id !== undefined) response.id = id;
+        return ok<BriefingResponse>(response);
       } catch (error) {
-        deps.ledger.rollback(requestId);
         if (error instanceof MissingApiKeyError) return fail("MISSING_API_KEY");
         if (error instanceof BriefingConfigError) return fail("INVALID_LLM_CONFIG");
         return fail("BRIEFING_FAILED");
@@ -1023,6 +1087,45 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
       }
     },
 
+    "drafts:create": async (payload) => {
+      const record = readOptionalRecord(payload);
+      if (!record) return fail("INVALID_PAYLOAD");
+      if (record.title !== undefined && typeof record.title !== "string") {
+        return fail("INVALID_PAYLOAD");
+      }
+      if (record.markdown !== undefined && typeof record.markdown !== "string") {
+        return fail("INVALID_PAYLOAD");
+      }
+      if (!deps.runtime) return fail("INTERNAL_ERROR");
+      try {
+        const draft = await deps.runtime.createDraft({
+          title: typeof record.title === "string" ? record.title : undefined,
+          markdown: typeof record.markdown === "string" ? record.markdown : undefined,
+        });
+        return ok<DraftCreateResponse>({ draft });
+      } catch (error) {
+        if (error instanceof MediaDeskRuntimeError && error.code === "invalid_payload") {
+          return fail("INVALID_PAYLOAD");
+        }
+        return fail("INTERNAL_ERROR");
+      }
+    },
+
+    "x:open-composer": async (payload) => {
+      if (!isRecord(payload) || typeof payload.text !== "string") {
+        return fail("INVALID_PAYLOAD");
+      }
+      if (!deps.openExternal) return fail("COMPOSER_UNAVAILABLE");
+      const text = payload.text.slice(0, 280);
+      const url = `https://x.com/compose/post?text=${encodeURIComponent(text)}`;
+      try {
+        await deps.openExternal(url);
+        return ok<OpenComposerResponse>({ opened: true, url });
+      } catch {
+        return fail("COMPOSER_UNAVAILABLE");
+      }
+    },
+
     "studio:edit": studioHandlers?.["studio:edit"] ?? unavailable,
     "studio:render-card": studioHandlers?.["studio:render-card"] ?? unavailable,
     "studio:wechat-theme": studioHandlers?.["studio:wechat-theme"] ?? unavailable,
@@ -1241,13 +1344,37 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     dataDir,
   };
   if (options.sessions) dependencies.sessions = options.sessions;
-  const draftTransport =
+  const pageDeps = options.sessions
+    ? {
+        evaluateInPage: (
+          platform: PlatformId,
+          url: string,
+          script: string,
+          evaluateOptions?: { keepOpen?: boolean; timeoutMs?: number },
+        ) => options.sessions!.evaluateInPage(platform, url, script, evaluateOptions),
+        readAsset: readLocalMediaAsset,
+      }
+    : null;
+  const baseDraftTransport =
     options.draftTransport ??
     (options.sessions
       ? createLiveDraftTransport({
           getSession: (platform) => options.sessions!.getContext(platform),
         })
       : undefined);
+  const draftTransport =
+    pageDeps && baseDraftTransport
+      ? createPageContextDraftTransport(pageDeps, baseDraftTransport)
+      : baseDraftTransport;
+  if (pageDeps) {
+    const fallbackUploader = options.sessions
+      ? createSessionMediaUploader({
+          getSession: (platform) => options.sessions!.getContext(platform),
+          readAsset: readLocalMediaAsset,
+        })
+      : undefined;
+    dependencies.mediaUploader = createPageContextMediaUploader(pageDeps, fallbackUploader);
+  }
   const runtime = new MediaDeskRuntime({
     storage,
     vault,
@@ -1264,8 +1391,51 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     },
   });
   runtime.subagents.register("chat-reply", async (input) => {
-    const message = isRecord(input) && typeof input.message === "string" ? input.message : "";
-    return { reply: `收到：${message}` };
+    const message = isRecord(input) && typeof input.message === "string" ? input.message.trim() : "";
+    if (message.length === 0) {
+      return { reply: "请输入你想咨询的内容。" };
+    }
+    const settings = readLlmSettings(vault);
+    if (!settings || settings.model.trim().length === 0) {
+      return { reply: "请先在「账号 → BYOK LLM 配置」填入 API Key 与模型" };
+    }
+    let styleMarkdown = "";
+    try {
+      styleMarkdown = (await storage.readText(STUDIO_STYLE_KEY)) ?? "";
+    } catch {
+      styleMarkdown = "";
+    }
+    const prompt = buildChatPrompt({
+      styleMarkdown,
+      briefings: (await runtime.listBriefings()).map((item) => ({
+        summary: item.summary,
+        generatedAt: item.generatedAt,
+      })),
+      snapshots: (await runtime.listSnapshots()).map((item) => ({
+        platform: item.platform,
+        accountName: item.accountName ?? "",
+        followers: item.followers ?? 0,
+        viewsLast7d: item.viewsLast7d ?? 0,
+      })),
+      drafts: (await runtime.listDrafts()).map((item) => ({
+        title: item.title,
+        updatedAt: item.updatedAt,
+      })),
+      message,
+    });
+    try {
+      const reply = await llmClient.complete(prompt, {
+        apiKey: settings.apiKey,
+        model: settings.model,
+        baseUrl: settings.baseUrl.length > 0 ? settings.baseUrl : undefined,
+        temperature: settings.temperature,
+        maxTokens: 4096,
+        timeoutMs: 60000,
+      });
+      return { reply: reply.trim() };
+    } catch {
+      return { reply: "LLM 请求失败，请检查 Base URL、模型与网络后重试。" };
+    }
   });
   registerGuardrailSubagent(runtime);
 

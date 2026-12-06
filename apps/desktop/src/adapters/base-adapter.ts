@@ -19,6 +19,7 @@ export interface AdapterDefinition {
   metricsUrl: string;
   loginUrl: string;
   cookieDomains: readonly string[];
+  pageOrigin: string;
 }
 
 export interface AdapterFetchOptions {

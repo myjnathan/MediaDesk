@@ -12,6 +12,7 @@ const DEFINITION: AdapterDefinition = {
   metricsUrl: "https://mp.weixin.qq.com/misc/useranalysis",
   loginUrl: "https://mp.weixin.qq.com/",
   cookieDomains: [".qq.com"],
+  pageOrigin: "https://mp.weixin.qq.com",
 };
 
 const MAPPING: FixtureMapping = {

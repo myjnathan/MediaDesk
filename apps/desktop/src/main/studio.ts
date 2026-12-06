@@ -50,6 +50,7 @@ import {
   createSessionMediaUploader,
   type MediaAsset,
   type MediaPlatform,
+  type MediaUploader,
 } from "../adapters/media-upload.ts";
 import { runSerial } from "../../../../packages/core/src/sync/serial-queue.ts";
 import {
@@ -173,6 +174,7 @@ export interface StudioIpcDependencies extends StudioFileDependencies {
   rendererDir?: string;
   sessions?: { getContext(platform: MediaPlatform): Promise<SessionContext> };
   readMediaAsset?: (src: string) => Promise<MediaAsset | null>;
+  mediaUploader?: MediaUploader;
   scheduleStore?: ScheduleLinkage;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
@@ -277,6 +279,7 @@ interface StudioInputContext {
   rendererDir: string;
   sessions?: { getContext(platform: MediaPlatform): Promise<SessionContext> };
   readMediaAsset: (src: string) => Promise<MediaAsset | null>;
+  mediaUploader?: MediaUploader;
   scheduleStore?: ScheduleLinkage;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
@@ -372,7 +375,7 @@ const MEDIA_CONTENT_TYPES: Record<string, string> = {
   ".webp": "image/webp",
 };
 
-async function readLocalMediaAsset(src: string): Promise<MediaAsset | null> {
+export async function readLocalMediaAsset(src: string): Promise<MediaAsset | null> {
   if (/^https?:\/\//i.test(src) || src.startsWith("data:")) return null;
   let filePath = src;
   try {
@@ -442,6 +445,7 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     rendererDir: deps.rendererDir ?? defaultRendererDir(),
     sessions: deps.sessions,
     readMediaAsset: deps.readMediaAsset ?? readLocalMediaAsset,
+    mediaUploader: deps.mediaUploader,
     scheduleStore: deps.scheduleStore,
     sleep: deps.sleep,
     random: deps.random,
@@ -688,12 +692,14 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
           const rewritten = await rewriteMarkdownMedia({
             markdown,
             platform,
-            uploader: context.sessions
-              ? createSessionMediaUploader({
-                  getSession: (mediaPlatform) => context.sessions!.getContext(mediaPlatform),
-                  readAsset: context.readMediaAsset,
-                })
-              : undefined,
+            uploader:
+              context.mediaUploader ??
+              (context.sessions
+                ? createSessionMediaUploader({
+                    getSession: (mediaPlatform) => context.sessions!.getContext(mediaPlatform),
+                    readAsset: context.readMediaAsset,
+                  })
+                : undefined),
           });
           markdown = rewritten.markdown;
           if (rewritten.warnings.length > 0) warnings = rewritten.warnings;

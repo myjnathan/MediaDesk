@@ -26,13 +26,13 @@ import {
   renderDraftBatchResults,
   scheduleCatchUpSummary,
   syncScheduleEmptyState,
+  llmPreset,
 } from "./ui-state.mjs";
 
 const ERROR_TEXT = {
   UNKNOWN_CHANNEL: "未知的本地接口。",
   INVALID_PAYLOAD: "输入不合法，请检查后重试。",
   INTERNAL_ERROR: "本地服务内部错误。",
-  PRO_PLAN_REQUIRED: "该功能需要 Pro 订阅。",
   QUOTA_EXCEEDED: "本周期额度已用完。",
   REQUEST_CONFLICT: "该请求已结束，请重新发起。",
   SYNC_FAILED: "部分平台同步失败，额度已回滚。",
@@ -433,13 +433,26 @@ async function submitEditorAction(action, extra = {}) {
   }
 }
 
+async function createLocalDraft() {
+  try {
+    const data = await call("drafts:create", {});
+    await refreshSnapshot();
+    if (data && data.draft) chooseDraft(data.draft);
+    setStatus("draft-status-line", "已新建草稿。", "ok");
+  } catch (error) {
+    setStatus("draft-status-line", errorText(error), "error");
+  }
+}
+
 function wireEditor() {
+  const newDraft = byId("btn-new-draft");
   const editor = byId("draft-editor");
   const title = byId("draft-title");
   const save = byId("btn-editor-save");
   const undo = byId("btn-editor-undo");
   const redo = byId("btn-editor-redo");
   const close = byId("btn-editor-close");
+  if (newDraft) newDraft.addEventListener("click", () => void createLocalDraft());
   if (editor) {
     editor.addEventListener("input", () => {
       state = setEditorContent(state, editor.value, title ? title.value : undefined);
@@ -1366,12 +1379,23 @@ function renderPlatforms(platforms) {
     );
     card.append(head);
     card.append(element("p", "platform-meta", platform.loginMode === "browser-qr" ? "扫码登录" : "Cookie 登录"));
-    const login = element("button", "btn-qr", "打开扫码登录");
+    const actions = element("div", "platform-actions");
+    const login = element("button", "btn btn-qr", "打开登录");
     login.type = "button";
+    login.dataset.platform = platform.id;
     login.addEventListener("click", () => {
-      void startQrLogin(platform);
+      void startSession(platform.id);
     });
-    card.append(login);
+    actions.append(login);
+    if (platform.id === "x") {
+      const composer = element("button", "btn", "打开 X 发帖页");
+      composer.type = "button";
+      composer.addEventListener("click", () => {
+        void openXComposer();
+      });
+      actions.append(composer);
+    }
+    card.append(actions);
     grid.append(card);
   }
 }
@@ -1450,11 +1474,11 @@ async function startSession(platformId) {
   }
 }
 
-async function startQrLogin(platform) {
+async function openXComposer() {
+  const text = state.selectedDraftId ? state.editorContent || state.editorTitle : "";
   try {
-    const meta = await call("platforms:qr-login", { platform: platform.id });
-    const partition = meta && typeof meta.partition === "string" ? `（分区 ${meta.partition}）` : "";
-    setStatus("status-line", `${platform.displayName} 登录窗口已就绪${partition}。`, "ok");
+    await call("x:open-composer", { text });
+    setStatus("status-line", "已打开 X 发帖页（未发布）。", "ok");
   } catch (error) {
     setStatus("status-line", errorText(error), "error");
   }
@@ -1564,6 +1588,44 @@ async function saveLlmConfig(event) {
   }
 }
 
+function applyLlmPreset(name) {
+  const preset = llmPreset(name);
+  if (!preset) return;
+  const apiKeyNode = byId("llm-api-key");
+  const modelNode = byId("llm-model");
+  const baseUrlNode = byId("llm-base-url");
+  if (modelNode) modelNode.value = preset.model;
+  if (baseUrlNode) baseUrlNode.value = preset.baseUrl;
+  if (apiKeyNode && typeof preset.apiKey === "string") apiKeyNode.value = preset.apiKey;
+  setStatus("llm-test-status", `已填入 ${name} 预设，保存后生效。`);
+}
+
+async function testLlmConnection() {
+  const apiKeyNode = byId("llm-api-key");
+  const modelNode = byId("llm-model");
+  const baseUrlNode = byId("llm-base-url");
+  const payload = {};
+  const apiKey = apiKeyNode ? apiKeyNode.value.trim() : "";
+  const model = modelNode ? modelNode.value.trim() : "";
+  const baseUrl = baseUrlNode ? baseUrlNode.value.trim() : "";
+  if (apiKey) payload.apiKey = apiKey;
+  if (model) payload.model = model;
+  if (baseUrl) payload.baseUrl = baseUrl;
+  setStatus("llm-test-status", "正在测试连接…");
+  try {
+    const result = await call("llm:test-connection", payload);
+    if (result && result.ok) {
+      setStatus("llm-test-status", `连接成功：${result.model} · ${result.latencyMs}ms`, "ok");
+    } else {
+      const detail = result && typeof result.message === "string" ? result.message : "";
+      const code = result && result.status ? `HTTP ${result.status}` : "连接失败";
+      setStatus("llm-test-status", detail ? `${code}：${detail}` : code, "error");
+    }
+  } catch (error) {
+    setStatus("llm-test-status", errorText(error), "error");
+  }
+}
+
 function renderApiKeys(keys) {
   const list = byId("api-key-list");
   if (!list) return;
@@ -1623,11 +1685,19 @@ function wireAccounts() {
   const createKey = byId("api-key-create");
   const licenseForm = byId("license-form");
   const llmForm = byId("llm-form");
+  const presetDeepseek = byId("llm-preset-deepseek");
+  const presetOpenai = byId("llm-preset-openai");
+  const presetOllama = byId("llm-preset-ollama");
+  const llmTest = byId("btn-llm-test");
   if (sync) sync.addEventListener("click", () => void syncAll());
   if (briefing) briefing.addEventListener("click", () => void generateBriefing());
   if (createKey) createKey.addEventListener("click", () => void createApiKey());
   if (licenseForm) licenseForm.addEventListener("submit", (event) => void activateLicense(event));
   if (llmForm) llmForm.addEventListener("submit", (event) => void saveLlmConfig(event));
+  if (presetDeepseek) presetDeepseek.addEventListener("click", () => applyLlmPreset("deepseek"));
+  if (presetOpenai) presetOpenai.addEventListener("click", () => applyLlmPreset("openai"));
+  if (presetOllama) presetOllama.addEventListener("click", () => applyLlmPreset("ollama"));
+  if (llmTest) llmTest.addEventListener("click", () => void testLlmConnection());
 }
 
 // --- startup & polling --------------------------------------------------------
