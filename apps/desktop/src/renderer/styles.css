@@ -528,6 +528,158 @@ textarea:focus {
   word-break: break-all;
 }
 
+.chat-context {
+  padding: 6px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.editor-shell,
+.studio-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  background: var(--surface-card);
+}
+
+.editor-shell label {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.editor-shell textarea,
+.wechat-output {
+  width: 100%;
+  min-height: 160px;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  resize: vertical;
+}
+
+.wechat-output {
+  min-height: 120px;
+}
+
+.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-actions .status-line {
+  flex: 1;
+  min-width: 140px;
+}
+
+.draft-select {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.draft-item.selected {
+  border-color: var(--brand-blue);
+  background: var(--brand-blue-soft);
+}
+
+.inline-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.inline-controls label {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.inline-controls select {
+  width: auto;
+  min-width: 120px;
+}
+
+.card-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.card-page-figure {
+  margin: 0;
+  width: 180px;
+}
+
+.card-page {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+
+.card-page-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 180px;
+  aspect-ratio: 3 / 4;
+  padding: 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.guardrail-report {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.guardrail-finding,
+.guardrail-ok {
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  font-size: 12px;
+}
+
+.guardrail-finding.block {
+  border-color: var(--status-danger);
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+}
+
+.guardrail-finding.warn {
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+
+.guardrail-ok {
+  color: var(--status-green);
+}
+
 @media (max-width: 960px) {
   .app-shell {
     grid-template-columns: 1fr;

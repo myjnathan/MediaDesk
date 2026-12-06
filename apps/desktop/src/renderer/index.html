@@ -60,6 +60,8 @@
           <ul id="subagent-list" class="subagent-list" hidden></ul>
         </section>
 
+        <div id="chat-context" class="chat-context">对话</div>
+
         <div id="chat-log" class="chat-log" role="log" aria-live="polite"></div>
 
         <form id="chat-form" class="chat-form">
@@ -121,6 +123,85 @@
             <h3>草稿</h3>
           </div>
           <ul id="draft-list" class="draft-list"></ul>
+
+          <section class="editor-shell">
+            <div class="panel-head">
+              <span id="editor-context" class="muted">未选择草稿</span>
+              <button id="btn-editor-close" type="button" class="btn small">取消选择</button>
+            </div>
+            <label for="draft-title">标题</label>
+            <input id="draft-title" type="text" maxlength="64" placeholder="草稿标题" />
+            <label for="draft-editor">正文（Markdown）</label>
+            <textarea id="draft-editor" maxlength="20000" placeholder="选择上方草稿后开始改稿…"></textarea>
+            <div class="editor-actions">
+              <span id="editor-status" class="status-line" role="status" aria-live="polite"></span>
+              <button id="btn-editor-save" type="button" class="btn primary">保存</button>
+              <button id="btn-editor-undo" type="button" class="btn">撤销</button>
+              <button id="btn-editor-redo" type="button" class="btn">重做</button>
+            </div>
+          </section>
+
+          <section class="studio-section">
+            <div class="panel-head">
+              <h3>卡片渲染</h3>
+            </div>
+            <div class="inline-controls">
+              <label for="card-theme">主题</label>
+              <select id="card-theme">
+                <option value="apple">Apple</option>
+                <option value="paper">Paper</option>
+                <option value="ink">Ink</option>
+              </select>
+              <button id="btn-render-card" type="button" class="btn primary">渲染卡片</button>
+            </div>
+            <div id="card-preview" class="card-preview"></div>
+            <div id="card-status" class="status-line" role="status" aria-live="polite"></div>
+          </section>
+
+          <section class="studio-section">
+            <div class="panel-head">
+              <h3>公众号渲染</h3>
+              <button id="btn-render-wechat" type="button" class="btn primary">渲染 HTML</button>
+            </div>
+            <textarea id="wechat-output" class="wechat-output" readonly placeholder="渲染结果将显示在这里"></textarea>
+            <div class="editor-actions">
+              <span id="wechat-status" class="status-line" role="status" aria-live="polite"></span>
+              <button id="btn-copy-wechat" type="button" class="btn">复制源码</button>
+            </div>
+          </section>
+
+          <section class="studio-section">
+            <div class="panel-head">
+              <h3>合规预检</h3>
+            </div>
+            <div class="inline-controls">
+              <label for="guardrail-platform">平台</label>
+              <select id="guardrail-platform">
+                <option value="wechat-mp">公众号</option>
+                <option value="xiaohongshu">小红书</option>
+                <option value="douyin">抖音</option>
+              </select>
+              <button id="btn-guardrail" type="button" class="btn primary">预检</button>
+            </div>
+            <p id="guardrail-summary" class="muted">尚未预检。</p>
+            <ul id="guardrail-report" class="guardrail-report"></ul>
+          </section>
+
+          <section class="studio-section">
+            <div class="panel-head">
+              <h3>推入草稿箱</h3>
+            </div>
+            <div class="inline-controls">
+              <label for="push-platform">平台</label>
+              <select id="push-platform">
+                <option value="wechat-mp">公众号</option>
+                <option value="xiaohongshu">小红书</option>
+                <option value="douyin">抖音</option>
+              </select>
+              <button id="btn-push-drafts" type="button" class="btn primary">推入草稿箱</button>
+            </div>
+            <div id="push-status" class="status-line" role="status" aria-live="polite"></div>
+          </section>
         </section>
 
         <section id="panel-schedule" role="tabpanel" aria-labelledby="tab-schedule" hidden>

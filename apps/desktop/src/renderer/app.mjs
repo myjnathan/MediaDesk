@@ -10,6 +10,14 @@ import {
   replyIdentity,
   createPoller,
   renderMcpServerSelect,
+  selectDraft,
+  setEditorContent,
+  markEditorSaved,
+  applyStudioEditResult,
+  clearDraftSelection,
+  renderDraftList,
+  renderCardPages,
+  renderGuardrailReport,
 } from "./ui-state.mjs";
 
 const ERROR_TEXT = {
@@ -29,6 +37,11 @@ const ERROR_TEXT = {
   UNKNOWN_SUBAGENT: "未知的子代理类型。",
   MCP_NOT_CONFIGURED: "尚未配置外部 MCP 服务器。",
   MCP_IMPORT_FAILED: "外部文档导入失败。",
+  DRAFT_NOT_FOUND: "草稿不存在或已删除。",
+  PUSH_NOT_CONFIGURED: "尚未配置平台草稿箱连接。",
+  RENDER_FAILED: "卡片渲染失败，请重试。",
+  EDIT_FAILED: "改稿失败，请重试。",
+  GUARDRAIL_BLOCKED: "存在合规阻断项，请先处理。",
 };
 
 const FALLBACK_TEXT = "操作失败，请稍后重试。";
@@ -40,6 +53,8 @@ let state = createUiState();
 let poller = null;
 let mcpOptionsKey = null;
 let styleDirty = false;
+let editorCanUndo = false;
+let editorCanRedo = false;
 const repliedSubagents = new Set();
 
 function byId(id) {
@@ -239,24 +254,146 @@ function renderMcpServers() {
   if (nextKey !== null) mcpOptionsKey = nextKey;
 }
 
-function renderDrafts() {
+function draftsOf() {
   const snapshot = snapshotOf();
-  const drafts = snapshot && Array.isArray(snapshot.drafts) ? snapshot.drafts : [];
+  return snapshot && Array.isArray(snapshot.drafts) ? snapshot.drafts : [];
+}
+
+function renderDrafts() {
   const list = byId("draft-list");
   if (!list) return;
-  list.replaceChildren();
-  if (drafts.length === 0) {
-    list.append(element("li", "draft-empty", "暂无导入草稿。"));
+  const rendered = renderDraftList(document, draftsOf(), state.selectedDraftId);
+  list.replaceChildren(...rendered.children);
+  for (const button of list.querySelectorAll("button[data-draft-id]")) {
+    button.addEventListener("click", () => {
+      const draft = draftsOf().find((item) => item.id === button.dataset.draftId);
+      if (draft) chooseDraft(draft);
+    });
+  }
+  syncEditorFromSnapshot();
+}
+
+function chooseDraft(draft) {
+  state = selectDraft(state, draft);
+  editorCanUndo = false;
+  editorCanRedo = false;
+  renderEditor(true);
+  setStatus("editor-status", "", "");
+  setStatus("push-status", "", "");
+}
+
+function syncEditorFromSnapshot() {
+  if (!state.selectedDraftId || state.editorDirty) return;
+  const draft = draftsOf().find((item) => item.id === state.selectedDraftId);
+  if (!draft) {
+    state = clearDraftSelection(state);
+    editorCanUndo = false;
+    editorCanRedo = false;
+    renderEditor(true);
     return;
   }
-  for (const draft of drafts) {
-    const item = element("li", "draft-item");
-    item.append(
-      element("strong", "draft-title", draft.title || "未命名"),
-      element("span", "draft-meta", `${draft.source || "外部"} · ${draft.status || "draft"}`),
-    );
-    list.append(item);
+  state = {
+    ...state,
+    editorContent: typeof draft.markdown === "string" ? draft.markdown : "",
+    editorTitle: typeof draft.title === "string" ? draft.title : "",
+  };
+  renderEditor(false);
+}
+
+function renderEditor(force) {
+  const title = byId("draft-title");
+  const editor = byId("draft-editor");
+  const context = byId("editor-context");
+  const chatContext = byId("chat-context");
+  if (title && (force || document.activeElement !== title)) title.value = state.editorTitle;
+  if (editor && (force || document.activeElement !== editor)) editor.value = state.editorContent;
+  const label = state.selectedDraftId ? `改稿：${state.editorTitle || "未命名"}` : "";
+  if (context) context.textContent = state.selectedDraftId ? label : "未选择草稿";
+  if (chatContext) chatContext.textContent = state.selectedDraftId ? label : "对话";
+  syncEditorButtons();
+}
+
+function syncEditorButtons() {
+  const selected = state.selectedDraftId !== null;
+  const save = byId("btn-editor-save");
+  const undo = byId("btn-editor-undo");
+  const redo = byId("btn-editor-redo");
+  if (save) save.disabled = !selected;
+  if (undo) undo.disabled = !selected || !editorCanUndo;
+  if (redo) redo.disabled = !selected || !editorCanRedo;
+}
+
+function editorValues() {
+  const titleNode = byId("draft-title");
+  const editorNode = byId("draft-editor");
+  return {
+    title: titleNode && typeof titleNode.value === "string" ? titleNode.value : state.editorTitle,
+    markdown: editorNode && typeof editorNode.value === "string" ? editorNode.value : state.editorContent,
+  };
+}
+
+function applyEditorResult(result) {
+  state = markEditorSaved(state, result);
+  editorCanUndo = Boolean(result.canUndo);
+  editorCanRedo = Boolean(result.canRedo);
+  renderEditor(true);
+}
+
+async function submitEditorAction(action, extra = {}) {
+  if (!state.selectedDraftId) return;
+  try {
+    const result = await call("studio:edit", {
+      draftId: state.selectedDraftId,
+      action,
+      ...extra,
+    });
+    applyEditorResult(result);
+    setStatus("editor-status", "已保存。", "ok");
+    await refreshSnapshot();
+    return result;
+  } catch (error) {
+    setStatus("editor-status", errorText(error), "error");
+    return null;
   }
+}
+
+function wireEditor() {
+  const editor = byId("draft-editor");
+  const title = byId("draft-title");
+  const save = byId("btn-editor-save");
+  const undo = byId("btn-editor-undo");
+  const redo = byId("btn-editor-redo");
+  const close = byId("btn-editor-close");
+  if (editor) {
+    editor.addEventListener("input", () => {
+      state = setEditorContent(state, editor.value, title ? title.value : undefined);
+      setStatus("editor-status", "未保存", "warn");
+    });
+  }
+  if (title) {
+    title.addEventListener("input", () => {
+      state = setEditorContent(state, state.editorContent, title.value);
+      setStatus("editor-status", "未保存", "warn");
+    });
+  }
+  if (save) {
+    save.addEventListener("click", () => {
+      const values = editorValues();
+      void submitEditorAction("save", values);
+    });
+  }
+  if (undo) undo.addEventListener("click", () => void submitEditorAction("undo"));
+  if (redo) redo.addEventListener("click", () => void submitEditorAction("redo"));
+  if (close) {
+    close.addEventListener("click", () => {
+      state = clearDraftSelection(state);
+      editorCanUndo = false;
+      editorCanRedo = false;
+      renderEditor(true);
+      setStatus("editor-status", "", "");
+    });
+  }
+  syncEditorButtons();
 }
 
 function renderSchedule() {
@@ -307,6 +444,27 @@ async function submitChat(event) {
   input.value = "";
   state = appendChatMessage(state, { role: "user", text });
   appendBubble("user", text);
+
+  if (state.selectedDraftId) {
+    try {
+      const result = await call("studio:edit", {
+        draftId: state.selectedDraftId,
+        action: "rewrite",
+        message: text,
+      });
+      state = applyStudioEditResult(state, result);
+      editorCanUndo = result.canUndo;
+      editorCanRedo = result.canRedo;
+      renderEditor(true);
+      setStatus("editor-status", "改稿已应用并保存。", "ok");
+      appendBubble("assistant", "已根据你的要求改写草稿。");
+      await refreshSnapshot();
+    } catch (error) {
+      appendBubble("assistant", errorText(error));
+    }
+    return;
+  }
+
   try {
     await call("subagents:start", { type: "chat-reply", input: { message: text } });
     await refreshSnapshot();
@@ -405,6 +563,130 @@ async function importDraft(event) {
   } catch (error) {
     setStatus("mcp-status", errorText(error), "error");
   }
+}
+
+// --- studio: cards, WeChat, guardrail, draft-first push -----------------------
+
+function selectedTheme() {
+  const node = byId("card-theme");
+  return node && typeof node.value === "string" ? node.value : "apple";
+}
+
+function selectedPlatform(id) {
+  const node = byId(id);
+  return node && typeof node.value === "string" ? node.value : "wechat-mp";
+}
+
+async function renderCardPreview() {
+  const values = editorValues();
+  if (values.markdown.trim().length === 0) {
+    setStatus("card-status", "请先选择草稿或输入正文。", "error");
+    return;
+  }
+  try {
+    const result = await call("studio:render-card", {
+      markdown: values.markdown,
+      title: values.title,
+      theme: selectedTheme(),
+    });
+    const preview = byId("card-preview");
+    if (preview) preview.replaceChildren(...renderCardPages(document, result.pages).children);
+    const suffix = result.captured ? "已生成 PNG" : "PNG 需桌面运行";
+    setStatus("card-status", `共 ${result.pages.length} 页，${suffix}。`, result.captured ? "ok" : "");
+  } catch (error) {
+    setStatus("card-status", errorText(error), "error");
+  }
+}
+
+async function renderWechatSource() {
+  const values = editorValues();
+  if (values.markdown.trim().length === 0) {
+    setStatus("wechat-status", "请先选择草稿或输入正文。", "error");
+    return;
+  }
+  try {
+    const result = await call("studio:wechat-theme", {
+      markdown: values.markdown,
+      title: values.title,
+      theme: selectedTheme(),
+    });
+    const output = byId("wechat-output");
+    if (output) output.value = result.html;
+    setStatus("wechat-status", "已生成公众号 HTML。", "ok");
+  } catch (error) {
+    setStatus("wechat-status", errorText(error), "error");
+  }
+}
+
+async function copyWechatSource() {
+  const output = byId("wechat-output");
+  const text = output && typeof output.value === "string" ? output.value : "";
+  if (text.length === 0) {
+    setStatus("wechat-status", "请先生成公众号 HTML。", "error");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    setStatus("wechat-status", "已复制到剪贴板。", "ok");
+  } catch (error) {
+    setStatus("wechat-status", "复制失败，请手动选择源码复制。", "error");
+  }
+}
+
+async function runGuardrailPreview() {
+  const values = editorValues();
+  try {
+    const report = await call("studio:guardrail", {
+      markdown: values.markdown,
+      title: values.title,
+      platform: selectedPlatform("guardrail-platform"),
+    });
+    const target = byId("guardrail-report");
+    if (target) {
+      target.replaceChildren(...renderGuardrailReport(document, report).children);
+    }
+    setStatus(
+      "guardrail-summary",
+      `阻断 ${report.counts.block} 项，提醒 ${report.counts.warn} 项。`,
+      report.ok ? "ok" : "error",
+    );
+  } catch (error) {
+    setStatus("guardrail-summary", errorText(error), "error");
+  }
+}
+
+async function pushToDrafts() {
+  if (!state.selectedDraftId) {
+    setStatus("push-status", "请先选择草稿。", "error");
+    return;
+  }
+  if (state.editorDirty) {
+    setStatus("push-status", "请先保存草稿。", "error");
+    return;
+  }
+  try {
+    await call("studio:push-drafts", {
+      draftId: state.selectedDraftId,
+      platform: selectedPlatform("push-platform"),
+    });
+    setStatus("push-status", "已推入草稿箱（未发布）。", "ok");
+    await refreshSnapshot();
+  } catch (error) {
+    setStatus("push-status", errorText(error), "error");
+  }
+}
+
+function wireStudio() {
+  const card = byId("btn-render-card");
+  const wechat = byId("btn-render-wechat");
+  const copy = byId("btn-copy-wechat");
+  const guardrail = byId("btn-guardrail");
+  const push = byId("btn-push-drafts");
+  if (card) card.addEventListener("click", () => void renderCardPreview());
+  if (wechat) wechat.addEventListener("click", () => void renderWechatSource());
+  if (copy) copy.addEventListener("click", () => void copyWechatSource());
+  if (guardrail) guardrail.addEventListener("click", () => void runGuardrailPreview());
+  if (push) push.addEventListener("click", () => void pushToDrafts());
 }
 
 // --- accounts ----------------------------------------------------------------
@@ -687,9 +969,12 @@ async function init() {
   wireSubagents();
   wireMcpImport();
   wireAccounts();
+  wireEditor();
+  wireStudio();
   renderTabs();
   syncSubagentVisibility();
   syncStyleVisibility();
+  renderEditor(true);
 
   await loadSnapshot();
   await Promise.all([loadPlatforms(), loadBilling(), loadLlmConfig(), loadApiKeys()]);

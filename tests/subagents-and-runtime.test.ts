@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import fsp from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import {
   SubagentCoordinator,
@@ -8,7 +11,14 @@ import {
   MediaDeskRuntime,
   MediaDeskRuntimeError,
 } from "../packages/core/src/facade/media-desk-runtime.ts";
-import { MemoryStorageDriver } from "../packages/core/src/storage/storage-driver.ts";
+import {
+  FileStorageDriver,
+  MemoryStorageDriver,
+} from "../packages/core/src/storage/storage-driver.ts";
+import type {
+  DraftPushInput,
+  DraftPushTransport,
+} from "../packages/core/src/studio/draft-first.ts";
 import { LocalCredentialVault } from "../packages/core/src/vault/credential-vault.ts";
 import type {
   McpContentSource,
@@ -267,5 +277,125 @@ test("runtime reports unconfigured capabilities and missing drafts", async () =>
     assert.equal(error.code, "draft_not_found");
     return true;
   });
+  await runtime.close();
+});
+
+// --- Slice 3: draft editing & Draft-First push --------------------------------
+
+async function makeDraftRuntime(options: {
+  dir?: string;
+  transport?: DraftPushTransport;
+  now?: () => Date;
+} = {}): Promise<{ runtime: MediaDeskRuntime; dir: string; storage: FileStorageDriver }> {
+  const dir = options.dir ?? (await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-drafts-")));
+  const storage = new FileStorageDriver({ rootDir: dir });
+  const source = fakeMcp({
+    id: "notion:page-1",
+    serverId: "notion",
+    source: "notion",
+    sourceDocumentId: "page-1",
+    title: "Imported",
+    markdown: "# Imported",
+    fetchedAt: NOW.toISOString(),
+  });
+  const runtime = new MediaDeskRuntime({
+    storage,
+    vault: new LocalCredentialVault("runtime-passphrase"),
+    mcp: source,
+    now: options.now ?? (() => NOW),
+    draftTransport: options.transport,
+  });
+  return { runtime, dir, storage };
+}
+
+test("getDraft and saveDraft update persisted drafts with a fresh updatedAt", async () => {
+  let now = new Date("2026-12-06T12:00:00.000Z");
+  const { runtime, dir } = await makeDraftRuntime({ now: () => now });
+  const draft = await runtime.importMcpDraft({ serverId: "notion", documentId: "page-1" });
+  assert.equal((await runtime.getDraft(draft.id)).title, "Imported");
+
+  now = new Date("2026-12-06T13:00:00.000Z");
+  const saved = await runtime.saveDraft(draft.id, { title: "新标题", markdown: "# 新正文" });
+  assert.equal(saved.title, "新标题");
+  assert.equal(saved.markdown, "# 新正文");
+  assert.equal(saved.updatedAt, now.toISOString());
+
+  const partial = await runtime.saveDraft(draft.id, { markdown: "# 只改正文" });
+  assert.equal(partial.title, "新标题");
+  assert.equal(partial.markdown, "# 只改正文");
+
+  const reopened = new FileStorageDriver({ rootDir: dir });
+  const reread = (await reopened.readJson<Array<Record<string, unknown>>>("runtime/drafts.json"))!;
+  assert.equal(reread[0]!.title, "新标题");
+
+  await assert.rejects(runtime.getDraft("draft_missing"), (error: unknown) => {
+    assert.ok(error instanceof MediaDeskRuntimeError);
+    assert.equal(error.code, "draft_not_found");
+    return true;
+  });
+  await runtime.close();
+});
+
+test("pushDraftToDrafts pushes once, records drafts mode, and survives a reopen", async () => {
+  const calls: DraftPushInput[] = [];
+  const transport: DraftPushTransport = {
+    async pushToDraftBox(input) {
+      calls.push(input);
+      return { remoteDraftId: "remote-1", url: "https://drafts.example/1" };
+    },
+  };
+  const { runtime, dir } = await makeDraftRuntime({ transport });
+  const draft = await runtime.importMcpDraft({ serverId: "notion", documentId: "page-1" });
+
+  const pushed = await runtime.pushDraftToDrafts(draft.id, "xiaohongshu");
+  assert.equal(pushed.status, "pushed");
+  assert.equal(pushed.pushMode, "drafts");
+  assert.equal(pushed.platform, "xiaohongshu");
+  assert.equal(pushed.remoteDraftId, "remote-1");
+  assert.equal(pushed.url, "https://drafts.example/1");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.platform, "xiaohongshu");
+  assert.equal(calls[0]!.draftId, draft.id);
+
+  const reopenedRuntime = new MediaDeskRuntime({ storage: new FileStorageDriver({ rootDir: dir }) });
+  const reread = await reopenedRuntime.getDraft(draft.id);
+  assert.equal(reread.status, "pushed");
+  assert.equal(reread.pushMode, "drafts");
+  assert.equal(reread.platform, "xiaohongshu");
+  await reopenedRuntime.close();
+  await runtime.close();
+});
+
+test("pushDraftToDrafts maps missing transport, unknown platform, and missing draft", async () => {
+  const { runtime } = await makeDraftRuntime();
+  const draft = await runtime.importMcpDraft({ serverId: "notion", documentId: "page-1" });
+
+  await assert.rejects(runtime.pushDraftToDrafts(draft.id, "douyin"), (error: unknown) => {
+    assert.ok(error instanceof Error);
+    assert.equal((error as { code?: string }).code, "push_not_configured");
+    return true;
+  });
+  await assert.rejects(
+    runtime.pushDraftToDrafts(draft.id, "myspace" as "douyin"),
+    (error: unknown) => {
+      assert.equal((error as { code?: string }).code, "unsupported_platform");
+      return true;
+    },
+  );
+  await assert.rejects(runtime.pushDraftToDrafts("draft_missing", "douyin"), (error: unknown) => {
+    assert.ok(error instanceof MediaDeskRuntimeError);
+    assert.equal(error.code, "draft_not_found");
+    return true;
+  });
+  await runtime.close();
+});
+
+test("legacy pushDraft keeps local-only semantics without pushMode", async () => {
+  const { runtime } = await makeDraftRuntime();
+  const draft = await runtime.importMcpDraft({ serverId: "notion", documentId: "page-1" });
+  const pushed = await runtime.pushDraft(draft.id);
+  assert.equal(pushed.status, "pushed");
+  assert.equal(pushed.pushMode, undefined);
+  assert.equal(pushed.platform, undefined);
   await runtime.close();
 });

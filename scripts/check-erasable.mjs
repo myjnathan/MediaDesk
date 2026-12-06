@@ -80,6 +80,27 @@ if (!fs.existsSync(designTokensFile)) {
   process.exit(1);
 }
 const tokens = fs.readFileSync(designTokensFile, "utf8");
+const studioFiles = [];
+walk(path.join("packages", "core", "src", "studio"), [".ts"], studioFiles);
+for (const file of studioFiles) {
+  const content = fs.readFileSync(file, "utf8");
+  if (ORANGE_REGEX.test(content)) {
+    console.error(`Design token violation in ${file}: banned orange color detected.`);
+    process.exit(1);
+  }
+  if (RAW_COLOR_REGEX.test(content)) {
+    console.error(
+      `Design token violation in ${file}: raw hex color detected; studio colors must come from design-tokens.css.`,
+    );
+    process.exit(1);
+  }
+  if (FUNCTIONAL_COLOR_REGEX.test(content)) {
+    console.error(
+      `Design token violation in ${file}: raw rgb()/hsl() color detected; studio colors must come from design-tokens.css.`,
+    );
+    process.exit(1);
+  }
+}
 for (const token of [
   "--brand-blue",
   "--brand-blue-strong",
@@ -95,5 +116,28 @@ for (const token of [
     process.exit(1);
   }
 }
+for (const token of [
+  "--studio-bg",
+  "--studio-fg",
+  "--studio-muted",
+  "--studio-accent",
+  "--studio-rule",
+  "--studio-quote-bg",
+  "--studio-code-bg",
+  "--studio-title",
+]) {
+  if (!new RegExp(`${token}\\s*:`).test(tokens)) {
+    console.error(`Design token violation: ${designTokensFile} is missing ${token}.`);
+    process.exit(1);
+  }
+}
+for (const theme of ["apple", "paper", "ink"]) {
+  if (!new RegExp(`\\.studio-theme-${theme}\\s*\\{`).test(tokens)) {
+    console.error(`Design token violation: ${designTokensFile} is missing .studio-theme-${theme}.`);
+    process.exit(1);
+  }
+}
 
-console.log(`Checked ${tsFiles.length} TypeScript files and ${rendererFiles.length} renderer files with boundary + Anti-Slop rules.`);
+console.log(
+  `Checked ${tsFiles.length} TypeScript files, ${studioFiles.length} studio files, and ${rendererFiles.length} renderer files with boundary + Anti-Slop rules.`,
+);

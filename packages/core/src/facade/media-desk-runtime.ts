@@ -18,6 +18,11 @@ import {
   SubagentCoordinator,
   type SubagentRecord,
 } from "../subagents/subagent-coordinator.ts";
+import {
+  pushToDrafts,
+  type DraftPushTransport,
+  type DraftTargetPlatform,
+} from "../studio/draft-first.ts";
 
 const BRIEFINGS_KEY = "runtime/briefings.json";
 const DRAFTS_KEY = "runtime/drafts.json";
@@ -41,6 +46,9 @@ export interface DraftRecord extends RemoteDraft {
   importedAt: string;
   url?: string;
   pushedAt?: string;
+  platform?: DraftTargetPlatform;
+  pushMode?: "drafts";
+  remoteDraftId?: string;
 }
 
 export interface SnapshotRecord extends RemotePlatformSnapshot {
@@ -58,6 +66,7 @@ export interface MediaDeskRuntimeOptions {
   now?: () => Date;
   generateBriefing?: () => Promise<Omit<RemoteBriefing, "id">>;
   syncPlatforms?: (platforms?: string[]) => Promise<RemotePlatformSnapshot[]>;
+  draftTransport?: DraftPushTransport;
 }
 
 export class MediaDeskRuntime {
@@ -68,6 +77,7 @@ export class MediaDeskRuntime {
   readonly #now: () => Date;
   readonly #generateBriefing: MediaDeskRuntimeOptions["generateBriefing"];
   readonly #syncPlatforms: MediaDeskRuntimeOptions["syncPlatforms"];
+  readonly #draftTransport: DraftPushTransport | undefined;
   readonly #writes = new Set<Promise<void>>();
 
   constructor(options: MediaDeskRuntimeOptions = {}) {
@@ -77,6 +87,7 @@ export class MediaDeskRuntime {
     this.#now = options.now ?? (() => new Date());
     this.#generateBriefing = options.generateBriefing;
     this.#syncPlatforms = options.syncPlatforms;
+    this.#draftTransport = options.draftTransport;
     this.subagents = new SubagentCoordinator({ now: this.#now });
   }
 
@@ -180,6 +191,79 @@ export class MediaDeskRuntime {
       updatedAt,
       pushedAt: updatedAt,
     };
+    drafts[index] = updated;
+    await this.#storage.writeJson(DRAFTS_KEY, drafts);
+    return updated;
+  }
+
+  async getDraft(draftId: string): Promise<DraftRecord> {
+    const drafts = await this.listDrafts();
+    const draft = drafts.find((item) => item.id === draftId);
+    if (!draft) {
+      throw new MediaDeskRuntimeError(
+        "draft_not_found",
+        `draft ${draftId} does not exist`,
+      );
+    }
+    return draft;
+  }
+
+  async saveDraft(
+    draftId: string,
+    patch: { title?: string; markdown?: string },
+  ): Promise<DraftRecord> {
+    const drafts = await this.listDrafts();
+    const index = drafts.findIndex((draft) => draft.id === draftId);
+    if (index < 0) {
+      throw new MediaDeskRuntimeError(
+        "draft_not_found",
+        `draft ${draftId} does not exist`,
+      );
+    }
+    const updated: DraftRecord = {
+      ...drafts[index],
+      updatedAt: this.#now().toISOString(),
+    };
+    if (patch.title !== undefined) updated.title = patch.title;
+    if (patch.markdown !== undefined) updated.markdown = patch.markdown;
+    drafts[index] = updated;
+    await this.#storage.writeJson(DRAFTS_KEY, drafts);
+    return updated;
+  }
+
+  async pushDraftToDrafts(
+    draftId: string,
+    platform: DraftTargetPlatform,
+  ): Promise<DraftRecord> {
+    const drafts = await this.listDrafts();
+    const index = drafts.findIndex((draft) => draft.id === draftId);
+    if (index < 0) {
+      throw new MediaDeskRuntimeError(
+        "draft_not_found",
+        `draft ${draftId} does not exist`,
+      );
+    }
+    const draft = drafts[index]!;
+    const pushed = await pushToDrafts(
+      {
+        platform,
+        draftId,
+        title: draft.title,
+        markdown: draft.markdown,
+      },
+      this.#draftTransport,
+    );
+    const updatedAt = this.#now().toISOString();
+    const updated: DraftRecord = {
+      ...draft,
+      status: "pushed",
+      pushMode: "drafts",
+      platform: pushed.platform,
+      updatedAt,
+      pushedAt: updatedAt,
+    };
+    if (pushed.remoteDraftId !== undefined) updated.remoteDraftId = pushed.remoteDraftId;
+    if (pushed.url !== undefined) updated.url = pushed.url;
     drafts[index] = updated;
     await this.#storage.writeJson(DRAFTS_KEY, drafts);
     return updated;

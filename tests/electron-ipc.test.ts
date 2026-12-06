@@ -9,7 +9,7 @@ import type { AccountMetricSnapshot, PlatformId } from "../apps/desktop/src/adap
 import { SUPPORTED_PLATFORMS } from "../apps/desktop/src/adapters/platforms.ts";
 import { ApiKeyStore } from "../apps/desktop/src/api-server/local-api.ts";
 import { QuotaLedger } from "../apps/desktop/src/billing/quota-ledger.ts";
-import type { LlmClient } from "../apps/desktop/src/core/briefing-engine.ts";
+import type { BriefingByokConfig, LlmClient } from "../apps/desktop/src/core/briefing-engine.ts";
 import { BriefingEngine } from "../apps/desktop/src/core/briefing-engine.ts";
 import { SnapshotStore } from "../apps/desktop/src/core/snapshot-store.ts";
 import type { LicenseClaims } from "../apps/license-server/src/server.ts";
@@ -28,10 +28,25 @@ import {
 } from "../apps/desktop/src/main/index.ts";
 import type {
   IpcResult,
+  StudioAction,
+  StudioCardRenderRequest,
+  StudioCardRenderResponse,
+  StudioEditRequest,
+  StudioEditResponse,
+  StudioGuardrailRequest,
+  StudioGuardrailResponse,
+  StudioPushRequest,
+  StudioPushResponse,
+  StudioWechatRenderRequest,
+  StudioWechatRenderResponse,
   WorkspaceDraft,
   WorkspaceSnapshot,
 } from "../apps/desktop/src/shared/ipc-contract.ts";
-import { IPC_CHANNELS, isIpcChannel } from "../apps/desktop/src/shared/ipc-contract.ts";
+import {
+  IPC_CHANNELS,
+  IPC_ERROR_CODES,
+  isIpcChannel,
+} from "../apps/desktop/src/shared/ipc-contract.ts";
 import type { RemoteSubagent } from "../packages/core/src/contracts/remote-api.ts";
 import { MediaDeskRuntime } from "../packages/core/src/facade/media-desk-runtime.ts";
 import type { McpClientManager } from "../packages/core/src/mcp-client/manager.ts";
@@ -42,6 +57,14 @@ import type {
   McpServerSummary,
 } from "../packages/core/src/mcp-client/index.ts";
 import { FileStorageDriver } from "../packages/core/src/storage/storage-driver.ts";
+import type { DraftPushInput, DraftPushTransport } from "../packages/core/src/studio/draft-first.ts";
+import type { GuardrailReport } from "../packages/core/src/studio/guardrail.ts";
+import { registerGuardrailSubagent } from "../apps/desktop/src/main/studio.ts";
+import {
+  createElectronCardCapture,
+  renderCardPagesToPng,
+} from "../apps/desktop/src/main/card-capture.ts";
+import { buildCardPages } from "../packages/core/src/studio/card-renderer.ts";
 import { createPreloadApi, installPreloadBridge } from "../apps/desktop/src/preload/index.ts";
 
 type Handler = (payload: unknown) => Promise<IpcResult<unknown>>;
@@ -118,7 +141,7 @@ const RENDERER_DIR = path.join(REPO_ROOT, "apps/desktop/src/renderer");
 
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 18 documented channels", () => {
+test("IPC contract covers exactly the 23 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -138,13 +161,525 @@ test("IPC contract covers exactly the 18 documented channels", () => {
     "subagents:cancel",
     "mcp:import-draft",
     "style:save",
+    "studio:edit",
+    "studio:render-card",
+    "studio:wechat-theme",
+    "studio:guardrail",
+    "studio:push-drafts",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
+  assert.equal(IPC_CHANNELS.length, 23);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
-  for (const channel of ["workspace:snapshot", "subagents:start", "subagents:cancel", "mcp:import-draft", "style:save"]) {
+  for (const channel of IPC_CHANNELS) {
     assert.equal(isIpcChannel(channel), true);
   }
+});
+
+test("IPC error codes cover exactly the 21 documented codes", () => {
+  const expected = [
+    "UNKNOWN_CHANNEL",
+    "INVALID_PAYLOAD",
+    "INTERNAL_ERROR",
+    "PRO_PLAN_REQUIRED",
+    "QUOTA_EXCEEDED",
+    "REQUEST_CONFLICT",
+    "SYNC_FAILED",
+    "VAULT_MISSING_COOKIE",
+    "MISSING_API_KEY",
+    "INVALID_LLM_CONFIG",
+    "BRIEFING_FAILED",
+    "INVALID_LICENSE",
+    "LICENSE_NOT_CONFIGURED",
+    "UNKNOWN_SUBAGENT",
+    "MCP_NOT_CONFIGURED",
+    "MCP_IMPORT_FAILED",
+    "DRAFT_NOT_FOUND",
+    "PUSH_NOT_CONFIGURED",
+    "RENDER_FAILED",
+    "EDIT_FAILED",
+    "GUARDRAIL_BLOCKED",
+  ];
+  assert.equal(IPC_ERROR_CODES.length, 21);
+  assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
+  assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
+});
+
+test("studio request/response shapes are declared for all five channels", () => {
+  const edit: StudioEditResponse = {
+    draftId: "draft_1",
+    content: "# hi",
+    title: "标题",
+    canUndo: true,
+    canRedo: false,
+  };
+  const card: StudioCardRenderResponse = {
+    theme: "apple",
+    captured: false,
+    pages: [{ index: 0, width: 1080, height: 1440, html: "<html></html>" }],
+  };
+  const wechat: StudioWechatRenderResponse = { theme: "paper", html: "<h1>x</h1>" };
+  const guardrail: StudioGuardrailResponse = {
+    platform: "douyin",
+    ok: true,
+    findings: [],
+    counts: { block: 0, warn: 0 },
+  };
+  const push: StudioPushResponse = {
+    draftId: "draft_1",
+    platform: "xiaohongshu",
+    mode: "drafts",
+    autoPublish: false,
+  };
+  const action: StudioAction = "rewrite";
+  assert.equal(edit.canUndo, true);
+  assert.equal(card.pages[0]!.width * 4, card.pages[0]!.height * 3);
+  assert.equal(wechat.theme, "paper");
+  assert.equal(guardrail.ok, true);
+  assert.equal(push.autoPublish, false);
+  assert.equal(action, "rewrite");
+
+  const editRequest: StudioEditRequest = {
+    draftId: "draft_1",
+    action: "rewrite",
+    message: "更简洁",
+    selection: "选段",
+  };
+  const cardRequest: StudioCardRenderRequest = { markdown: "# hi", theme: "apple" };
+  const wechatRequest: StudioWechatRenderRequest = { markdown: "# hi", theme: "paper" };
+  const guardrailRequest: StudioGuardrailRequest = {
+    markdown: "# hi",
+    platform: "xiaohongshu",
+    cardPages: [{ width: 1080, height: 1440 }],
+  };
+  const pushRequest: StudioPushRequest = {
+    draftId: "draft_1",
+    platform: "douyin",
+    cardPages: [{ width: 1080, height: 1440 }],
+  };
+  assert.equal(editRequest.action, "rewrite");
+  assert.equal(cardRequest.theme, "apple");
+  assert.equal(wechatRequest.markdown, "# hi");
+  assert.equal(guardrailRequest.platform, "xiaohongshu");
+  assert.deepEqual(pushRequest.cardPages, [{ width: 1080, height: 1440 }]);
+});
+
+// --- Task 8: studio IPC handlers, guardrail subagent, push gate ----------------
+
+const STUDIO_TOKENS_FIXTURE = `
+:root {
+  --studio-bg: #ffffff;
+  --studio-fg: #1d1d1f;
+  --studio-muted: #6e6e73;
+  --studio-accent: #007aff;
+  --studio-rule: #d2d2d7;
+  --studio-quote-bg: #f5f5f7;
+  --studio-code-bg: #f5f5f7;
+  --studio-title: #1d1d1f;
+}
+.studio-theme-apple { --studio-bg: #ffffff; }
+.studio-theme-paper { --studio-bg: #fbf7ef; }
+.studio-theme-ink { --studio-bg: #14161a; --studio-fg: #f5f5f7; }
+`;
+
+interface StudioHarness {
+  deps: DesktopIpcDependencies;
+  runtime: MediaDeskRuntime;
+  storage: FileStorageDriver;
+  vault: LocalCredentialVault;
+  handlers: IpcHandlers;
+  draftId: string;
+  pushes: DraftPushInput[];
+  prompts: { prompt: string; config: BriefingByokConfig }[];
+}
+
+interface StudioHarnessOptions {
+  withApiKey?: boolean;
+  withTransport?: boolean;
+  llmClient?: LlmClient;
+  captureCardHtml?: (
+    html: string,
+    page: { index: number; width: number; height: number },
+  ) => Promise<string>;
+  draftMarkdown?: string;
+  draftTitle?: string;
+  styleMarkdown?: string;
+}
+
+async function makeStudioHarness(options: StudioHarnessOptions = {}): Promise<StudioHarness> {
+  const base = await makeHarness({ quota: 7 });
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-studio-"));
+  const storage = new FileStorageDriver({ rootDir: dir });
+  const rendererDir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-renderer-"));
+  await fsp.writeFile(path.join(rendererDir, "design-tokens.css"), STUDIO_TOKENS_FIXTURE, "utf8");
+  if (options.styleMarkdown !== undefined) {
+    await storage.writeText("style/STYLE.md", options.styleMarkdown);
+  }
+  if (options.withApiKey !== false) {
+    base.vault.setSecret("llm:apiKey", "sk-test-secret");
+    base.vault.setSecret(
+      "llm:config",
+      JSON.stringify({
+        model: "gpt-studio",
+        baseUrl: "https://api.example.com/v1",
+        temperature: 0.2,
+      }),
+    );
+  }
+
+  const pushes: DraftPushInput[] = [];
+  const transport: DraftPushTransport | undefined =
+    options.withTransport === false
+      ? undefined
+      : {
+          pushToDraftBox: async (input) => {
+            pushes.push(input);
+            return { remoteDraftId: "remote-1", url: "https://drafts.example.com/remote-1" };
+          },
+        };
+
+  const prompts: { prompt: string; config: BriefingByokConfig }[] = [];
+  const llmClient: LlmClient = options.llmClient ?? {
+    complete: async (prompt, config) => {
+      prompts.push({ prompt, config });
+      return "  改写后的正文  ";
+    },
+  };
+
+  const source: McpContentSource = {
+    listServers: () => [],
+    async fetchDocumentAsDraft(input: McpDraftRequest): Promise<McpDraft> {
+      return {
+        id: `fixture:${input.documentId}`,
+        serverId: input.serverId,
+        source: "notion",
+        sourceDocumentId: input.documentId,
+        title: options.draftTitle ?? "原始标题",
+        markdown: options.draftMarkdown ?? "# 原始标题\n\n原始正文",
+        fetchedAt: "2026-12-06T00:00:00.000Z",
+      };
+    },
+  };
+
+  const runtime = new MediaDeskRuntime({
+    storage,
+    mcp: source,
+    now: () => new Date("2026-12-06T00:00:00.000Z"),
+    draftTransport: transport,
+  });
+  registerGuardrailSubagent(runtime);
+  const draft = await runtime.importMcpDraft({ serverId: "fixture", documentId: "page-1" });
+
+  const deps: DesktopIpcDependencies = {
+    ...base.deps,
+    runtime,
+    storage,
+    mcp: source as unknown as McpClientManager,
+    llmClient,
+    rendererDir,
+  };
+  if (options.captureCardHtml) deps.captureCardHtml = options.captureCardHtml;
+
+  return {
+    deps,
+    runtime,
+    storage,
+    vault: base.vault,
+    handlers: createIpcHandlers(deps),
+    draftId: draft.id,
+    pushes,
+    prompts,
+  };
+}
+
+test("studio:edit rewrite injects STYLE.md and the draft prompt into the LLM", async () => {
+  const harness = await makeStudioHarness({ styleMarkdown: "语气：克制、少形容词。" });
+  const result = expectOk<StudioEditResponse>(
+    await harness.handlers["studio:edit"]({
+      draftId: harness.draftId,
+      action: "rewrite",
+      message: "更简洁",
+      selection: "原始正文",
+    }),
+  );
+
+  assert.equal(result.draftId, harness.draftId);
+  assert.equal(result.content, "改写后的正文");
+  assert.equal(result.canUndo, true);
+  assert.equal(result.canRedo, false);
+
+  assert.equal(harness.prompts.length, 1);
+  const { prompt, config } = harness.prompts[0]!;
+  assert.ok(prompt.includes("【个人风格】"));
+  assert.ok(prompt.includes("语气：克制、少形容词。"));
+  assert.ok(prompt.includes("【当前草稿】"));
+  assert.ok(prompt.includes("原始正文"));
+  assert.ok(prompt.includes("【选段】"));
+  assert.ok(prompt.includes("【修改要求】\n更简洁"));
+  assert.ok(prompt.indexOf("【个人风格】") < prompt.indexOf("【当前草稿】"));
+  assert.ok(prompt.indexOf("【当前草稿】") < prompt.indexOf("【选段】"));
+  assert.equal(config.apiKey, "sk-test-secret");
+  assert.equal(config.model, "gpt-studio");
+  assert.ok(!JSON.stringify(result).includes("sk-test-secret"));
+
+  assert.equal((await harness.runtime.getDraft(harness.draftId)).markdown, "改写后的正文");
+});
+
+test("studio:edit save, undo and redo persist editor history per draft", async () => {
+  const harness = await makeStudioHarness();
+  const saved = expectOk<StudioEditResponse>(
+    await harness.handlers["studio:edit"]({
+      draftId: harness.draftId,
+      action: "save",
+      title: "改后标题",
+      markdown: "# 改后标题\n\n新正文",
+    }),
+  );
+  assert.equal(saved.content, "# 改后标题\n\n新正文");
+  assert.equal(saved.title, "改后标题");
+  assert.equal(saved.canUndo, true);
+  assert.equal(saved.canRedo, false);
+
+  const undone = expectOk<StudioEditResponse>(
+    await harness.handlers["studio:edit"]({ draftId: harness.draftId, action: "undo" }),
+  );
+  assert.equal(undone.content, "# 原始标题\n\n原始正文");
+  assert.equal(undone.canUndo, false);
+  assert.equal(undone.canRedo, true);
+  assert.equal((await harness.runtime.getDraft(harness.draftId)).markdown, "# 原始标题\n\n原始正文");
+
+  const redone = expectOk<StudioEditResponse>(
+    await harness.handlers["studio:edit"]({ draftId: harness.draftId, action: "redo" }),
+  );
+  assert.equal(redone.content, "# 改后标题\n\n新正文");
+  assert.equal(redone.canUndo, true);
+  assert.equal(redone.canRedo, false);
+
+  const fresh = await makeStudioHarness();
+  const freshUndo = expectOk<StudioEditResponse>(
+    await fresh.handlers["studio:edit"]({ draftId: fresh.draftId, action: "undo" }),
+  );
+  assert.equal(freshUndo.content, "# 原始标题\n\n原始正文");
+  assert.equal(freshUndo.canUndo, false);
+});
+
+test("studio:edit reports invalid payloads, missing drafts, missing keys and empty completions", async () => {
+  const harness = await makeStudioHarness();
+  assert.equal(
+    expectError(
+      await harness.handlers["studio:edit"]({ draftId: harness.draftId, action: "bogus" }),
+    ).code,
+    "INVALID_PAYLOAD",
+  );
+  assert.equal(
+    expectError(
+      await harness.handlers["studio:edit"]({
+        draftId: "missing",
+        action: "save",
+        markdown: "x",
+      }),
+    ).code,
+    "DRAFT_NOT_FOUND",
+  );
+
+  const noKey = await makeStudioHarness({ withApiKey: false });
+  assert.equal(
+    expectError(
+      await noKey.handlers["studio:edit"]({
+        draftId: noKey.draftId,
+        action: "rewrite",
+        message: "改",
+      }),
+    ).code,
+    "MISSING_API_KEY",
+  );
+
+  const empty = await makeStudioHarness({ llmClient: { complete: async () => "   " } });
+  assert.equal(
+    expectError(
+      await empty.handlers["studio:edit"]({
+        draftId: empty.draftId,
+        action: "rewrite",
+        message: "改",
+      }),
+    ).code,
+    "EDIT_FAILED",
+  );
+});
+
+test("studio:render-card builds 3:4 pages and captures PNGs when a capture is injected", async () => {
+  const seen: string[] = [];
+  const harness = await makeStudioHarness({
+    captureCardHtml: async (html) => {
+      seen.push(html);
+      return "data:image/png;base64,AAAA";
+    },
+  });
+  const result = expectOk<StudioCardRenderResponse>(
+    await harness.handlers["studio:render-card"]({ draftId: harness.draftId, theme: "apple" }),
+  );
+
+  assert.equal(result.theme, "apple");
+  assert.equal(result.captured, true);
+  assert.ok(result.pages.length >= 1);
+  for (const [index, page] of result.pages.entries()) {
+    assert.equal(page.index, index);
+    assert.equal(page.width, 1080);
+    assert.equal(page.height, 1440);
+    assert.equal(page.width * 4, page.height * 3);
+    assert.equal(page.pngDataUrl, "data:image/png;base64,AAAA");
+    assert.ok(page.html.includes("Content-Security-Policy"));
+    assert.ok(page.html.includes("var(--studio-"));
+    assert.ok(!page.html.includes("<script"));
+  }
+  assert.equal(seen.length, result.pages.length);
+
+  const bare = await makeStudioHarness();
+  const uncaptured = expectOk<StudioCardRenderResponse>(
+    await bare.handlers["studio:render-card"]({
+      markdown: "# 标题\n\n正文",
+      title: "标题",
+      theme: "ink",
+    }),
+  );
+  assert.equal(uncaptured.captured, false);
+  assert.ok(uncaptured.pages.every((page) => page.pngDataUrl === undefined));
+  assert.ok(uncaptured.pages[0]!.html.includes("studio-theme-ink"));
+
+  assert.equal(
+    expectError(
+      await bare.handlers["studio:render-card"]({
+        draftId: bare.draftId,
+        markdown: "x",
+        theme: "apple",
+      }),
+    ).code,
+    "INVALID_PAYLOAD",
+  );
+  assert.equal(
+    expectError(await bare.handlers["studio:render-card"]({ markdown: "x", theme: "neon" })).code,
+    "INVALID_PAYLOAD",
+  );
+  assert.equal(
+    expectError(
+      await bare.handlers["studio:render-card"]({ draftId: "missing", theme: "apple" }),
+    ).code,
+    "DRAFT_NOT_FOUND",
+  );
+});
+
+test("studio:wechat-theme renders semantic HTML with token colors", async () => {
+  const harness = await makeStudioHarness();
+  const result = expectOk<StudioWechatRenderResponse>(
+    await harness.handlers["studio:wechat-theme"]({
+      markdown: "# 标题\n\n**粗体**正文",
+      title: "标题",
+      theme: "paper",
+    }),
+  );
+  assert.equal(result.theme, "paper");
+  assert.ok(result.html.includes("<h1"));
+  assert.ok(result.html.includes("<strong>粗体</strong>"));
+  assert.ok(result.html.includes("style="));
+  assert.ok(!result.html.includes("<script"));
+  assert.equal(
+    expectError(await harness.handlers["studio:wechat-theme"]({ markdown: "x", theme: "bad" }))
+      .code,
+    "INVALID_PAYLOAD",
+  );
+});
+
+test("studio:guardrail matches the guardrail subagent report", async () => {
+  const harness = await makeStudioHarness();
+  const input = {
+    draftId: harness.draftId,
+    platform: "xiaohongshu",
+    title: "原始标题",
+    cardPages: [
+      { width: 1080, height: 1440 },
+      { width: 1000, height: 1000 },
+    ],
+  };
+  const ipc = expectOk<GuardrailReport>(await harness.handlers["studio:guardrail"](input));
+  assert.equal(ipc.platform, "xiaohongshu");
+  assert.equal(ipc.ok, false);
+  assert.ok(ipc.findings.some((finding) => finding.code === "CARD_ASPECT_RATIO"));
+
+  const started = expectOk<RemoteSubagent>(
+    await harness.handlers["subagents:start"]({ type: "guardrail", input }),
+  );
+  let record: RemoteSubagent | undefined;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const workspace = expectOk<WorkspaceSnapshot>(
+      await harness.handlers["workspace:snapshot"](undefined),
+    );
+    record = workspace.subagents.find((item) => item.id === started.id);
+    if (record && TERMINAL_SUBAGENT_STATES.has(record.state)) break;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.deepEqual(record?.result, ipc);
+
+  assert.equal(
+    expectError(await harness.handlers["studio:guardrail"]({ markdown: "x", platform: "weibo" }))
+      .code,
+    "INVALID_PAYLOAD",
+  );
+});
+
+test("studio:push-drafts enforces the guardrail before invoking the draft transport", async () => {
+  const dirty = await makeStudioHarness({
+    draftMarkdown: "# 标题\n\n加微信领取福利",
+  });
+  const blocked = expectError(
+    await dirty.handlers["studio:push-drafts"]({ draftId: dirty.draftId, platform: "douyin" }),
+  );
+  assert.equal(blocked.code, "GUARDRAIL_BLOCKED");
+  assert.equal(dirty.pushes.length, 0);
+
+  const harness = await makeStudioHarness();
+  const pushed = expectOk<StudioPushResponse>(
+    await harness.handlers["studio:push-drafts"]({
+      draftId: harness.draftId,
+      platform: "xiaohongshu",
+    }),
+  );
+  assert.equal(pushed.mode, "drafts");
+  assert.equal(pushed.autoPublish, false);
+  assert.equal(pushed.platform, "xiaohongshu");
+  assert.equal(pushed.remoteDraftId, "remote-1");
+  assert.equal(harness.pushes.length, 1);
+  assert.equal(harness.pushes[0]!.platform, "xiaohongshu");
+  assert.equal(harness.pushes[0]!.draftId, harness.draftId);
+  const persisted = await harness.runtime.getDraft(harness.draftId);
+  assert.equal(persisted.status, "pushed");
+  assert.equal(persisted.pushMode, "drafts");
+
+  assert.equal(
+    expectError(
+      await harness.handlers["studio:push-drafts"]({
+        draftId: "missing",
+        platform: "douyin",
+      }),
+    ).code,
+    "DRAFT_NOT_FOUND",
+  );
+  assert.equal(
+    expectError(
+      await harness.handlers["studio:push-drafts"]({
+        draftId: harness.draftId,
+        platform: "weibo",
+      }),
+    ).code,
+    "INVALID_PAYLOAD",
+  );
+
+  const off = await makeStudioHarness({ withTransport: false });
+  assert.equal(
+    expectError(
+      await off.handlers["studio:push-drafts"]({ draftId: off.draftId, platform: "douyin" }),
+    ).code,
+    "PUSH_NOT_CONFIGURED",
+  );
 });
 
 test("isIpcChannel accepts known channels and rejects unknown values", () => {
@@ -652,7 +1187,97 @@ test("launchDesktopApp creates a locked-down window and registers every channel"
   const listed = (await fake.handles.get("platforms:list")!(null, undefined)) as IpcResult<unknown>;
   const platforms = expectOk<Array<{ id: string }>>(listed);
   assert.equal(platforms.length, SUPPORTED_PLATFORMS.length);
+
+  assert.equal(typeof harness.deps.captureCardHtml, "function");
+  assert.equal(harness.deps.rendererDir, path.dirname(rendererPath));
 });
+
+function makeFakeOffscreenElectron() {
+  const windows: Array<{
+    options: Record<string, unknown>;
+    urls: string[];
+    captures: number;
+    destroyed: boolean;
+  }> = [];
+  class FakeOffscreenWindow {
+    readonly record: (typeof windows)[number];
+    readonly webContents: { capturePage(): Promise<{ toDataURL(): string }> };
+
+    constructor(options: Record<string, unknown>) {
+      this.record = { options, urls: [], captures: 0, destroyed: false };
+      windows.push(this.record);
+      this.webContents = {
+        capturePage: async () => {
+          this.record.captures += 1;
+          return {
+            toDataURL: () => `data:image/png;base64,page-${this.record.captures}`,
+          };
+        },
+      };
+    }
+
+    async loadURL(url: string): Promise<void> {
+      this.record.urls.push(url);
+    }
+
+    destroy(): void {
+      this.record.destroyed = true;
+    }
+  }
+  return { module: { BrowserWindow: FakeOffscreenWindow }, windows };
+}
+
+test("createElectronCardCapture uses a locked-down offscreen window per page", async () => {
+  const fake = makeFakeOffscreenElectron();
+  const capture = createElectronCardCapture(fake.module);
+
+  const dataUrl = await capture("<html>card</html>", { index: 0, width: 1080, height: 1440 });
+  assert.equal(dataUrl, "data:image/png;base64,page-1");
+
+  assert.equal(fake.windows.length, 1);
+  const window = fake.windows[0]!;
+  assert.equal(window.options.width, 1080);
+  assert.equal(window.options.height, 1440);
+  assert.equal(window.options.show, false);
+  assert.deepEqual(window.options.webPreferences, {
+    offscreen: true,
+    contextIsolation: true,
+    nodeIntegration: false,
+    sandbox: true,
+    webSecurity: true,
+  });
+  assert.equal(window.urls.length, 1);
+  assert.ok(window.urls[0]!.startsWith("data:text/html;charset=utf-8,"));
+  assert.equal(window.captures, 1);
+  assert.equal(window.destroyed, true);
+});
+
+test("renderCardPagesToPng captures every page in order", async () => {
+  const pages = buildCardPages({
+    markdown: "# 标题\n\n第一段\n\n---\n\n第二页内容",
+    title: "标题",
+    theme: "apple",
+  });
+  const calls: number[] = [];
+  const dataUrls = await renderCardPagesToPng(
+    pages,
+    {
+      theme: "apple",
+      tokens: {
+        "--studio-bg": "#ffffff",
+        "--studio-fg": "#1d1d1f",
+      },
+    },
+    async (_html, page) => {
+      calls.push(page.index);
+      return `data:image/png;base64,capture-${page.index}`;
+    },
+  );
+  assert.equal(dataUrls.length, pages.length);
+  assert.deepEqual(calls, pages.map((page) => page.index));
+  assert.ok(dataUrls.every((url) => url.startsWith("data:image/png;base64,")));
+});
+
 
 // --- Task 9: preload allowlist bridge ----------------------------------------
 

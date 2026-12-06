@@ -11,6 +11,7 @@ const MAX_MESSAGES = 200;
 
 const TYPE_TEXT = {
   "chat-reply": "对话",
+  guardrail: "合规预检",
   echo: "回声",
 };
 
@@ -35,6 +36,10 @@ export function createUiState() {
     activeTab: "today",
     subagentsCollapsed: true,
     styleOpen: false,
+    selectedDraftId: null,
+    editorContent: "",
+    editorTitle: "",
+    editorDirty: false,
     messages: [],
     snapshot: null,
   };
@@ -161,6 +166,122 @@ export function renderTabBar(document, state) {
     bar.append(button);
   }
   return bar;
+}
+
+export function selectDraft(state, draft) {
+  return {
+    ...state,
+    selectedDraftId: draft && typeof draft.id === "string" ? draft.id : null,
+    editorContent: draft && typeof draft.markdown === "string" ? draft.markdown : "",
+    editorTitle: draft && typeof draft.title === "string" ? draft.title : "",
+    editorDirty: false,
+  };
+}
+
+export function setEditorContent(state, content, title) {
+  return {
+    ...state,
+    editorContent: typeof content === "string" ? content : "",
+    editorTitle: typeof title === "string" ? title : state.editorTitle,
+    editorDirty: true,
+  };
+}
+
+export function markEditorSaved(state, result) {
+  return {
+    ...state,
+    editorContent: result && typeof result.content === "string" ? result.content : state.editorContent,
+    editorTitle: result && typeof result.title === "string" ? result.title : state.editorTitle,
+    editorDirty: false,
+  };
+}
+
+export function applyStudioEditResult(state, result) {
+  return markEditorSaved(state, result);
+}
+
+export function clearDraftSelection(state) {
+  return {
+    ...state,
+    selectedDraftId: null,
+    editorContent: "",
+    editorTitle: "",
+    editorDirty: false,
+  };
+}
+
+export function guardrailTone(finding) {
+  return finding && finding.severity === "block" ? "block" : "warn";
+}
+
+export function renderDraftList(document, drafts, selectedId) {
+  const list = document.createElement("ul");
+  list.className = "draft-list";
+  if (!Array.isArray(drafts) || drafts.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "draft-empty";
+    empty.textContent = "暂无导入草稿。";
+    list.append(empty);
+    return list;
+  }
+  for (const draft of drafts) {
+    const item = document.createElement("li");
+    item.className = draft.id === selectedId ? "draft-item selected" : "draft-item";
+    const select = document.createElement("button");
+    select.type = "button";
+    select.className = "draft-select";
+    select.dataset.draftId = draft.id;
+    select.textContent = draft.title || "未命名";
+    const meta = document.createElement("span");
+    meta.className = "draft-meta";
+    meta.textContent = `${draft.source || "外部"} · ${draft.status || "draft"}`;
+    item.append(select, meta);
+    list.append(item);
+  }
+  return list;
+}
+
+export function renderCardPages(document, pages) {
+  const container = document.createElement("div");
+  container.className = "card-pages";
+  for (const page of Array.isArray(pages) ? pages : []) {
+    if (typeof page.pngDataUrl === "string" && page.pngDataUrl.length > 0) {
+      const figure = document.createElement("figure");
+      figure.className = "card-page-figure";
+      const image = document.createElement("img");
+      image.className = "card-page";
+      image.src = page.pngDataUrl;
+      image.alt = `卡片第 ${page.index + 1} 页`;
+      figure.append(image);
+      container.append(figure);
+    } else {
+      const placeholder = document.createElement("div");
+      placeholder.className = "card-page-placeholder";
+      placeholder.textContent = `第 ${page.index + 1} 页（PNG 需桌面运行）`;
+      container.append(placeholder);
+    }
+  }
+  return container;
+}
+
+export function renderGuardrailReport(document, report) {
+  const list = document.createElement("ul");
+  list.className = "guardrail-report";
+  const findings = report && Array.isArray(report.findings) ? report.findings : [];
+  if (findings.length === 0) {
+    const ok = document.createElement("li");
+    ok.className = "guardrail-ok";
+    ok.textContent = "未发现合规问题。";
+    list.append(ok);
+    return list;
+  }
+  for (const finding of findings) {
+    const item = document.createElement("li");
+    item.className = `guardrail-finding ${guardrailTone(finding)}`;
+    item.textContent = finding.message || finding.code || "合规提示";
+    list.append(item);
+  }
+  return list;
 }
 
 export function renderSubagentList(document, records) {

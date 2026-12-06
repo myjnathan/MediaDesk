@@ -39,6 +39,18 @@ import type { DailyBriefing } from "../core/briefing-engine.ts";
 import type { StoredSecretPreview } from "../vault/credential-vault.ts";
 import { verifyLicense } from "../../../license-server/src/server.ts";
 import type { LicenseClaims } from "../../../license-server/src/server.ts";
+import {
+  createStudioIpcHandlers,
+  registerGuardrailSubagent,
+  LLM_API_KEY_ID,
+  LLM_CONFIG_ID,
+  type CardCaptureFn,
+} from "./studio.ts";
+import type { DraftPushTransport } from "../../../../packages/core/src/studio/draft-first.ts";
+import {
+  createElectronCardCapture,
+  type ElectronCaptureModule,
+} from "./card-capture.ts";
 import { IPC_CHANNELS } from "../shared/ipc-contract.ts";
 import type {
   BillingActivateResponse,
@@ -58,8 +70,6 @@ import type {
   WorkspaceTodayView,
 } from "../shared/ipc-contract.ts";
 
-const LLM_API_KEY_ID = "llm:apiKey";
-const LLM_CONFIG_ID = "llm:config";
 const DEFAULT_TEMPERATURE = 0.2;
 const STYLE_KEY = "style/STYLE.md";
 const MAX_STYLE_CONTENT = 20000;
@@ -84,6 +94,11 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   UNKNOWN_SUBAGENT: "Unknown subagent type",
   MCP_NOT_CONFIGURED: "MCP import is not configured",
   MCP_IMPORT_FAILED: "MCP import failed",
+  DRAFT_NOT_FOUND: "Draft not found",
+  PUSH_NOT_CONFIGURED: "Draft push is not configured",
+  RENDER_FAILED: "Card render failed",
+  EDIT_FAILED: "Edit failed",
+  GUARDRAIL_BLOCKED: "Guardrail blocked the draft",
 };
 
 class MissingCookieError extends Error {
@@ -155,6 +170,10 @@ export interface DesktopIpcDependencies {
   mcp?: McpClientManager;
   openApi?: { host: "127.0.0.1"; port: number };
   now?: () => Date;
+  llmClient?: LlmClient;
+  draftTransport?: DraftPushTransport;
+  captureCardHtml?: CardCaptureFn;
+  rendererDir?: string;
 }
 
 export interface DesktopServices extends DesktopIpcDependencies {
@@ -184,6 +203,17 @@ async function runDefaultSync(
 
 export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
   let activeLicense: LicenseClaims | null = null;
+  const studioHandlers = deps.runtime
+    ? createStudioIpcHandlers({
+        runtime: deps.runtime,
+        vault: deps.vault,
+        llmClient: deps.llmClient ?? createOpenAiCompatibleClient(),
+        storage: deps.storage,
+        captureCardHtml: deps.captureCardHtml,
+        rendererDir: deps.rendererDir,
+      })
+    : null;
+  const unavailable = async () => fail("INTERNAL_ERROR");
 
   const readLlmConfig = (): LlmConfigView => {
     const apiKey = deps.vault.getSecret(LLM_API_KEY_ID);
@@ -526,6 +556,12 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
         return fail("INTERNAL_ERROR");
       }
     },
+
+    "studio:edit": studioHandlers?.["studio:edit"] ?? unavailable,
+    "studio:render-card": studioHandlers?.["studio:render-card"] ?? unavailable,
+    "studio:wechat-theme": studioHandlers?.["studio:wechat-theme"] ?? unavailable,
+    "studio:guardrail": studioHandlers?.["studio:guardrail"] ?? unavailable,
+    "studio:push-drafts": studioHandlers?.["studio:push-drafts"] ?? unavailable,
   };
 
   return new Proxy(table, {
@@ -547,6 +583,9 @@ export interface CreateDesktopServicesOptions {
   llmClient?: LlmClient;
   initialTier?: PlanTier;
   initialQuota?: number;
+  draftTransport?: DraftPushTransport;
+  captureCardHtml?: CardCaptureFn;
+  rendererDir?: string;
 }
 
 function isMcpServerConfigEntry(value: unknown): value is McpServerConfig {
@@ -588,7 +627,8 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     filePath: options.snapshotFilePath ?? path.join(process.cwd(), ".creatorhub", "snapshots.json"),
     now,
   });
-  const briefingEngine = new BriefingEngine(options.llmClient ?? createOpenAiCompatibleClient(), now);
+  const llmClient = options.llmClient ?? createOpenAiCompatibleClient();
+  const briefingEngine = new BriefingEngine(llmClient, now);
   const ledger = new QuotaLedger(options.initialTier ?? "free", options.initialQuota ?? 3);
   const apiKeyStore = new ApiKeyStore();
 
@@ -609,12 +649,14 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     ledger,
     apiKeyStore,
     now,
+    llmClient,
   };
   const runtime = new MediaDeskRuntime({
     storage,
     vault,
     mcp,
     now,
+    draftTransport: options.draftTransport,
     syncPlatforms: async (platforms) => {
       const ids = (
         platforms && platforms.length > 0
@@ -628,8 +670,11 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     const message = isRecord(input) && typeof input.message === "string" ? input.message : "";
     return { reply: `收到：${message}` };
   });
+  registerGuardrailSubagent(runtime);
 
   const services: DesktopServices = { ...dependencies, storage, mcp, runtime };
+  if (options.captureCardHtml) services.captureCardHtml = options.captureCardHtml;
+  if (options.rendererDir) services.rendererDir = options.rendererDir;
 
   const licenseSecret = options.licenseSecret ?? process.env.CREATORHUB_LICENSE_SECRET;
   if (typeof licenseSecret === "string" && licenseSecret.length > 0) {
@@ -712,9 +757,13 @@ export async function launchDesktopApp(
   if (!electron) return { started: false, reason: "invalid-electron-module" };
 
   const deps = options.deps ?? createDesktopServices();
-  const handlers = createIpcHandlers(deps);
   const preloadPath = options.preloadPath ?? defaultPreloadPath();
   const rendererPath = options.rendererPath ?? defaultRendererPath();
+  if (!deps.captureCardHtml) {
+    deps.captureCardHtml = createElectronCardCapture(electron as unknown as ElectronCaptureModule);
+  }
+  deps.rendererDir = deps.rendererDir ?? path.dirname(rendererPath);
+  const handlers = createIpcHandlers(deps);
   const bounds = options.window ?? { width: 1200, height: 800, show: true };
 
   await electron.app.whenReady();
