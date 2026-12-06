@@ -5,6 +5,12 @@ import type {
   PlatformId,
 } from "./platforms.ts";
 import { SUPPORTED_PLATFORMS } from "./platforms.ts";
+import {
+  HumanActionRequiredError,
+  SessionExpiredError,
+  detectChallenge,
+  sessionPartition,
+} from "./session-protocol.ts";
 
 export const ADAPTER_USER_AGENT = "CreatorHubDesktop/0.1 (+https://creatorhub.local)";
 
@@ -19,6 +25,8 @@ export interface AdapterFetchOptions {
   fetchImpl?: typeof fetch;
   now?: () => Date;
   timeoutMs?: number;
+  userAgent?: string;
+  headers?: Record<string, string>;
 }
 
 export interface LoginWindowMetadata {
@@ -145,7 +153,7 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
   }
 
   getLoginWindowMetadata(): LoginWindowMetadata {
-    const partition = `persist:creatorhub-${this.descriptor.id}`;
+    const partition = sessionPartition(this.descriptor.id);
     return {
       platform: this.descriptor.id,
       url: this.#definition.loginUrl,
@@ -182,21 +190,36 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
+    const headers: Record<string, string> = {
+      Cookie: sessionCookie,
+      "User-Agent": options.userAgent ?? ADAPTER_USER_AGENT,
+      ...options.headers,
+    };
+
     try {
       const response = await fetchImpl(this.#definition.metricsUrl, {
         method: "GET",
-        headers: {
-          Cookie: sessionCookie,
-          "User-Agent": ADAPTER_USER_AGENT,
-        },
+        headers,
         signal: controller.signal,
       });
 
+      if (response.status === 401 || response.status === 403) {
+        throw new SessionExpiredError(this.descriptor.id);
+      }
       if (!response.ok) {
         throw new AdapterHttpError(this.descriptor.id, response.status);
       }
 
       const text = await response.text();
+      const challenge = detectChallenge({
+        platform: this.descriptor.id,
+        url: response.url ?? "",
+        title: "",
+        bodyText: text,
+      });
+      if (challenge) {
+        throw new HumanActionRequiredError(this.descriptor.id, challenge.kind);
+      }
       return this.parseFixture(text, now().toISOString());
     } finally {
       clearTimeout(timer);

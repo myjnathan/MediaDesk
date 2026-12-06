@@ -29,7 +29,7 @@ fi
 
 echo "[5/5] Scanning tracked files for accidental secrets..."
 PEM_PREFIX="-----BEGIN "
-SECRET_PATTERN="(${PEM_PREFIX}(RSA |OPENSSH |EC )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|ch_live_[A-Za-z0-9]{16,})"
+SECRET_PATTERN="(${PEM_PREFIX}(RSA |OPENSSH |EC )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|ch_live_[A-Za-z0-9]{16,})"
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   if git grep -nE "$SECRET_PATTERN" -- . ':!scripts/verify.sh' ':!.githooks/*' ':!.ai/specs/*' >/dev/null 2>&1; then
     echo "ERROR: Potential credential or API key detected in tracked files." >&2

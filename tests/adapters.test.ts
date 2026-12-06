@@ -49,7 +49,7 @@ test("base adapter exposes secure login window metadata", () => {
   assert.ok(adapter instanceof BasePlatformAdapter);
   const meta = adapter.getLoginWindowMetadata();
   assert.equal(meta.platform, "douyin");
-  assert.equal(meta.partition, "persist:creatorhub-douyin");
+  assert.equal(meta.partition, "persist:mediadesk-douyin");
   assert.ok(meta.url.startsWith("https:"));
   assert.equal(meta.userAgent, ADAPTER_USER_AGENT);
   assert.ok(meta.cookieDomains.every((domain) => domain.startsWith(".")));
@@ -245,7 +245,7 @@ test("login window metadata matrix is secure for every platform", () => {
   for (const descriptor of SUPPORTED_PLATFORMS) {
     const meta = getPlatformAdapter(descriptor.id).getLoginWindowMetadata();
     assert.equal(meta.platform, descriptor.id);
-    assert.equal(meta.partition, `persist:creatorhub-${descriptor.id}`);
+    assert.equal(meta.partition, `persist:mediadesk-${descriptor.id}`);
     assert.ok(meta.url.startsWith("https://"));
     assert.equal(meta.userAgent, ADAPTER_USER_AGENT);
     assert.ok(meta.cookieDomains.length > 0);

@@ -1,5 +1,11 @@
 import type { AccountMetricSnapshot, PlatformDescriptor, PlatformId } from "../adapters/platforms.ts";
 import type { LoginWindowMetadata } from "../adapters/base-adapter.ts";
+import type {
+  ChallengeKind,
+  ChallengeSignal,
+  SessionPhase,
+  SessionStatusView,
+} from "../adapters/session-protocol.ts";
 import type { MaskedApiKey } from "../api-server/local-api.ts";
 import type { PlanTier } from "../billing/quota-ledger.ts";
 import type { DailyBriefing } from "../core/briefing-engine.ts";
@@ -19,6 +25,7 @@ import type { GuardrailCardPage, GuardrailFinding } from "../../../../packages/c
 export type { AccountMetricSnapshot, PlatformDescriptor, PlatformId };
 export type { StudioTheme, DraftTargetPlatform, GuardrailCardPage, GuardrailFinding };
 export type { LoginWindowMetadata };
+export type { ChallengeKind, ChallengeSignal, SessionPhase, SessionStatusView };
 export type { MaskedApiKey };
 export type { PlanTier };
 export type { DailyBriefing };
@@ -31,6 +38,9 @@ export type IpcChannel =
   | "platforms:list"
   | "platforms:sync"
   | "platforms:qr-login"
+  | "platforms:session-start"
+  | "platforms:session-status"
+  | "platforms:session-close"
   | "vault:list"
   | "vault:set"
   | "llm:get-config"
@@ -73,7 +83,11 @@ export type IpcErrorCode =
   | "PUSH_NOT_CONFIGURED"
   | "RENDER_FAILED"
   | "EDIT_FAILED"
-  | "GUARDRAIL_BLOCKED";
+  | "GUARDRAIL_BLOCKED"
+  | "SESSION_NOT_READY"
+  | "SESSION_EXPIRED"
+  | "HUMAN_ACTION_REQUIRED"
+  | "DRAFT_UNSUPPORTED";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -97,6 +111,10 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "RENDER_FAILED",
   "EDIT_FAILED",
   "GUARDRAIL_BLOCKED",
+  "SESSION_NOT_READY",
+  "SESSION_EXPIRED",
+  "HUMAN_ACTION_REQUIRED",
+  "DRAFT_UNSUPPORTED",
 ];
 
 export interface IpcError {
@@ -110,6 +128,9 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "platforms:list",
   "platforms:sync",
   "platforms:qr-login",
+  "platforms:session-start",
+  "platforms:session-status",
+  "platforms:session-close",
   "vault:list",
   "vault:set",
   "llm:get-config",
@@ -150,6 +171,15 @@ export interface PlatformsSyncResponse {
 
 export interface PlatformQrLoginRequest {
   platform: PlatformId;
+}
+
+export interface PlatformSessionRequest {
+  platform: PlatformId;
+}
+
+export interface PlatformSessionCloseResponse {
+  platform: PlatformId;
+  state: "closed";
 }
 
 export interface VaultSetRequest {

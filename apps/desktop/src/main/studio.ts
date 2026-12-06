@@ -38,6 +38,12 @@ import {
   type StudioTheme,
 } from "../../../../packages/core/src/studio/tokens.ts";
 import { renderWechatHtml } from "../../../../packages/core/src/studio/wechat-theme.ts";
+import { DraftUnsupportedError } from "../adapters/draft-push.ts";
+import {
+  HumanActionRequiredError,
+  SessionExpiredError,
+  SessionNotReadyError,
+} from "../adapters/session-protocol.ts";
 import type { IpcErrorCode, IpcResult } from "../shared/ipc-contract.ts";
 
 export const LLM_API_KEY_ID = "llm:apiKey";
@@ -107,6 +113,10 @@ const STUDIO_ERROR_MESSAGES: Partial<Record<IpcErrorCode, string>> = {
   RENDER_FAILED: "Card render failed",
   EDIT_FAILED: "Edit failed",
   GUARDRAIL_BLOCKED: "Guardrail blocked the draft",
+  SESSION_NOT_READY: "Platform session is not ready",
+  SESSION_EXPIRED: "Platform session expired",
+  HUMAN_ACTION_REQUIRED: "Human verification is required",
+  DRAFT_UNSUPPORTED: "Draft push is not supported for this platform",
 };
 
 class StudioRequestError extends Error {
@@ -473,6 +483,10 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
       if (error instanceof MediaDeskRuntimeError && error.code === "draft_not_found") {
         return fail("DRAFT_NOT_FOUND");
       }
+      if (error instanceof DraftUnsupportedError) return fail("DRAFT_UNSUPPORTED");
+      if (error instanceof HumanActionRequiredError) return fail("HUMAN_ACTION_REQUIRED");
+      if (error instanceof SessionExpiredError) return fail("SESSION_EXPIRED");
+      if (error instanceof SessionNotReadyError) return fail("SESSION_NOT_READY");
       return fail("INTERNAL_ERROR");
     }
   };
