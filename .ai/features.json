@@ -37,7 +37,9 @@
       "milestone": "0.1.103",
       "title": "Port Orca 4-in-1 MCP smart paster and macOS Keychain 3s timeout guard",
       "description": "Adopt stablyai/orca bot-tool-paste.ts (URL / npx cmd / JSONC / claude mcp add) into packages/core/src/mcp-client and generic-password.ts 3000ms execFile timeout guard into vault bootstrap.",
-      "depends_on": ["GC-002"],
+      "depends_on": [
+        "GC-002"
+      ],
       "e2e_checks": [
         "Unit tests cover all 4 MCP paste formats with automatic vault secret scrubbing",
         "Keychain timeout resolves/rejects cleanly within 3000ms without hanging desktop boot"
@@ -50,10 +52,28 @@
       "milestone": "0.1.103",
       "title": "Install oxlint + knip + Playwright Electron E2E smoke gate",
       "description": "Upgrade verify.sh with oxlint architectural/anti-slop linting, knip dead-export/error-code scan (removing stale unused codes such as PRO_PLAN_REQUIRED), and scripts/smoke-e2e.sh launching built Electron app via Playwright _electron to assert 0 console/IPC errors across all 4 tabs.",
-      "depends_on": ["GC-001", "GC-002"],
+      "depends_on": [
+        "GC-001",
+        "GC-002"
+      ],
       "e2e_checks": [
         "oxlint + knip report 0 errors in verify.sh",
         "Playwright _electron launches dist bundle and clicks Today/Workshop/Schedule/Accounts with 0 uncaught errors"
+      ],
+      "passes": false,
+      "verified_by": null
+    },
+    {
+      "id": "CAP-001",
+      "milestone": "0.1.103",
+      "title": "Remove stub capabilities: real briefing in headless core, drop PRO_PLAN_REQUIRED gating",
+      "description": "Replace the hardcoded 'Daily briefing placeholder' generateBriefing in apps/desktop/src/main/headless-core.ts with the real BYOK briefing engine, and remove the leftover PRO_PLAN_REQUIRED / duplicate QUOTA_EXCEEDED gating from local-api.ts and rpc-handler.ts so Open-Core local features are never plan-gated. Found by GC-001 reviewer.",
+      "depends_on": [
+        "GC-002"
+      ],
+      "e2e_checks": [
+        "No 'placeholder' string or PRO_PLAN_REQUIRED remains in apps/desktop/src or packages",
+        "Local API /mcp generate_daily_briefing returns real LLM output via injected client in a test and a structured LLM_NOT_CONFIGURED error otherwise"
       ],
       "passes": false,
       "verified_by": null
@@ -63,7 +83,10 @@
       "milestone": "0.1.103",
       "title": "Set up Route-A electron-vite + React 19 + TypeScript + Zustand shell & Stringers Craft Floor",
       "description": "Introduce electron-vite bundler and React 19 + TypeScript + Zustand renderer foundation with centralized design-tokens.css, macOS hiddenInset Liquid Glass ambient viewport, Lucide vector icons, and stringers Craft Floor guardrails (no nested cards, crisp CJK typography).",
-      "depends_on": ["GC-001", "GC-003"],
+      "depends_on": [
+        "GC-001",
+        "GC-003"
+      ],
       "e2e_checks": [
         "electron-vite builds main/preload/renderer cleanly alongside scripts/build-desktop.mjs",
         "Playwright E2E verifies Liquid Glass tabs, keyboard shortcuts Cmd+1..4, and design-token compliance"
@@ -76,7 +99,11 @@
       "milestone": "0.1.103",
       "title": "Migrate all 4 Workbench panes to React components & remove legacy app.mjs",
       "description": "Port Today (briefing + subagent strip + BYOK setup), Workshop (chat + editor + WeChat inline CSS copy + XHS 3:4 1x/2x card PNG/ZIP export + MCP Pull drawer), Schedule (Week/List views), Accounts (4 platforms + LLM presets + local API), and remove legacy app.mjs, ui-state.mjs & .ai/loc-baseline.json.",
-      "depends_on": ["FE-001", "INFRA-001"],
+      "depends_on": [
+        "FE-001",
+        "INFRA-001",
+        "CAP-001"
+      ],
       "e2e_checks": [
         ".ai/loc-baseline.json deleted cleanly with 0 files exceeding 400/500 LOC",
         "Playwright E2E passes full flow across all 4 panes, MCP drawer, and Studio export"
@@ -89,7 +116,9 @@
       "milestone": "0.1.1xx-live",
       "title": "Real multi-turn LLM dialogue & paragraph-level diff editing in Workshop",
       "description": "Upgrade chat-edit loop to multi-turn context-aware dialogue with real paragraph accept/reject diff preview in React Studio and verified DeepSeek/OpenAI/Ollama error diagnostics.",
-      "depends_on": ["FE-002"],
+      "depends_on": [
+        "FE-002"
+      ],
       "e2e_checks": [
         "Users can apply or reject individual suggested hunks without replacing unrelated prose",
         "Playwright + live LLM API smoke verifies real reply & structured error alert on bad key"
@@ -102,7 +131,9 @@
       "milestone": "0.1.1xx-live",
       "title": "Calibrate external MCP Pull-Only end-to-end import with real Notion/Docs/FS servers",
       "description": "Verify 4-in-1 paste import, initialize + tools/list Pull-Only blocking, and direct draft import into Workshop using live local/remote MCP test servers.",
-      "depends_on": ["FE-002"],
+      "depends_on": [
+        "FE-002"
+      ],
       "e2e_checks": [
         "Real stdio filesystem MCP + HTTP mock/live Notion MCP import markdown cleanly into Studio",
         "Write tools remain protocol-disabled in both backend and React drawer UI"
@@ -115,7 +146,9 @@
       "milestone": "0.1.1xx-live",
       "title": "Real-device session capture & fixture calibration for WeChat MP, XHS, Douyin, X",
       "description": "Run MEDIADESK_RECORD_FIXTURES=1 with real creator sessions in packaged desktop app to calibrate page drivers, image upload paths, and Draft-First draft creation across WeChat MP, Xiaohongshu, Douyin, plus X copy composer.",
-      "depends_on": ["FE-002"],
+      "depends_on": [
+        "FE-002"
+      ],
       "e2e_checks": [
         "Sanitized fixtures recorded from real sessions for WeChat MP, XHS, Douyin",
         "Serial Draft-First push succeeds to official draftbox without auto-publishing or bypassing CAPTCHA"
@@ -128,7 +161,9 @@
       "milestone": "0.1.1xx-live",
       "title": "Verify desktop Schedule sleep/wake catch-up & native OS notifications",
       "description": "Confirm 60s scheduler persistence, 24h wake catch-up alert, and native macOS/Windows notification dispatch with Guardrail precheck in packaged app.",
-      "depends_on": ["FE-002"],
+      "depends_on": [
+        "FE-002"
+      ],
       "e2e_checks": [
         "Simulated wake-from-sleep overdue item triggers single catch-up notification & UI badge",
         "Precheck failure transitions item cleanly to attention_needed without pushing draft"
@@ -141,7 +176,10 @@
       "milestone": "0.2.0",
       "title": "Migrate JSON storage driver to Node 24 built-in node:sqlite (DatabaseSync)",
       "description": "Implement SqliteStorageDriver using Node 24 built-in node:sqlite with automatic one-shot migration from legacy encrypted JSON snapshots and FTS search for drafts & chat history.",
-      "depends_on": ["LIVE-001", "LIVE-003"],
+      "depends_on": [
+        "LIVE-001",
+        "LIVE-003"
+      ],
       "e2e_checks": [
         "Zero native C++ npm dependencies added; migration preserves all existing vault & draft records",
         "FTS query over 1000+ drafts returns < 50ms in packaged desktop run"
@@ -154,7 +192,11 @@
       "milestone": "0.2.0",
       "title": "v0.2.0 Release Gate: macOS + Windows packaged installers & live checklist complete",
       "description": "Verify cross-platform electron-builder DMG/NSIS installers, full Playwright E2E suite, and real-device sign-off ledger before bumping version from 0.1.1xx to 0.2.0.",
-      "depends_on": ["DATA-001", "LIVE-002", "LIVE-004"],
+      "depends_on": [
+        "DATA-001",
+        "LIVE-002",
+        "LIVE-004"
+      ],
       "e2e_checks": [
         "CI macOS + Windows + Ubuntu builds and Playwright E2E pass 100%",
         "Live dogfooding ledger recorded in .ai/progress.txt"
@@ -167,7 +209,9 @@
       "milestone": "0.3.0",
       "title": "Companion Server Tailscale-first bind + Orca QR 5-min pairing & device revocation",
       "description": "Port stablyai/orca pairing/server security into packages/server and Accounts/Companion React controls: disabled/localhost/Tailscale-or-LAN modes (never 0.0.0.0), 5-min one-time QR + 6-digit code exchange, 30d hashed Bearer tokens, and per-device revocation.",
-      "depends_on": ["REL-001"],
+      "depends_on": [
+        "REL-001"
+      ],
       "e2e_checks": [
         "One-time token rejects replay after exchange or 5-min TTL",
         "Revoked mobile device immediately receives 401 on subsequent API calls"
@@ -180,7 +224,9 @@
       "milestone": "0.3.0",
       "title": "Build iPhone Companion PWA reusing shared Zustand/React types & Stringers iOS Craft Floor",
       "description": "Ship standalone iPhone PWA served by packages/server with camera QR pairing, IndexedDB token storage, Today briefing view, Studio draft/3:4 card preview + remote rewrite dispatch, Draft-First remote trigger, and DND-aware notifications.",
-      "depends_on": ["COMP-001"],
+      "depends_on": [
+        "COMP-001"
+      ],
       "e2e_checks": [
         "Playwright mobile viewport (390x844 iPhone) verifies safe-area layout, pairing flow, and live draft rewrite preview",
         "Offline/disconnected banner degrades gracefully with 0 unhandled exceptions"
@@ -193,7 +239,9 @@
       "milestone": "0.3.0",
       "title": "DSH Plugin host discovery ($DSH_HOME) & npx mediadesk-dsh-install live validation",
       "description": "Port stablyai/orca dsh-acp-launch-spec $DSH_HOME discovery and one-command installer so DeepSeek Harness executes all 4 MediaDesk tools end-to-end against localhost companion API.",
-      "depends_on": ["COMP-001"],
+      "depends_on": [
+        "COMP-001"
+      ],
       "e2e_checks": [
         "npx mediadesk-dsh-install configures valid manifest + localhost API key without manual edits",
         "All 4 DSH tools execute real MediaDeskCore actions end-to-end"
@@ -206,7 +254,10 @@
       "milestone": "v1.0.0",
       "title": "Public v1.0.0 polish: icons, Apple notarization/Win signing CI, Phase-2 platforms",
       "description": "Ship dedicated .icns/.ico branding assets, code-signing/notarization release workflow, Wechatsync-ported Phase-2 adapters (sspai, woshipm, uisdc, wechat-channels), and complete user documentation.",
-      "depends_on": ["PWA-001", "DSH-001"],
+      "depends_on": [
+        "PWA-001",
+        "DSH-001"
+      ],
       "e2e_checks": [
         "All Phase-2 adapter suites and full release CI pass cleanly across macOS/Windows/Linux"
       ],
