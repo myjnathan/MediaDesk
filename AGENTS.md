@@ -1,28 +1,20 @@
 # MediaDesk - Agent Engineering Contract
 
-## 1. Stack & Multi-Surface Architecture Boundaries
-- Primary stack: TypeScript (Node 24 erasable syntax) + Cross-platform Electron (`apps/desktop` for macOS & Windows) + Core packages (`packages/core`, `packages/server`, `packages/dsh-plugin`) + iOS client SDK (`apps/mobile-ios`) + License backend (`apps/license-server`).
-- Strict architectural boundaries:
-  - `packages/core/*` (and legacy `apps/desktop/src/adapters/*` during migration): **MUST NEVER import `electron`** or hardcode macOS-only paths. Core business logic must run identically in headless Node, Electron, DSH Plugin, and server environments.
-  - `packages/core/src/adapters/*`: ONLY handle platform session protocols and parsing. NEVER import `billing`.
-  - `packages/core/src/mcp-client/*`: External MCP client (Notion, Google Docs, etc.); inject auth tokens from `vault` at runtime only, never log or serialize raw MCP secrets.
-  - `packages/server/*`: REST API & MCP gateway (binds `127.0.0.1` by default; LAN/iPhone pairing mode requires explicit Bearer token). Store API keys as SHA-256 hashes only.
-  - `apps/desktop/src/renderer/*`: Must consume `design-tokens.css` variables (Apple Blue `#007aff`/`#0095ff` & Graphite; zero orange).
+## 1. Repository Map (Progressive Disclosure)
+- **Immutable North Star (Read-Only for Workers)**: `.ai/PROJECT.md` — thesis, non-goals, OS/UI boundaries, OSS benchmarks, `0.1.1xx -> v1.0.0` exit gates.
+- **Machine-Readable Feature Graph**: `.ai/features.json` — ordered backlog (`GC-*`, `FE-*`, `LIVE-*`, `COMP-*`, `PWA-*`, `DSH-*`, `PUB-*`); workers only flip `"passes": true` after verified E2E pass.
+- **Shift Handoff Baton**: `.ai/progress.txt` — factual shift history and next unblocked target.
+- **Role Prompts & Runner**: `.ai/prompts/{initializer,worker,reviewer,gc}.md`, orchestrated by `scripts/ai-loop.py`.
+- **Legacy Reference Specs**: `.ai/specs/{00-prd-full,01-tech-baseline,02-macos-ui-v7-reference,03-real-capabilities-oss-reference}.md`.
 
-## 2. Standard Commands (Single Source of Truth)
-- Typecheck: `npm run typecheck`
-- Lint & boundaries: `npm run lint`
-- Run tests: `npm test`
-- Full local gate (mirrors CI; run before claiming done): `./scripts/verify.sh`
+## 2. Architecture Boundaries & Standard Commands
+- Primary stack: TypeScript (Node 24 erasable syntax) + Electron (`apps/desktop`, migrating renderer via Route A to `electron-vite` + React 19 + Zustand) + `packages/{core,server,dsh-plugin}` + `apps/mobile-ios`.
+- `packages/core/*` **MUST NEVER import `electron`**. `adapters/*` **MUST NEVER import `billing`**. `packages/server/*` **MUST NEVER bind `0.0.0.0`**.
+- `apps/desktop/src/renderer/*` must consume `design-tokens.css` variables (`#007aff`/`#0095ff` & Graphite; zero orange) and obey `stringers` Craft Floor (no nested cards, consistent vector icons, zero emoji icons).
+- Commands: `npm run lint` | `npm run typecheck` | `npm test` | `npm run build` | `./scripts/verify.sh` | `python3 scripts/ai-loop.py status`.
 
-## 3. Anti-Slop & Safety Redlines
-- **Laziness Protocol**: solve the target problem with minimal edits; do not refactor unrelated files.
-- **No Slop Comments**: avoid "what" comments or patch explanations; keep only brief "why" comments when non-obvious.
-- **No Defensive Swallowing**: never wrap logic in silent catch-all fallbacks (`catch {}`) that mask real errors.
-- NEVER log platform cookies, session tokens, MCP OAuth/API tokens, LLM keys, or license signing keys.
-- NEVER hardcode paid-feature bypass flags or production signing secrets.
-
-## 4. Definition of Done (Prove It Works)
-- Gate 0: keep `.ai/specs/00-prd-outline.md` and `.ai/specs/01-tech-baseline.md` approved.
-- Gate 1: non-trivial features require an approved narrow `.ai/specs/<YYYY-MM-DD-slug>/spec.md` before writing production code.
-- Before claiming completion, run `./scripts/verify.sh` (includes `lint`, `tsc --noEmit`, `npm test`, and secret scan) and report real results.
+## 3. Golden Principles (Non-Negotiable Invariants)
+- **File Size Budget**: source files `<= 400` lines; test files `<= 500` lines; temporary `.ai/loc-baseline.json` ratchet strictly forbids any growth until cleared.
+- **Adopt-First**: reuse verified patterns from OSS entries in `.ai/PROJECT.md`; never hallucinate external APIs.
+- **No Stubs / No Silent Catch**: never return fake replies, placeholder handlers pretending to work, or empty `catch {}` blocks; never bypass CAPTCHA/auth checks; never log secrets or tokens.
+- **Verification Discipline**: run `./scripts/verify.sh` (including E2E smoke once enabled) after final edits before updating `.ai/features.json` or `.ai/progress.txt`.

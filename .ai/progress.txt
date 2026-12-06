@@ -1,0 +1,4 @@
+# MediaDesk — Shift Handoff Log (.ai/progress.txt)
+# Format: YYYY-MM-DD | <role> | <feature_id or GC> | <verification command + exit/summary> | next=<next_id>
+
+2026-12-06 | initializer | RESET | Baseline main (798c343 / v0.1.102, 396 tests pass). Consolidated PRD v2.0 + Route-A (electron-vite + React + Zustand) + Stringers Craft Floor + Orca tooling into .ai/PROJECT.md (draft) & .ai/features.json (16 items); waiting for Nathan to flip PROJECT.md Status to approved | next=GC-001

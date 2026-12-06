@@ -1,0 +1,19 @@
+{
+  "max_src": 400,
+  "max_test": 500,
+  "ratchet_caps": {
+    "apps/desktop/src/api-server/local-api.ts": 471,
+    "apps/desktop/src/main/index.ts": 1673,
+    "apps/desktop/src/main/session-capture.ts": 490,
+    "apps/desktop/src/main/studio.ts": 883,
+    "apps/desktop/src/renderer/app.mjs": 1792,
+    "apps/desktop/src/renderer/ui-state.mjs": 734,
+    "apps/desktop/src/shared/ipc-contract.ts": 668,
+    "packages/core/src/mcp-client/manager.ts": 504,
+    "packages/core/src/mcp-client/transports.ts": 602,
+    "tests/electron-ipc.test.ts": 3475,
+    "tests/mcp-config-center.test.ts": 840,
+    "tests/renderer-shell.test.ts": 1439,
+    "tests/studio-core.test.ts": 781
+  }
+}
