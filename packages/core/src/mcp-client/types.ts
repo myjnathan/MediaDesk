@@ -1,5 +1,5 @@
 export type McpTransportKind = "stdio" | "sse" | "streamableHttp" | "http";
-export type McpPresetId = "notion" | "google-docs";
+export type McpPresetId = "notion" | "google-docs" | "filesystem";
 
 export interface McpServerConfig {
   id: string;

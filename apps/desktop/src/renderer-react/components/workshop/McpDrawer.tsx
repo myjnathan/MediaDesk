@@ -112,7 +112,7 @@ export function McpDrawer() {
 
       <ul id="mcp-server-list" className="draft-list">
         {servers.map((server) => (
-          <li key={server.id} className="draft-row">
+          <li key={server.id} className="draft-row" data-server-id={server.id}>
             <span className="draft-title">{mcpServerSummaryLabel(server)}</span>
             <button type="button" className="btn small" onClick={() => void listTools(server.id)}>
               工具
@@ -129,7 +129,12 @@ export function McpDrawer() {
       <p className="muted">本应用遵循 Pull-Only 原则，已禁用外部写入能力</p>
       <ul id="mcp-tool-list" className="guardrail-report">
         {tools.map((tool) => (
-          <li key={tool.name} className="guardrail-row">
+          <li
+            key={tool.name}
+            className="guardrail-row"
+            data-tool-name={tool.name}
+            data-tool-enabled={tool.enabled === false ? "false" : "true"}
+          >
             <span className={tool.enabled === false ? "draft-title muted" : "draft-title"}>
               {mcpToolLabel(tool)}
             </span>

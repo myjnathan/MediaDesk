@@ -195,7 +195,11 @@ function parseEntry(mapId: string | undefined, entry: unknown): McpServerConfig 
   if (headers) config.headers = headers;
   if (typeof entry.vaultKeyId === "string") config.vaultKeyId = entry.vaultKeyId;
   if (typeof entry.tokenEnv === "string") config.tokenEnv = entry.tokenEnv;
-  if (entry.preset === "notion" || entry.preset === "google-docs") {
+  if (
+    entry.preset === "notion" ||
+    entry.preset === "google-docs" ||
+    entry.preset === "filesystem"
+  ) {
     config.preset = entry.preset as McpPresetId;
   }
 

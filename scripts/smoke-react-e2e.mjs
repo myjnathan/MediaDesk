@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright-core";
 import { BAD_KEY, GOOD_KEY, startLlmStub } from "./smoke-llm-stub.mjs";
 import { runChatFlow } from "./smoke-chat-flow.mjs";
+import { runMcpPullOnlyFlow } from "./smoke-mcp-flow.mjs";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const MAIN = path.join(ROOT, "dist/electron-vite/main/index.mjs");
@@ -321,6 +322,9 @@ async function main() {
     // --- Live LLM dialogue: structured bad-key alert and paragraph-level diff accept/reject
     await runChatFlow({ page, stub, goodKey: GOOD_KEY, badKey: BAD_KEY, problems });
 
+    // --- Live MCP Pull-Only: 4-in-1 paste import, tools/list blocking and draft import
+    await runMcpPullOnlyFlow({ page, problems });
+
     const ipcFailures = await app.evaluate(() => globalThis.__mediadeskIpcAudit ?? []);
     for (const failure of ipcFailures) {
       if (failure.channel === "studio:edit" && failure.code === "LLM_AUTH_FAILED") continue;
@@ -347,7 +351,7 @@ async function main() {
     return;
   }
   console.log(
-    "React shell E2E passed: 4 panes, MCP drawer, Studio card export, tokens & Craft Floor clean.",
+    "React shell E2E passed: 4 panes, MCP drawer, live pull-only import (stdio FS + HTTP Notion), Studio card export, tokens & Craft Floor clean.",
   );
 }
 

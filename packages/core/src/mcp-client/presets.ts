@@ -120,6 +120,17 @@ function googleMarkdown(root: Record<string, unknown>): string {
   return googleBodyToMarkdown(root.body);
 }
 
+function toolText(result: unknown): string {
+  if (isRecord(result) && Array.isArray(result.content)) {
+    for (const block of result.content) {
+      if (isRecord(block) && typeof block.text === "string") return block.text;
+    }
+  }
+  if (isRecord(result) && typeof result.markdown === "string") return result.markdown;
+  if (typeof result === "string") return result;
+  return "";
+}
+
 function draftId(context: McpPresetContext): string {
   return `${context.serverId}:${context.documentId}`;
 }
@@ -177,6 +188,32 @@ export const MCP_PRESETS: Record<McpPresetId, McpPreset> = {
       };
     },
   },
+  filesystem: {
+    id: "filesystem",
+    displayName: "Filesystem",
+    fetchTool: "read_text_file",
+    buildFetchArguments: ({ documentId }) => ({ path: documentId }),
+    parseDraft(result, context) {
+      const markdown = toolText(result);
+      if (markdown.trim().length === 0) {
+        throw new McpClientError(
+          "invalid_payload",
+          "Filesystem tool returned no text content",
+        );
+      }
+      const fallback = context.documentId.split(/[\\/]/).filter(Boolean).pop() ?? "";
+      const fileTitle = context.fallbackTitle?.trim() || fallback.replace(/\.[^.]+$/, "");
+      return {
+        id: draftId(context),
+        serverId: context.serverId,
+        source: "filesystem",
+        sourceDocumentId: context.documentId,
+        title: fileTitle.trim().length > 0 ? fileTitle : "Untitled",
+        markdown,
+        fetchedAt: context.fetchedAt,
+      };
+    },
+  },
   "google-docs": {
     id: "google-docs",
     displayName: "Google Docs",
@@ -224,12 +261,15 @@ export function resolvePreset(
   serverId: string,
   serverName = "",
 ): McpPreset | null {
-  if (presetId === "notion" || presetId === "google-docs") {
+  if (presetId === "notion" || presetId === "google-docs" || presetId === "filesystem") {
     return MCP_PRESETS[presetId];
   }
   const haystack = `${serverId} ${serverName}`.toLowerCase();
   if (haystack.includes("google-docs") || haystack.includes("googledocs") || haystack.includes("gdocs")) {
     return MCP_PRESETS["google-docs"];
+  }
+  if (haystack.includes("filesystem") || haystack.includes("file-system")) {
+    return MCP_PRESETS.filesystem;
   }
   if (haystack.includes("notion")) return MCP_PRESETS.notion;
   return null;

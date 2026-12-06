@@ -138,8 +138,8 @@
         "Real stdio filesystem MCP + HTTP mock/live Notion MCP import markdown cleanly into Studio",
         "Write tools remain protocol-disabled in both backend and React drawer UI"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 444 tests pass = 442 baseline + 2 live MCP; build clean; live stdio filesystem MCP + live HTTP Notion MCP import markdown into the Workshop editor; 4-in-1 paste import via URL/command/JSONC/claude-cli; write tools disabled in backend tools/list + callTool (pull_only_blocked, never crossed the wire) and in the React drawer; 0 files > 400/500 LOC) @ 2026-12-07"
     },
     {
       "id": "LIVE-003",

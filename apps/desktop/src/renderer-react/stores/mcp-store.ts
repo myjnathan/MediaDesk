@@ -138,6 +138,7 @@ export const useMcpStore = create<McpState>((set, get) => ({
       set({ jsonInput: "" });
       setStatus("mcp-drawer-status", `已导入 ${result.imported.length} 个服务器（密钥已存入 Vault）。`, "ok");
       await get().refreshServers();
+      await useWorkspaceStore.getState().refreshSnapshot();
     } catch (error) {
       setStatus("mcp-drawer-status", errorText(error), "error");
     }
