@@ -1,0 +1,191 @@
+import { MediaDeskRuntimeError } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
+import type { DraftRecord } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
+import { StudioError } from "../../../../packages/core/src/studio/draft-first.ts";
+import type { DraftTargetPlatform } from "../../../../packages/core/src/studio/draft-first.ts";
+import { runGuardrail } from "../../../../packages/core/src/studio/guardrail.ts";
+import type { GuardrailCardPage } from "../../../../packages/core/src/studio/guardrail.ts";
+import { runSerial } from "../../../../packages/core/src/sync/serial-queue.ts";
+import {
+  rewriteMarkdownMedia,
+  type MediaWarning,
+} from "../../../../packages/core/src/studio/media-rewrite.ts";
+import {
+  createSessionMediaUploader,
+} from "../adapters/media-upload.ts";
+import { DraftUnsupportedError } from "../adapters/draft-push.ts";
+import {
+  HumanActionRequiredError,
+  SessionExpiredError,
+  SessionNotReadyError,
+} from "../adapters/session-protocol.ts";
+import type {
+  StudioPushBatchResponse,
+  StudioPushBatchResult,
+} from "../shared/ipc-contract.ts";
+import {
+  ATTENTION_STATUSES,
+  isMediaPlatform,
+  mapBatchPushError,
+} from "./studio-media.ts";
+import {
+  StudioRequestError,
+  fail,
+  isPlatform,
+  isRecord,
+  loadDraft,
+  nonEmptyString,
+  ok,
+  parseCardPages,
+  type StudioHandler,
+  type StudioInputContext,
+} from "./studio-support.ts";
+
+export function createPushHandlers(context: StudioInputContext): Record<string, StudioHandler> {
+  const pushDrafts: StudioHandler = async (payload) => {
+    if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+    const draftId = nonEmptyString(payload.draftId);
+    if (!draftId || !isPlatform(payload.platform)) return fail("INVALID_PAYLOAD");
+    try {
+      const draft = await loadDraft(context.runtime, draftId);
+      const cardPages = parseCardPages(payload.cardPages);
+      const report = runGuardrail({
+        title: draft.title,
+        markdown: draft.markdown,
+        platform: payload.platform,
+        cardPages,
+      });
+      if (!report.ok) return fail("GUARDRAIL_BLOCKED");
+      const pushed = await context.runtime.pushDraftToDrafts(draftId, payload.platform);
+      const response: {
+        draftId: string;
+        platform: DraftTargetPlatform;
+        mode: "drafts";
+        autoPublish: false;
+        remoteDraftId?: string;
+        url?: string;
+      } = {
+        draftId,
+        platform: payload.platform,
+        mode: "drafts",
+        autoPublish: false,
+      };
+      if (pushed.remoteDraftId !== undefined) response.remoteDraftId = pushed.remoteDraftId;
+      if (pushed.url !== undefined) response.url = pushed.url;
+      return ok(response);
+    } catch (error) {
+      if (error instanceof StudioRequestError) return fail(error.code);
+      if (error instanceof StudioError && error.code === "push_not_configured") {
+        return fail("PUSH_NOT_CONFIGURED");
+      }
+      if (error instanceof MediaDeskRuntimeError && error.code === "draft_not_found") {
+        return fail("DRAFT_NOT_FOUND");
+      }
+      if (error instanceof DraftUnsupportedError) return fail("DRAFT_UNSUPPORTED");
+      if (error instanceof HumanActionRequiredError) return fail("HUMAN_ACTION_REQUIRED");
+      if (error instanceof SessionExpiredError) return fail("SESSION_EXPIRED");
+      if (error instanceof SessionNotReadyError) return fail("SESSION_NOT_READY");
+      return fail("INTERNAL_ERROR");
+    }
+  };
+
+  const pushDraftsBatch: StudioHandler = async (payload) => {
+    if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+    const draftId = nonEmptyString(payload.draftId);
+    if (!draftId || !Array.isArray(payload.platforms) || payload.platforms.length === 0) {
+      return fail("INVALID_PAYLOAD");
+    }
+    const platforms: DraftTargetPlatform[] = [];
+    for (const item of payload.platforms) {
+      if (!isPlatform(item)) return fail("INVALID_PAYLOAD");
+      if (!platforms.includes(item)) platforms.push(item);
+    }
+
+    let draft: DraftRecord;
+    let cardPages: GuardrailCardPage[] | undefined;
+    try {
+      draft = await loadDraft(context.runtime, draftId);
+      cardPages = parseCardPages(payload.cardPages);
+    } catch (error) {
+      if (error instanceof StudioRequestError) return fail(error.code);
+      return fail("DRAFT_NOT_FOUND");
+    }
+
+    const run = await runSerial(
+      platforms,
+      async (platform): Promise<StudioPushBatchResult> => {
+        if (platform === "x") return { platform, status: "copy_required" };
+
+        let markdown = draft.markdown;
+        let warnings: MediaWarning[] | undefined;
+        if (isMediaPlatform(platform)) {
+          const rewritten = await rewriteMarkdownMedia({
+            markdown,
+            platform,
+            uploader:
+              context.mediaUploader ??
+              (context.sessions
+                ? createSessionMediaUploader({
+                    getSession: (mediaPlatform) => context.sessions!.getContext(mediaPlatform),
+                    readAsset: context.readMediaAsset,
+                  })
+                : undefined),
+          });
+          markdown = rewritten.markdown;
+          if (rewritten.warnings.length > 0) warnings = rewritten.warnings;
+        }
+
+        const report = runGuardrail({
+          title: draft.title,
+          markdown,
+          platform,
+          cardPages,
+        });
+        if (!report.ok) return { platform, status: "guardrail_blocked" };
+
+        try {
+          const pushed = await context.runtime.pushDraftToDrafts(draftId, platform, { markdown });
+          const result: StudioPushBatchResult = { platform, status: "pushed" };
+          if (pushed.remoteDraftId !== undefined) result.remoteDraftId = pushed.remoteDraftId;
+          if (pushed.url !== undefined) result.url = pushed.url;
+          if (warnings) result.warnings = warnings;
+          if (context.scheduleStore) {
+            try {
+              await context.scheduleStore.markReadyForDraft(draftId, platform, pushed.remoteDraftId);
+            } catch (error) {
+              console.warn("Unable to mark the schedule item ready.", error);
+            }
+          }
+          return result;
+        } catch (error) {
+          const mapped = mapBatchPushError(error);
+          const result: StudioPushBatchResult = {
+            platform,
+            status: mapped.status,
+            errorCode: mapped.errorCode,
+          };
+          if (warnings) result.warnings = warnings;
+          if (context.scheduleStore && ATTENTION_STATUSES.has(mapped.status)) {
+            try {
+              await context.scheduleStore.markAttentionForDraft(draftId, platform, mapped.status);
+            } catch (scheduleError) {
+              console.warn("Unable to mark the schedule item for attention.", scheduleError);
+            }
+          }
+          return result;
+        }
+      },
+      { sleep: context.sleep, random: context.random },
+    );
+
+    const response: StudioPushBatchResponse = {
+      draftId,
+      results: run.results.map((entry) => entry.result.value!),
+    };
+    return ok(response);
+  };
+
+  return {
+    "studio:push-drafts": pushDrafts,
+    "studio:push-drafts-batch": pushDraftsBatch,
+  };
+}

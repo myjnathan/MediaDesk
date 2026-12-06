@@ -1,0 +1,66 @@
+import { createOpenAiCompatibleClient } from "../core/briefing-engine.ts";
+import { createStudioIpcHandlers } from "./studio.ts";
+import { createBillingHandlers } from "./handlers-billing.ts";
+import { createLlmHandlers } from "./handlers-llm.ts";
+import { createMcpHandlers } from "./handlers-mcp.ts";
+import { createPlatformHandlers } from "./handlers-platforms.ts";
+import { createScheduleHandlers } from "./handlers-schedule.ts";
+import { createWorkspaceHandlers } from "./handlers-workspace.ts";
+import { fail } from "./ipc-result.ts";
+import type {
+  DesktopIpcDependencies,
+  IpcHandler,
+  IpcHandlers,
+} from "./ipc-types.ts";
+
+export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
+  const studioHandlers = deps.runtime
+    ? createStudioIpcHandlers({
+        runtime: deps.runtime,
+        vault: deps.vault,
+        llmClient: deps.llmClient ?? createOpenAiCompatibleClient(),
+        storage: deps.storage,
+        captureCardHtml: deps.captureCardHtml,
+        clipboard: deps.clipboard,
+        chooseDirectory: deps.chooseDirectory,
+        writeFile: deps.writeFile,
+        revealPath: deps.revealPath,
+        rendererDir: deps.rendererDir,
+        sessions: deps.sessions,
+        readMediaAsset: deps.readMediaAsset,
+        mediaUploader: deps.mediaUploader,
+        scheduleStore: deps.scheduleStore,
+        sleep: deps.sleep,
+        random: deps.random,
+      })
+    : null;
+  const unavailable: IpcHandler = async () => fail("INTERNAL_ERROR");
+
+  const table: Partial<IpcHandlers> = {
+    ...createPlatformHandlers(deps),
+    ...createScheduleHandlers(deps),
+    ...createLlmHandlers(deps),
+    ...createBillingHandlers(deps),
+    ...createWorkspaceHandlers(deps),
+    ...createMcpHandlers(deps),
+
+    "studio:edit": studioHandlers?.["studio:edit"] ?? unavailable,
+    "studio:render-card": studioHandlers?.["studio:render-card"] ?? unavailable,
+    "studio:wechat-theme": studioHandlers?.["studio:wechat-theme"] ?? unavailable,
+    "studio:guardrail": studioHandlers?.["studio:guardrail"] ?? unavailable,
+    "studio:push-drafts": studioHandlers?.["studio:push-drafts"] ?? unavailable,
+    "studio:push-drafts-batch": studioHandlers?.["studio:push-drafts-batch"] ?? unavailable,
+    "studio:copy-wechat": studioHandlers?.["studio:copy-wechat"] ?? unavailable,
+    "studio:export-cards": studioHandlers?.["studio:export-cards"] ?? unavailable,
+    "studio:reveal-export": studioHandlers?.["studio:reveal-export"] ?? unavailable,
+  };
+
+  return new Proxy(table as Record<string, IpcHandler>, {
+    get(target, property, receiver) {
+      if (typeof property === "symbol") return Reflect.get(target, property, receiver);
+      if (property === "then" || property === "toJSON" || property === "inspect") return undefined;
+      if (property in target) return Reflect.get(target, property, receiver);
+      return async () => fail("UNKNOWN_CHANNEL");
+    },
+  }) as IpcHandlers;
+}

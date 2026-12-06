@@ -16,8 +16,8 @@
         "No main/ or api-server/ source file exceeds 400 lines",
         "./scripts/verify.sh exits 0 with all IPC & API contracts intact"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (396 tests, build clean, 0 main/api-server files > 400 LOC) @ 2026-12-06"
     },
     {
       "id": "GC-002",

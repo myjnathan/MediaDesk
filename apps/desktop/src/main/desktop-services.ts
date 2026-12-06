@@ -1,0 +1,238 @@
+import fs from "node:fs";
+import path from "node:path";
+import { SUPPORTED_PLATFORMS } from "../adapters/platforms.ts";
+import type { PlatformId } from "../adapters/platforms.ts";
+import { QuotaLedger } from "../billing/quota-ledger.ts";
+import type { PlanTier } from "../billing/quota-ledger.ts";
+import { ApiKeyStore } from "../api-server/api-key-store.ts";
+import { LocalCredentialVault, VAULT_STORAGE_KEY } from "../vault/credential-vault.ts";
+import { SnapshotStore } from "../core/snapshot-store.ts";
+import {
+  BriefingEngine,
+  createOpenAiCompatibleClient,
+} from "../core/briefing-engine.ts";
+import type { LlmClient } from "../core/briefing-engine.ts";
+import { buildChatPrompt } from "../core/chat-prompt.ts";
+import { FileStorageDriver, resolveDataDir } from "../../../../packages/core/src/storage/storage-driver.ts";
+import { McpClientManager } from "../../../../packages/core/src/mcp-client/manager.ts";
+import { MCP_SERVERS_FILE, protectConfigSecrets } from "../../../../packages/core/src/mcp-client/config.ts";
+import { MediaDeskRuntime } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
+import { createSessionMediaUploader } from "../adapters/media-upload.ts";
+import { createLiveDraftTransport } from "../adapters/draft-push.ts";
+import { resolveVaultPassphrase, type SafeStorageLike } from "./vault-bootstrap.ts";
+import {
+  createPageContextDraftTransport,
+  createPageContextMediaUploader,
+} from "./page-drivers.ts";
+import { createScheduleServices } from "./schedule.ts";
+import { verifyLicense } from "../../../license-server/src/server.ts";
+import type { ScheduleNotification } from "../../../../packages/core/src/schedule/scheduler.ts";
+import type { DraftPushTransport } from "../../../../packages/core/src/studio/draft-first.ts";
+import type { SessionCaptureManager } from "./session-capture.ts";
+import { readLocalMediaAsset } from "./studio-media.ts";
+import { registerGuardrailSubagent } from "./studio-guardrail.ts";
+import { readLlmSettings, STUDIO_STYLE_KEY } from "./studio-support.ts";
+import type { CardCaptureFn } from "./studio-support.ts";
+import type { DesktopIpcDependencies, DesktopServices } from "./ipc-types.ts";
+import { persistMcpConfigs, readMcpServerConfigs } from "./mcp-config-file.ts";
+import { isRecord } from "./ipc-result.ts";
+import { runDefaultSync } from "./sync-service.ts";
+
+export interface CreateDesktopServicesOptions {
+  vaultPassphrase?: string;
+  safeStorage?: SafeStorageLike | null;
+  snapshotFilePath?: string;
+  dataDir?: string;
+  licenseSecret?: string;
+  now?: () => Date;
+  llmClient?: LlmClient;
+  initialTier?: PlanTier;
+  initialQuota?: number;
+  draftTransport?: DraftPushTransport;
+  captureCardHtml?: CardCaptureFn;
+  rendererDir?: string;
+  sessions?: SessionCaptureManager;
+  scheduleNotify?: (notification: ScheduleNotification) => void | Promise<void>;
+  scheduleIntervalMs?: number;
+  scheduleOnError?: (error: unknown) => void;
+}
+
+function hydrateVaultFromDisk(vault: LocalCredentialVault, dataDir: string): void {
+  const filePath = path.join(dataDir, VAULT_STORAGE_KEY);
+  let raw: string;
+  try {
+    raw = fs.readFileSync(filePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  try {
+    vault.loadFromSnapshot(JSON.parse(raw));
+  } catch (error) {
+    console.warn("Credential vault could not be loaded; starting with an empty store.", error);
+  }
+}
+
+export function createDesktopServices(options: CreateDesktopServicesOptions = {}): DesktopServices {
+  const now = options.now ?? (() => new Date());
+  const dataDir = options.dataDir ?? resolveDataDir();
+  const passphrase =
+    options.vaultPassphrase ??
+    resolveVaultPassphrase({ dataDir, safeStorage: options.safeStorage }).passphrase;
+  const vault = new LocalCredentialVault(passphrase, {
+    driver: new FileStorageDriver({ rootDir: dataDir }),
+  });
+  hydrateVaultFromDisk(vault, dataDir);
+  const snapshotStore = new SnapshotStore({
+    filePath: options.snapshotFilePath ?? path.join(process.cwd(), ".creatorhub", "snapshots.json"),
+    now,
+  });
+  const llmClient = options.llmClient ?? createOpenAiCompatibleClient();
+  const briefingEngine = new BriefingEngine(llmClient, now);
+  const ledger = new QuotaLedger(options.initialTier ?? "free", options.initialQuota ?? 3);
+  const apiKeyStore = new ApiKeyStore();
+
+  const storage = new FileStorageDriver({ rootDir: dataDir });
+  const mcp = new McpClientManager({ vault, requestTimeoutMs: 30_000 });
+  let migratedSecrets = false;
+  for (const rawConfig of readMcpServerConfigs(path.join(dataDir, MCP_SERVERS_FILE))) {
+    try {
+      const { config, extracted } = protectConfigSecrets(rawConfig, vault);
+      if (extracted.length > 0) migratedSecrets = true;
+      mcp.upsertServer(config);
+    } catch {
+      console.warn(`Skipping invalid MCP server config: ${rawConfig.id}`);
+    }
+  }
+  if (migratedSecrets) {
+    // A legacy file stored raw secrets; scrub it and persist the vault before any other write.
+    persistMcpConfigs(dataDir, mcp.listConfigs());
+    void vault.flush().catch((error: unknown) => {
+      console.warn("Unable to persist migrated MCP credentials.", error);
+    });
+  }
+  const dependencies: DesktopIpcDependencies = {
+    vault,
+    snapshotStore,
+    briefingEngine,
+    ledger,
+    apiKeyStore,
+    now,
+    llmClient,
+    dataDir,
+  };
+  if (options.sessions) dependencies.sessions = options.sessions;
+  const pageDeps = options.sessions
+    ? {
+        evaluateInPage: (
+          platform: PlatformId,
+          url: string,
+          script: string,
+          evaluateOptions?: { keepOpen?: boolean; timeoutMs?: number },
+        ) => options.sessions!.evaluateInPage(platform, url, script, evaluateOptions),
+        readAsset: readLocalMediaAsset,
+      }
+    : null;
+  const baseDraftTransport =
+    options.draftTransport ??
+    (options.sessions
+      ? createLiveDraftTransport({
+          getSession: (platform) => options.sessions!.getContext(platform),
+        })
+      : undefined);
+  const draftTransport =
+    pageDeps && baseDraftTransport
+      ? createPageContextDraftTransport(pageDeps, baseDraftTransport)
+      : baseDraftTransport;
+  if (pageDeps) {
+    const fallbackUploader = options.sessions
+      ? createSessionMediaUploader({
+          getSession: (platform) => options.sessions!.getContext(platform),
+          readAsset: readLocalMediaAsset,
+        })
+      : undefined;
+    dependencies.mediaUploader = createPageContextMediaUploader(pageDeps, fallbackUploader);
+  }
+  const runtime = new MediaDeskRuntime({
+    storage,
+    vault,
+    mcp,
+    now,
+    draftTransport,
+    syncPlatforms: async (platforms) => {
+      const ids = (
+        platforms && platforms.length > 0
+          ? platforms
+          : SUPPORTED_PLATFORMS.map((p) => p.id)
+      ) as PlatformId[];
+      return runDefaultSync(dependencies, ids);
+    },
+  });
+  runtime.subagents.register("chat-reply", async (input) => {
+    const message = isRecord(input) && typeof input.message === "string" ? input.message.trim() : "";
+    if (message.length === 0) {
+      return { reply: "请输入你想咨询的内容。" };
+    }
+    const settings = readLlmSettings(vault);
+    if (!settings || settings.model.trim().length === 0) {
+      return { reply: "请先在「账号 → BYOK LLM 配置」填入 API Key 与模型" };
+    }
+    let styleMarkdown = "";
+    try {
+      styleMarkdown = (await storage.readText(STUDIO_STYLE_KEY)) ?? "";
+    } catch {
+      styleMarkdown = "";
+    }
+    const prompt = buildChatPrompt({
+      styleMarkdown,
+      briefings: (await runtime.listBriefings()).map((item) => ({
+        summary: item.summary,
+        generatedAt: item.generatedAt,
+      })),
+      snapshots: (await runtime.listSnapshots()).map((item) => ({
+        platform: item.platform,
+        accountName: item.accountName ?? "",
+        followers: item.followers ?? 0,
+        viewsLast7d: item.viewsLast7d ?? 0,
+      })),
+      drafts: (await runtime.listDrafts()).map((item) => ({
+        title: item.title,
+        updatedAt: item.updatedAt,
+      })),
+      message,
+    });
+    try {
+      const reply = await llmClient.complete(prompt, {
+        apiKey: settings.apiKey,
+        model: settings.model,
+        baseUrl: settings.baseUrl.length > 0 ? settings.baseUrl : undefined,
+        temperature: settings.temperature,
+        maxTokens: 4096,
+        timeoutMs: 60000,
+      });
+      return { reply: reply.trim() };
+    } catch {
+      return { reply: "LLM 请求失败，请检查 Base URL、模型与网络后重试。" };
+    }
+  });
+  registerGuardrailSubagent(runtime);
+
+  const schedule = createScheduleServices({
+    storage,
+    notify: options.scheduleNotify ?? (async () => undefined),
+    now,
+    intervalMs: options.scheduleIntervalMs,
+    onError: options.scheduleOnError,
+  });
+  dependencies.scheduleStore = schedule.store;
+
+  const services: DesktopServices = { ...dependencies, storage, mcp, runtime, schedule };
+  if (options.captureCardHtml) services.captureCardHtml = options.captureCardHtml;
+  if (options.rendererDir) services.rendererDir = options.rendererDir;
+
+  const licenseSecret = options.licenseSecret ?? process.env.CREATORHUB_LICENSE_SECRET;
+  if (typeof licenseSecret === "string" && licenseSecret.length > 0) {
+    services.verifyLicenseToken = (token: string) => verifyLicense(token, licenseSecret, now());
+  }
+  return services;
+}

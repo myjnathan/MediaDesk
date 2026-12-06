@@ -1027,7 +1027,7 @@ test("windowChromeOptions enables hidden inset chrome only on darwin", () => {
 
 test("launchDesktopApp spreads platform chrome onto the BrowserWindow options", () => {
   const source = fs.readFileSync(
-    new URL("../apps/desktop/src/main/index.ts", import.meta.url),
+    new URL("../apps/desktop/src/main/electron-shell.ts", import.meta.url),
     "utf8",
   );
   assert.match(source, /\.\.\.windowChromeOptions\(process\.platform\)/);

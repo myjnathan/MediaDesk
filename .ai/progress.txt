@@ -2,3 +2,4 @@
 # Format: YYYY-MM-DD | <role> | <feature_id or GC> | <verification command + exit/summary> | next=<next_id>
 
 2026-12-06 | initializer | RESET | Baseline main (798c343 / v0.1.102, 396 tests pass). Consolidated PRD v2.0 + Route-A (electron-vite + React + Zustand) + Stringers Craft Floor + Orca tooling into .ai/PROJECT.md (draft) & .ai/features.json (16 items); waiting for Nathan to flip PROJECT.md Status to approved | next=GC-001
+2026-12-06 | worker | GC-001 | ./scripts/verify.sh exit 0 (all 6 gates; 396 tests pass; build clean; 0 main/api-server files > 400 LOC, largest 308). Split main/index.ts, studio.ts, session-capture.ts and api-server/local-api.ts into domain modules behind contract-preserving barrels; removed 4 stale ratchet caps from .ai/loc-baseline.json; updated 1 source-path assertion in tests/electron-ipc.test.ts to follow launchDesktopApp into main/electron-shell.ts (assertions unchanged) | next=GC-002

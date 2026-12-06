@@ -1,0 +1,194 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createElectronCardCapture, type ElectronCaptureModule } from "./card-capture.ts";
+import { createElectronSessionCapture } from "./session-capture.ts";
+import { createElectronNotifier } from "./schedule.ts";
+import { createDesktopServices } from "./desktop-services.ts";
+import type { CreateDesktopServicesOptions } from "./desktop-services.ts";
+import { createIpcHandlers } from "./ipc-handlers.ts";
+import type { DesktopIpcDependencies, DesktopServices } from "./ipc-types.ts";
+import type { SafeStorageLike } from "./vault-bootstrap.ts";
+import type { ScheduleNotification } from "../../../../packages/core/src/schedule/scheduler.ts";
+import { IPC_CHANNELS } from "../shared/ipc-contract.ts";
+
+export const SECURE_WEB_PREFERENCES = Object.freeze({
+  contextIsolation: true as const,
+  nodeIntegration: false as const,
+  sandbox: true as const,
+  webSecurity: true as const,
+});
+
+export function secureWebPreferences(preloadPath: string) {
+  return { preload: preloadPath, ...SECURE_WEB_PREFERENCES };
+}
+
+export interface WindowChromeOptions {
+  backgroundColor: string;
+  titleBarStyle?: "hiddenInset";
+  trafficLightPosition?: { x: number; y: number };
+}
+
+export function windowChromeOptions(platform: string): WindowChromeOptions {
+  if (platform === "darwin") {
+    return {
+      backgroundColor: "#f7f8fa",
+      titleBarStyle: "hiddenInset",
+      trafficLightPosition: { x: 16, y: 18 },
+    };
+  }
+  return { backgroundColor: "#f7f8fa" };
+}
+
+export interface LaunchDesktopAppOptions {
+  deps?: DesktopIpcDependencies;
+  importElectron?: () => Promise<unknown>;
+  preloadPath?: string;
+  rendererPath?: string;
+  window?: { width: number; height: number; show: boolean };
+  onCompanionNotify?: (notification: ScheduleNotification) => void | Promise<void>;
+}
+
+export type LaunchResult =
+  | { started: true }
+  | { started: false; reason: "electron-unavailable" | "invalid-electron-module" };
+
+interface ElectronModuleLike {
+  app: {
+    whenReady(): Promise<void>;
+    on(event: string, listener: () => void): void;
+    quit(): void;
+  };
+  BrowserWindow: new (options: Record<string, unknown>) => {
+    loadFile(filePath: string): Promise<void>;
+  };
+  ipcMain: {
+    handle(
+      channel: string,
+      listener: (event: unknown, payload: unknown) => unknown,
+    ): void;
+  };
+  clipboard?: {
+    write(data: { text: string; html?: string }): void;
+    writeText?(text: string): void;
+  };
+  dialog?: {
+    showOpenDialog(options: {
+      properties: string[];
+    }): Promise<{ canceled: boolean; filePaths: string[] }>;
+  };
+  shell?: {
+    showItemInFolder(path: string): void;
+    openExternal?(url: string): void | Promise<void>;
+  };
+  Notification?: {
+    isSupported?: () => boolean;
+    new (options: { title: string; body: string }): { show: () => void };
+  };
+  safeStorage?: SafeStorageLike;
+}
+
+function asElectronModule(value: unknown): ElectronModuleLike | null {
+  if (typeof value !== "object" || value === null) return null;
+  const candidate = value as Record<string, unknown>;
+  if (typeof candidate.app !== "object" || candidate.app === null) return null;
+  if (typeof candidate.BrowserWindow !== "function") return null;
+  if (typeof candidate.ipcMain !== "object" || candidate.ipcMain === null) return null;
+  return value as ElectronModuleLike;
+}
+
+function isSafeStorageLike(value: unknown): value is SafeStorageLike {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.isEncryptionAvailable === "function" &&
+    typeof candidate.encryptString === "function" &&
+    typeof candidate.decryptString === "function"
+  );
+}
+
+function defaultPreloadPath(): string {
+  const cjsPath = fileURLToPath(new URL("../preload/index.cjs", import.meta.url));
+  if (fs.existsSync(cjsPath)) return cjsPath;
+  return fileURLToPath(new URL("../preload/index.js", import.meta.url));
+}
+
+function defaultRendererPath(): string {
+  return fileURLToPath(new URL("../renderer/index.html", import.meta.url));
+}
+
+export async function launchDesktopApp(
+  options: LaunchDesktopAppOptions = {},
+): Promise<LaunchResult> {
+  const importElectron = options.importElectron ?? (() => import("electron"));
+
+  let imported: unknown;
+  try {
+    imported = await importElectron();
+  } catch {
+    return { started: false, reason: "electron-unavailable" };
+  }
+  const electron = asElectronModule(imported);
+  if (!electron) return { started: false, reason: "invalid-electron-module" };
+
+  const deps =
+    options.deps ??
+    (() => {
+      const sessions = createElectronSessionCapture(electron);
+      const serviceOptions: CreateDesktopServicesOptions = {};
+      if (sessions) serviceOptions.sessions = sessions;
+      if (isSafeStorageLike(electron.safeStorage)) serviceOptions.safeStorage = electron.safeStorage;
+      serviceOptions.scheduleNotify = createElectronNotifier(electron, options.onCompanionNotify);
+      return createDesktopServices(serviceOptions);
+    })();
+  const preloadPath = options.preloadPath ?? defaultPreloadPath();
+  const rendererPath = options.rendererPath ?? defaultRendererPath();
+  if (!deps.captureCardHtml) {
+    deps.captureCardHtml = createElectronCardCapture(electron as unknown as ElectronCaptureModule);
+  }
+  if (electron.clipboard) deps.clipboard = electron.clipboard;
+  if (electron.dialog) {
+    const dialog = electron.dialog;
+    deps.chooseDirectory = async () => {
+      const result = await dialog.showOpenDialog({
+        properties: ["openDirectory", "createDirectory"],
+      });
+      return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0]!;
+    };
+  }
+  if (electron.shell) {
+    const shell = electron.shell;
+    deps.revealPath = (target: string) => shell.showItemInFolder(target);
+    if (shell.openExternal) deps.openExternal = (url) => shell.openExternal!(url);
+  }
+  deps.rendererDir = deps.rendererDir ?? path.dirname(rendererPath);
+  const handlers = createIpcHandlers(deps);
+  const bounds = options.window ?? { width: 1200, height: 800, show: true };
+
+  await electron.app.whenReady();
+
+  (deps as DesktopServices).schedule?.scheduler.start();
+
+  const window = new electron.BrowserWindow({
+    ...bounds,
+    ...windowChromeOptions(process.platform),
+    minWidth: 960,
+    minHeight: 640,
+    webPreferences: secureWebPreferences(preloadPath),
+  });
+
+  for (const channel of IPC_CHANNELS) {
+    electron.ipcMain.handle(channel, (_event: unknown, payload: unknown) =>
+      handlers[channel](payload),
+    );
+  }
+
+  await window.loadFile(rendererPath);
+
+  electron.app.on("window-all-closed", () => {
+    (deps as DesktopServices).schedule?.dispose();
+    if (process.platform !== "darwin") electron.app.quit();
+  });
+
+  return { started: true };
+}

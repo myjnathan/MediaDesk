@@ -1,0 +1,96 @@
+import crypto from "node:crypto";
+import type { PlatformId } from "../adapters/platforms.ts";
+import { SUPPORTED_PLATFORMS } from "../adapters/platforms.ts";
+import type { IpcErrorCode, IpcResult } from "../shared/ipc-contract.ts";
+
+export const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
+  UNKNOWN_CHANNEL: "Unknown channel",
+  INVALID_PAYLOAD: "Invalid payload",
+  INTERNAL_ERROR: "Internal error",
+  QUOTA_EXCEEDED: "Quota exceeded",
+  REQUEST_CONFLICT: "Request conflict",
+  SYNC_FAILED: "Platform sync failed",
+  VAULT_MISSING_COOKIE: "Platform credentials are missing",
+  MISSING_API_KEY: "LLM API key is not configured",
+  INVALID_LLM_CONFIG: "Invalid LLM configuration",
+  BRIEFING_FAILED: "Briefing generation failed",
+  INVALID_LICENSE: "Invalid license",
+  LICENSE_NOT_CONFIGURED: "License verification is not configured",
+  UNKNOWN_SUBAGENT: "Unknown subagent type",
+  MCP_NOT_CONFIGURED: "MCP import is not configured",
+  MCP_IMPORT_FAILED: "MCP import failed",
+  DRAFT_NOT_FOUND: "Draft not found",
+  PUSH_NOT_CONFIGURED: "Draft push is not configured",
+  RENDER_FAILED: "Card render failed",
+  EDIT_FAILED: "Edit failed",
+  GUARDRAIL_BLOCKED: "Guardrail blocked the draft",
+  SESSION_NOT_READY: "Platform session is not ready",
+  SESSION_EXPIRED: "Platform session expired",
+  HUMAN_ACTION_REQUIRED: "Human verification is required",
+  DRAFT_UNSUPPORTED: "Draft push is not supported for this platform",
+  MCP_INVALID_JSON: "MCP configuration is not valid JSON",
+  MCP_UNKNOWN_SERVER: "Unknown MCP server",
+  MCP_SECRET_MISSING: "MCP secret is missing from the vault",
+  CLIPBOARD_UNAVAILABLE: "Clipboard is not available",
+  EXPORT_FAILED: "Card export failed",
+  PATH_NOT_ALLOWED: "Path is not part of this export",
+  SCHEDULE_NOT_FOUND: "Schedule item not found",
+  SCHEDULE_INVALID: "Schedule request is not valid",
+  TWEET_EMPTY: "There is no tweet text to copy",
+  COMPOSER_UNAVAILABLE: "The X composer is not available",
+};
+
+export class MissingCookieError extends Error {
+  constructor() {
+    super("Missing platform cookie");
+    this.name = "MissingCookieError";
+  }
+}
+
+export function ok<T>(data: T): IpcResult<T> {
+  return { ok: true, data };
+}
+
+export function fail(code: IpcErrorCode): IpcResult<never> {
+  return { ok: false, error: { code, message: ERROR_MESSAGES[code] } };
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function readOptionalRecord(payload: unknown): Record<string, unknown> | null {
+  if (payload === undefined || payload === null) return {};
+  return isRecord(payload) ? payload : null;
+}
+
+export function nonEmptyString(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? value : null;
+}
+
+export const PLATFORM_IDS: ReadonlySet<string> = new Set(SUPPORTED_PLATFORMS.map((p) => p.id));
+
+export function parsePlatforms(value: unknown): PlatformId[] | null {
+  const all = SUPPORTED_PLATFORMS.map((p) => p.id);
+  if (value === undefined) return all;
+  if (!Array.isArray(value)) return null;
+  if (value.length === 0) return all;
+  const seen = new Set<PlatformId>();
+  const platforms: PlatformId[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || !PLATFORM_IDS.has(item)) return null;
+    const platform = item as PlatformId;
+    if (seen.has(platform)) continue;
+    seen.add(platform);
+    platforms.push(platform);
+  }
+  return platforms;
+}
+
+export function resolveRequestId(value: unknown): string | null {
+  if (value === undefined || value === null) return crypto.randomUUID();
+  if (typeof value !== "string" || value.length < 1 || value.length > 128) return null;
+  return value;
+}
