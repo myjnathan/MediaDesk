@@ -55,7 +55,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   setConnection(interrupted) {
-    set({ connectionInterrupted: interrupted });
+    set((state) => {
+      if (interrupted) return { connectionInterrupted: true };
+      if (state.statuses["status-line"]?.text !== INTERRUPTED_TEXT) {
+        return { connectionInterrupted: false };
+      }
+      return {
+        connectionInterrupted: false,
+        statuses: { ...state.statuses, "status-line": { text: "", tone: "" } },
+      };
+    });
   },
 
   appendChat(message) {

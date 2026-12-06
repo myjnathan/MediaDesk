@@ -102,6 +102,12 @@ async function main() {
       const root = getComputedStyle(document.documentElement);
       const body = getComputedStyle(document.body);
       const nested = document.querySelectorAll(".liquid-surface .liquid-surface, .shell-panel .shell-panel").length;
+      const CARD_SELECTOR = ".bento-card, .platform-card, .session-card, .studio-section";
+      const nestedCards = [...document.querySelectorAll(CARD_SELECTOR)].filter(
+        (card) =>
+          card.closest(".liquid-surface") !== null ||
+          (card.parentElement !== null && card.parentElement.closest(CARD_SELECTOR) !== null),
+      ).length;
       const sheets = [...document.styleSheets]
         .flatMap((sheet) => {
           try {
@@ -121,6 +127,7 @@ async function main() {
         graphite900: root.getPropertyValue("--graphite-900").trim(),
         fontFamily: body.fontFamily,
         nested,
+        nestedCards,
         sheets,
       };
     });
@@ -136,6 +143,9 @@ async function main() {
       if (glass.graphite900.toLowerCase() !== "#1d1d1f") problems.push("--graphite-900 token is not #1d1d1f");
       if (!glass.fontFamily.includes("PingFang SC")) problems.push("CJK typography stack is missing PingFang SC");
       if (glass.nested !== 0) problems.push(`Craft Floor violation: ${glass.nested} nested card surfaces`);
+      if (glass.nestedCards !== 0) {
+        problems.push(`Craft Floor violation: ${glass.nestedCards} Bento/Platform/Session/Studio cards nested in a surface`);
+      }
       if (BANNED_ORANGE.test(glass.sheets)) problems.push("design-token violation: banned orange color in stylesheets");
     }
 

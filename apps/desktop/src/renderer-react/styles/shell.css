@@ -19,6 +19,7 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  isolation: isolate;
   background-color: var(--surface-canvas);
   background-image: var(--bg-ambient-sky);
   color: var(--text-primary);
@@ -46,6 +47,33 @@ body {
 
 body[data-platform="darwin"] .shell-titlebar {
   padding-left: calc(var(--traffic-light-gutter) + 18px);
+}
+
+.shell-titlebar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.connection-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.connection-indicator::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+  box-shadow: 0 0 0 3px var(--status-danger-soft);
 }
 
 .shell-brand {
@@ -150,13 +178,23 @@ body[data-platform="darwin"] .shell-titlebar {
 }
 
 .liquid-surface {
-  padding: 20px 22px;
-  border: 1px solid var(--glass-card-border);
-  border-radius: var(--radius-card);
-  background: var(--glass-card-bg);
-  box-shadow: var(--shadow-card);
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   backdrop-filter: blur(28px) saturate(180%);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
+  pointer-events: none;
+}
+
+.shell-panel {
+  display: block;
+  padding: 20px 22px;
+  border-radius: var(--radius-card);
 }
 
 .panel-heading {

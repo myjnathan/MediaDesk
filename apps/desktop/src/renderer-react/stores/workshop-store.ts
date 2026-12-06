@@ -9,7 +9,7 @@ import {
   setEditorContent,
   type DraftLike,
 } from "../domain/editor.ts";
-import { draftsOf } from "../domain/snapshot.ts";
+import { draftsOf, styleOf } from "../domain/snapshot.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
 
 interface WorkshopState {
@@ -174,7 +174,11 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
   },
 
   toggleStyle() {
-    set((state) => ({ styleOpen: !state.styleOpen }));
+    set((state) => {
+      if (state.styleOpen) return { styleOpen: false };
+      const content = state.styleDraft ?? styleOf(useWorkspaceStore.getState().snapshot).content;
+      return { styleOpen: true, styleDraft: content };
+    });
   },
 
   setStyleDraft(value) {
@@ -182,7 +186,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
   },
 
   async saveStyle() {
-    const content = get().styleDraft ?? "";
+    const content = get().styleDraft ?? styleOf(useWorkspaceStore.getState().snapshot).content;
     try {
       await call("style:save", { content });
       set({ styleDraft: null });

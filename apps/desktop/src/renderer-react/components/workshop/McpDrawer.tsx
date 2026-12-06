@@ -78,7 +78,7 @@ export function McpDrawer() {
 
       <form
         id="mcp-preset-form"
-        className="editor-shell"
+        className="stack-form"
         data-preset-id={selectedPreset?.id ?? ""}
         onSubmit={(event) => {
           event.preventDefault();

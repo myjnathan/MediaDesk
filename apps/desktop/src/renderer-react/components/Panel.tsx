@@ -19,7 +19,7 @@ export function Panel({ id, active, children }: PanelProps) {
       role="tabpanel"
       aria-labelledby={`tab-${id}`}
       hidden={!active}
-      className="shell-panel liquid-surface"
+      className="shell-panel"
     >
       <header className="panel-heading">
         <span className="panel-icon">

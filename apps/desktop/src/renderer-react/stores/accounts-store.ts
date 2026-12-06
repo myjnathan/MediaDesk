@@ -37,7 +37,6 @@ interface AccountsState {
   llm: LlmConfigView | null;
   llmForm: LlmFormState;
   apiKeys: MaskedApiKey[];
-  oneTimeKey: string | null;
   briefingText: string | null;
   loadAll(): Promise<void>;
   loadPlatforms(): Promise<void>;
@@ -75,7 +74,6 @@ export const useAccountsStore = create<AccountsState>((set, get) => ({
   llm: null,
   llmForm: emptyLlmForm,
   apiKeys: [],
-  oneTimeKey: null,
   briefingText: null,
 
   async loadAll() {
@@ -300,7 +298,6 @@ export const useAccountsStore = create<AccountsState>((set, get) => ({
   async createApiKey() {
     try {
       const data = await call<IssuedApiKeyView>("apikeys:issue");
-      set({ oneTimeKey: data.plainKey });
       setStatus("api-key-once", `新 Key（仅显示一次）：${data.plainKey}`, "ok");
       await get().loadApiKeys();
     } catch (error) {

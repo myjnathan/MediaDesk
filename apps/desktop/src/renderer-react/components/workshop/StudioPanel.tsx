@@ -239,9 +239,9 @@ export function StudioPanel() {
           <p className="status-line">{batchEntry?.text ?? "尚未批量推送。"}</p>
         ) : (
           <>
-            <p className="batch-summary">{draftBatchSummary(batchResults as never)}</p>
+            <p className="batch-summary">{draftBatchSummary(batchResults)}</p>
             {batchResults.map((result) => {
-              const status = draftBatchStatus(result.status as never);
+              const status = draftBatchStatus(result.status);
               return (
                 <div key={result.platform} className="batch-result" data-status={result.status}>
                   <span className="batch-platform">{platformLabel(result.platform)}</span>

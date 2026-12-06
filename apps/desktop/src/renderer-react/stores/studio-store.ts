@@ -1,16 +1,19 @@
 import { create } from "zustand";
 import type { DraftTargetPlatform, StudioTheme } from "../../shared/ipc-contract.ts";
 import type {
+  DraftBatchStatus,
   StudioCardPageView,
   StudioCardRenderResponse,
   StudioCopyWechatResponse,
   StudioExportCardsResponse,
   StudioGuardrailResponse,
   StudioPushBatchResponse,
+  StudioPushBatchResult,
   StudioPushResponse,
   StudioWechatRenderResponse,
   XCopyCompliantTweetResponse,
 } from "../../shared/ipc-studio-types.ts";
+import type { IpcErrorCode } from "../../shared/ipc-channels.ts";
 import { call, errorText } from "../ipc.ts";
 import {
   cardRenderStatus,
@@ -23,9 +26,9 @@ import { useWorkspaceStore } from "./workspace-store.ts";
 import { useWorkshopStore } from "./workshop-store.ts";
 
 export interface BatchResultView {
-  platform: string;
-  status: string;
-  errorCode?: string;
+  platform: DraftTargetPlatform;
+  status: DraftBatchStatus;
+  errorCode?: IpcErrorCode;
   warningCount: number;
 }
 
@@ -60,7 +63,7 @@ function editorValues(): { title: string; markdown: string } {
   return { title: workshop.editorTitle, markdown: workshop.editorContent };
 }
 
-function resultView(result: StudioPushBatchResponse["results"][number]): BatchResultView {
+function resultView(result: StudioPushBatchResult): BatchResultView {
   return {
     platform: result.platform,
     status: result.status,

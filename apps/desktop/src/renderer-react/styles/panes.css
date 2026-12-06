@@ -190,8 +190,7 @@
 .inline-controls label,
 .stack-form label,
 .mcp-field label,
-.studio-section > label,
-.editor-shell > label {
+.studio-section > label {
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -471,16 +470,6 @@
   min-width: 120px;
   font-size: 12px;
   color: var(--text-secondary);
-}
-
-.editor-shell {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-card);
-  background: var(--surface-card);
 }
 
 .editor-area {

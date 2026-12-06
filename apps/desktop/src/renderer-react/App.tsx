@@ -51,6 +51,7 @@ export function App() {
 
   return (
     <div className="app-shell react-shell">
+      <div className="liquid-surface ambient-canvas" aria-hidden="true" />
       <TitleBar />
       <main id="workspace" className="shell-workspace">
         <TabBar activeTab={activeTab} onSelect={setActiveTab} />
