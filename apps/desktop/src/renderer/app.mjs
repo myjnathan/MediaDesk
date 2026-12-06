@@ -131,16 +131,66 @@ function renderTabs() {
   }
 }
 
+function selectTab(tab) {
+  state = setActiveTab(state, tab);
+  renderTabs();
+  syncSessionPolling();
+}
+
 function wireTabs() {
   for (const tab of TABS) {
     const button = byId(`tab-${tab}`);
     if (!button) continue;
-    button.addEventListener("click", () => {
-      state = setActiveTab(state, tab);
-      renderTabs();
-      syncSessionPolling();
-    });
+    button.addEventListener("click", () => selectTab(tab));
   }
+}
+
+function platformId() {
+  const platform =
+    typeof navigator !== "undefined" && typeof navigator.platform === "string"
+      ? navigator.platform
+      : "";
+  const userAgent =
+    typeof navigator !== "undefined" && typeof navigator.userAgent === "string"
+      ? navigator.userAgent
+      : "";
+  const probe = platform || userAgent;
+  if (/mac/i.test(probe)) return "darwin";
+  if (/win/i.test(probe)) return "win32";
+  return "linux";
+}
+
+function wireShortcuts() {
+  document.addEventListener("keydown", (event) => {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+    const index = Number(event.key);
+    if (Number.isInteger(index) && index >= 1 && index <= TABS.length) {
+      event.preventDefault();
+      selectTab(TABS[index - 1]);
+      return;
+    }
+    if (event.key.toLowerCase() === "s" && state.activeTab === "workshop" && state.selectedDraftId) {
+      event.preventDefault();
+      void submitEditorAction("save", editorValues());
+    }
+  });
+
+  const input = byId("chat-input");
+  if (!input) return;
+  input.addEventListener("keydown", (event) => {
+    // Enter during an IME composition commits the composition, not the message.
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === "Enter") {
+      const form = byId("chat-form");
+      if (form) {
+        event.preventDefault();
+        form.requestSubmit();
+      }
+    } else if (event.key === "Escape") {
+      input.value = "";
+      input.blur();
+    }
+  });
 }
 
 // --- snapshot rendering -------------------------------------------------------
@@ -418,9 +468,27 @@ function renderSchedule() {
 function appendBubble(role, text) {
   const log = byId("chat-log");
   if (!log) return;
+  const empty = log.querySelector(".chat-empty");
+  if (empty) empty.remove();
   const bubble = element("div", `chat-message ${role}`, text);
   log.append(bubble);
   log.scrollTop = log.scrollHeight;
+}
+
+function renderChatEmptyState() {
+  const log = byId("chat-log");
+  if (!log || log.children.length > 0) return;
+  const bubble = element("div", "chat-message assistant chat-empty");
+  const title = element("p", "chat-empty-title", "欢迎使用 MediaDesk");
+  const list = document.createElement("ul");
+  list.className = "chat-empty-list";
+  list.append(
+    element("li", "", "在 STYLE.md 中定义写作风格，AI 会按此改写草稿。"),
+    element("li", "", "在工坊通过 MCP 导入 Notion / Google Docs 文档为草稿。"),
+    element("li", "", "后台子代理会持续执行任务，进度显示在输入框上方。"),
+  );
+  bubble.append(title, list);
+  log.append(bubble);
 }
 
 function syncAssistantReplies() {
@@ -1037,8 +1105,10 @@ function wireChat() {
 }
 
 async function init() {
+  document.body.dataset.platform = platformId();
   wireTabs();
   wireChat();
+  wireShortcuts();
   wireStyle();
   wireSubagents();
   wireMcpImport();
@@ -1049,6 +1119,7 @@ async function init() {
   syncSubagentVisibility();
   syncStyleVisibility();
   renderEditor(true);
+  renderChatEmptyState();
 
   await loadSnapshot();
   await Promise.all([loadPlatforms(), loadBilling(), loadLlmConfig(), loadApiKeys()]);

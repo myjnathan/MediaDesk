@@ -858,6 +858,23 @@ export function secureWebPreferences(preloadPath: string) {
   return { preload: preloadPath, ...SECURE_WEB_PREFERENCES };
 }
 
+export interface WindowChromeOptions {
+  backgroundColor: string;
+  titleBarStyle?: "hiddenInset";
+  trafficLightPosition?: { x: number; y: number };
+}
+
+export function windowChromeOptions(platform: string): WindowChromeOptions {
+  if (platform === "darwin") {
+    return {
+      backgroundColor: "#f7f8fa",
+      titleBarStyle: "hiddenInset",
+      trafficLightPosition: { x: 16, y: 18 },
+    };
+  }
+  return { backgroundColor: "#f7f8fa" };
+}
+
 export interface LaunchDesktopAppOptions {
   deps?: DesktopIpcDependencies;
   importElectron?: () => Promise<unknown>;
@@ -938,11 +955,10 @@ export async function launchDesktopApp(
   await electron.app.whenReady();
 
   const window = new electron.BrowserWindow({
-    width: bounds.width,
-    height: bounds.height,
+    ...bounds,
+    ...windowChromeOptions(process.platform),
     minWidth: 960,
     minHeight: 640,
-    show: bounds.show,
     webPreferences: secureWebPreferences(preloadPath),
   });
 

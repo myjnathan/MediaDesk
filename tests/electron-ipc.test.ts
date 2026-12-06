@@ -33,6 +33,7 @@ import {
   launchDesktopApp,
   secureWebPreferences,
   startHeadlessCore,
+  windowChromeOptions,
 } from "../apps/desktop/src/main/index.ts";
 import type {
   IpcResult,
@@ -734,6 +735,27 @@ test("secureWebPreferences pins the four security flags and preload path", () =>
     sandbox: true,
     webSecurity: true,
   });
+});
+
+test("windowChromeOptions enables hidden inset chrome only on darwin", () => {
+  assert.deepEqual(windowChromeOptions("darwin"), {
+    backgroundColor: "#f7f8fa",
+    titleBarStyle: "hiddenInset",
+    trafficLightPosition: { x: 16, y: 18 },
+  });
+  assert.deepEqual(windowChromeOptions("win32"), { backgroundColor: "#f7f8fa" });
+  assert.deepEqual(windowChromeOptions("linux"), { backgroundColor: "#f7f8fa" });
+  assert.equal("titleBarStyle" in windowChromeOptions("win32"), false);
+  assert.equal("trafficLightPosition" in windowChromeOptions("linux"), false);
+});
+
+test("launchDesktopApp spreads platform chrome onto the BrowserWindow options", () => {
+  const source = fs.readFileSync(
+    new URL("../apps/desktop/src/main/index.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /\.\.\.windowChromeOptions\(process\.platform\)/);
+  assert.ok(source.includes("webPreferences: secureWebPreferences(preloadPath)"));
 });
 
 test("launchDesktopApp maps a throwing or malformed electron import to a closed result", async () => {
