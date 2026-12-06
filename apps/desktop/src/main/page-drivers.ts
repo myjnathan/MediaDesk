@@ -44,7 +44,7 @@ import {
   parseDouyinProfile,
 } from "../adapters/douyin-driver.ts";
 
-export const PAGE_DRIVER_PLATFORMS = ["wechat-mp", "xiaohongshu", "douyin"] as const;
+const PAGE_DRIVER_PLATFORMS = ["wechat-mp", "xiaohongshu", "douyin"] as const;
 
 export type PageDriverPlatform = (typeof PAGE_DRIVER_PLATFORMS)[number];
 

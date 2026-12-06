@@ -36,8 +36,8 @@ export interface VaultBootstrapResult {
 }
 
 export const VAULT_PASSPHRASE_FILE = "vault-passphrase.enc";
-export const VAULT_KEYCHAIN_SERVICE = "com.mediadesk.vault";
-export const VAULT_KEYCHAIN_ACCOUNT = "vault-passphrase";
+const VAULT_KEYCHAIN_SERVICE = "com.mediadesk.vault";
+const VAULT_KEYCHAIN_ACCOUNT = "vault-passphrase";
 
 export function resolveVaultPassphrase(options: VaultBootstrapOptions): VaultBootstrapResult {
   const env = options.env ?? process.env;

@@ -12,9 +12,6 @@ import {
 export {
   LLM_API_KEY_ID,
   LLM_CONFIG_ID,
-  STUDIO_STYLE_KEY,
-  MAX_EXPORT_PAGES,
-  readLlmSettings,
   type ClipboardWriter,
   type StudioFileDependencies,
   type SecretReader,
@@ -24,7 +21,6 @@ export {
   type StudioIpcDependencies,
 } from "./studio-support.ts";
 export { registerGuardrailSubagent } from "./studio-guardrail.ts";
-export { readLocalMediaAsset } from "./studio-media.ts";
 
 export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<string, StudioHandler> {
   const context: StudioInputContext = {

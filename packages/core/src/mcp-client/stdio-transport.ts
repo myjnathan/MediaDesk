@@ -26,7 +26,7 @@ export class StdioMcpTransport implements McpTransport {
     this.#token = secret.token;
     this.#timeoutMs = options.requestTimeoutMs;
 
-    const env: NodeJS.ProcessEnv = { ...process.env, ...(config.env ?? {}) };
+    const env: NodeJS.ProcessEnv = { ...process.env, ...config.env };
     if (secret.token) {
       env[config.tokenEnv ?? "MCP_TOKEN"] = secret.token;
     }

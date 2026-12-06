@@ -1,4 +1,4 @@
-export const PULL_ONLY_VERBS = [
+const PULL_ONLY_VERBS = [
   "create",
   "write",
   "update",
@@ -13,7 +13,7 @@ export const PULL_ONLY_VERBS = [
 
 // A verb at a namespace boundary: "notion_delete_page", "Update a page".
 // Input is normalised to snake_case first so "patchPage" is also caught.
-export const WRITE_TOOL_PATTERN: RegExp = new RegExp(
+const WRITE_TOOL_PATTERN: RegExp = new RegExp(
   `(?:^|[^a-z0-9])(?:${PULL_ONLY_VERBS.join("|")})(?:$|[^a-z0-9])`,
 );
 

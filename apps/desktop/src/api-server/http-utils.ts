@@ -3,7 +3,7 @@ import type http from "node:http";
 import type { PlatformId } from "../adapters/platforms.ts";
 import { SUPPORTED_PLATFORMS } from "../adapters/platforms.ts";
 
-export const MAX_BODY_BYTES = 64 * 1024;
+const MAX_BODY_BYTES = 64 * 1024;
 export const PLATFORM_IDS: ReadonlySet<string> = new Set(SUPPORTED_PLATFORMS.map((p) => p.id));
 
 class BodyError extends Error {

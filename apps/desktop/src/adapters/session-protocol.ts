@@ -1,6 +1,6 @@
 import type { PlatformId } from "./platforms.ts";
 
-export const SESSION_PARTITION_PREFIX = "persist:mediadesk-";
+const SESSION_PARTITION_PREFIX = "persist:mediadesk-";
 
 export const SESSION_COOKIE_DOMAINS: readonly string[] = [
   ".x.com",

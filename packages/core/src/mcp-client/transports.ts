@@ -3,8 +3,6 @@ export type {
   McpTransportOptions,
   TransportSecret,
 } from "./transport-contracts.ts";
-export { HttpMcpTransport } from "./http-transport.ts";
-export { StdioMcpTransport } from "./stdio-transport.ts";
 export { SseMcpTransport } from "./sse-transport.ts";
 
 import { HttpMcpTransport } from "./http-transport.ts";

@@ -13,7 +13,7 @@ export class FixtureRecorderError extends Error {
   }
 }
 
-export const FIXTURE_MAPPINGS: Readonly<Record<PlatformId, FixtureMapping>> = {
+const FIXTURE_MAPPINGS: Readonly<Record<PlatformId, FixtureMapping>> = {
   douyin: {
     accountName: "user.nickname",
     followers: "stats.follower_count",
@@ -174,7 +174,7 @@ export async function recordFixture(options: {
   try {
     await fsp.writeFile(temp, json, { mode: 0o600 });
     await fsp.rename(temp, target);
-  } catch (error) {
+  } catch {
     await fsp.rm(temp, { force: true });
     throw new FixtureRecorderError(options.platform, "write failed");
   }

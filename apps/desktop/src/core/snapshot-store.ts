@@ -5,7 +5,6 @@ import { SUPPORTED_PLATFORMS } from "../adapters/platforms.ts";
 
 export interface SnapshotStoreOptions {
   filePath: string;
-  now?: () => Date;
 }
 
 export interface SnapshotQuery {
@@ -77,7 +76,6 @@ function compareSnapshots(left: AccountMetricSnapshot, right: AccountMetricSnaps
 
 export class SnapshotStore {
   readonly #filePath: string;
-  readonly #now: () => Date;
   #cache: AccountMetricSnapshot[] | null = null;
   #writeQueue: Promise<void> = Promise.resolve();
   #tempCounter = 0;
@@ -87,7 +85,6 @@ export class SnapshotStore {
       throw new SnapshotStoreError("invalid_options", "filePath is required");
     }
     this.#filePath = options.filePath;
-    this.#now = options.now ?? (() => new Date());
   }
 
   async save(snapshot: AccountMetricSnapshot): Promise<void> {

@@ -15,9 +15,9 @@ export type CardPageScale = 1 | 2;
 
 export const CARD_BASE_WIDTH = 1080;
 export const CARD_BASE_HEIGHT = 1440;
-export const CARD_WIDTH = CARD_BASE_WIDTH;
-export const CARD_HEIGHT = CARD_BASE_HEIGHT;
-export const CARD_PAGE_CAPACITY = 20;
+export const CARD_WIDTH = 1080;
+export const CARD_HEIGHT = 1440;
+const CARD_PAGE_CAPACITY = 20;
 
 export interface CardPage {
   index: number;

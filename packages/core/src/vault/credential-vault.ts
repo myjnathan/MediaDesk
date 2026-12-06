@@ -20,11 +20,6 @@ interface SecretRecord {
   preview: StoredSecretPreview;
 }
 
-interface VaultFile {
-  version: number;
-  records: SecretRecord[];
-}
-
 export class VaultError extends Error {
   readonly code: string;
 

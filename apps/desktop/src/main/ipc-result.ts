@@ -3,7 +3,7 @@ import type { PlatformId } from "../adapters/platforms.ts";
 import { SUPPORTED_PLATFORMS } from "../adapters/platforms.ts";
 import type { IpcErrorCode, IpcResult } from "../shared/ipc-contract.ts";
 
-export const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
+const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   UNKNOWN_CHANNEL: "Unknown channel",
   INVALID_PAYLOAD: "Invalid payload",
   INTERNAL_ERROR: "Internal error",

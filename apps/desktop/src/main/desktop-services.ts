@@ -85,7 +85,6 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
   hydrateVaultFromDisk(vault, dataDir);
   const snapshotStore = new SnapshotStore({
     filePath: options.snapshotFilePath ?? path.join(process.cwd(), ".creatorhub", "snapshots.json"),
-    now,
   });
   const llmClient = options.llmClient ?? createOpenAiCompatibleClient();
   const briefingEngine = new BriefingEngine(llmClient, now);

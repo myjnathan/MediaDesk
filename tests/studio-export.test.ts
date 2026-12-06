@@ -188,7 +188,7 @@ test("buildCardFileNames zero-pads and appends .png", () => {
 test("decodePngDataUrl returns the raw bytes and rejects non-PNG input", () => {
   const bytes = decodePngDataUrl(PNG_1X1);
   assert.ok(bytes instanceof Uint8Array);
-  assert.deepEqual([...bytes.slice(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  assert.deepEqual(bytes.slice(0, 8), new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   assert.throws(() => decodePngDataUrl("data:image/jpeg;base64,AAAA"), /PNG/);
 });
 

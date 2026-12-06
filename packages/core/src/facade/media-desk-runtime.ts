@@ -351,7 +351,7 @@ export class MediaDeskRuntime {
 
   async close(): Promise<void> {
     await this.subagents.close();
-    await Promise.allSettled([...this.#writes]);
+    await Promise.allSettled(this.#writes);
     await this.#mcp?.close?.();
   }
 

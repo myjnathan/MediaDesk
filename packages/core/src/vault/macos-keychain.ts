@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 
 export const DEFAULT_KEYCHAIN_TIMEOUT_MS = 3000;
-export const KEYCHAIN_NOT_FOUND_EXIT_CODE = 44;
+const KEYCHAIN_NOT_FOUND_EXIT_CODE = 44;
 
 export type KeychainExecError = (Error & { code?: string | number | null }) | null;
 

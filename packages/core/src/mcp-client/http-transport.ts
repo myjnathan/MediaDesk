@@ -21,7 +21,7 @@ export class HttpMcpTransport implements McpTransport {
     this.#headers = {
       Accept: "application/json",
       "Content-Type": "application/json",
-      ...(config.headers ?? {}),
+      ...config.headers,
     };
     if (secret.token) {
       this.#headers.Authorization = `Bearer ${secret.token}`;

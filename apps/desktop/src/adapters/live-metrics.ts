@@ -6,12 +6,6 @@ import {
 } from "./base-adapter.ts";
 import type { SessionContext } from "./session-protocol.ts";
 
-export {
-  HumanActionRequiredError,
-  SessionExpiredError,
-  SessionNotReadyError,
-} from "./session-protocol.ts";
-
 export type LiveMetricsPlatform = "x" | "douyin" | "xiaohongshu" | "wechat-mp";
 
 export interface MetricsRequest {

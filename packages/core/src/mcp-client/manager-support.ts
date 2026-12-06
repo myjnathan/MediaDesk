@@ -13,7 +13,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function isHttpUrl(value: unknown): boolean {
+function isHttpUrl(value: unknown): boolean {
   if (typeof value !== "string" || value.trim().length === 0) return false;
   try {
     const url = new URL(value);
@@ -131,7 +131,7 @@ export function collectSecrets(config: McpServerConfig, token: string | null): s
   return secrets;
 }
 
-export function credentialPreview(
+function credentialPreview(
   vault: McpVaultLike | undefined,
   config: McpServerConfig,
 ): string | undefined {

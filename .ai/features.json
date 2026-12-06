@@ -60,8 +60,8 @@
         "oxlint + knip report 0 errors in verify.sh",
         "Playwright _electron launches dist bundle and clicks Today/Workshop/Schedule/Accounts with 0 uncaught errors"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 419 tests pass; oxlint --deny-warnings 0, knip 0, 34 error codes live, Playwright 4 tabs 0 console/IPC errors) @ 2026-12-06"
     },
     {
       "id": "CAP-001",

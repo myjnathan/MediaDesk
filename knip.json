@@ -1,0 +1,30 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "apps/desktop/src/main/index.ts",
+    "apps/desktop/src/preload/index.ts",
+    "apps/desktop/src/renderer/app.mjs",
+    "apps/desktop/src/renderer/ui-state.mjs",
+    "packages/server/src/index.ts",
+    "packages/dsh-plugin/src/index.ts",
+    "scripts/*.mjs",
+    "tests/**/*.test.ts",
+    "tests/helpers/**/*.ts"
+  ],
+  "project": [
+    "apps/**/*.{ts,mjs}",
+    "packages/**/*.ts",
+    "scripts/**/*.mjs",
+    "tests/**/*.ts"
+  ],
+  "rules": {
+    "files": "error",
+    "dependencies": "error",
+    "unlisted": "error",
+    "binaries": "error",
+    "exports": "error",
+    "types": "off",
+    "enumMembers": "error",
+    "duplicates": "error"
+  }
+}

@@ -260,10 +260,13 @@ export class SubagentCoordinator {
   }
 
   #emitState(entry: InternalEntry): void {
+    // Snapshot listeners: a handler may unsubscribe while the state event is dispatched.
+    // oxlint-disable-next-line unicorn/no-useless-spread
     for (const listener of [...this.#stateListeners]) listener(entry.record);
   }
 
   #emitProgress(entry: InternalEntry, message: string): void {
+    // oxlint-disable-next-line unicorn/no-useless-spread
     for (const listener of [...this.#progressListeners]) listener(entry.record, message);
   }
 }

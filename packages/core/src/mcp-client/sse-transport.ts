@@ -31,7 +31,7 @@ export class SseMcpTransport implements McpTransport {
     this.#token = secret.token;
     this.#fetch = options.fetchImpl;
     this.#timeoutMs = options.requestTimeoutMs;
-    this.#headers = { Accept: "text/event-stream", ...(config.headers ?? {}) };
+    this.#headers = { Accept: "text/event-stream", ...config.headers };
     if (secret.token) {
       this.#headers.Authorization = `Bearer ${secret.token}`;
     }

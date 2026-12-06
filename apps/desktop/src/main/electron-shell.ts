@@ -170,7 +170,13 @@ export async function launchDesktopApp(
   }
   deps.rendererDir = deps.rendererDir ?? path.dirname(rendererPath);
   const handlers = createIpcHandlers(deps);
-  const bounds = options.window ?? { width: 1200, height: 800, show: true };
+  const e2eMode = process.env.MEDIADESK_E2E === "1";
+  const ipcAudit: Array<{ channel: string; code: string }> = [];
+  if (e2eMode) {
+    (globalThis as Record<string, unknown>).__mediadeskIpcAudit = ipcAudit;
+  }
+  const bounds =
+    options.window ?? { width: 1200, height: 800, show: !e2eMode };
 
   await electron.app.whenReady();
 
@@ -185,9 +191,19 @@ export async function launchDesktopApp(
   });
 
   for (const channel of IPC_CHANNELS) {
-    electron.ipcMain.handle(channel, (_event: unknown, payload: unknown) =>
-      handlers[channel](payload),
-    );
+    electron.ipcMain.handle(channel, async (_event: unknown, payload: unknown) => {
+      const result = await handlers[channel](payload);
+      if (
+        e2eMode &&
+        typeof result === "object" &&
+        result !== null &&
+        (result as { ok?: boolean }).ok === false
+      ) {
+        const failure = result as { error?: { code?: string } };
+        ipcAudit.push({ channel, code: failure.error?.code ?? "UNKNOWN" });
+      }
+      return result;
+    });
   }
 
   await window.loadFile(rendererPath);

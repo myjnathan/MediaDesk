@@ -33,7 +33,7 @@ export const LIVE_DRAFT_ENDPOINTS: Readonly<Record<VerifiedDraftPlatform, string
   douyin: "https://creator.douyin.com/api/draft",
 };
 
-export function isLiveDraftPlatform(value: unknown): value is LiveDraftPlatform {
+function isLiveDraftPlatform(value: unknown): value is LiveDraftPlatform {
   return typeof value === "string" && (LIVE_DRAFT_PLATFORMS as readonly string[]).includes(value);
 }
 

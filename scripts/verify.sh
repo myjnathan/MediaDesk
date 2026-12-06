@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "[1/6] Validating .ai/features.json & LOC ratchet..."
+echo "[1/8] Validating .ai/features.json & LOC ratchet..."
 python3 - <<'PY'
 import json, os, sys
 from pathlib import Path
@@ -53,10 +53,14 @@ if violations:
     sys.exit(1)
 PY
 
-echo "[2/6] Running syntax, boundary & Anti-Slop checks..."
+echo "[2/8] Running syntax, oxlint architectural & boundary checks..."
 npm run lint
 
-echo "[3/6] Running TypeScript typecheck..."
+echo "[3/8] Scanning dead exports & stale error codes..."
+npm run lint:dead
+node scripts/check-error-codes.mjs
+
+echo "[4/8] Running TypeScript typecheck..."
 if [ -x "./node_modules/.bin/tsc" ]; then
   npm run typecheck
 elif [ "${CI:-}" = "true" ]; then
@@ -66,10 +70,10 @@ else
   echo "SKIP: node_modules/.bin/tsc missing locally (run npm install to enable)."
 fi
 
-echo "[4/6] Running tests..."
+echo "[5/8] Running tests..."
 npm test
 
-echo "[5/6] Building Electron & E2E smoke..."
+echo "[6/8] Building Electron..."
 if [ -d "./node_modules/esbuild" ]; then
   npm run build
 elif [ "${CI:-}" = "true" ]; then
@@ -78,11 +82,18 @@ elif [ "${CI:-}" = "true" ]; then
 else
   echo "SKIP: node_modules/esbuild missing locally (run npm install to enable)."
 fi
-if [ -x "./scripts/smoke-e2e.sh" ]; then
-  ./scripts/smoke-e2e.sh
+
+echo "[7/8] Running Playwright Electron E2E smoke..."
+if [ -d "./node_modules/playwright-core" ] && [ -d "./node_modules/electron" ]; then
+  bash scripts/smoke-e2e.sh
+elif [ "${CI:-}" = "true" ]; then
+  echo "ERROR: playwright-core/electron missing in CI environment; run npm ci first." >&2
+  exit 1
+else
+  echo "SKIP: playwright-core/electron missing locally (run npm install to enable)."
 fi
 
-echo "[6/6] Scanning tracked files for accidental secrets..."
+echo "[8/8] Scanning tracked files for accidental secrets..."
 PEM_PREFIX="-----BEGIN "
 SECRET_PATTERN="(${PEM_PREFIX}(RSA |OPENSSH |EC )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|ch_live_[A-Za-z0-9]{16,})"
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then

@@ -9,7 +9,10 @@
   "main": "dist/desktop/main/index.mjs",
   "scripts": {
     "test": "node --test tests/*.test.ts",
-    "lint": "node --check scripts/check-erasable.mjs && node --check scripts/build-desktop.mjs && node scripts/check-erasable.mjs",
+    "lint": "node --check scripts/check-erasable.mjs && node --check scripts/build-desktop.mjs && node scripts/check-erasable.mjs && npm run lint:arch",
+    "lint:arch": "oxlint --deny-warnings apps packages scripts tests",
+    "lint:dead": "knip",
+    "test:e2e": "bash scripts/smoke-e2e.sh",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build-desktop.mjs",
     "dist:dir": "npm run build && electron-builder --dir -c.mac.identity=null",
@@ -21,6 +24,9 @@
     "electron": "^35.0.0",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "knip": "^6.52.0",
+    "oxlint": "^1.96.0",
+    "playwright-core": "^1.65.2",
     "typescript": "^5.8.0"
   }
 }

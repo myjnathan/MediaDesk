@@ -937,7 +937,7 @@ async function copyWechatSource() {
   try {
     await navigator.clipboard.writeText(text);
     setStatus("wechat-status", "已复制到剪贴板。", "ok");
-  } catch (error) {
+  } catch {
     setStatus("wechat-status", "复制失败，请手动选择源码复制。", "error");
   }
 }
@@ -1708,7 +1708,7 @@ async function loadSnapshot() {
     setConnection(false);
     seedFinishedReplies(snapshot);
     applySnapshot(snapshot);
-  } catch (error) {
+  } catch {
     setConnection(true);
     setStatus("status-line", INTERRUPTED_TEXT, "error");
   }
@@ -1729,7 +1729,7 @@ async function refreshSnapshot() {
     const snapshot = await call("workspace:snapshot");
     setConnection(false);
     applySnapshot(snapshot);
-  } catch (error) {
+  } catch {
     setConnection(true);
     setStatus("status-line", INTERRUPTED_TEXT, "error");
   }
