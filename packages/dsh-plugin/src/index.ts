@@ -50,7 +50,7 @@ export interface DshManifest {
 export const manifest: DshManifest = {
   id: "mediadesk",
   name: "MediaDesk",
-  version: "0.1.0",
+  version: "0.1.1",
   description: "Drive MediaDesk briefings, MCP imports, drafts, and platform sync.",
   tools: [
     {
