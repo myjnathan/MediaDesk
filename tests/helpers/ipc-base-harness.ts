@@ -86,7 +86,7 @@ export async function makeHarness(options: HarnessOptions = {}): Promise<Harness
 }
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
-export const RENDERER_DIR = path.join(REPO_ROOT, "apps/desktop/src/renderer");
+export const RENDERER_DIR = path.join(REPO_ROOT, "apps/desktop/src/renderer-react");
 
 export function readRenderer(file: string): string {
   return fs.readFileSync(path.join(RENDERER_DIR, file), "utf8");

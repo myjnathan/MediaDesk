@@ -29,14 +29,16 @@ test("electron-vite config builds main, preload and renderer into dist/electron-
 
 test("package build runs scripts/build-desktop.mjs and electron-vite side by side", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
+    main: string;
     scripts: Record<string, string>;
   };
   assert.match(pkg.scripts.build!, /scripts\/build-desktop\.mjs/);
   assert.match(pkg.scripts.build!, /electron-vite build/);
   assert.equal(pkg.scripts["build:electron-vite"], "electron-vite build");
+  assert.equal(pkg.main, "dist/electron-vite/main/index.mjs");
   const smoke = fs.readFileSync(path.join(ROOT, "scripts/smoke-e2e.sh"), "utf8");
-  assert.ok(smoke.includes("scripts/smoke-e2e.mjs"));
   assert.ok(smoke.includes("scripts/smoke-react-e2e.mjs"));
+  assert.ok(!smoke.includes("scripts/smoke-e2e.mjs"));
 });
 
 test("React shell wires Zustand state, four Lucide tabs and Cmd+1..4 shortcuts", () => {

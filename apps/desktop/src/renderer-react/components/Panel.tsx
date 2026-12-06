@@ -1,12 +1,14 @@
+import type { ReactNode } from "react";
 import type { TabId } from "../app-state.ts";
 import { TAB_DEFINITIONS } from "../tab-config.ts";
 
 interface PanelProps {
   id: TabId;
   active: boolean;
+  children: ReactNode;
 }
 
-export function Panel({ id, active }: PanelProps) {
+export function Panel({ id, active, children }: PanelProps) {
   const definition = TAB_DEFINITIONS.find((tab) => tab.id === id);
   if (!definition) return null;
   const Icon = definition.icon;
@@ -28,7 +30,9 @@ export function Panel({ id, active }: PanelProps) {
           <p className="panel-hint">{definition.hint}</p>
         </div>
       </header>
-      <div className="panel-body" data-panel={id} />
+      <div className="panel-body" data-panel={id}>
+        {children}
+      </div>
     </section>
   );
 }

@@ -108,8 +108,8 @@
         ".ai/loc-baseline.json deleted cleanly with 0 files exceeding 400/500 LOC",
         "Playwright E2E passes full flow across all 4 panes, MCP drawer, and Studio export"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 423 node tests pass; 0 files > 400/500 LOC with .ai/loc-baseline.json deleted; React shell E2E passes full flow across 4 panes, MCP drawer, Studio card/WeChat export, tokens & Craft Floor clean) @ 2026-12-06"
     },
     {
       "id": "LIVE-001",

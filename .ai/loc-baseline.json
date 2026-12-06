@@ -1,8 +1,0 @@
-{
-  "max_src": 400,
-  "max_test": 500,
-  "ratchet_caps": {
-    "apps/desktop/src/renderer/app.mjs": 1792,
-    "apps/desktop/src/renderer/ui-state.mjs": 734
-  }
-}

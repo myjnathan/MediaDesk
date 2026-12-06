@@ -2,124 +2,162 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { IPC_CHANNELS } from "../apps/desktop/src/shared/ipc-contract.ts";
+import {
+  MAX_CHAT_MESSAGES,
+  appendChatMessage,
+  chatReplyFrom,
+  createPoller,
+  replyIdentity,
+  subagentLabel,
+} from "../apps/desktop/src/renderer-react/domain/chat.ts";
+import {
+  clearDraftSelection,
+  createEditorState,
+  editorValues,
+  markEditorSaved,
+  selectDraft,
+  setEditorContent,
+} from "../apps/desktop/src/renderer-react/domain/editor.ts";
+import {
+  buildPresetConfig,
+  mcpServerSummaryLabel,
+  missingPresetField,
+} from "../apps/desktop/src/renderer-react/domain/mcp.ts";
+import {
+  activeSubagentCount,
+  billingText,
+  chatContextLabel,
+  draftMeta,
+  draftTitle,
+  editorContextLabel,
+  styleCapsuleText,
+  subagentSummary,
+} from "../apps/desktop/src/renderer-react/domain/snapshot.ts";
+import {
+  cardRenderStatus,
+  connectionStatusText,
+  exportStatus,
+  guardrailSummary,
+  guardrailTone,
+  mcpConnectionResultText,
+  mcpToolLabel,
+  wechatCopyStatus,
+  wechatSourceStatus,
+} from "../apps/desktop/src/renderer-react/domain/studio.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const RENDERER_DIR = path.join(REPO_ROOT, "apps/desktop/src/renderer");
+const SHELL_DIR = path.join(REPO_ROOT, "apps/desktop/src/renderer-react");
 
-function readRenderer(file: string): string {
-  return fs.readFileSync(path.join(RENDERER_DIR, file), "utf8");
+function readShell(relative: string): string {
+  return fs.readFileSync(path.join(SHELL_DIR, relative), "utf8");
 }
-import { flush, loadUiState, makeFakeDocument, makeFakeElement, makeTimers } from "./helpers/renderer-ui-harness.ts";
 
-test("ui-state defaults and tab switching are pure", async () => {
-  const ui = await loadUiState();
-  assert.deepEqual(ui.TABS, ["today", "workshop", "schedule", "accounts"]);
-  const state = ui.createUiState();
-  assert.equal(state.activeTab, "today");
-  assert.equal(state.subagentsCollapsed, true);
-  assert.equal(state.styleOpen, false);
+function makeTimers() {
+  let callback: (() => void) | null = null;
+  let handle = 0;
+  return {
+    setInterval(fn: () => void): number {
+      callback = fn;
+      handle += 1;
+      return handle;
+    },
+    clearInterval(activeHandle: number): void {
+      if (activeHandle === handle) callback = null;
+    },
+    tick(): void {
+      callback?.();
+    },
+    isActive(): boolean {
+      return callback !== null;
+    },
+  };
+}
+
+function flush(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+test("editor domain selects, edits, saves and clears drafts purely", () => {
+  const state = createEditorState();
   assert.equal(state.selectedDraftId, null);
   assert.equal(state.editorContent, "");
   assert.equal(state.editorTitle, "");
   assert.equal(state.editorDirty, false);
-  assert.deepEqual(state.messages, []);
-  assert.equal(state.snapshot, null);
 
-  const next = ui.setActiveTab(state, "workshop");
-  assert.equal(next.activeTab, "workshop");
-  assert.equal(state.activeTab, "today");
-  assert.equal(ui.setActiveTab(state, "nope"), state);
+  const selected = selectDraft(state, { id: "draft_1", title: "原标题", markdown: "# 原正文" });
+  assert.equal(selected.selectedDraftId, "draft_1");
+  assert.equal(selected.editorTitle, "原标题");
+  assert.equal(selected.editorContent, "# 原正文");
+  assert.equal(selected.editorDirty, false);
+  assert.equal(state.selectedDraftId, null);
 
-  const toggled = ui.toggleSubagents(state);
-  assert.equal(toggled.subagentsCollapsed, false);
-  assert.equal(ui.toggleSubagents(toggled).subagentsCollapsed, true);
+  const dirty = setEditorContent(selected, "# 新正文", "新标题");
+  assert.equal(dirty.editorContent, "# 新正文");
+  assert.equal(dirty.editorTitle, "新标题");
+  assert.equal(dirty.editorDirty, true);
+  assert.equal(selected.editorDirty, false);
+  assert.deepEqual(editorValues(dirty), { title: "新标题", markdown: "# 新正文" });
 
-  const merged = ui.mergeSnapshot(state, { ok: true });
-  assert.deepEqual(merged.snapshot, { ok: true });
+  const saved = markEditorSaved(dirty, { content: "# 新正文", title: "新标题" });
+  assert.equal(saved.editorDirty, false);
+  assert.equal(saved.editorContent, "# 新正文");
+
+  const untouched = markEditorSaved(dirty, null);
+  assert.equal(untouched.editorContent, "# 新正文");
+  assert.equal(untouched.editorDirty, false);
+
+  const cleared = clearDraftSelection(dirty);
+  assert.equal(cleared.selectedDraftId, null);
+  assert.equal(cleared.editorContent, "");
+  assert.equal(cleared.editorTitle, "");
+  assert.equal(cleared.editorDirty, false);
 });
 
-test("renderTabBar marks exactly one tab selected and keeps label order", async () => {
-  const ui = await loadUiState();
-  const document = makeFakeDocument();
-  const bar = ui.renderTabBar(document, { ...ui.createUiState(), activeTab: "workshop" });
-  assert.equal(bar.children.length, 4);
-  assert.deepEqual(
-    bar.children.map((child) => child.textContent),
-    ["今日", "工坊", "排期", "账号"],
-  );
-  const selected = bar.children.filter((child) => child.getAttribute("aria-selected") === "true");
-  assert.equal(selected.length, 1);
-  assert.equal(selected[0]!.textContent, "工坊");
-  for (const child of bar.children) {
-    assert.equal(child.getAttribute("role"), "tab");
-  }
-});
-
-test("subagent labels and rendered lists use Chinese states and stable classes", async () => {
-  const ui = await loadUiState();
-  const records = [
-    { id: "sub_1", type: "chat-reply", state: "running", progress: ["正在生成"], createdAt: "" },
-    { id: "sub_2", type: "chat-reply", state: "failed", progress: [], createdAt: "" },
-    { id: "sub_3", type: "echo", state: "succeeded", progress: [], createdAt: "", result: { reply: "x" } },
-    { id: "sub_4", type: "echo", state: "queued", progress: [], createdAt: "" },
-  ];
-
-  assert.deepEqual(ui.subagentLabel(records[0]!), {
+test("subagent labels map Chinese states and tones", () => {
+  assert.deepEqual(subagentLabel({ type: "chat-reply", state: "running" }), {
     typeText: "对话",
     stateText: "运行中",
     tone: "running",
   });
-  assert.deepEqual(ui.subagentLabel(records[1]!), {
+  assert.deepEqual(subagentLabel({ type: "chat-reply", state: "failed" }), {
     typeText: "对话",
     stateText: "失败",
     tone: "error",
   });
-  assert.deepEqual(ui.subagentLabel(records[2]!), {
+  assert.deepEqual(subagentLabel({ type: "echo", state: "succeeded" }), {
     typeText: "回声",
     stateText: "已完成",
     tone: "ok",
   });
-  assert.equal(ui.subagentLabel({ type: "x", state: "cancelled" }).stateText, "已取消");
-  assert.deepEqual(ui.subagentLabel({ type: "guardrail", state: "succeeded" }), {
+  assert.equal(subagentLabel({ type: "x", state: "cancelled" }).stateText, "已取消");
+  assert.deepEqual(subagentLabel({ type: "guardrail", state: "succeeded" }), {
     typeText: "合规预检",
     stateText: "已完成",
     tone: "ok",
   });
+});
 
-  const list = ui.renderSubagentList(makeFakeDocument(), records);
-  assert.equal(list.children.length, 4);
-  assert.ok(list.children[0]!.className.includes("state-running"));
-  assert.equal(list.children[0]!.children[1]!.textContent, "运行中");
-  assert.equal(list.children[0]!.children[2]!.textContent, "正在生成");
-  assert.ok(list.children[1]!.className.includes("state-failed"));
-  assert.equal(list.children[1]!.children[1]!.textContent, "失败");
-  assert.ok(list.children[2]!.className.includes("state-succeeded"));
-  const cancelButtons = list.children.filter((item) =>
-    item.children.some((child) => child.tagName === "button"),
+test("chat history caps at 200 and only surfaces succeeded replies", () => {
+  const messages = Array.from({ length: 205 }, (_, index) => ({
+    role: "user" as const,
+    text: `m${index}`,
+  })).reduce<Array<{ role: "user" | "assistant"; text: string }>>(
+    (acc, message) => appendChatMessage(acc, message),
+    [],
   );
-  assert.equal(cancelButtons.length, 2);
+  assert.equal(messages.length, MAX_CHAT_MESSAGES);
+  assert.equal(messages[0]!.text, "m5");
+  assert.equal(messages[199]!.text, "m204");
+
+  assert.equal(chatReplyFrom({ state: "succeeded", result: { reply: "你好" } }), "你好");
+  assert.equal(chatReplyFrom({ state: "failed", result: { reply: "x" } }), null);
+  assert.equal(chatReplyFrom({ state: "succeeded", result: { other: 1 } }), null);
+  assert.equal(chatReplyFrom({ state: "running" }), null);
 });
 
-test("chat helpers cap history at 200 and only surface succeeded replies", async () => {
-  const ui = await loadUiState();
-  let state = ui.createUiState();
-  for (let index = 0; index < 205; index += 1) {
-    state = ui.appendChatMessage(state, { role: "user", text: `m${index}` });
-  }
-  assert.equal(state.messages.length, 200);
-  assert.equal(state.messages[0]!.text, "m5");
-  assert.equal(state.messages[199]!.text, "m204");
-
-  assert.equal(ui.chatReplyFrom({ state: "succeeded", result: { reply: "你好" } }), "你好");
-  assert.equal(ui.chatReplyFrom({ state: "failed", result: { reply: "x" } }), null);
-  assert.equal(ui.chatReplyFrom({ state: "succeeded", result: { other: 1 } }), null);
-  assert.equal(ui.chatReplyFrom({ state: "running" }), null);
-});
-
-test("reply identity separates a new session from a reused coordinator id", async () => {
-  const ui = await loadUiState();
+test("reply identity separates a new session from a reused coordinator id", () => {
   const previous = {
     id: "sub_1",
     type: "chat-reply",
@@ -127,17 +165,16 @@ test("reply identity separates a new session from a reused coordinator id", asyn
     createdAt: "2026-12-06T01:00:00.000Z",
   };
   const current = { ...previous, createdAt: "2026-12-06T02:00:00.000Z" };
-  assert.notEqual(ui.replyIdentity(previous), ui.replyIdentity(current));
-  assert.equal(ui.replyIdentity(previous), ui.replyIdentity({ ...previous }));
-  assert.equal(ui.replyIdentity({}), "|");
+  assert.notEqual(replyIdentity(previous), replyIdentity(current));
+  assert.equal(replyIdentity(previous), replyIdentity({ ...previous }));
+  assert.equal(replyIdentity({}), "|");
 });
 
 test("createPoller keeps polling after one failure and stops cleanly", async () => {
-  const ui = await loadUiState();
   const timers = makeTimers();
   let calls = 0;
   const seen: unknown[] = [];
-  const poller = ui.createPoller(
+  const poller = createPoller(
     async () => {
       calls += 1;
       if (calls === 2) throw new Error("transient failure");
@@ -175,7 +212,6 @@ test("createPoller keeps polling after one failure and stops cleanly", async () 
 });
 
 test("createPoller skips overlapping ticks and surfaces failures", async () => {
-  const ui = await loadUiState();
   const timers = makeTimers();
   let calls = 0;
   let release: (value: unknown) => void = () => undefined;
@@ -184,7 +220,7 @@ test("createPoller skips overlapping ticks and surfaces failures", async () => {
   });
   const seen: unknown[] = [];
   const errors: unknown[] = [];
-  const poller = ui.createPoller(
+  const poller = createPoller(
     () => {
       calls += 1;
       return calls === 1 ? pending : Promise.reject(new Error("transient failure"));
@@ -218,143 +254,136 @@ test("createPoller skips overlapping ticks and surfaces failures", async () => {
   poller.stop();
 });
 
-test("renderMcpServerSelect shows the empty hint on first render and caches afterwards", async () => {
-  const ui = await loadUiState();
-  const document = makeFakeDocument();
-  const select = makeFakeElement("select");
-
-  const initial = ui.renderMcpServerSelect(document, select, [], null);
-  assert.equal(initial, "");
-  assert.equal(select.disabled, true);
-  assert.equal(select.children.length, 1);
-  const hint = select.children[0]!;
-  assert.equal(hint.textContent, "在 mcp-servers.json 注册 Notion / Google Docs");
-  assert.equal(hint.value, "");
-  assert.equal(hint.disabled, true);
-  assert.equal(hint.selected, true);
-
-  assert.equal(ui.renderMcpServerSelect(document, select, [], ""), null);
-  assert.equal(select.children.length, 1);
-
-  const servers = [
-    { id: "notion", name: "Notion" },
-    { id: "google-docs", name: "Google Docs" },
-  ];
-  assert.equal(ui.renderMcpServerSelect(document, select, servers, ""), "notion|google-docs");
-  assert.equal(select.disabled, false);
-  assert.deepEqual(
-    select.children.map((option) => option.value),
-    ["notion", "google-docs"],
-  );
-  assert.deepEqual(
-    select.children.map((option) => option.textContent),
-    ["Notion", "Google Docs"],
-  );
-  assert.equal(ui.renderMcpServerSelect(document, select, servers, "notion|google-docs"), null);
-
-  assert.equal(ui.renderMcpServerSelect(document, select, [], "notion|google-docs"), "");
-  assert.equal(select.disabled, true);
-});
-
-test("ui-state draft selection, dirty tracking, and edit results are pure", async () => {
-  const ui = await loadUiState();
-  const state = ui.createUiState();
-  const selected = ui.selectDraft(state, {
-    id: "draft_1",
-    title: "原标题",
-    markdown: "# 原正文",
-  });
-  assert.equal(selected.selectedDraftId, "draft_1");
-  assert.equal(selected.editorTitle, "原标题");
-  assert.equal(selected.editorContent, "# 原正文");
-  assert.equal(selected.editorDirty, false);
-  assert.equal(state.selectedDraftId, null);
-
-  const dirty = ui.setEditorContent(selected, "# 新正文", "新标题");
-  assert.equal(dirty.editorContent, "# 新正文");
-  assert.equal(dirty.editorTitle, "新标题");
-  assert.equal(dirty.editorDirty, true);
-  assert.equal(selected.editorDirty, false);
-
-  const saved = ui.markEditorSaved(dirty, { content: "# 新正文", title: "新标题" });
-  assert.equal(saved.editorDirty, false);
-  assert.equal(saved.editorContent, "# 新正文");
-
-  const applied = ui.applyStudioEditResult(selected, {
-    content: "# AI 正文",
-    title: "AI 标题",
-    canUndo: true,
-    canRedo: false,
-  });
-  assert.equal(applied.editorContent, "# AI 正文");
-  assert.equal(applied.editorTitle, "AI 标题");
-  assert.equal(applied.editorDirty, false);
-
-  const cleared = ui.clearDraftSelection(dirty);
-  assert.equal(cleared.selectedDraftId, null);
-  assert.equal(cleared.editorContent, "");
-  assert.equal(cleared.editorTitle, "");
-  assert.equal(cleared.editorDirty, false);
-});
-
-test("ui-state renders drafts, card pages, and guardrail findings safely", async () => {
-  const ui = await loadUiState();
-  const document = makeFakeDocument();
-
-  const list = ui.renderDraftList(
-    document,
-    [
-      { id: "draft_1", title: "甲", source: "notion", status: "draft" },
-      { id: "draft_2", title: "乙", source: "notion", status: "pushed" },
+test("MCP preset helpers build configs and report missing required fields", () => {
+  const notionRemote = {
+    id: "notion-remote",
+    label: "Notion (远程)",
+    transport: "streamableHttp" as const,
+    fields: [
+      { key: "url", label: "远程地址", kind: "text" as const, required: true },
+      { key: "Authorization", label: "Token", kind: "secret" as const, required: true },
     ],
-    "draft_2",
-  );
-  assert.equal(list.children.length, 2);
-  assert.ok(!list.children[0]!.className.includes("selected"));
-  assert.ok(list.children[1]!.className.includes("selected"));
-  const firstButton = list.children[0]!.children.find((child) => child.tagName === "button")!;
-  assert.equal(firstButton.dataset.draftId, "draft_1");
-  assert.equal(firstButton.textContent, "甲");
-  assert.equal(
-    ui.renderDraftList(document, [], null).children[0]!.textContent,
-    "暂无导入草稿。",
-  );
+  };
+  const built = buildPresetConfig(notionRemote, {
+    url: "https://mcp.notion.com/mcp",
+    Authorization: "secret_1",
+  });
+  assert.equal(built.id, "notion-remote");
+  assert.equal(built.name, "Notion (远程)");
+  assert.equal(built.transport, "streamableHttp");
+  assert.equal(built.url, "https://mcp.notion.com/mcp");
+  assert.deepEqual(built.headers, { Authorization: "secret_1" });
 
-  const pages = ui.renderCardPages(document, [
+  assert.equal(missingPresetField(notionRemote, { Authorization: "x" }), "远程地址");
+  assert.equal(missingPresetField(notionRemote, { url: "u", Authorization: "x" }), null);
+
+  const filesystem = buildPresetConfig(
     {
-      index: 0,
-      width: 1080,
-      height: 1440,
-      pngDataUrl: "data:image/png;base64,AA",
+      id: "filesystem",
+      label: "",
+      transport: "stdio" as const,
+      fields: [{ key: "path", label: "目录", kind: "path" as const, required: true }],
     },
-    { index: 1, width: 1080, height: 1440 },
-  ]);
-  assert.equal(pages.children.length, 2);
-  const image = pages.children[0]!.children[0]!;
-  assert.equal(image.tagName, "img");
-  assert.equal(image.className, "card-page");
-  assert.equal(image.src, "data:image/png;base64,AA");
-  assert.ok(pages.children[1]!.textContent.includes("PNG 需桌面运行"));
+    { path: "/tmp/notes" },
+  );
+  assert.equal(filesystem.command, "npx");
+  assert.deepEqual(filesystem.args, ["-y", "@modelcontextprotocol/server-filesystem", "/tmp/notes"]);
 
-  const report = ui.renderGuardrailReport(document, {
-    platform: "douyin",
-    ok: false,
-    findings: [
-      { code: "SENSITIVE_WORD", severity: "block", message: "阻断项" },
-      { code: "EXTERNAL_LINK", severity: "warn", message: "提醒项" },
-    ],
-    counts: { block: 1, warn: 1 },
-  });
-  assert.equal(report.children.length, 2);
-  assert.ok(report.children[0]!.className.includes("block"));
-  assert.equal(report.children[0]!.textContent, "阻断项");
-  assert.ok(report.children[1]!.className.includes("warn"));
-  assert.equal(report.children[1]!.textContent, "提醒项");
-  assert.equal(ui.guardrailTone({ severity: "block" }), "block");
-  assert.equal(ui.guardrailTone({ severity: "warn" }), "warn");
   assert.equal(
-    ui.renderGuardrailReport(document, { findings: [] }).children[0]!.textContent,
-    "未发现合规问题。",
+    mcpServerSummaryLabel({ name: "Notion", transport: "http", configured: true }),
+    "Notion · http · 已配置",
+  );
+  assert.equal(
+    mcpServerSummaryLabel({ name: "Docs", transport: "stdio", configured: false }),
+    "Docs · stdio · 未配置",
   );
 });
 
+test("snapshot helpers format billing, drafts and context labels", () => {
+  assert.equal(billingText("pro", 12), "Pro · 剩余 12");
+  assert.equal(billingText(undefined, undefined), "Free · 剩余 0");
+
+  const records = [
+    { id: "a", type: "chat-reply", state: "running" as const, createdAt: "2026-12-06T00:00:00Z" },
+    { id: "b", type: "echo", state: "queued" as const, createdAt: "2026-12-06T00:00:00Z" },
+    { id: "c", type: "echo", state: "succeeded" as const, createdAt: "2026-12-06T00:00:00Z" },
+  ];
+  assert.equal(activeSubagentCount(records), 2);
+  assert.equal(subagentSummary(records), "运行中 2 / 全部 3");
+
+  assert.equal(draftTitle({ id: "d", title: "标题" } as never), "标题");
+  assert.equal(draftTitle(null), "未命名");
+  assert.equal(draftMeta({ source: "notion", status: "draft" } as never), "notion · draft");
+
+  assert.equal(styleCapsuleText(true), "STYLE.md · 已保存");
+  assert.equal(styleCapsuleText(false), "STYLE.md");
+  assert.equal(editorContextLabel(null, ""), "未选择草稿");
+  assert.equal(editorContextLabel("d", "标题"), "改稿：标题");
+  assert.equal(chatContextLabel(null, ""), "对话");
+  assert.equal(chatContextLabel("d", ""), "改稿：未命名");
+});
+
+test("studio helpers translate guardrail, render, export and MCP results", () => {
+  assert.equal(guardrailTone({ severity: "block" }), "block");
+  assert.equal(guardrailTone({ severity: "warn" }), "warn");
+  assert.deepEqual(
+    guardrailSummary({ ok: true, counts: { block: 0, warn: 2 } } as never),
+    { text: "阻断 0 项，提醒 2 项。", tone: "ok" },
+  );
+  assert.deepEqual(
+    cardRenderStatus({ captured: true, pages: [{}, {}] } as never),
+    { text: "共 2 页，已生成 PNG。", tone: "ok" },
+  );
+  assert.equal(
+    cardRenderStatus({ captured: false, pages: [{}] } as never).text,
+    "共 1 页，PNG 需桌面运行。",
+  );
+  assert.deepEqual(wechatSourceStatus({} as never), { text: "已生成公众号 HTML。", tone: "ok" });
+  assert.match(wechatCopyStatus([]).text, /已复制公众号排版/);
+  assert.match(wechatCopyStatus([{ code: "a" }, { code: "b" }]).text, /2 条提示/);
+
+  assert.deepEqual(exportStatus({ cancelled: true } as never), {
+    text: "已取消导出。",
+    tone: "",
+    path: null,
+  });
+  assert.deepEqual(
+    exportStatus({ cancelled: false, pageCount: 3, directory: "/out", zipPath: "/out/c.zip" } as never),
+    { text: "已导出 3 页到 /out", tone: "ok", path: "/out/c.zip" },
+  );
+
+  assert.equal(connectionStatusText("connected"), "已连接");
+  assert.equal(connectionStatusText("auth_failed"), "认证失败 (401)");
+  assert.equal(mcpConnectionResultText("connected", 4), "已连接 · 发现 4 个只读工具");
+  assert.equal(mcpConnectionResultText("timeout", 0), "连接超时");
+  assert.equal(mcpToolLabel({ name: "search", enabled: false }), "search（Pull-Only 阻断）");
+  assert.equal(mcpToolLabel({ name: "search", enabled: true }), "search");
+});
+
+function collectSources(dir: string): string[] {
+  const found: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) found.push(...collectSources(full));
+    else if (/\.(ts|tsx)$/.test(entry.name)) found.push(full);
+  }
+  return found;
+}
+
+test("React renderer only calls allowlisted IPC channels and never publishes", () => {
+  const known = new Set<string>(IPC_CHANNELS);
+  const files = collectSources(SHELL_DIR);
+  let matched = 0;
+  for (const file of files) {
+    const source = fs.readFileSync(file, "utf8");
+    for (const match of source.matchAll(/call(?:<[^>]+>)?\("([a-z]+:[a-z-]+)"/g)) {
+      matched += 1;
+      assert.ok(known.has(match[1]!), `${path.basename(file)} calls unknown channel ${match[1]}`);
+    }
+    assert.ok(!source.includes("studio:publish"), `${file} references the publish channel`);
+  }
+  assert.ok(matched > 0, "expected the renderer to call allowlisted IPC channels");
+  assert.ok(known.has("studio:export-cards"));
+  assert.ok(known.has("schedule:reschedule"));
+  assert.ok(known.has("mcp:list-servers"));
+});

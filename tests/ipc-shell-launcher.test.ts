@@ -303,34 +303,40 @@ test("preload bridge forwards allowlisted channels and rejects unknown ones", as
 // --- Task 10: renderer static assets -----------------------------------------
 
 
-test("index.html declares a strict CSP and local assets only", () => {
+test("renderer-react/index.html declares a strict CSP and local module entry", () => {
   const html = readRenderer("index.html");
   assert.ok(html.includes("default-src 'self'"));
   assert.ok(html.includes("connect-src 'none'"));
-  assert.ok(html.includes("styles.css"));
-  assert.ok(/<script\b[^>]*type="module"[^>]*src="app\.mjs"/.test(html));
+  assert.ok(html.includes('id="root"'));
+  assert.ok(/<script\b[^>]*type="module"[^>]*src="\/main\.tsx"/.test(html));
   assert.ok(!/<script\b(?![^>]*\bsrc\s*=)[^>]*>/i.test(html), "no inline <script> blocks allowed");
   assert.ok(!/https?:\/\//i.test(html), "no remote URLs allowed");
-  for (const id of [
-    "platform-grid",
-    "btn-sync-all",
-    "briefing-output",
-    "billing-status",
-    "llm-form",
-    "api-key-list",
-    "api-key-create",
-  ]) {
-    assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
-  }
 });
 
-test("app.mjs only uses known channels and safe DOM APIs", () => {
-  const source = readRenderer("app.mjs");
-  const literals = [
-    ...source.matchAll(/["']((?:platforms|vault|llm|briefing|billing|apikeys):[a-z-]+)["']/g),
-  ].map((match) => match[1]!);
-  assert.ok(literals.length > 0);
+test("React renderer stores only call known channels and safe DOM APIs", () => {
+  const files = [
+    "stores/workspace-store.ts",
+    "stores/workshop-store.ts",
+    "stores/studio-store.ts",
+    "stores/schedule-store.ts",
+    "stores/mcp-store.ts",
+    "stores/accounts-store.ts",
+  ];
   const known = new Set<string>(IPC_CHANNELS);
+  const literals: string[] = [];
+  for (const file of files) {
+    const source = readRenderer(file);
+    for (const match of source.matchAll(
+      /["']((?:platforms|vault|llm|briefing|billing|apikeys|workspace|subagents|mcp|style|studio|schedule|drafts|x):[a-z-]+)["']/g,
+    )) {
+      literals.push(match[1]!);
+    }
+    for (const banned of ["eval(", "new Function", "innerHTML", "dangerouslySetInnerHTML"]) {
+      assert.ok(!source.includes(banned), `${file} uses banned API ${banned}`);
+    }
+    assert.ok(!/from\s+["']node:/.test(source), `${file} imports a Node module`);
+  }
+  assert.ok(literals.length > 0);
   for (const literal of literals) {
     assert.ok(known.has(literal), `unknown channel literal ${literal}`);
   }
@@ -343,20 +349,20 @@ test("app.mjs only uses known channels and safe DOM APIs", () => {
     "llm:get-config",
     "apikeys:list",
     "apikeys:issue",
+    "studio:export-cards",
+    "schedule:reschedule",
+    "mcp:list-servers",
   ]) {
     assert.ok(literals.includes(required), `missing interaction ${required}`);
   }
-  assert.ok(source.includes("btn-qr"));
-  assert.ok(!source.includes("eval("));
-  assert.ok(!source.includes("new Function"));
-  assert.ok(!source.includes("innerHTML"));
 });
 
-test("styles.css defines a non-empty responsive platform grid", () => {
-  const css = readRenderer("styles.css");
+test("panes.css defines a non-empty responsive platform and session grid", () => {
+  const css = readRenderer("styles/panes.css");
   assert.ok(css.trim().length > 0);
   assert.ok(css.includes("display: grid"));
-  assert.ok(css.includes("#platform-grid"));
+  assert.ok(css.includes(".platform-grid"));
+  assert.ok(css.includes(".session-grid"));
   assert.ok(!/@import\s+url\(["']?https?:/i.test(css));
 });
 

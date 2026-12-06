@@ -1,0 +1,85 @@
+import { useAccountsStore } from "../../stores/accounts-store.ts";
+import { StatusLine } from "../StatusLine.tsx";
+
+export function LlmSection() {
+  const form = useAccountsStore((state) => state.llmForm);
+  const setLlmField = useAccountsStore((state) => state.setLlmField);
+  const applyLlmPreset = useAccountsStore((state) => state.applyLlmPreset);
+  const saveLlmConfig = useAccountsStore((state) => state.saveLlmConfig);
+  const testLlmConnection = useAccountsStore((state) => state.testLlmConnection);
+
+  return (
+    <details className="settings-disclosure">
+      <summary>BYOK LLM 配置</summary>
+      <div className="llm-preset-row" role="group" aria-label="LLM 预设">
+        <button id="llm-preset-deepseek" type="button" className="btn small" onClick={() => applyLlmPreset("deepseek")}>
+          DeepSeek
+        </button>
+        <button id="llm-preset-openai" type="button" className="btn small" onClick={() => applyLlmPreset("openai")}>
+          OpenAI
+        </button>
+        <button id="llm-preset-ollama" type="button" className="btn small" onClick={() => applyLlmPreset("ollama")}>
+          Ollama 本地
+        </button>
+      </div>
+      <form
+        id="llm-form"
+        className="stack-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void saveLlmConfig();
+        }}
+      >
+        <label htmlFor="llm-api-key">API Key</label>
+        <input
+          id="llm-api-key"
+          className="text-input"
+          type="password"
+          autoComplete="off"
+          placeholder="只写入本地加密保险库"
+          value={form.apiKey}
+          onChange={(event) => setLlmField("apiKey", event.target.value)}
+        />
+        <label htmlFor="llm-model">模型</label>
+        <input
+          id="llm-model"
+          className="text-input"
+          type="text"
+          placeholder="例如 gpt-4o-mini"
+          value={form.model}
+          onChange={(event) => setLlmField("model", event.target.value)}
+        />
+        <label htmlFor="llm-base-url">Base URL（可选）</label>
+        <input
+          id="llm-base-url"
+          className="text-input"
+          type="text"
+          placeholder="自定义兼容端点"
+          value={form.baseUrl}
+          onChange={(event) => setLlmField("baseUrl", event.target.value)}
+        />
+        <label htmlFor="llm-temperature">Temperature</label>
+        <input
+          id="llm-temperature"
+          className="text-input"
+          type="number"
+          step="0.1"
+          min="0"
+          max="2"
+          value={form.temperature}
+          onChange={(event) => setLlmField("temperature", event.target.value)}
+        />
+        <button type="submit" className="btn primary">
+          保存配置
+        </button>
+      </form>
+      <StatusLine id="llm-status" />
+      <div className="inline-controls">
+        <button id="btn-llm-test" type="button" className="btn" onClick={() => void testLlmConnection()}>
+          测试连接
+        </button>
+      </div>
+      <StatusLine id="llm-test-status" />
+    </details>
+  );
+}

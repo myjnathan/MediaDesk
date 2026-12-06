@@ -1,0 +1,43 @@
+import { useWorkspaceStore } from "../../stores/workspace-store.ts";
+import { useWorkshopStore } from "../../stores/workshop-store.ts";
+import { draftMeta, draftTitle, draftsOf } from "../../domain/snapshot.ts";
+import { StatusLine } from "../StatusLine.tsx";
+
+export function DraftPanel() {
+  const snapshot = useWorkspaceStore((state) => state.snapshot);
+  const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
+  const chooseDraft = useWorkshopStore((state) => state.chooseDraft);
+  const createDraft = useWorkshopStore((state) => state.createDraft);
+  const drafts = draftsOf(snapshot);
+
+  return (
+    <div className="side-block">
+      <div className="section-head">
+        <h3>草稿</h3>
+        <button id="btn-new-draft" type="button" className="btn small" onClick={() => void createDraft()}>
+          新建草稿
+        </button>
+      </div>
+      <ul id="draft-list" className="draft-list">
+        {drafts.length === 0 ? (
+          <li className="empty-line">暂无导入草稿。</li>
+        ) : (
+          drafts.map((draft) => (
+            <li key={draft.id} className={draft.id === selectedDraftId ? "draft-item selected" : "draft-item"}>
+              <button
+                type="button"
+                className="draft-select"
+                data-draft-id={draft.id}
+                onClick={() => chooseDraft(draft)}
+              >
+                {draftTitle(draft)}
+              </button>
+              <span className="draft-meta">{draftMeta(draft)}</span>
+            </li>
+          ))
+        )}
+      </ul>
+      <StatusLine id="draft-status-line" />
+    </div>
+  );
+}

@@ -20,6 +20,7 @@ export type {
 } from "../../../../packages/core/src/contracts/remote-api.ts";
 export type { McpServerSummary } from "../../../../packages/core/src/mcp-client/types.ts";
 export type {
+  McpConnectionStatus,
   McpConnectionTestResult,
   McpServerConfig,
   McpToolDescriptor,

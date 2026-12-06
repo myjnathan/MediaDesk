@@ -6,7 +6,7 @@
   "private": true,
   "type": "module",
   "description": "Standalone multi-platform creator management desktop client with local encrypted vault, quota billing, and local open API.",
-  "main": "dist/desktop/main/index.mjs",
+  "main": "dist/electron-vite/main/index.mjs",
   "scripts": {
     "test": "node --test tests/*.test.ts",
     "lint": "node --check scripts/check-erasable.mjs && node --check scripts/build-desktop.mjs && node scripts/check-erasable.mjs && npm run lint:arch",

@@ -1,8 +1,22 @@
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "electron-vite";
+import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 const fromRoot = (relative: string): string => fileURLToPath(new URL(relative, import.meta.url));
+
+// Studio card/WeChat handlers read design-tokens.css from the renderer output dir at runtime.
+const emitDesignTokens = (): Plugin => ({
+  name: "emit-design-tokens",
+  generateBundle() {
+    this.emitFile({
+      type: "asset",
+      fileName: "design-tokens.css",
+      source: fs.readFileSync(fromRoot("./apps/desktop/src/renderer/design-tokens.css"), "utf8"),
+    });
+  },
+});
 
 export default defineConfig({
   main: {
@@ -27,7 +41,7 @@ export default defineConfig({
   },
   renderer: {
     root: fromRoot("./apps/desktop/src/renderer-react"),
-    plugins: [react()],
+    plugins: [react(), emitDesignTokens()],
     build: {
       outDir: fromRoot("./dist/electron-vite/renderer"),
       emptyOutDir: true,

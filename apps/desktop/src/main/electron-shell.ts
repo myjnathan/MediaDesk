@@ -154,9 +154,15 @@ export async function launchDesktopApp(
     deps.captureCardHtml = createElectronCardCapture(electron as unknown as ElectronCaptureModule);
   }
   if (electron.clipboard) deps.clipboard = electron.clipboard;
+  const e2eExportDir =
+    process.env.MEDIADESK_E2E === "1" ? process.env.MEDIADESK_E2E_EXPORT_DIR : undefined;
   if (electron.dialog) {
     const dialog = electron.dialog;
     deps.chooseDirectory = async () => {
+      if (e2eExportDir) {
+        fs.mkdirSync(e2eExportDir, { recursive: true });
+        return e2eExportDir;
+      }
       const result = await dialog.showOpenDialog({
         properties: ["openDirectory", "createDirectory"],
       });
