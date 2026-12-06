@@ -50,3 +50,43 @@ export function createElectronNotifier(
     new Notification({ title: notification.title, body: notification.body }).show();
   };
 }
+
+interface PowerMonitorLike {
+  on(event: string, listener: () => void | Promise<void>): void;
+}
+
+export function bindScheduleWakeCatchUp(
+  powerMonitor: PowerMonitorLike | undefined,
+  scheduler: Pick<ScheduleScheduler, "tick">,
+  onError: (error: unknown) => void = (error) =>
+    console.warn("Schedule wake catch-up failed.", error),
+): (() => Promise<void>) | null {
+  if (!powerMonitor || typeof powerMonitor.on !== "function") return null;
+  const wake = async (): Promise<void> => {
+    try {
+      await scheduler.tick();
+    } catch (error) {
+      onError(error);
+    }
+  };
+  powerMonitor.on("resume", wake);
+  return wake;
+}
+
+interface ScheduleBadgeHost {
+  app?: {
+    setBadgeCount?: (count: number) => unknown;
+    dock?: { setBadge?: (text: string) => unknown };
+  };
+}
+
+export function applyScheduleBadge(host: ScheduleBadgeHost, count: number): void {
+  const app = host.app;
+  if (!app) return;
+  const badgeCount = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+  if (typeof app.setBadgeCount === "function") {
+    app.setBadgeCount(badgeCount);
+    return;
+  }
+  app.dock?.setBadge?.(badgeCount > 0 ? String(badgeCount) : "");
+}

@@ -8,6 +8,7 @@ import { _electron as electron } from "playwright-core";
 import { BAD_KEY, GOOD_KEY, startLlmStub } from "./smoke-llm-stub.mjs";
 import { runChatFlow } from "./smoke-chat-flow.mjs";
 import { runMcpPullOnlyFlow } from "./smoke-mcp-flow.mjs";
+import { runScheduleFlow } from "./smoke-schedule-flow.mjs";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const MAIN = path.join(ROOT, "dist/electron-vite/main/index.mjs");
@@ -269,6 +270,8 @@ async function main() {
     await page.waitForFunction(() => document.getElementById("schedule-list-view")?.hidden === false);
     await page.waitForSelector("#schedule-list .schedule-item", { timeout: 10_000 });
 
+    await runScheduleFlow({ page, app, problems });
+
     // --- Accounts: platforms, live sessions, BYOK LLM config and local API keys
     await page.click("#tab-accounts");
     await page.waitForSelector("#panel-accounts:not([hidden])", { timeout: 10_000 });
@@ -351,7 +354,7 @@ async function main() {
     return;
   }
   console.log(
-    "React shell E2E passed: 4 panes, MCP drawer, live pull-only import (stdio FS + HTTP Notion), Studio card export, tokens & Craft Floor clean.",
+    "React shell E2E passed: 4 panes, MCP drawer, live pull-only import (stdio FS + HTTP Notion), Studio card export, schedule wake catch-up + guardrail attention badge, tokens & Craft Floor clean.",
   );
 }
 

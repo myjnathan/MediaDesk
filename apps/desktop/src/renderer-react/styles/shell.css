@@ -185,6 +185,21 @@ body[data-platform="darwin"] .shell-titlebar {
   letter-spacing: 0.04em;
 }
 
+.tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-blue-strong);
+  color: var(--glass-pill-active);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
 .shell-panels {
   display: grid;
   gap: 16px;

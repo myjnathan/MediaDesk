@@ -274,6 +274,33 @@ test("StudioPanel exposes batch push and compliant X copy controls", () => {
   assert.ok(!store.includes("studio:publish"), "no publish channel allowed");
 });
 
+test("TabBar badges overdue catch-up items and the schedule store polls globally", () => {
+  const tabbar = readShell("components/TabBar.tsx");
+  for (const needle of [
+    "tab-schedule-badge",
+    "tab-badge",
+    "scheduleCatchUpSummary",
+    "useScheduleStore",
+    "data-catchup-count",
+  ]) {
+    assert.ok(tabbar.includes(needle), `TabBar missing ${needle}`);
+  }
+
+  const store = readShell("stores/schedule-store.ts");
+  for (const needle of ["startPolling", "stopPolling", "setInterval", "clearInterval"]) {
+    assert.ok(store.includes(needle), `schedule store missing ${needle}`);
+  }
+
+  const app = readShell("App.tsx");
+  assert.ok(app.includes("useScheduleStore"));
+  assert.ok(app.includes("schedule.startPolling()"));
+  assert.ok(app.includes("useScheduleStore.getState().stopPolling()"));
+
+  const css = readShell("styles/shell.css");
+  assert.ok(css.includes(".tab-badge"));
+  assert.ok(css.includes("var(--brand-blue-strong)"));
+});
+
 test("panes.css styles the schedule grid and batch results with design tokens", () => {
   const css = readShell("styles/panes.css");
   for (const needle of [

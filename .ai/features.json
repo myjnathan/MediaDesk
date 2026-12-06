@@ -168,8 +168,8 @@
         "Simulated wake-from-sleep overdue item triggers single catch-up notification & UI badge",
         "Precheck failure transitions item cleanly to attention_needed without pushing draft"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 450 tests pass = 444 baseline + 6 new; build clean; Playwright E2E simulates wake-from-sleep catch-up -> single native notification + schedule tab catch-up badge, second wake emits no duplicate; guardrail precheck blocks the batch push and transitions the scheduled item to attention_needed/guardrail_blocked without pushing; 60s scheduler interval asserted; 0 files > 400/500 LOC) @ 2026-12-07"
     },
     {
       "id": "DATA-001",

@@ -54,7 +54,16 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
         platform: payload.platform,
         cardPages,
       });
-      if (!report.ok) return fail("GUARDRAIL_BLOCKED");
+      if (!report.ok) {
+        if (context.scheduleStore) {
+          try {
+            await context.scheduleStore.markAttentionForDraft(draftId, payload.platform, "guardrail_blocked");
+          } catch (scheduleError) {
+            console.warn("Unable to mark the schedule item for guardrail attention.", scheduleError);
+          }
+        }
+        return fail("GUARDRAIL_BLOCKED");
+      }
       const pushed = await context.runtime.pushDraftToDrafts(draftId, payload.platform);
       const response: {
         draftId: string;
@@ -140,7 +149,16 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
           platform,
           cardPages,
         });
-        if (!report.ok) return { platform, status: "guardrail_blocked" };
+        if (!report.ok) {
+          if (context.scheduleStore) {
+            try {
+              await context.scheduleStore.markAttentionForDraft(draftId, platform, "guardrail_blocked");
+            } catch (scheduleError) {
+              console.warn("Unable to mark the schedule item for guardrail attention.", scheduleError);
+            }
+          }
+          return { platform, status: "guardrail_blocked" };
+        }
 
         try {
           const pushed = await context.runtime.pushDraftToDrafts(draftId, platform, { markdown });

@@ -31,15 +31,20 @@ export function App() {
     void workspace.loadSnapshot();
     workspace.startPolling();
     void useAccountsStore.getState().loadAll();
+    const schedule = useScheduleStore.getState();
+    void schedule.loadSchedule();
+    schedule.startPolling();
     const onBeforeUnload = () => {
       useWorkspaceStore.getState().stopPolling();
       useAccountsStore.getState().stopSessionPolling();
+      useScheduleStore.getState().stopPolling();
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => {
       window.removeEventListener("beforeunload", onBeforeUnload);
       useWorkspaceStore.getState().stopPolling();
       useAccountsStore.getState().stopSessionPolling();
+      useScheduleStore.getState().stopPolling();
     };
   }, []);
 

@@ -3,7 +3,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createElectronCardCapture, type ElectronCaptureModule } from "./card-capture.ts";
 import { createElectronSessionCapture } from "./session-capture.ts";
-import { createElectronNotifier } from "./schedule.ts";
+import {
+  applyScheduleBadge,
+  bindScheduleWakeCatchUp,
+  createElectronNotifier,
+} from "./schedule.ts";
 import { createDesktopServices } from "./desktop-services.ts";
 import type { CreateDesktopServicesOptions } from "./desktop-services.ts";
 import { createIpcHandlers } from "./ipc-handlers.ts";
@@ -59,6 +63,11 @@ interface ElectronModuleLike {
     whenReady(): Promise<void>;
     on(event: string, listener: () => void): void;
     quit(): void;
+    setBadgeCount?: (count: number) => unknown;
+    dock?: { setBadge?: (text: string) => unknown };
+  };
+  powerMonitor?: {
+    on(event: string, listener: () => void | Promise<void>): void;
   };
   BrowserWindow: new (options: Record<string, unknown>) => {
     loadFile(filePath: string): Promise<void>;
@@ -132,6 +141,8 @@ export async function launchDesktopApp(
   const electron = asElectronModule(imported);
   if (!electron) return { started: false, reason: "invalid-electron-module" };
 
+  const e2eMode = process.env.MEDIADESK_E2E === "1";
+  const scheduleNotifications: ScheduleNotification[] = [];
   const deps =
     options.deps ??
     (await (async () => {
@@ -139,7 +150,12 @@ export async function launchDesktopApp(
       const serviceOptions: CreateDesktopServicesOptions = {};
       if (sessions) serviceOptions.sessions = sessions;
       if (isSafeStorageLike(electron.safeStorage)) serviceOptions.safeStorage = electron.safeStorage;
-      serviceOptions.scheduleNotify = createElectronNotifier(electron, options.onCompanionNotify);
+      const notifier = createElectronNotifier(electron, options.onCompanionNotify);
+      serviceOptions.scheduleNotify = async (notification) => {
+        if (e2eMode) scheduleNotifications.push(notification);
+        await notifier(notification);
+        applyScheduleBadge(electron, notification.dueCount);
+      };
       serviceOptions.vaultPassphrase = (
         await resolveVaultPassphraseAsync({
           dataDir: resolveDataDir(),
@@ -176,17 +192,24 @@ export async function launchDesktopApp(
   }
   deps.rendererDir = deps.rendererDir ?? path.dirname(rendererPath);
   const handlers = createIpcHandlers(deps);
-  const e2eMode = process.env.MEDIADESK_E2E === "1";
   const ipcAudit: Array<{ channel: string; code: string }> = [];
+  const scheduleServices = (deps as DesktopServices).schedule;
   if (e2eMode) {
-    (globalThis as Record<string, unknown>).__mediadeskIpcAudit = ipcAudit;
+    const globals = globalThis as Record<string, unknown>;
+    globals.__mediadeskIpcAudit = ipcAudit;
+    globals.__mediadeskScheduleNotifications = scheduleNotifications;
+    globals.__mediadeskWakeCatchUp = () =>
+      scheduleServices ? scheduleServices.scheduler.tick() : Promise.resolve(null);
   }
   const bounds =
     options.window ?? { width: 1200, height: 800, show: !e2eMode };
 
   await electron.app.whenReady();
 
-  (deps as DesktopServices).schedule?.scheduler.start();
+  scheduleServices?.scheduler.start();
+  if (scheduleServices) {
+    bindScheduleWakeCatchUp(electron.powerMonitor, scheduleServices.scheduler);
+  }
 
   const window = new electron.BrowserWindow({
     ...bounds,

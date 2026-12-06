@@ -6,6 +6,9 @@ import { useWorkspaceStore } from "./workspace-store.ts";
 
 export type ScheduleView = "week" | "list";
 
+const CATCH_UP_POLL_MS = 5_000;
+let catchUpTimer: ReturnType<typeof setInterval> | null = null;
+
 interface ScheduleState {
   items: ScheduleItem[];
   scan: ScheduleListResponse["scan"] | null;
@@ -14,6 +17,8 @@ interface ScheduleState {
   setView(view: ScheduleView): void;
   shiftWeek(days: number): void;
   loadSchedule(): Promise<void>;
+  startPolling(): void;
+  stopPolling(): void;
   createSchedule(input: {
     draftId: string;
     platform: DraftTargetPlatform;
@@ -53,6 +58,19 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
     } catch (error) {
       setStatus("schedule-status-line", errorText(error), "error");
     }
+  },
+
+  startPolling() {
+    if (catchUpTimer !== null) return;
+    catchUpTimer = setInterval(() => {
+      void get().loadSchedule();
+    }, CATCH_UP_POLL_MS);
+  },
+
+  stopPolling() {
+    if (catchUpTimer === null) return;
+    clearInterval(catchUpTimer);
+    catchUpTimer = null;
   },
 
   async createSchedule(input) {
