@@ -14,9 +14,14 @@ function walk(dir, extFilter, out) {
 }
 
 walk("packages", [".ts"], tsFiles);
-walk("apps", [".ts"], tsFiles);
+walk("apps", [".ts", ".tsx"], tsFiles);
 walk("tests", [".ts"], tsFiles);
 walk(path.join("apps", "desktop", "src", "renderer"), [".html", ".css", ".mjs", ".js", ".ts"], rendererFiles);
+walk(
+  path.join("apps", "desktop", "src", "renderer-react"),
+  [".html", ".css", ".mjs", ".js", ".ts", ".tsx"],
+  rendererFiles,
+);
 
 if (tsFiles.length === 0) {
   console.error("No TypeScript source files found.");

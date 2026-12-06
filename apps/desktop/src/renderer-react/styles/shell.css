@@ -1,0 +1,194 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100vh;
+  background-color: var(--surface-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+
+.react-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background-color: var(--surface-canvas);
+  background-image: var(--bg-ambient-sky);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+  letter-spacing: 0.01em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+.shell-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 22px;
+  padding-left: calc(var(--traffic-light-gutter) + 18px);
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--glass-card-bg);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  -webkit-app-region: drag;
+}
+
+.shell-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shell-brand h1 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+}
+
+.shell-brand p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.shell-brand-mark {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-control);
+  background: linear-gradient(160deg, var(--brand-blue), var(--brand-blue-strong));
+}
+
+.shell-badge {
+  padding: 5px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-pill);
+  background: var(--surface-pill);
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.shell-workspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  padding: 22px 26px;
+}
+
+.shell-tabbar {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--glass-pill-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-pill-bg);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  -webkit-app-region: drag;
+}
+
+.liquid-glass-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+  -webkit-app-region: no-drag;
+}
+
+.liquid-glass-tab:hover {
+  background: var(--glass-pill-active);
+}
+
+.liquid-glass-tab.is-active {
+  background: var(--glass-pill-active);
+  color: var(--glass-pill-active-fg);
+  box-shadow: var(--glass-pill-active-shadow);
+}
+
+.liquid-glass-tab:focus-visible {
+  outline: 2px solid var(--brand-blue-strong);
+  outline-offset: 2px;
+}
+
+.tab-label {
+  letter-spacing: 0.04em;
+}
+
+.shell-panels {
+  display: grid;
+  gap: 16px;
+}
+
+.liquid-surface {
+  padding: 20px 22px;
+  border: 1px solid var(--glass-card-border);
+  border-radius: var(--radius-card);
+  background: var(--glass-card-bg);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+}
+
+.panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.panel-heading h2 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+}
+
+.panel-hint {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.panel-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-control);
+  background: var(--brand-blue-soft);
+  color: var(--brand-blue-strong);
+}
+
+.panel-body {
+  min-height: 220px;
+  margin-top: 16px;
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}

@@ -91,8 +91,8 @@
         "electron-vite builds main/preload/renderer cleanly alongside scripts/build-desktop.mjs",
         "Playwright E2E verifies Liquid Glass tabs, keyboard shortcuts Cmd+1..4, and design-token compliance"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 425 tests pass; electron-vite builds main/preload/renderer into dist/electron-vite alongside scripts/build-desktop.mjs; React shell E2E verifies Liquid Glass tabs, Cmd+1..4, design tokens & Craft Floor; legacy Playwright 4 tabs 0 console/IPC errors) @ 2026-12-06"
     },
     {
       "id": "FE-002",

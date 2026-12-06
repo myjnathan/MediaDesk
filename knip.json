@@ -2,7 +2,6 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "apps/desktop/src/main/index.ts",
-    "apps/desktop/src/preload/index.ts",
     "apps/desktop/src/renderer/app.mjs",
     "apps/desktop/src/renderer/ui-state.mjs",
     "packages/server/src/index.ts",
@@ -12,7 +11,7 @@
     "tests/helpers/**/*.ts"
   ],
   "project": [
-    "apps/**/*.{ts,mjs}",
+    "apps/**/*.{ts,tsx,mjs}",
     "packages/**/*.ts",
     "scripts/**/*.mjs",
     "tests/**/*.ts"
