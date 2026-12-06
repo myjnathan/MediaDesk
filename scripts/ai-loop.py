@@ -348,7 +348,8 @@ def process_workstream(
     # Resume shortcut: if worktree already has code changes and verify.sh already passes, go straight to Review
     skip_initial_coder = False
     if not dry_run and spec_exists:
-        wt_dirty = bool(run_cmd(["git", "-C", str(wt_path), "status", "--porcelain"], cwd=wt_path).stdout.strip())
+        raw_status = run_cmd(["git", "-C", str(wt_path), "status", "--porcelain"], cwd=wt_path).stdout.splitlines()
+        wt_dirty = any(line.strip() and not line.strip().endswith(" node_modules") for line in raw_status)
         if wt_dirty:
             pre_ok, pre_out = run_verify(wt_path, ws_log_dir / "00-resume-verify.log", dry_run=False)
             if pre_ok:
