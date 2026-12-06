@@ -101,6 +101,21 @@ DEFAULT_WORKSTREAMS: tuple[Workstream, ...] = (
             "STRICT BOUNDARY: adapters MUST NEVER import billing. Never bypass anti-bot/CAPTCHA checks; surface manual login window cleanly."
         ),
     ),
+    Workstream(
+        slug="slice-5-macos-ui-polish",
+        title="UI 视觉精修对齐 v7 设计稿、macOS Liquid Glass 与原生交互体验 + Windows 测试兼容",
+        goal=(
+            "Upgrade apps/desktop/src/renderer (design-tokens.css, styles.css, index.html, app.mjs) and apps/desktop/src/main/index.ts "
+            "strictly following .ai/specs/02-macos-ui-v7-reference.md: "
+            "(1) macOS native BrowserWindow titleBarStyle='hiddenInset', trafficLightPosition, draggable top bars (-webkit-app-region: drag/no-drag); "
+            "(2) Gate 0 v7 sky-blue-to-warm-cream ambient right viewport gradient (#d7eafb -> #e8f1fb -> #f4efe8), centered Liquid Glass backdrop-filter pill tabs (今日 | 工坊 | 排期 | 账号); "
+            "(3) Polished macOS Messages-style left chat pane, clean Bento cards & Studio 2-column workbench, collapsible <details> settings in 账号 tab, and macOS keyboard shortcuts (Cmd+1..4 tabs, Cmd+S save); "
+            "(4) Fix POSIX 0o600 assertion in tests/fixture-recorder.test.ts for process.platform === 'win32'."
+        ),
+        scope_notes=(
+            "Preserve ALL existing DOM IDs, ARIA roles, strict CSP, and zero banned orange colors. All CSS colors must live in design-tokens.css."
+        ),
+    ),
 )
 
 
