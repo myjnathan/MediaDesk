@@ -16,7 +16,7 @@ export function EditorPanel() {
   const selected = selectedDraftId !== null;
 
   return (
-    <section className="pane-section editor-panel">
+    <section className="pane-section editor-panel bento-card">
       <div className="section-head">
         <div>
           <h3>草稿编辑器</h3>

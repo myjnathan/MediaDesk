@@ -39,7 +39,7 @@ export function StudioPanel() {
   const [batchPlatforms, setBatchPlatforms] = useState<DraftTargetPlatform[]>(["wechat-mp"]);
 
   return (
-    <section className="pane-section studio-panel">
+    <section className="pane-section studio-panel bento-card">
       <div className="section-head">
         <h3>排版与导出</h3>
         <div className="button-row">

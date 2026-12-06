@@ -193,63 +193,71 @@ export function SchedulePane() {
         </div>
         <form
           id="schedule-create-form"
-          className="inline-controls"
+          className="schedule-create-form"
           onSubmit={(event) => {
             event.preventDefault();
             submitCreate(true);
           }}
         >
-          <label htmlFor="schedule-draft">草稿</label>
-          <select
-            id="schedule-draft"
-            className="select"
-            value={draftId}
-            onChange={(event) => setDraftId(event.target.value)}
-          >
-            {drafts.length === 0 ? (
-              <option value="" disabled>
-                暂无草稿
-              </option>
-            ) : (
-              drafts.map((draft) => (
-                <option key={draft.id} value={draft.id}>
-                  {draft.title || "未命名"}
+          <div className="schedule-field">
+            <label htmlFor="schedule-draft">草稿</label>
+            <select
+              id="schedule-draft"
+              className="select"
+              value={draftId}
+              onChange={(event) => setDraftId(event.target.value)}
+            >
+              {drafts.length === 0 ? (
+                <option value="" disabled>
+                  暂无草稿
                 </option>
-              ))
-            )}
-          </select>
-          <label htmlFor="schedule-platform">平台</label>
-          <select
-            id="schedule-platform"
-            className="select"
-            value={platform}
-            onChange={(event) => setPlatform(event.target.value as DraftTargetPlatform)}
-          >
-            {PLATFORM_OPTIONS.map((option) => (
-              <option key={option} value={option}>
-                {platformLabel(option)}
-              </option>
-            ))}
-          </select>
-          <label htmlFor="schedule-planned-at">计划时间</label>
-          <input
-            id="schedule-planned-at"
-            className="text-input"
-            type="datetime-local"
-            value={plannedAt}
-            onChange={(event) => setPlannedAt(event.target.value)}
-          />
-          <button id="btn-schedule-create" type="submit" className="btn primary">
-            创建排期
-          </button>
-          <button
-            id="btn-schedule-save-draft"
-            type="button"
-            className="btn"
-            onClick={() => submitCreate(false)}
-          >
-            仅存草稿
-          </button>
+              ) : (
+                drafts.map((draft) => (
+                  <option key={draft.id} value={draft.id}>
+                    {draft.title || "未命名"}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+          <div className="schedule-field">
+            <label htmlFor="schedule-platform">平台</label>
+            <select
+              id="schedule-platform"
+              className="select"
+              value={platform}
+              onChange={(event) => setPlatform(event.target.value as DraftTargetPlatform)}
+            >
+              {PLATFORM_OPTIONS.map((option) => (
+                <option key={option} value={option}>
+                  {platformLabel(option)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="schedule-field">
+            <label htmlFor="schedule-planned-at">计划时间</label>
+            <input
+              id="schedule-planned-at"
+              className="text-input"
+              type="datetime-local"
+              value={plannedAt}
+              onChange={(event) => setPlannedAt(event.target.value)}
+            />
+          </div>
+          <div className="schedule-form-actions">
+            <button id="btn-schedule-create" type="submit" className="btn primary">
+              创建排期
+            </button>
+            <button
+              id="btn-schedule-save-draft"
+              type="button"
+              className="btn"
+              onClick={() => submitCreate(false)}
+            >
+              仅存草稿
+            </button>
+          </div>
         </form>
         <StatusLine id="schedule-status-line" />
       </section>

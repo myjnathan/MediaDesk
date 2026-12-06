@@ -52,9 +52,10 @@ export function App() {
   return (
     <div className="app-shell react-shell">
       <div className="liquid-surface ambient-canvas" aria-hidden="true" />
-      <TitleBar />
-      <main id="workspace" className="shell-workspace">
+      <TitleBar>
         <TabBar activeTab={activeTab} onSelect={setActiveTab} />
+      </TitleBar>
+      <main id="workspace" className="shell-workspace">
         <div className="shell-panels">
           {TAB_DEFINITIONS.map((tab) => (
             <Panel key={tab.id} id={tab.id} active={activeTab === tab.id}>

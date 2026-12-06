@@ -115,6 +115,8 @@
 }
 
 .btn.primary {
+  width: auto;
+  padding: 9px 18px;
   border-color: transparent;
   background: linear-gradient(160deg, var(--brand-blue), var(--brand-blue-strong));
   color: var(--surface-card);
@@ -258,17 +260,23 @@
 .briefing-block {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
+}
+
+.briefing-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .briefing-output {
   margin: 0;
-  min-height: 64px;
-  padding: 12px;
+  min-height: 96px;
+  padding: 16px 18px;
   border-radius: var(--radius-control);
   background: var(--surface-subtle);
   color: var(--text-secondary);
   font-size: 13px;
+  line-height: 1.7;
   white-space: pre-wrap;
 }
 
@@ -393,16 +401,21 @@
 
 .workbench-grid {
   display: grid;
-  grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.2fr);
-  gap: 14px;
+  grid-template-columns: minmax(300px, 1fr) minmax(360px, 1.1fr);
+  gap: 16px;
   align-items: start;
 }
 
 .workbench-column {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
+}
+
+.editor-panel.bento-card,
+.studio-panel.bento-card {
+  gap: 12px;
 }
 
 .side-block {
@@ -701,6 +714,39 @@
   gap: 6px;
 }
 
+.schedule-create-form {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.schedule-field {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.schedule-field label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.schedule-field .select,
+.schedule-field .text-input {
+  width: 100%;
+}
+
+.schedule-form-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
 .schedule-catchup {
   padding: 10px 14px;
   border-radius: var(--radius-control);
@@ -883,17 +929,22 @@
 
 /* Accounts */
 
-.platform-grid,
+.platform-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
 .session-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .platform-card,
 .session-card {
   display: flex;
-  flex-direction: column;
   gap: 6px;
   padding: 12px;
   border: 1px solid var(--border-soft);
@@ -901,20 +952,74 @@
   background: var(--surface-card);
 }
 
+.platform-card {
+  flex-direction: column;
+}
+
+.session-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+}
+
+.session-disclosure {
+  margin-top: 2px;
+}
+
+.session-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+  list-style: none;
+}
+
+.session-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.session-disclosure > summary::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--text-muted);
+  border-bottom: 1.5px solid var(--text-muted);
+  transform: rotate(-45deg);
+  transition: transform 160ms ease;
+}
+
+.session-disclosure[open] > summary::before {
+  transform: rotate(45deg);
+}
+
 .platform-card-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
+  min-width: 0;
 }
 
 .platform-name {
   margin: 0;
+  flex: 1;
+  min-width: 0;
   font-size: 13px;
   color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .platform-id {
+  flex: none;
   font-size: 11px;
   color: var(--text-muted);
   font-family: var(--font-mono);
@@ -933,12 +1038,15 @@
 }
 
 .session-name {
+  flex: none;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-secondary);
 }
 
 .session-state {
+  flex: 1;
+  min-width: 0;
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -953,7 +1061,9 @@
 }
 
 .session-start {
-  align-self: flex-start;
+  flex: none;
+  align-self: center;
+  white-space: nowrap;
 }
 
 .session-alert {

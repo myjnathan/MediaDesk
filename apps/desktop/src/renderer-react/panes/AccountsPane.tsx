@@ -28,10 +28,6 @@ export function AccountsPane() {
       </div>
       <StatusLine id="status-line" />
       <PlatformGrid />
-
-      <div className="section-head">
-        <h3>会话状态</h3>
-      </div>
       <SessionGrid />
 
       <div className="section-head mcp-source-row">

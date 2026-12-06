@@ -109,7 +109,7 @@
         "Playwright E2E passes full flow across all 4 panes, MCP drawer, and Studio export"
       ],
       "passes": true,
-      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 423 node tests pass; 0 files > 400/500 LOC with .ai/loc-baseline.json deleted; React shell E2E passes full flow across 4 panes, MCP drawer, Studio card/WeChat export, tokens & Craft Floor clean) @ 2026-12-06"
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 426 node tests pass; 0 files > 400/500 LOC with .ai/loc-baseline.json deleted; React shell E2E passes full flow across 4 panes, MCP drawer, Studio card/WeChat export, tokens & Craft Floor clean) @ 2026-12-06"
     },
     {
       "id": "LIVE-001",

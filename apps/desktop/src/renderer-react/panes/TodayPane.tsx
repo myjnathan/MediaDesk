@@ -53,14 +53,16 @@ export function TodayPane() {
           <span id="today-snapshot-count">{`快照 ${today?.snapshots?.length ?? 0} 条`}</span>
         </div>
         <div className="briefing-block">
-          <button
-            id="btn-briefing"
-            type="button"
-            className="btn primary"
-            onClick={() => void generateBriefing()}
-          >
-            生成今日简报
-          </button>
+          <div className="briefing-actions">
+            <button
+              id="btn-briefing"
+              type="button"
+              className="btn primary"
+              onClick={() => void generateBriefing()}
+            >
+              生成今日简报
+            </button>
+          </div>
           <p id="briefing-output" className="briefing-output">
             {summary || "还没有简报，点击上方按钮通过 BYOK 模型生成。"}
           </p>

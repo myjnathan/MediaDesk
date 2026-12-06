@@ -1,7 +1,8 @@
+import type { ReactNode } from "react";
 import { useWorkspaceStore } from "../stores/workspace-store.ts";
 import { INTERRUPTED_TEXT } from "../domain/labels.ts";
 
-export function TitleBar() {
+export function TitleBar({ children }: { children?: ReactNode }) {
   const connectionInterrupted = useWorkspaceStore((state) => state.connectionInterrupted);
 
   return (
@@ -13,6 +14,7 @@ export function TitleBar() {
           <p>本地优先的创作者工作台</p>
         </div>
       </div>
+      <div className="shell-titlebar-center">{children}</div>
       <div className="shell-titlebar-status">
         <span
           id="global-connection-status"

@@ -54,22 +54,25 @@ export function SessionGrid() {
       <div id="session-alert" className="session-alert" role="alert" hidden={!needsHuman}>
         检测到人工验证，请在登录窗口完成验证后再继续。
       </div>
-      <div id="session-grid" className="session-grid">
-        {sessions.map((view) => (
-          <article key={view.platform} className={`session-card state-${view.state}`}>
-            <span className="session-name">{view.displayName}</span>
-            <span className="session-state">{sessionStateText(view)}</span>
-            <button
-              type="button"
-              className="btn small session-start"
-              data-platform={view.platform}
-              onClick={() => void startSession(view.platform)}
-            >
-              {view.state === "authenticated" ? "重新登录" : "打开登录"}
-            </button>
-          </article>
-        ))}
-      </div>
+      <details className="session-disclosure">
+        <summary>会话状态</summary>
+        <div id="session-grid" className="session-grid">
+          {sessions.map((view) => (
+            <article key={view.platform} className={`session-card state-${view.state}`}>
+              <span className="session-name">{view.displayName}</span>
+              <span className="session-state">{sessionStateText(view)}</span>
+              <button
+                type="button"
+                className="btn small session-start"
+                data-platform={view.platform}
+                onClick={() => void startSession(view.platform)}
+              >
+                {view.state === "authenticated" ? "重新登录" : "打开登录"}
+              </button>
+            </article>
+          ))}
+        </div>
+      </details>
     </>
   );
 }
