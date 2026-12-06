@@ -8,7 +8,8 @@ import { createDesktopServices } from "./desktop-services.ts";
 import type { CreateDesktopServicesOptions } from "./desktop-services.ts";
 import { createIpcHandlers } from "./ipc-handlers.ts";
 import type { DesktopIpcDependencies, DesktopServices } from "./ipc-types.ts";
-import type { SafeStorageLike } from "./vault-bootstrap.ts";
+import { resolveVaultPassphraseAsync, type SafeStorageLike } from "./vault-bootstrap.ts";
+import { resolveDataDir } from "../../../../packages/core/src/storage/storage-driver.ts";
 import type { ScheduleNotification } from "../../../../packages/core/src/schedule/scheduler.ts";
 import { IPC_CHANNELS } from "../shared/ipc-contract.ts";
 
@@ -133,14 +134,20 @@ export async function launchDesktopApp(
 
   const deps =
     options.deps ??
-    (() => {
+    (await (async () => {
       const sessions = createElectronSessionCapture(electron);
       const serviceOptions: CreateDesktopServicesOptions = {};
       if (sessions) serviceOptions.sessions = sessions;
       if (isSafeStorageLike(electron.safeStorage)) serviceOptions.safeStorage = electron.safeStorage;
       serviceOptions.scheduleNotify = createElectronNotifier(electron, options.onCompanionNotify);
+      serviceOptions.vaultPassphrase = (
+        await resolveVaultPassphraseAsync({
+          dataDir: resolveDataDir(),
+          safeStorage: serviceOptions.safeStorage,
+        })
+      ).passphrase;
       return createDesktopServices(serviceOptions);
-    })();
+    })());
   const preloadPath = options.preloadPath ?? defaultPreloadPath();
   const rendererPath = options.rendererPath ?? defaultRendererPath();
   if (!deps.captureCardHtml) {

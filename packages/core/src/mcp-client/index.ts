@@ -1,5 +1,14 @@
 export { McpClientError, redactSecrets } from "./errors.ts";
 export {
+  detectMcpPasteFormat,
+  parseMcpPaste,
+} from "./bot-tool-paste.ts";
+export type {
+  McpPasteFormat,
+  McpPasteResult,
+  McpPastedSecret,
+} from "./bot-tool-paste.ts";
+export {
   MCP_SERVERS_FILE,
   VAULT_REF_PREFIX,
   hasUnresolvedSecrets,

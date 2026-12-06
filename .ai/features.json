@@ -44,8 +44,8 @@
         "Unit tests cover all 4 MCP paste formats with automatic vault secret scrubbing",
         "Keychain timeout resolves/rejects cleanly within 3000ms without hanging desktop boot"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (415 tests, build clean, 19 new paste/keychain tests) @ 2026-12-06"
     },
     {
       "id": "GC-003",
