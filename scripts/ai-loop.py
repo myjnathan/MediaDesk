@@ -43,38 +43,43 @@ class Workstream:
 
 DEFAULT_WORKSTREAMS: tuple[Workstream, ...] = (
     Workstream(
-        slug="slice-1-macos-shell",
-        title="macOS 极简双栏桌面壳、并发子代理协调器与本地持久化",
+        slug="slice-1-core-and-mcp-hub",
+        title="核心多端解耦架构 (core/server/dsh-plugin/mobile-ios) 与外部 MCP 文案接入",
         goal=(
-            "Implement the approved Gate 0 2-pane macOS desktop architecture (00-prd-outline.md & 01-tech-baseline.md): "
-            "(1) Left AI chat pane + collapsible subagent status strip + Right ambient viewport with 4 creator-domain tabs "
-            "(今日 | 工坊 | 排期 | 账号) styled strictly with apps/desktop/src/renderer/design-tokens.css (Apple Blue #0095ff / #007aff and Graphite, zero orange); "
-            "(2) In-process SubagentCoordinator (apps/desktop/src/core/subagent-coordinator.ts) with real-time IPC status updates; "
-            "(3) Atomic local encrypted persistence under app userData / MEDIADESK_DATA_DIR for vault, drafts, schedule, and STYLE.md."
+            "Build the Core-First Multi-Surface architecture defined in 01-tech-baseline.md: "
+            "(1) packages/core: cross-platform OS-agnostic data path & atomic encrypted StorageDriver (macOS + Windows), "
+            "MediaDeskRuntime facade, SubagentCoordinator, Open-Core free local sync/BYOK policy, and External MCP Client Hub "
+            "(packages/core/src/mcp-client/) supporting stdio + HTTP JSON-RPC 2.0 MCP servers with Notion & Google Docs presets "
+            "and McpContentSource pull-only draft import (strictly read-only pull, NO write-back to Notion/Google Docs); "
+            "(2) packages/server: headless REST + /mcp Server + LAN/iPhone pairing token mode; "
+            "(3) packages/dsh-plugin: DeepSeek Harness (DSH) plugin manifest & tool handlers delegating to packages/core; "
+            "(4) apps/mobile-ios: typed iPhone client API SDK connecting to packages/server; "
+            "(5) Update apps/desktop/src/main/index.ts to reuse packages/core cleanly while preserving all existing tests."
         ),
         scope_notes=(
-            "Follow .ai/specs/00-prd-outline.md and .ai/specs/01-tech-baseline.md. "
-            "No banned orange hex colors (#d94e28, #f97316, #ea580c). Keep erasable TypeScript syntax and Laziness Protocol."
+            "STRICT BOUNDARY: packages/core/* MUST NEVER import electron or hardcode macOS paths. "
+            "MCP tokens stay in LocalCredentialVault and never appear in logs or masked configs. "
+            "Keep Node 24 erasable TypeScript syntax and Laziness Protocol."
         ),
     ),
     Workstream(
-        slug="slice-2-free-open-api",
-        title="开放接口全免费对齐与可选省心托管模式",
+        slug="slice-2-macos-win-shell",
+        title="macOS/Windows 双栏极简桌面壳、左聊右看 UI 与外部 MCP 导入面板",
         goal=(
-            "Align billing & local-api with Open-Core policy in 00-prd-outline.md: "
-            "(1) Local sync, BYOK briefing, draft creation, REST API (127.0.0.1), MCP, and Webhook work 100% free with zero paywall blocks; "
-            "(2) Hosted Pro tier acts strictly as an optional managed-LLM/cloud-convenience pack; "
-            "(3) Update tests and IPC handlers so Free users are never blocked from BYOK or local open API endpoints."
+            "Implement the approved Gate 0 2-pane desktop UI (v7 prototype: 今日 | 工坊 | 排期 | 账号 + Left AI chat + "
+            "collapsible background subagents strip + STYLE.md capsule + external MCP Notion/Google Docs import picker) "
+            "in apps/desktop/src/renderer/ strictly using design-tokens.css (Apple Blue #0095ff/#007aff & Graphite, zero orange), "
+            "wired to packages/core SubagentCoordinator and StorageDriver via Electron IPC."
         ),
         scope_notes=(
-            "Preserve existing SHA-256 API key security and loopback-only binding. Update tests cleanly with zero slop."
+            "Follow .ai/specs/00-prd-outline.md. Must pass design-tokens color check and headless Electron/DOM tests."
         ),
     ),
     Workstream(
         slug="slice-3-card-renderer-and-guardrail",
         title="Draft-First 推入草稿箱、3:4 卡片与公众号渲染、左聊右改与合规预检",
         goal=(
-            "Implement v1.0 creator studio & safety features: "
+            "Implement v1.0 creator studio & safety features in packages/core + apps/desktop: "
             "(1) Draft-First default push-to-drafts flow (never auto-publish WeChat MP / Xiaohongshu / Douyin); "
             "(2) Markdown -> Xiaohongshu 3:4 PNG card HTML/offscreen renderer (apple/paper/ink themes) and WeChat rich-text theme converter; "
             "(3) Context-bound Left-Chat-Right-Edit with undo stack + STYLE.md injection; "
@@ -88,12 +93,12 @@ DEFAULT_WORKSTREAMS: tuple[Workstream, ...] = (
         slug="slice-4-live-adapters-batch1",
         title="X、抖音、小红书、微信公众号真机扫码/OAuth 会话与适配器对接",
         goal=(
-            "Implement Electron BrowserWindow session capture (persist:mediadesk-<platform>) and live metric + push-to-drafts adapters "
+            "Implement cross-platform Electron BrowserWindow session capture (persist:mediadesk-<platform>) and live metric + push-to-drafts adapters "
             "for the 4 v1.0 primary platforms: X, Douyin, Xiaohongshu, and WeChat Official Accounts, with sanitized fixture recording and "
             "explicit human-in-the-loop pause on any CAPTCHA/QR verification."
         ),
         scope_notes=(
-            "STRICT BOUNDARY: apps/desktop/src/adapters/* MUST NEVER import billing. Never bypass anti-bot/CAPTCHA checks; surface manual login window cleanly."
+            "STRICT BOUNDARY: adapters MUST NEVER import billing. Never bypass anti-bot/CAPTCHA checks; surface manual login window cleanly."
         ),
     ),
 )

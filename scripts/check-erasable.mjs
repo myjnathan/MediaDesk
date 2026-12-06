@@ -13,6 +13,7 @@ function walk(dir, extFilter, out) {
   }
 }
 
+walk("packages", [".ts"], tsFiles);
 walk("apps", [".ts"], tsFiles);
 walk("tests", [".ts"], tsFiles);
 walk(path.join("apps", "desktop", "src", "renderer"), [".html", ".css", ".mjs", ".js", ".ts"], rendererFiles);
@@ -31,11 +32,16 @@ for (const anchor of [path.join(".ai", "specs", "00-prd-outline.md"), path.join(
 
 for (const file of tsFiles) {
   const content = fs.readFileSync(file, "utf8");
-  if (file.startsWith(`apps${path.sep}desktop${path.sep}src${path.sep}adapters`) && content.includes("billing")) {
+  const normalized = file.split(path.sep).join("/");
+  if ((normalized.startsWith("apps/desktop/src/adapters/") || normalized.startsWith("packages/core/src/adapters/")) && content.includes("billing")) {
     console.error(`Boundary violation in ${file}: adapters must not import billing.`);
     process.exit(1);
   }
-  if (file.startsWith(`apps${path.sep}`) && /catch\s*(\([^)]*\))?\s*\{\s*\}/.test(content)) {
+  if (normalized.startsWith("packages/core/") && /from\s+["']electron["']|import\(["']electron["']\)/.test(content)) {
+    console.error(`Boundary violation in ${file}: packages/core must stay 100% free of Electron dependencies.`);
+    process.exit(1);
+  }
+  if ((normalized.startsWith("apps/") || normalized.startsWith("packages/")) && /catch\s*(\([^)]*\))?\s*\{\s*\}/.test(content)) {
     console.error(`Anti-Slop violation in ${file}: empty silent catch block detected.`);
     process.exit(1);
   }
