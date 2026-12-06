@@ -116,6 +116,38 @@ DEFAULT_WORKSTREAMS: tuple[Workstream, ...] = (
             "Preserve ALL existing DOM IDs, ARIA roles, strict CSP, and zero banned orange colors. All CSS colors must live in design-tokens.css."
         ),
     ),
+    Workstream(
+        slug="slice-6-mcp-and-studio-export",
+        title="PRD 模块一与模块二：MCP 图形化配置中心、公众号剪贴板与小红书 3:4 PNG/ZIP 批量导出",
+        goal=(
+            "Implement Modules 1 & 2 from approved .ai/specs/00-prd-full.md cleanly with zero new npm dependencies: "
+            "(1) MCP Config Center (Cherry Studio / Cursor pattern): accept standard `mcpServers` JSON import + Notion/Google Docs/Filesystem presets UI drawer, "
+            "extract sensitive env/header secrets into LocalCredentialVault leaving only `${vault:...}` placeholders in `<dataDir>/mcp-servers.json`, "
+            "10s-timeout Test Connection (`initialize` + `tools/list`), and enforce Pull-Only by disabling any write/create/update/delete/patch/move/remove tools; "
+            "(2) Studio Export Engine (Doocs MD + md2card pattern): full inline `style='...'` CSS compiler stripping external `<link>`/`<style>`, "
+            "Electron main `clipboard.write({ html, text })` for WeChat copy-paste + Guardrail WARN on unresolved local/non-https images, "
+            "and 1080x1440 (1x/2x, cover vs body pages) batch PNG directory export + pure-Node ZIP archive export."
+        ),
+        scope_notes=(
+            "Strict adherence to .ai/specs/00-prd-full.md Modules 1-2 & Section 4 guardrails. Keep Node 24 erasable syntax, zero new npm deps, design-tokens only."
+        ),
+    ),
+    Workstream(
+        slug="slice-7-serial-adapters-and-schedule",
+        title="PRD 模块三与模块四：串行防风控同步、平台素材传图/X 复制发帖、本地排期调度引擎与唤醒补偿",
+        goal=(
+            "Implement Modules 3 & 4 from approved .ai/specs/00-prd-full.md (Decisions 1=A, 2=A, 4=A): "
+            "(1) Serial queue execution with configurable jitter delay (default 800-1500ms, injectable in tests) for batch sync/draft push + per-platform status isolation, "
+            "session-backed media upload pre-step for WeChat MP / Xiaohongshu replacing `<img src>` before draft push (with graceful WARN when session/asset missing), "
+            "and X copy-compliant-tweet + open composer UX (Decision 1=A, no banned auto-posting/Web GraphQL guessing); "
+            "(2) Schedule Engine in `packages/core/src/schedule/` (`ScheduleStore` over StorageDriver with 5 states: draft/scheduled/ready_in_draftbox/completed/attention_needed), "
+            "60s scheduler scan + 24h wake-from-sleep missed-schedule catch-up summary + notification-only trigger (Decision 4=A, never auto-publish), "
+            "and full `#panel-schedule` Week/List view UI with create/reschedule/complete controls and zero fake data."
+        ),
+        scope_notes=(
+            "packages/core MUST stay Electron-free; adapters MUST NEVER import billing; preserve all existing 240+ tests & v7 Liquid Glass design tokens."
+        ),
+    ),
 )
 
 
