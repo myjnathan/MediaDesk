@@ -1,0 +1,270 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import type { AccountMetricSnapshot, PlatformId } from "../apps/desktop/src/adapters/platforms.ts";
+import { SUPPORTED_PLATFORMS } from "../apps/desktop/src/adapters/platforms.ts";
+import { ApiKeyStore } from "../apps/desktop/src/api-server/local-api.ts";
+import { QuotaLedger } from "../apps/desktop/src/billing/quota-ledger.ts";
+import type { BriefingByokConfig, LlmClient } from "../apps/desktop/src/core/briefing-engine.ts";
+import { BriefingEngine } from "../apps/desktop/src/core/briefing-engine.ts";
+import { SnapshotStore } from "../apps/desktop/src/core/snapshot-store.ts";
+import type { LicenseClaims } from "../apps/license-server/src/server.ts";
+import { LocalCredentialVault } from "../apps/desktop/src/vault/credential-vault.ts";
+import type {
+  DesktopIpcDependencies,
+  IpcHandlers,
+} from "../apps/desktop/src/main/index.ts";
+import type { SessionCaptureManager } from "../apps/desktop/src/main/session-capture.ts";
+import { DraftUnsupportedError } from "../apps/desktop/src/adapters/draft-push.ts";
+import type { MediaAsset } from "../apps/desktop/src/adapters/media-upload.ts";
+import {
+  SessionExpiredError,
+  SessionNotReadyError,
+} from "../apps/desktop/src/adapters/session-protocol.ts";
+import type {
+  SessionContext,
+  SessionPhase,
+  SessionStatusView,
+} from "../apps/desktop/src/adapters/session-protocol.ts";
+import {
+  SECURE_WEB_PREFERENCES,
+  createDesktopServices,
+  createIpcHandlers,
+  launchDesktopApp,
+  secureWebPreferences,
+  startHeadlessCore,
+  windowChromeOptions,
+} from "../apps/desktop/src/main/index.ts";
+import type {
+  IpcResult,
+  StudioAction,
+  StudioCardRenderRequest,
+  StudioCardRenderResponse,
+  StudioCopyWechatResponse,
+  StudioEditRequest,
+  StudioEditResponse,
+  StudioExportCardsResponse,
+  StudioRevealExportResponse,
+  StudioGuardrailRequest,
+  StudioGuardrailResponse,
+  StudioPushRequest,
+  StudioPushResponse,
+  StudioWechatRenderRequest,
+  StudioWechatRenderResponse,
+  WorkspaceDraft,
+  WorkspaceSnapshot,
+  DraftTargetPlatform,
+} from "../apps/desktop/src/shared/ipc-contract.ts";
+import {
+  IPC_CHANNELS,
+  IPC_ERROR_CODES,
+  isIpcChannel,
+} from "../apps/desktop/src/shared/ipc-contract.ts";
+import type { RemoteSubagent } from "../packages/core/src/contracts/remote-api.ts";
+import { MediaDeskRuntime } from "../packages/core/src/facade/media-desk-runtime.ts";
+import type { McpClientManager } from "../packages/core/src/mcp-client/manager.ts";
+import type {
+  McpContentSource,
+  McpDraft,
+  McpDraftRequest,
+  McpServerSummary,
+} from "../packages/core/src/mcp-client/index.ts";
+import { FileStorageDriver } from "../packages/core/src/storage/storage-driver.ts";
+import { MemoryStorageDriver } from "../packages/core/src/storage/storage-driver.ts";
+import { ScheduleStore, SCHEDULE_STORAGE_KEY } from "../packages/core/src/schedule/index.ts";
+import type { ScheduleNotification } from "../packages/core/src/schedule/index.ts";
+import {
+  createElectronNotifier,
+  createScheduleServices,
+} from "../apps/desktop/src/main/schedule.ts";
+import type { DraftPushInput, DraftPushTransport } from "../packages/core/src/studio/draft-first.ts";
+import type { GuardrailReport } from "../packages/core/src/studio/guardrail.ts";
+import {
+  LLM_API_KEY_ID,
+  LLM_CONFIG_ID,
+  registerGuardrailSubagent,
+} from "../apps/desktop/src/main/studio.ts";
+import {
+  createElectronCardCapture,
+  renderCardPagesToPng,
+} from "../apps/desktop/src/main/card-capture.ts";
+import { buildCardPages } from "../packages/core/src/studio/card-renderer.ts";
+import { createPreloadApi, installPreloadBridge } from "../apps/desktop/src/preload/index.ts";
+import type { SafeStorageLike } from "../apps/desktop/src/main/vault-bootstrap.ts";
+import {
+  VAULT_PASSPHRASE_FILE,
+  resolveVaultPassphrase,
+} from "../apps/desktop/src/main/vault-bootstrap.ts";
+// --- Task 1: shared IPC contract ------------------------------------------------
+
+test("IPC contract covers exactly the 45 documented channels", () => {
+  const expected = [
+    "platforms:list",
+    "platforms:sync",
+    "platforms:sync-batch",
+    "platforms:qr-login",
+    "platforms:session-start",
+    "platforms:session-status",
+    "platforms:session-close",
+    "vault:list",
+    "vault:set",
+    "llm:get-config",
+    "llm:set-config",
+    "briefing:generate",
+    "billing:status",
+    "billing:activate",
+    "apikeys:list",
+    "apikeys:issue",
+    "apikeys:revoke",
+    "workspace:snapshot",
+    "subagents:start",
+    "subagents:cancel",
+    "mcp:import-draft",
+    "mcp:list-servers",
+    "mcp:import-json",
+    "mcp:save-server",
+    "mcp:remove-server",
+    "mcp:test-connection",
+    "mcp:list-tools",
+    "style:save",
+    "studio:edit",
+    "studio:render-card",
+    "studio:wechat-theme",
+    "studio:guardrail",
+    "studio:push-drafts",
+    "studio:push-drafts-batch",
+    "studio:copy-wechat",
+    "studio:export-cards",
+    "studio:reveal-export",
+    "x:copy-compliant-tweet",
+    "x:open-composer",
+    "drafts:create",
+    "llm:test-connection",
+    "schedule:list",
+    "schedule:create",
+    "schedule:reschedule",
+    "schedule:complete",
+  ];
+  assert.equal(IPC_CHANNELS.length, expected.length);
+  assert.equal(IPC_CHANNELS.length, 45);
+  assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
+  assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
+  for (const channel of IPC_CHANNELS) {
+    assert.equal(isIpcChannel(channel), true);
+  }
+});
+
+test("IPC error codes cover exactly the 34 documented codes", () => {
+  const expected = [
+    "UNKNOWN_CHANNEL",
+    "INVALID_PAYLOAD",
+    "INTERNAL_ERROR",
+    "QUOTA_EXCEEDED",
+    "REQUEST_CONFLICT",
+    "SYNC_FAILED",
+    "VAULT_MISSING_COOKIE",
+    "MISSING_API_KEY",
+    "INVALID_LLM_CONFIG",
+    "BRIEFING_FAILED",
+    "INVALID_LICENSE",
+    "LICENSE_NOT_CONFIGURED",
+    "UNKNOWN_SUBAGENT",
+    "MCP_NOT_CONFIGURED",
+    "MCP_IMPORT_FAILED",
+    "DRAFT_NOT_FOUND",
+    "PUSH_NOT_CONFIGURED",
+    "RENDER_FAILED",
+    "EDIT_FAILED",
+    "GUARDRAIL_BLOCKED",
+    "SESSION_NOT_READY",
+    "SESSION_EXPIRED",
+    "HUMAN_ACTION_REQUIRED",
+    "DRAFT_UNSUPPORTED",
+    "MCP_INVALID_JSON",
+    "MCP_UNKNOWN_SERVER",
+    "MCP_SECRET_MISSING",
+    "CLIPBOARD_UNAVAILABLE",
+    "EXPORT_FAILED",
+    "PATH_NOT_ALLOWED",
+    "SCHEDULE_NOT_FOUND",
+    "SCHEDULE_INVALID",
+    "TWEET_EMPTY",
+    "COMPOSER_UNAVAILABLE",
+  ];
+  assert.equal(IPC_ERROR_CODES.length, 34);
+  assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
+  assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
+});
+
+test("studio request/response shapes are declared for all five channels", () => {
+  const edit: StudioEditResponse = {
+    draftId: "draft_1",
+    content: "# hi",
+    title: "标题",
+    canUndo: true,
+    canRedo: false,
+  };
+  const card: StudioCardRenderResponse = {
+    theme: "apple",
+    captured: false,
+    pages: [{ index: 0, width: 1080, height: 1440, html: "<html></html>" }],
+  };
+  const wechat: StudioWechatRenderResponse = { theme: "paper", html: "<h1>x</h1>" };
+  const guardrail: StudioGuardrailResponse = {
+    platform: "douyin",
+    ok: true,
+    findings: [],
+    counts: { block: 0, warn: 0 },
+  };
+  const push: StudioPushResponse = {
+    draftId: "draft_1",
+    platform: "xiaohongshu",
+    mode: "drafts",
+    autoPublish: false,
+  };
+  const action: StudioAction = "rewrite";
+  assert.equal(edit.canUndo, true);
+  assert.equal(card.pages[0]!.width * 4, card.pages[0]!.height * 3);
+  assert.equal(wechat.theme, "paper");
+  assert.equal(guardrail.ok, true);
+  assert.equal(push.autoPublish, false);
+  assert.equal(action, "rewrite");
+
+  const editRequest: StudioEditRequest = {
+    draftId: "draft_1",
+    action: "rewrite",
+    message: "更简洁",
+    selection: "选段",
+  };
+  const cardRequest: StudioCardRenderRequest = { markdown: "# hi", theme: "apple" };
+  const wechatRequest: StudioWechatRenderRequest = { markdown: "# hi", theme: "paper" };
+  const guardrailRequest: StudioGuardrailRequest = {
+    markdown: "# hi",
+    platform: "xiaohongshu",
+    cardPages: [{ width: 1080, height: 1440 }],
+  };
+  const pushRequest: StudioPushRequest = {
+    draftId: "draft_1",
+    platform: "douyin",
+    cardPages: [{ width: 1080, height: 1440 }],
+  };
+  assert.equal(editRequest.action, "rewrite");
+  assert.equal(cardRequest.theme, "apple");
+  assert.equal(wechatRequest.markdown, "# hi");
+  assert.equal(guardrailRequest.platform, "xiaohongshu");
+  assert.deepEqual(pushRequest.cardPages, [{ width: 1080, height: 1440 }]);
+});
+
+test("isIpcChannel accepts known channels and rejects unknown values", () => {
+  for (const channel of IPC_CHANNELS) {
+    assert.equal(isIpcChannel(channel), true);
+  }
+  for (const bad of ["nope", "", "platforms:list ", 42, null, undefined, {}]) {
+    assert.equal(isIpcChannel(bad), false);
+  }
+});
+

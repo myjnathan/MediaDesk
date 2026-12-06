@@ -1,0 +1,180 @@
+export type IpcChannel =
+  | "platforms:list"
+  | "platforms:sync"
+  | "platforms:sync-batch"
+  | "platforms:qr-login"
+  | "platforms:session-start"
+  | "platforms:session-status"
+  | "platforms:session-close"
+  | "vault:list"
+  | "vault:set"
+  | "llm:get-config"
+  | "llm:set-config"
+  | "briefing:generate"
+  | "billing:status"
+  | "billing:activate"
+  | "apikeys:list"
+  | "apikeys:issue"
+  | "apikeys:revoke"
+  | "workspace:snapshot"
+  | "subagents:start"
+  | "subagents:cancel"
+  | "mcp:import-draft"
+  | "mcp:list-servers"
+  | "mcp:import-json"
+  | "mcp:save-server"
+  | "mcp:remove-server"
+  | "mcp:test-connection"
+  | "mcp:list-tools"
+  | "style:save"
+  | "studio:edit"
+  | "studio:render-card"
+  | "studio:wechat-theme"
+  | "studio:guardrail"
+  | "studio:push-drafts"
+  | "studio:push-drafts-batch"
+  | "studio:copy-wechat"
+  | "studio:export-cards"
+  | "studio:reveal-export"
+  | "x:copy-compliant-tweet"
+  | "x:open-composer"
+  | "drafts:create"
+  | "llm:test-connection"
+  | "schedule:list"
+  | "schedule:create"
+  | "schedule:reschedule"
+  | "schedule:complete";
+
+export type IpcErrorCode =
+  | "UNKNOWN_CHANNEL"
+  | "INVALID_PAYLOAD"
+  | "INTERNAL_ERROR"
+  | "QUOTA_EXCEEDED"
+  | "REQUEST_CONFLICT"
+  | "SYNC_FAILED"
+  | "VAULT_MISSING_COOKIE"
+  | "MISSING_API_KEY"
+  | "INVALID_LLM_CONFIG"
+  | "BRIEFING_FAILED"
+  | "INVALID_LICENSE"
+  | "LICENSE_NOT_CONFIGURED"
+  | "UNKNOWN_SUBAGENT"
+  | "MCP_NOT_CONFIGURED"
+  | "MCP_IMPORT_FAILED"
+  | "DRAFT_NOT_FOUND"
+  | "PUSH_NOT_CONFIGURED"
+  | "RENDER_FAILED"
+  | "EDIT_FAILED"
+  | "GUARDRAIL_BLOCKED"
+  | "SESSION_NOT_READY"
+  | "SESSION_EXPIRED"
+  | "HUMAN_ACTION_REQUIRED"
+  | "DRAFT_UNSUPPORTED"
+  | "MCP_INVALID_JSON"
+  | "MCP_UNKNOWN_SERVER"
+  | "MCP_SECRET_MISSING"
+  | "CLIPBOARD_UNAVAILABLE"
+  | "EXPORT_FAILED"
+  | "PATH_NOT_ALLOWED"
+  | "SCHEDULE_NOT_FOUND"
+  | "SCHEDULE_INVALID"
+  | "TWEET_EMPTY"
+  | "COMPOSER_UNAVAILABLE";
+
+export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
+  "UNKNOWN_CHANNEL",
+  "INVALID_PAYLOAD",
+  "INTERNAL_ERROR",
+  "QUOTA_EXCEEDED",
+  "REQUEST_CONFLICT",
+  "SYNC_FAILED",
+  "VAULT_MISSING_COOKIE",
+  "MISSING_API_KEY",
+  "INVALID_LLM_CONFIG",
+  "BRIEFING_FAILED",
+  "INVALID_LICENSE",
+  "LICENSE_NOT_CONFIGURED",
+  "UNKNOWN_SUBAGENT",
+  "MCP_NOT_CONFIGURED",
+  "MCP_IMPORT_FAILED",
+  "DRAFT_NOT_FOUND",
+  "PUSH_NOT_CONFIGURED",
+  "RENDER_FAILED",
+  "EDIT_FAILED",
+  "GUARDRAIL_BLOCKED",
+  "SESSION_NOT_READY",
+  "SESSION_EXPIRED",
+  "HUMAN_ACTION_REQUIRED",
+  "DRAFT_UNSUPPORTED",
+  "MCP_INVALID_JSON",
+  "MCP_UNKNOWN_SERVER",
+  "MCP_SECRET_MISSING",
+  "CLIPBOARD_UNAVAILABLE",
+  "EXPORT_FAILED",
+  "PATH_NOT_ALLOWED",
+  "SCHEDULE_NOT_FOUND",
+  "SCHEDULE_INVALID",
+  "TWEET_EMPTY",
+  "COMPOSER_UNAVAILABLE",
+];
+
+export interface IpcError {
+  code: IpcErrorCode;
+  message: string;
+}
+
+export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: IpcError };
+
+export const IPC_CHANNELS: readonly IpcChannel[] = [
+  "platforms:list",
+  "platforms:sync",
+  "platforms:sync-batch",
+  "platforms:qr-login",
+  "platforms:session-start",
+  "platforms:session-status",
+  "platforms:session-close",
+  "vault:list",
+  "vault:set",
+  "llm:get-config",
+  "llm:set-config",
+  "briefing:generate",
+  "billing:status",
+  "billing:activate",
+  "apikeys:list",
+  "apikeys:issue",
+  "apikeys:revoke",
+  "workspace:snapshot",
+  "subagents:start",
+  "subagents:cancel",
+  "mcp:import-draft",
+  "mcp:list-servers",
+  "mcp:import-json",
+  "mcp:save-server",
+  "mcp:remove-server",
+  "mcp:test-connection",
+  "mcp:list-tools",
+  "style:save",
+  "studio:edit",
+  "studio:render-card",
+  "studio:wechat-theme",
+  "studio:guardrail",
+  "studio:push-drafts",
+  "studio:push-drafts-batch",
+  "studio:copy-wechat",
+  "studio:export-cards",
+  "studio:reveal-export",
+  "x:copy-compliant-tweet",
+  "x:open-composer",
+  "drafts:create",
+  "llm:test-connection",
+  "schedule:list",
+  "schedule:create",
+  "schedule:reschedule",
+  "schedule:complete",
+];
+
+const CHANNEL_SET: ReadonlySet<string> = new Set(IPC_CHANNELS);
+
+export function isIpcChannel(value: unknown): value is IpcChannel {
+  return typeof value === "string" && CHANNEL_SET.has(value);
+}

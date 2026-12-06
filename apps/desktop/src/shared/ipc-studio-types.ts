@@ -1,0 +1,173 @@
+import type { DraftTargetPlatform } from "../../../../packages/core/src/studio/draft-first.ts";
+import type { StudioTheme } from "../../../../packages/core/src/studio/tokens.ts";
+import type { GuardrailCardPage, GuardrailFinding } from "../../../../packages/core/src/studio/guardrail.ts";
+import type { MediaWarning } from "../../../../packages/core/src/studio/media-rewrite.ts";
+import type { TweetWarning } from "../../../../packages/core/src/studio/tweet.ts";
+import type { IpcErrorCode } from "./ipc-channels.ts";
+
+export type StudioAction = "save" | "rewrite" | "undo" | "redo";
+
+export interface StudioEditRequest {
+  draftId: string;
+  action: StudioAction;
+  message?: string;
+  selection?: string;
+  markdown?: string;
+  title?: string;
+}
+
+export interface StudioEditResponse {
+  draftId: string;
+  content: string;
+  title: string;
+  canUndo: boolean;
+  canRedo: boolean;
+  reply?: string;
+}
+
+export interface StudioCardPageView {
+  index: number;
+  width: number;
+  height: number;
+  html: string;
+  pngDataUrl?: string;
+}
+
+export interface StudioCardRenderRequest {
+  draftId?: string;
+  markdown?: string;
+  title?: string;
+  theme: StudioTheme;
+}
+
+export interface StudioCardRenderResponse {
+  theme: StudioTheme;
+  pages: StudioCardPageView[];
+  captured: boolean;
+}
+
+export interface StudioWechatRenderRequest {
+  markdown: string;
+  title?: string;
+  theme: StudioTheme;
+}
+
+export interface StudioWechatRenderResponse {
+  theme: StudioTheme;
+  html: string;
+}
+
+export interface StudioGuardrailRequest {
+  draftId?: string;
+  markdown?: string;
+  title?: string;
+  platform: DraftTargetPlatform;
+  cardPages?: GuardrailCardPage[];
+}
+
+export interface StudioGuardrailResponse {
+  platform: DraftTargetPlatform;
+  ok: boolean;
+  findings: GuardrailFinding[];
+  counts: { block: number; warn: number };
+}
+
+export interface StudioPushRequest {
+  draftId: string;
+  platform: DraftTargetPlatform;
+  cardPages?: GuardrailCardPage[];
+}
+
+export interface StudioPushResponse {
+  draftId: string;
+  platform: DraftTargetPlatform;
+  mode: "drafts";
+  autoPublish: false;
+  remoteDraftId?: string;
+  url?: string;
+}
+
+export interface StudioCopyWechatRequest {
+  draftId?: string;
+  markdown?: string;
+  title?: string;
+  theme: StudioTheme;
+}
+
+export interface StudioCopyWechatResponse {
+  copied: true;
+  html: string;
+  warnings: GuardrailFinding[];
+}
+
+export interface StudioExportCardsRequest {
+  draftId?: string;
+  markdown?: string;
+  title?: string;
+  theme: StudioTheme;
+  scale: 1 | 2;
+  format: "png" | "zip";
+}
+
+export type StudioExportCardsResponse =
+  | {
+      cancelled: false;
+      directory: string;
+      files: string[];
+      zipPath?: string;
+      pageCount: number;
+      scale: 1 | 2;
+    }
+  | { cancelled: true };
+
+export interface StudioRevealExportRequest {
+  path: string;
+}
+
+export interface StudioRevealExportResponse {
+  revealed: true;
+}
+
+export type DraftBatchStatus =
+  | "pushed"
+  | "copy_required"
+  | "guardrail_blocked"
+  | "session_expired"
+  | "human_action_required"
+  | "session_not_ready"
+  | "push_not_configured"
+  | "draft_unsupported"
+  | "failed";
+
+export interface StudioPushBatchResult {
+  platform: DraftTargetPlatform;
+  status: DraftBatchStatus;
+  remoteDraftId?: string;
+  url?: string;
+  warnings?: MediaWarning[];
+  errorCode?: IpcErrorCode;
+}
+
+export interface StudioPushBatchRequest {
+  draftId: string;
+  platforms: DraftTargetPlatform[];
+  cardPages?: GuardrailCardPage[];
+}
+
+export interface StudioPushBatchResponse {
+  draftId: string;
+  results: StudioPushBatchResult[];
+}
+
+export interface XCopyCompliantTweetRequest {
+  draftId?: string;
+  markdown?: string;
+  title?: string;
+}
+
+export interface XCopyCompliantTweetResponse {
+  copied: true;
+  text: string;
+  composerUrl: string;
+  warnings: TweetWarning[];
+}

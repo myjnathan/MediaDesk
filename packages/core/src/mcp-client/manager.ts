@@ -1,5 +1,16 @@
-import { hasUnresolvedSecrets, resolveConfigSecrets, isSensitiveField } from "./config.ts";
+import { resolveConfigSecrets } from "./config.ts";
 import { McpClientError, redactSecrets } from "./errors.ts";
+import {
+  buildSummary,
+  collectSecrets,
+  connectionStatus,
+  isNonEmptyString,
+  isRecord,
+  parseTools,
+  toolErrorText,
+  validateConfig,
+  wrapError,
+} from "./manager-support.ts";
 import { resolvePreset } from "./presets.ts";
 import { isWriteCapableTool } from "./pull-only.ts";
 import {
@@ -9,7 +20,6 @@ import {
   type TransportSecret,
 } from "./transports.ts";
 import type {
-  McpConnectionStatus,
   McpConnectionTestResult,
   McpDraft,
   McpDraftRequest,
@@ -30,73 +40,6 @@ export interface McpClientManagerOptions {
     secret: TransportSecret,
     options: McpTransportOptions,
   ) => McpTransport;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isHttpUrl(value: unknown): boolean {
-  if (typeof value !== "string" || value.trim().length === 0) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0;
-}
-
-function validateConfig(config: McpServerConfig): void {
-  if (!isRecord(config)) {
-    throw new McpClientError("invalid_config", "server configuration must be an object");
-  }
-  if (!isNonEmptyString(config.id)) {
-    throw new McpClientError("invalid_config", "server id must be a non-empty string");
-  }
-  if (!isNonEmptyString(config.name)) {
-    throw new McpClientError(
-      "invalid_config",
-      `server ${config.id} must have a display name`,
-    );
-  }
-  if (config.transport === "stdio") {
-    if (!isNonEmptyString(config.command)) {
-      throw new McpClientError(
-        "invalid_config",
-        `stdio server ${config.id} requires a command`,
-      );
-    }
-    return;
-  }
-  if (
-    config.transport === "http" ||
-    config.transport === "sse" ||
-    config.transport === "streamableHttp"
-  ) {
-    if (!isHttpUrl(config.url)) {
-      throw new McpClientError(
-        "invalid_config",
-        `${config.transport} server ${config.id} requires an http(s) url`,
-      );
-    }
-    return;
-  }
-  throw new McpClientError(
-    "invalid_config",
-    `server ${config.id} has an unsupported transport`,
-  );
-}
-
-function toolErrorText(result: Record<string, unknown>): string {
-  if (!Array.isArray(result.content)) return "";
-  return result.content
-    .map((block) => (isRecord(block) && typeof block.text === "string" ? block.text : ""))
-    .filter((text) => text.trim().length > 0)
-    .join("; ");
 }
 
 export class McpClientManager {
@@ -162,7 +105,7 @@ export class McpClientManager {
 
   async listTools(serverId: string): Promise<McpToolDescriptor[]> {
     const result = await this.#request(serverId, "tools/list", {});
-    const tools = this.#parseTools(result, serverId);
+    const tools = parseTools(result, serverId);
     this.#toolCache.set(serverId, new Map(tools.map((tool) => [tool.name, tool])));
     return tools;
   }
@@ -191,7 +134,7 @@ export class McpClientManager {
       });
       transport.notify("notifications/initialized");
       const result = await transport.request("tools/list", {});
-      const tools = this.#parseTools(result, serverId);
+      const tools = parseTools(result, serverId);
       return {
         status: "connected",
         toolCount: tools.length,
@@ -200,7 +143,7 @@ export class McpClientManager {
       };
     } catch (error) {
       return {
-        status: this.#connectionStatus(error),
+        status: connectionStatus(error),
         toolCount: 0,
         tools: [],
         elapsedMs: Date.now() - startedAt,
@@ -208,45 +151,6 @@ export class McpClientManager {
     } finally {
       transport?.close();
     }
-  }
-
-  #parseTools(result: unknown, serverId: string): McpToolDescriptor[] {
-    if (!isRecord(result) || !Array.isArray(result.tools)) {
-      throw new McpClientError(
-        "invalid_response",
-        `server ${serverId} returned an invalid tool list`,
-      );
-    }
-    const tools: McpToolDescriptor[] = [];
-    for (const entry of result.tools) {
-      if (!isRecord(entry) || !isNonEmptyString(entry.name)) continue;
-      const tool: McpToolDescriptor = { name: entry.name };
-      if (typeof entry.description === "string") tool.description = entry.description;
-      if (entry.inputSchema !== undefined) tool.inputSchema = entry.inputSchema;
-      tool.enabled = !isWriteCapableTool(tool);
-      tools.push(tool);
-    }
-    return tools;
-  }
-
-  #connectionStatus(error: unknown): McpConnectionStatus {
-    if (error instanceof McpClientError) {
-      if (error.status === 401 || error.status === 403) return "auth_failed";
-      switch (error.code) {
-        case "timeout":
-          return "timeout";
-        case "spawn_failed":
-        case "stdin_closed":
-          return "spawn_failed";
-        case "rpc_error":
-          return "rpc_error";
-        case "invalid_response":
-          return "invalid_response";
-        default:
-          return "network_error";
-      }
-    }
-    return "network_error";
   }
 
   async callTool(
@@ -339,47 +243,8 @@ export class McpClientManager {
     return [this.#tokenOf(serverId) ?? "", ...(this.#secrets.get(serverId) ?? [])];
   }
 
-  #collectSecrets(config: McpServerConfig, token: string | null): string[] {
-    const secrets: string[] = [];
-    if (typeof token === "string" && token.length > 0) secrets.push(token);
-    for (const scope of ["env", "headers"] as const) {
-      const record = config[scope];
-      if (!record) continue;
-      for (const [field, value] of Object.entries(record)) {
-        if (typeof value !== "string" || !isSensitiveField(field)) continue;
-        secrets.push(value);
-        const bearer = value.match(/^Bearer\s+(.+)$/i);
-        if (bearer) secrets.push(bearer[1]);
-      }
-    }
-    return secrets;
-  }
-
-  #credentialPreview(config: McpServerConfig): string | undefined {
-    const previews = this.#vault?.listPreviews?.();
-    if (!previews) return undefined;
-    const owned = config.vaultKeyId
-      ? previews.find((preview) => preview.keyId === config.vaultKeyId)
-      : previews.find((preview) => preview.keyId.startsWith(`mcp:${config.id}:`));
-    return owned?.prefix;
-  }
-
   #summary(config: McpServerConfig): McpServerSummary {
-    const tokenResolved = !config.vaultKeyId || this.#resolveToken(config) !== null;
-    const placeholdersResolved = !hasUnresolvedSecrets(
-      config,
-      this.#vault ?? { getSecret: () => null },
-    );
-    const summary: McpServerSummary = {
-      id: config.id,
-      name: config.name,
-      transport: config.transport,
-      configured: tokenResolved && placeholdersResolved,
-    };
-    if (config.preset) summary.preset = config.preset;
-    const preview = this.#credentialPreview(config);
-    if (preview) summary.credentialPreview = preview;
-    return summary;
+    return buildSummary(config, this.#vault, this.#resolveToken(config));
   }
 
   #resolveToken(config: McpServerConfig): string | null {
@@ -463,7 +328,7 @@ export class McpClientManager {
     } catch (error) {
       throw this.#wrap(config, error);
     }
-    this.#secrets.set(config.id, this.#collectSecrets(resolved, token));
+    this.#secrets.set(config.id, collectSecrets(resolved, token));
 
     let transport: McpTransport;
     try {
@@ -491,14 +356,6 @@ export class McpClientManager {
   }
 
   #wrap(config: McpServerConfig, error: unknown): McpClientError {
-    const secrets = this.#redactionSecrets(config.id);
-    if (error instanceof McpClientError) {
-      return new McpClientError(error.code, redactSecrets(error.detail, secrets));
-    }
-    const detail = error instanceof Error ? error.message : String(error);
-    return new McpClientError(
-      "transport_error",
-      redactSecrets(`server ${config.id} failed: ${detail}`, secrets),
-    );
+    return wrapError(config.id, error, this.#redactionSecrets(config.id));
   }
 }
