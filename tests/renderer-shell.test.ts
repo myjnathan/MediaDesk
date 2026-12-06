@@ -848,3 +848,91 @@ test("app.mjs starts sessions and only polls status while the accounts tab is ac
     "status errors must surface instead of being replaced with idle",
   );
 });
+
+// --- Slice 5: macOS Liquid Glass & v7 visual polish --------------------------
+
+test("design tokens expose the ambient sky gradient and glass pill tokens", () => {
+  const css = readRenderer("design-tokens.css");
+  const sky = /--bg-ambient-sky\s*:\s*([^;]+);/i.exec(css);
+  assert.ok(sky, "missing --bg-ambient-sky");
+  const a = sky![1]!.indexOf("#d7eafb");
+  const b = sky![1]!.indexOf("#e8f1fb");
+  const c = sky![1]!.indexOf("#f4efe8");
+  assert.ok(a >= 0 && b > a && c > b, "ambient sky stops must appear in order");
+  for (const token of [
+    "--glass-pill-bg",
+    "--glass-pill-border",
+    "--glass-pill-active",
+    "--glass-pill-active-fg",
+    "--glass-pill-active-shadow",
+    "--glass-card-bg",
+    "--glass-card-border",
+    "--traffic-light-gutter",
+  ]) {
+    assert.match(css, new RegExp(`${token}\\s*:`), `missing ${token}`);
+  }
+  assert.doesNotMatch(css, /#(?:ff9500|ff9f0a|ff8c00|f97316|ea580c|d94e28)\b/i);
+});
+
+test("styles.css wires drag regions, glass pill, ambient sky, bento and disclosures", () => {
+  const css = readRenderer("styles.css");
+  for (const needle of [
+    "-webkit-app-region: drag",
+    "-webkit-app-region: no-drag",
+    "backdrop-filter",
+    "var(--bg-ambient-sky)",
+    ".bento-grid",
+    ".bento-card",
+    ".settings-disclosure",
+    ".workbench-grid",
+    '.pill-tab[aria-selected="true"]',
+    "cubic-bezier(0.22, 1, 0.36, 1)",
+    ".chat-send",
+  ]) {
+    assert.ok(css.includes(needle), `styles.css missing ${needle}`);
+  }
+  assert.match(css, /\.chat-send\s*\{[^}]*border-radius:\s*var\(--radius-pill\)/);
+  assert.match(css, /body\[data-platform="darwin"\][^{]*\{[^}]*var\(--traffic-light-gutter\)/);
+  assert.match(css, /#workspace\s*\{[^}]*background-image:\s*var\(--bg-ambient-sky\)/);
+  assert.match(css, /\.chat-message\s*\{[^}]*border-radius:\s*var\(--radius-card\)/);
+});
+
+test("index.html adds pill tabs, bento schedule, workbench and settings disclosures", () => {
+  const html = readRenderer("index.html");
+  assert.equal((html.match(/class="pill-tab"/g) ?? []).length, 4);
+  for (const id of ["tab-today", "tab-workshop", "tab-schedule", "tab-accounts"]) {
+    assert.match(html, new RegExp(`id="${id}"[^>]*class="pill-tab"`));
+  }
+  assert.ok((html.match(/<details class="settings-disclosure">/g) ?? []).length >= 3);
+  assert.ok(html.includes('class="workbench-grid"'));
+  for (const id of ["schedule-empty", "schedule-draft-count", "schedule-subagent-count"]) {
+    assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
+  }
+  assert.match(html, /id="btn-chat-send"[^>]*type="submit"/);
+  assert.ok(html.includes("↑"), "chat send button must render a circular arrow");
+  assert.ok(!/\bstyle\s*=/i.test(html), "no inline style attributes allowed");
+  assert.ok(!/https?:\/\//i.test(html), "no remote URLs allowed");
+});
+
+test("app.mjs detects the platform and wires macOS keyboard shortcuts", () => {
+  const source = readRenderer("app.mjs");
+  for (const needle of [
+    "document.body.dataset.platform",
+    "navigator.platform",
+    "metaKey",
+    "ctrlKey",
+    "keydown",
+    "Escape",
+    "isComposing",
+    "keyCode === 229",
+    "wireShortcuts",
+    "setActiveTab",
+    "renderTabs",
+    "syncSessionPolling",
+  ]) {
+    assert.ok(source.includes(needle), `app.mjs missing ${needle}`);
+  }
+  assert.match(source, /state\.activeTab === "workshop"/);
+  assert.match(source, /event\.key\.toLowerCase\(\) === "s"/);
+  assert.match(source, /state\.selectedDraftId/);
+});

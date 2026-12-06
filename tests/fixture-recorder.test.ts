@@ -120,7 +120,9 @@ test("recordFixture writes a deterministic 0o600 file atomically with no temp re
   assert.deepEqual(entries, [path.basename(firstPath!)], "temp file must be renamed away");
 
   const stat = await fsp.stat(firstPath!);
-  assert.equal(stat.mode & 0o777, 0o600);
+  if (process.platform !== "win32") {
+    assert.equal(stat.mode & 0o777, 0o600);
+  }
 
   const content = await fsp.readFile(firstPath!, "utf8");
   assert.ok(!content.includes("cookie-secret"));

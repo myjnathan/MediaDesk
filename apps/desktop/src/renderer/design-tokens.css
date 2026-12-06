@@ -17,6 +17,7 @@
   --surface-canvas: #f7f8fa;
   --surface-card: #ffffff;
   --surface-chat: #ffffff;
+  --surface-sidebar: #f7f8fa;
   --surface-subtle: var(--graphite-50);
   --surface-pill: rgba(255, 255, 255, 0.72);
 
@@ -25,6 +26,16 @@
   --bg-card: var(--surface-card);
   --bg-pill-glass: var(--surface-pill);
   --bg-chip-subtle: var(--surface-subtle);
+
+  --bg-ambient-sky: linear-gradient(180deg, #d7eafb 0%, #e8f1fb 46%, #f4efe8 100%);
+  --glass-pill-bg: rgba(255, 255, 255, 0.74);
+  --glass-pill-border: rgba(255, 255, 255, 0.55);
+  --glass-pill-active: rgba(255, 255, 255, 0.92);
+  --glass-pill-active-fg: var(--graphite-900);
+  --glass-pill-active-shadow: 0 4px 14px rgba(0, 122, 255, 0.18);
+  --glass-card-bg: rgba(255, 255, 255, 0.66);
+  --glass-card-border: rgba(255, 255, 255, 0.6);
+  --traffic-light-gutter: 74px;
 
   --text-primary: var(--graphite-900);
   --text-secondary: var(--graphite-700);

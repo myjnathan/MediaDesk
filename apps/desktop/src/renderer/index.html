@@ -47,6 +47,10 @@
           <div id="style-status" class="status-line" role="status" aria-live="polite"></div>
         </div>
 
+        <div id="chat-context" class="chat-context">对话</div>
+
+        <div id="chat-log" class="chat-log" role="log" aria-live="polite"></div>
+
         <section id="subagent-strip" class="subagent-strip">
           <button
             id="btn-subagent-toggle"
@@ -60,10 +64,6 @@
           <ul id="subagent-list" class="subagent-list" hidden></ul>
         </section>
 
-        <div id="chat-context" class="chat-context">对话</div>
-
-        <div id="chat-log" class="chat-log" role="log" aria-live="polite"></div>
-
         <form id="chat-form" class="chat-form">
           <input
             id="chat-input"
@@ -71,36 +71,38 @@
             autocomplete="off"
             placeholder="和 AI 说说今天要做什么…"
           />
-          <button id="btn-chat-send" type="submit" class="btn primary">发送</button>
+          <button id="btn-chat-send" type="submit" class="btn primary chat-send" aria-label="发送">↑</button>
         </form>
       </aside>
 
       <main id="workspace">
         <div id="workspace-tabs" class="workspace-tabs" role="tablist">
-          <button id="tab-today" type="button" role="tab" aria-selected="true" aria-controls="panel-today">
+          <button id="tab-today" type="button" class="pill-tab" role="tab" aria-selected="true" aria-controls="panel-today">
             今日
           </button>
-          <button id="tab-workshop" type="button" role="tab" aria-selected="false" aria-controls="panel-workshop">
+          <button id="tab-workshop" type="button" class="pill-tab" role="tab" aria-selected="false" aria-controls="panel-workshop">
             工坊
           </button>
-          <button id="tab-schedule" type="button" role="tab" aria-selected="false" aria-controls="panel-schedule">
+          <button id="tab-schedule" type="button" class="pill-tab" role="tab" aria-selected="false" aria-controls="panel-schedule">
             排期
           </button>
-          <button id="tab-accounts" type="button" role="tab" aria-selected="false" aria-controls="panel-accounts">
+          <button id="tab-accounts" type="button" class="pill-tab" role="tab" aria-selected="false" aria-controls="panel-accounts">
             账号
           </button>
         </div>
 
         <section id="panel-today" role="tabpanel" aria-labelledby="tab-today">
-          <div class="panel-head">
-            <h2 id="today-heading">今日</h2>
-            <span id="today-date" class="muted"></span>
+          <header class="today-header">
+            <span id="today-date" class="today-date"></span>
+            <h2 id="today-heading" class="today-heading">今日 / 创作简报</h2>
+          </header>
+          <div class="today-overview" role="group" aria-label="额度与快照概览">
+            <p id="today-quota" class="today-metric">额度加载中…</p>
+            <p id="today-snapshot-count" class="today-metric">快照 0 条</p>
           </div>
-          <p id="today-quota" class="muted">额度加载中…</p>
-          <p id="today-snapshot-count" class="muted">快照 0 条</p>
           <div class="panel-head">
             <h3>最新简报</h3>
-            <button id="btn-briefing" type="button" class="btn">生成简报</button>
+            <button id="btn-briefing" type="button" class="btn primary">生成简报</button>
           </div>
           <pre id="briefing-output" class="briefing-output">尚未生成。</pre>
         </section>
@@ -109,110 +111,130 @@
           <div class="panel-head">
             <h2 id="workshop-heading">工坊</h2>
           </div>
-          <form id="mcp-import-form" class="stack-form">
-            <label for="mcp-server-select">MCP 服务器</label>
-            <select id="mcp-server-select"></select>
-            <label for="mcp-document-id">文档 ID</label>
-            <input id="mcp-document-id" type="text" autocomplete="off" placeholder="例如 Notion page id" />
-            <label for="mcp-title">标题（可选）</label>
-            <input id="mcp-title" type="text" autocomplete="off" placeholder="草稿标题" />
+          <form id="mcp-import-form" class="mcp-toolbar">
+            <div class="mcp-field">
+              <label for="mcp-server-select">MCP 服务器</label>
+              <select id="mcp-server-select"></select>
+            </div>
+            <div class="mcp-field">
+              <label for="mcp-document-id">文档 ID</label>
+              <input id="mcp-document-id" type="text" autocomplete="off" placeholder="例如 Notion page id" />
+            </div>
+            <div class="mcp-field">
+              <label for="mcp-title">标题（可选）</label>
+              <input id="mcp-title" type="text" autocomplete="off" placeholder="草稿标题" />
+            </div>
             <button id="btn-mcp-import" type="submit" class="btn primary">导入为草稿</button>
           </form>
           <div id="mcp-status" class="status-line" role="status" aria-live="polite"></div>
-          <div class="panel-head">
-            <h3>草稿</h3>
+          <div class="workbench-grid">
+            <div class="workbench-column">
+              <div class="panel-head">
+                <h3>草稿</h3>
+              </div>
+              <ul id="draft-list" class="draft-list"></ul>
+
+              <section class="editor-shell">
+                <div class="panel-head">
+                  <span id="editor-context" class="muted">未选择草稿</span>
+                  <button id="btn-editor-close" type="button" class="btn small">取消选择</button>
+                </div>
+                <label for="draft-title">标题</label>
+                <input id="draft-title" type="text" maxlength="64" placeholder="草稿标题" />
+                <label for="draft-editor">正文（Markdown）</label>
+                <textarea id="draft-editor" maxlength="20000" placeholder="选择上方草稿后开始改稿…"></textarea>
+                <div class="editor-actions">
+                  <span id="editor-status" class="status-line" role="status" aria-live="polite"></span>
+                  <button id="btn-editor-save" type="button" class="btn primary">保存</button>
+                  <button id="btn-editor-undo" type="button" class="btn">撤销</button>
+                  <button id="btn-editor-redo" type="button" class="btn">重做</button>
+                </div>
+              </section>
+            </div>
+
+            <div class="workbench-column">
+              <section class="studio-section">
+                <div class="panel-head">
+                  <h3>卡片渲染</h3>
+                </div>
+                <div class="inline-controls">
+                  <label for="card-theme">主题</label>
+                  <select id="card-theme">
+                    <option value="apple">Apple</option>
+                    <option value="paper">Paper</option>
+                    <option value="ink">Ink</option>
+                  </select>
+                  <button id="btn-render-card" type="button" class="btn primary">渲染卡片</button>
+                </div>
+                <div id="card-preview" class="card-preview"></div>
+                <div id="card-status" class="status-line" role="status" aria-live="polite"></div>
+              </section>
+
+              <section class="studio-section">
+                <div class="panel-head">
+                  <h3>公众号渲染</h3>
+                  <button id="btn-render-wechat" type="button" class="btn primary">渲染 HTML</button>
+                </div>
+                <textarea id="wechat-output" class="wechat-output" readonly placeholder="渲染结果将显示在这里"></textarea>
+                <div class="editor-actions">
+                  <span id="wechat-status" class="status-line" role="status" aria-live="polite"></span>
+                  <button id="btn-copy-wechat" type="button" class="btn">复制源码</button>
+                </div>
+              </section>
+
+              <section class="studio-section">
+                <div class="panel-head">
+                  <h3>合规预检</h3>
+                </div>
+                <div class="inline-controls">
+                  <label for="guardrail-platform">平台</label>
+                  <select id="guardrail-platform">
+                    <option value="wechat-mp">公众号</option>
+                    <option value="xiaohongshu">小红书</option>
+                    <option value="douyin">抖音</option>
+                    <option value="x">X</option>
+                  </select>
+                  <button id="btn-guardrail" type="button" class="btn primary">预检</button>
+                </div>
+                <p id="guardrail-summary" class="muted">尚未预检。</p>
+                <ul id="guardrail-report" class="guardrail-report"></ul>
+              </section>
+
+              <section class="studio-section">
+                <div class="panel-head">
+                  <h3>推入草稿箱</h3>
+                </div>
+                <div class="inline-controls">
+                  <label for="push-platform">平台</label>
+                  <select id="push-platform">
+                    <option value="wechat-mp">公众号</option>
+                    <option value="xiaohongshu">小红书</option>
+                    <option value="douyin">抖音</option>
+                    <option value="x">X</option>
+                  </select>
+                  <button id="btn-push-drafts" type="button" class="btn primary">推入草稿箱</button>
+                </div>
+                <div id="push-status" class="status-line" role="status" aria-live="polite"></div>
+              </section>
+            </div>
           </div>
-          <ul id="draft-list" class="draft-list"></ul>
-
-          <section class="editor-shell">
-            <div class="panel-head">
-              <span id="editor-context" class="muted">未选择草稿</span>
-              <button id="btn-editor-close" type="button" class="btn small">取消选择</button>
-            </div>
-            <label for="draft-title">标题</label>
-            <input id="draft-title" type="text" maxlength="64" placeholder="草稿标题" />
-            <label for="draft-editor">正文（Markdown）</label>
-            <textarea id="draft-editor" maxlength="20000" placeholder="选择上方草稿后开始改稿…"></textarea>
-            <div class="editor-actions">
-              <span id="editor-status" class="status-line" role="status" aria-live="polite"></span>
-              <button id="btn-editor-save" type="button" class="btn primary">保存</button>
-              <button id="btn-editor-undo" type="button" class="btn">撤销</button>
-              <button id="btn-editor-redo" type="button" class="btn">重做</button>
-            </div>
-          </section>
-
-          <section class="studio-section">
-            <div class="panel-head">
-              <h3>卡片渲染</h3>
-            </div>
-            <div class="inline-controls">
-              <label for="card-theme">主题</label>
-              <select id="card-theme">
-                <option value="apple">Apple</option>
-                <option value="paper">Paper</option>
-                <option value="ink">Ink</option>
-              </select>
-              <button id="btn-render-card" type="button" class="btn primary">渲染卡片</button>
-            </div>
-            <div id="card-preview" class="card-preview"></div>
-            <div id="card-status" class="status-line" role="status" aria-live="polite"></div>
-          </section>
-
-          <section class="studio-section">
-            <div class="panel-head">
-              <h3>公众号渲染</h3>
-              <button id="btn-render-wechat" type="button" class="btn primary">渲染 HTML</button>
-            </div>
-            <textarea id="wechat-output" class="wechat-output" readonly placeholder="渲染结果将显示在这里"></textarea>
-            <div class="editor-actions">
-              <span id="wechat-status" class="status-line" role="status" aria-live="polite"></span>
-              <button id="btn-copy-wechat" type="button" class="btn">复制源码</button>
-            </div>
-          </section>
-
-          <section class="studio-section">
-            <div class="panel-head">
-              <h3>合规预检</h3>
-            </div>
-            <div class="inline-controls">
-              <label for="guardrail-platform">平台</label>
-              <select id="guardrail-platform">
-                <option value="wechat-mp">公众号</option>
-                <option value="xiaohongshu">小红书</option>
-                <option value="douyin">抖音</option>
-                <option value="x">X</option>
-              </select>
-              <button id="btn-guardrail" type="button" class="btn primary">预检</button>
-            </div>
-            <p id="guardrail-summary" class="muted">尚未预检。</p>
-            <ul id="guardrail-report" class="guardrail-report"></ul>
-          </section>
-
-          <section class="studio-section">
-            <div class="panel-head">
-              <h3>推入草稿箱</h3>
-            </div>
-            <div class="inline-controls">
-              <label for="push-platform">平台</label>
-              <select id="push-platform">
-                <option value="wechat-mp">公众号</option>
-                <option value="xiaohongshu">小红书</option>
-                <option value="douyin">抖音</option>
-                <option value="x">X</option>
-              </select>
-              <button id="btn-push-drafts" type="button" class="btn primary">推入草稿箱</button>
-            </div>
-            <div id="push-status" class="status-line" role="status" aria-live="polite"></div>
-          </section>
         </section>
 
         <section id="panel-schedule" role="tabpanel" aria-labelledby="tab-schedule" hidden>
           <div class="panel-head">
             <h2 id="schedule-heading">排期</h2>
           </div>
-          <p id="schedule-empty" class="muted">排期能力尚未开放，本版本不生成假数据。</p>
-          <p id="schedule-draft-count" class="muted">草稿 0 篇</p>
-          <p id="schedule-subagent-count" class="muted">子代理 0 个</p>
+          <div class="bento-grid">
+            <article class="bento-card">
+              <p id="schedule-empty" class="muted">排期能力尚未开放，本版本不生成假数据。</p>
+            </article>
+            <article class="bento-card">
+              <p id="schedule-draft-count" class="muted">草稿 0 篇</p>
+            </article>
+            <article class="bento-card">
+              <p id="schedule-subagent-count" class="muted">子代理 0 个</p>
+            </article>
+          </div>
         </section>
 
         <section id="panel-accounts" role="tabpanel" aria-labelledby="tab-accounts" hidden>
@@ -235,39 +257,41 @@
           </div>
           <div id="session-grid" class="session-grid"></div>
 
-          <div class="panel-head">
-            <h3>订阅</h3>
-          </div>
-          <p id="billing-detail" class="muted">—</p>
-          <form id="license-form" class="inline-form">
-            <label for="license-token">License Token</label>
-            <input id="license-token" type="password" autocomplete="off" placeholder="粘贴订阅令牌" />
-            <button type="submit" class="btn">激活</button>
-          </form>
-          <div id="license-message" class="status-line" role="status" aria-live="polite"></div>
+          <details class="settings-disclosure">
+            <summary>订阅</summary>
+            <p id="billing-detail" class="muted">—</p>
+            <form id="license-form" class="inline-form">
+              <label for="license-token">License Token</label>
+              <input id="license-token" type="password" autocomplete="off" placeholder="粘贴订阅令牌" />
+              <button type="submit" class="btn">激活</button>
+            </form>
+            <div id="license-message" class="status-line" role="status" aria-live="polite"></div>
+          </details>
 
-          <div class="panel-head">
-            <h3>BYOK LLM 配置</h3>
-          </div>
-          <form id="llm-form" class="stack-form">
-            <label for="llm-api-key">API Key</label>
-            <input id="llm-api-key" type="password" autocomplete="off" placeholder="只写入本地加密保险库" />
-            <label for="llm-model">模型</label>
-            <input id="llm-model" type="text" placeholder="例如 gpt-4o-mini" />
-            <label for="llm-base-url">Base URL（可选）</label>
-            <input id="llm-base-url" type="text" placeholder="自定义兼容端点" />
-            <label for="llm-temperature">Temperature</label>
-            <input id="llm-temperature" type="number" step="0.1" min="0" max="2" value="0.2" />
-            <button type="submit" class="btn primary">保存配置</button>
-          </form>
-          <p id="llm-status" class="status-line" role="status" aria-live="polite"></p>
+          <details class="settings-disclosure">
+            <summary>BYOK LLM 配置</summary>
+            <form id="llm-form" class="stack-form">
+              <label for="llm-api-key">API Key</label>
+              <input id="llm-api-key" type="password" autocomplete="off" placeholder="只写入本地加密保险库" />
+              <label for="llm-model">模型</label>
+              <input id="llm-model" type="text" placeholder="例如 gpt-4o-mini" />
+              <label for="llm-base-url">Base URL（可选）</label>
+              <input id="llm-base-url" type="text" placeholder="自定义兼容端点" />
+              <label for="llm-temperature">Temperature</label>
+              <input id="llm-temperature" type="number" step="0.1" min="0" max="2" value="0.2" />
+              <button type="submit" class="btn primary">保存配置</button>
+            </form>
+            <p id="llm-status" class="status-line" role="status" aria-live="polite"></p>
+          </details>
 
-          <div class="panel-head">
-            <h3>本地 Open API Key</h3>
-            <button id="api-key-create" type="button" class="btn primary">创建 Key</button>
-          </div>
-          <p id="api-key-once" class="one-time" role="status" aria-live="polite"></p>
-          <ul id="api-key-list" class="key-list"></ul>
+          <details class="settings-disclosure">
+            <summary>本地 Open API Key</summary>
+            <div class="panel-head">
+              <button id="api-key-create" type="button" class="btn primary">创建 Key</button>
+            </div>
+            <p id="api-key-once" class="one-time" role="status" aria-live="polite"></p>
+            <ul id="api-key-list" class="key-list"></ul>
+          </details>
         </section>
       </main>
     </div>
