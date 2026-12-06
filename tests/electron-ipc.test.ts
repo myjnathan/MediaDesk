@@ -20,13 +20,28 @@ import type {
 } from "../apps/desktop/src/main/index.ts";
 import {
   SECURE_WEB_PREFERENCES,
+  createDesktopServices,
   createIpcHandlers,
   launchDesktopApp,
   secureWebPreferences,
   startHeadlessCore,
 } from "../apps/desktop/src/main/index.ts";
-import type { IpcResult } from "../apps/desktop/src/shared/ipc-contract.ts";
+import type {
+  IpcResult,
+  WorkspaceDraft,
+  WorkspaceSnapshot,
+} from "../apps/desktop/src/shared/ipc-contract.ts";
 import { IPC_CHANNELS, isIpcChannel } from "../apps/desktop/src/shared/ipc-contract.ts";
+import type { RemoteSubagent } from "../packages/core/src/contracts/remote-api.ts";
+import { MediaDeskRuntime } from "../packages/core/src/facade/media-desk-runtime.ts";
+import type { McpClientManager } from "../packages/core/src/mcp-client/manager.ts";
+import type {
+  McpContentSource,
+  McpDraft,
+  McpDraftRequest,
+  McpServerSummary,
+} from "../packages/core/src/mcp-client/index.ts";
+import { FileStorageDriver } from "../packages/core/src/storage/storage-driver.ts";
 import { createPreloadApi, installPreloadBridge } from "../apps/desktop/src/preload/index.ts";
 
 type Handler = (payload: unknown) => Promise<IpcResult<unknown>>;
@@ -103,7 +118,7 @@ const RENDERER_DIR = path.join(REPO_ROOT, "apps/desktop/src/renderer");
 
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 13 documented channels", () => {
+test("IPC contract covers exactly the 18 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -118,10 +133,18 @@ test("IPC contract covers exactly the 13 documented channels", () => {
     "apikeys:list",
     "apikeys:issue",
     "apikeys:revoke",
+    "workspace:snapshot",
+    "subagents:start",
+    "subagents:cancel",
+    "mcp:import-draft",
+    "style:save",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
+  for (const channel of ["workspace:snapshot", "subagents:start", "subagents:cancel", "mcp:import-draft", "style:save"]) {
+    assert.equal(isIpcChannel(channel), true);
+  }
 });
 
 test("isIpcChannel accepts known channels and rejects unknown values", () => {
@@ -609,6 +632,8 @@ test("launchDesktopApp creates a locked-down window and registers every channel"
   const options = fake.windowOptions()!;
   assert.equal(options.width, 1200);
   assert.equal(options.height, 800);
+  assert.equal(options.minWidth, 960);
+  assert.equal(options.minHeight, 640);
   assert.equal(options.show, false);
   assert.deepEqual(options.webPreferences, {
     preload: preloadPath,
@@ -722,4 +747,435 @@ test("styles.css defines a non-empty responsive platform grid", () => {
   assert.ok(css.includes("display: grid"));
   assert.ok(css.includes("#platform-grid"));
   assert.ok(!/@import\s+url\(["']?https?:/i.test(css));
+});
+
+// --- Slice 2: workspace snapshot, subagents, STYLE.md, MCP import -------------
+
+interface WorkspaceHarness {
+  deps: DesktopIpcDependencies;
+  runtime: MediaDeskRuntime;
+  storage: FileStorageDriver;
+  dir: string;
+  source: McpContentSource;
+}
+
+async function makeWorkspaceHarness(options: { failingImport?: boolean } = {}): Promise<WorkspaceHarness> {
+  const base = await makeHarness({ quota: 7 });
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-workspace-"));
+  const storage = new FileStorageDriver({ rootDir: dir });
+  const servers: McpServerSummary[] = [
+    { id: "notion", name: "Notion", transport: "stdio", preset: "notion", configured: true },
+  ];
+  const source: McpContentSource = {
+    listServers: () => servers.map((server) => ({ ...server })),
+    async fetchDocumentAsDraft(input: McpDraftRequest): Promise<McpDraft> {
+      if (options.failingImport) {
+        throw new Error("upstream rejected token=super-secret-token");
+      }
+      return {
+        id: `notion:${input.documentId}`,
+        serverId: input.serverId,
+        source: "notion",
+        sourceDocumentId: input.documentId,
+        title: input.title ?? "Notion 页面",
+        markdown: "# 导入内容",
+        url: "https://www.notion.so/page",
+        fetchedAt: "2026-12-06T00:00:00.000Z",
+      };
+    },
+  };
+  const runtime = new MediaDeskRuntime({
+    storage,
+    mcp: source,
+    now: () => new Date("2026-12-06T00:00:00.000Z"),
+    generateBriefing: async () => ({
+      generatedAt: "2026-12-06T00:00:00.000Z",
+      summary: "最新简报",
+      model: "gpt-test",
+      sourceCount: 2,
+      status: "generated",
+    }),
+    syncPlatforms: async (platforms) =>
+      (platforms ?? ["x"]).map((platform) => ({
+        platform,
+        accountName: `${platform}-account`,
+        followers: 1,
+        viewsLast7d: 2,
+        syncedAt: "2026-12-06T00:00:00.000Z",
+      })),
+  });
+  const deps: DesktopIpcDependencies = {
+    ...base.deps,
+    runtime,
+    storage,
+    mcp: source as unknown as McpClientManager,
+  };
+  return { deps, runtime, storage, dir, source };
+}
+
+const TERMINAL_SUBAGENT_STATES = new Set(["succeeded", "failed", "cancelled"]);
+
+async function waitForSnapshotSubagent(
+  handlers: IpcHandlers,
+  predicate: (record: RemoteSubagent) => boolean,
+): Promise<WorkspaceSnapshot> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const snapshot = expectOk<WorkspaceSnapshot>(await handlers["workspace:snapshot"](undefined));
+    if (snapshot.subagents.some(predicate)) return snapshot;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.fail("expected subagent never appeared in workspace snapshot");
+}
+
+test("workspace:snapshot aggregates today, drafts, subagents, MCP servers, and style", async () => {
+  const harness = await makeWorkspaceHarness();
+  const handlers = createIpcHandlers(harness.deps);
+
+  await harness.runtime.generateBriefing();
+  await harness.runtime.syncPlatforms(["douyin"]);
+  harness.runtime.subagents.register("echo", async (input) => input);
+  await harness.runtime.runSubagent("echo", { value: 1 });
+
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  harness.runtime.subagents.register("slow", async () => {
+    await gate;
+    return "released";
+  });
+  const live = await harness.runtime.startSubagent("slow", {});
+
+  const snapshot = expectOk<WorkspaceSnapshot>(await handlers["workspace:snapshot"](undefined));
+  assert.equal(snapshot.today.latestBriefing?.summary, "最新简报");
+  assert.equal(snapshot.today.snapshots.length, 1);
+  assert.equal(snapshot.today.tier, "pro");
+  assert.equal(snapshot.today.remaining, 7);
+  assert.deepEqual(snapshot.mcpServers.map((server) => server.id), ["notion"]);
+  assert.equal(snapshot.style.exists, false);
+  assert.equal(snapshot.style.content, "");
+
+  const persisted = snapshot.subagents.find((record) => record.type === "echo");
+  assert.equal(persisted?.state, "succeeded");
+  assert.deepEqual(persisted?.result, { value: 1 });
+  assert.equal(snapshot.subagents.find((record) => record.id === live.id)?.state, "running");
+
+  release();
+  await harness.runtime.close();
+});
+
+test("workspace:snapshot returns empty collections when optional dependencies are missing", async () => {
+  const { deps } = await makeHarness({ quota: 3 });
+  const handlers = createIpcHandlers(deps);
+  const snapshot = expectOk<WorkspaceSnapshot>(await handlers["workspace:snapshot"](undefined));
+  assert.equal(snapshot.today.latestBriefing, null);
+  assert.deepEqual(snapshot.today.snapshots, []);
+  assert.deepEqual(snapshot.drafts, []);
+  assert.deepEqual(snapshot.subagents, []);
+  assert.deepEqual(snapshot.mcpServers, []);
+  assert.deepEqual(snapshot.style, { exists: false, content: "" });
+  assert.equal(snapshot.today.tier, "pro");
+  assert.equal(snapshot.today.remaining, 3);
+});
+
+test("workspace:snapshot never serializes injected vault secrets or MCP secrets", async () => {
+  const harness = await makeWorkspaceHarness();
+  const secret = "super-secret-token-value";
+  harness.deps.vault.setSecret("mcp:notion:token", secret);
+  const handlers = createIpcHandlers(harness.deps);
+  const snapshot = expectOk<WorkspaceSnapshot>(await handlers["workspace:snapshot"](undefined));
+  assert.ok(!JSON.stringify(snapshot).includes(secret));
+  assert.deepEqual(Object.keys(snapshot.mcpServers[0]!).sort(), [
+    "configured",
+    "id",
+    "name",
+    "preset",
+    "transport",
+  ]);
+  await harness.runtime.close();
+});
+
+test("style:save persists STYLE.md across drivers and validates content", async () => {
+  const harness = await makeWorkspaceHarness();
+  const handlers = createIpcHandlers(harness.deps);
+
+  const content = "# 我的风格\n简洁、克制。\n";
+  assert.deepEqual(expectOk(await handlers["style:save"]({ content })), { saved: true });
+
+  const reopened = new FileStorageDriver({ rootDir: harness.dir });
+  assert.equal(await reopened.readText("style/STYLE.md"), content);
+  const afterSave = expectOk<WorkspaceSnapshot>(await handlers["workspace:snapshot"](undefined));
+  assert.deepEqual(afterSave.style, { exists: true, content });
+
+  const maximum = "a".repeat(20000);
+  assert.deepEqual(expectOk(await handlers["style:save"]({ content: maximum })), { saved: true });
+  assert.equal(
+    expectError(await handlers["style:save"]({ content: "b".repeat(20001) })).code,
+    "INVALID_PAYLOAD",
+  );
+  assert.equal(expectError(await handlers["style:save"]({ content: 42 })).code, "INVALID_PAYLOAD");
+  assert.equal(expectError(await handlers["style:save"](undefined)).code, "INVALID_PAYLOAD");
+  const afterInvalid = expectOk<WorkspaceSnapshot>(await handlers["workspace:snapshot"](undefined));
+  assert.equal(afterInvalid.style.content, maximum);
+
+  const { deps } = await makeHarness();
+  assert.equal(
+    expectError(await createIpcHandlers(deps)["style:save"]({ content: "x" })).code,
+    "INTERNAL_ERROR",
+  );
+  await harness.runtime.close();
+});
+
+test("subagents:start launches registered work and exposes the terminal result", async () => {
+  const harness = await makeWorkspaceHarness();
+  harness.runtime.subagents.register("echo", async (input) => input);
+  harness.runtime.subagents.register("chat-reply", async (input) => {
+    const message = input && typeof input === "object" && "message" in input
+      ? String((input as { message?: unknown }).message ?? "")
+      : "";
+    return { reply: `收到：${message}` };
+  });
+  const handlers = createIpcHandlers(harness.deps);
+
+  const started = expectOk<RemoteSubagent>(
+    await handlers["subagents:start"]({ type: "echo", input: { ok: true } }),
+  );
+  assert.equal(typeof started.id, "string");
+  assert.equal(started.type, "echo");
+
+  const snapshot = await waitForSnapshotSubagent(
+    handlers,
+    (record) => record.id === started.id && record.state === "succeeded",
+  );
+  const finished = snapshot.subagents.find((record) => record.id === started.id);
+  assert.deepEqual(finished?.result, { ok: true });
+
+  const chat = expectOk<RemoteSubagent>(
+    await handlers["subagents:start"]({ type: "chat-reply", input: { message: "你好" } }),
+  );
+  const chatSnapshot = await waitForSnapshotSubagent(
+    handlers,
+    (record) => record.id === chat.id && record.state === "succeeded",
+  );
+  assert.deepEqual(chatSnapshot.subagents.find((record) => record.id === chat.id)?.result, {
+    reply: "收到：你好",
+  });
+
+  await harness.runtime.close();
+});
+
+test("subagents:start rejects unknown, empty, oversized, and malformed requests", async () => {
+  const harness = await makeWorkspaceHarness();
+  harness.runtime.subagents.register("echo", async (input) => input);
+  const handlers = createIpcHandlers(harness.deps);
+
+  assert.equal(
+    expectError(await handlers["subagents:start"]({ type: "missing" })).code,
+    "UNKNOWN_SUBAGENT",
+  );
+  assert.equal(
+    expectError(await handlers["subagents:start"]({ type: "   " })).code,
+    "INVALID_PAYLOAD",
+  );
+  assert.equal(
+    expectError(await handlers["subagents:start"]({ type: "x".repeat(65) })).code,
+    "INVALID_PAYLOAD",
+  );
+  assert.equal(
+    expectError(await handlers["subagents:start"]({ type: "echo", input: "a".repeat(17000) })).code,
+    "INVALID_PAYLOAD",
+  );
+  assert.equal(expectError(await handlers["subagents:start"]("echo")).code, "INVALID_PAYLOAD");
+  await harness.runtime.close();
+});
+
+test("subagents:cancel cancels running and queued work and reports unknown ids", async () => {
+  const harness = await makeWorkspaceHarness();
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  harness.runtime.subagents.register("slow", async () => {
+    await gate;
+    return "released";
+  });
+  const handlers = createIpcHandlers(harness.deps);
+
+  const handles: RemoteSubagent[] = [];
+  for (let index = 0; index < 5; index += 1) {
+    handles.push(
+      expectOk<RemoteSubagent>(await handlers["subagents:start"]({ type: "slow", input: index })),
+    );
+  }
+  const running = handles[0]!;
+  const queued = handles[4]!;
+  assert.equal(harness.runtime.subagents.get(running.id)?.state, "running");
+  assert.equal(harness.runtime.subagents.get(queued.id)?.state, "queued");
+
+  assert.deepEqual(
+    expectOk(await handlers["subagents:cancel"]({ id: queued.id })),
+    { id: queued.id, cancelled: true },
+  );
+  assert.equal(harness.runtime.subagents.get(queued.id)?.state, "cancelled");
+  assert.deepEqual(
+    expectOk(await handlers["subagents:cancel"]({ id: running.id })),
+    { id: running.id, cancelled: true },
+  );
+  assert.equal(harness.runtime.subagents.get(running.id)?.state, "cancelled");
+  assert.deepEqual(
+    expectOk(await handlers["subagents:cancel"]({ id: "sub_missing" })),
+    { id: "sub_missing", cancelled: false },
+  );
+  assert.equal(expectError(await handlers["subagents:cancel"]({})).code, "INVALID_PAYLOAD");
+
+  release();
+  await harness.runtime.close();
+});
+
+test("mcp:import-draft pulls a draft into the next snapshot without write tools", async () => {
+  const harness = await makeWorkspaceHarness();
+  const handlers = createIpcHandlers(harness.deps);
+
+  const draft = expectOk<WorkspaceDraft>(
+    await handlers["mcp:import-draft"]({
+      serverId: "notion",
+      documentId: "page-1",
+      title: "我的页面",
+    }),
+  );
+  assert.equal(draft.source, "notion");
+  assert.equal(draft.sourceDocumentId, "page-1");
+  assert.equal(draft.title, "我的页面");
+  assert.equal(typeof draft.importedAt, "string");
+
+  const snapshot = expectOk<WorkspaceSnapshot>(await handlers["workspace:snapshot"](undefined));
+  assert.ok(snapshot.drafts.some((item) => item.id === draft.id));
+  assert.deepEqual(Object.keys(snapshot.mcpServers[0]!).sort(), [
+    "configured",
+    "id",
+    "name",
+    "preset",
+    "transport",
+  ]);
+  await harness.runtime.close();
+});
+
+test("mcp:import-draft maps configuration, payload, and redacted upstream failures", async () => {
+  const base = await makeHarness();
+  const baseHandlers = createIpcHandlers(base.deps);
+  assert.equal(
+    expectError(await baseHandlers["mcp:import-draft"]({ serverId: "notion", documentId: "p" })).code,
+    "MCP_NOT_CONFIGURED",
+  );
+
+  const harness = await makeWorkspaceHarness();
+  const handlers = createIpcHandlers(harness.deps);
+  assert.equal(
+    expectError(await handlers["mcp:import-draft"]({ serverId: "notion", documentId: "" })).code,
+    "INVALID_PAYLOAD",
+  );
+  assert.equal(
+    expectError(await handlers["mcp:import-draft"]({ serverId: "x".repeat(257), documentId: "p" })).code,
+    "INVALID_PAYLOAD",
+  );
+  assert.equal(
+    expectError(await handlers["mcp:import-draft"]({ serverId: "notion", documentId: "p", title: 7 })).code,
+    "INVALID_PAYLOAD",
+  );
+
+  const failing = await makeWorkspaceHarness({ failingImport: true });
+  const failingResult = await createIpcHandlers(failing.deps)["mcp:import-draft"]({
+    serverId: "notion",
+    documentId: "page-1",
+  });
+  assert.equal(expectError(failingResult).code, "MCP_IMPORT_FAILED");
+  assert.ok(!JSON.stringify(failingResult).includes("super-secret-token"));
+
+  await harness.runtime.close();
+  await failing.runtime.close();
+});
+
+test("createDesktopServices registers a deterministic chat-reply subagent", async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-services-"));
+  const services = createDesktopServices({
+    dataDir: dir,
+    snapshotFilePath: path.join(dir, "snapshots.json"),
+    vaultPassphrase: "test-passphrase",
+  });
+  const handlers = createIpcHandlers(services);
+
+  const started = expectOk<RemoteSubagent>(
+    await handlers["subagents:start"]({ type: "chat-reply", input: { message: "你好" } }),
+  );
+  const snapshot = await waitForSnapshotSubagent(
+    handlers,
+    (record) => record.id === started.id && record.state === "succeeded",
+  );
+  assert.deepEqual(snapshot.subagents.find((record) => record.id === started.id)?.result, {
+    reply: "收到：你好",
+  });
+  await services.runtime.close();
+});
+
+test("createDesktopServices loads optional mcp-servers.json without leaking secrets", async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-mcp-config-"));
+  const secret = "super-secret-mcp-token";
+  await fsp.writeFile(
+    path.join(dir, "mcp-servers.json"),
+    JSON.stringify([
+      {
+        id: "notion",
+        name: "Notion",
+        transport: "stdio",
+        command: "npx notion-mcp",
+        preset: "notion",
+        vaultKeyId: "mcp:notion:token",
+        env: { NOTION_TOKEN: secret },
+        headers: { Authorization: `Bearer ${secret}` },
+      },
+      { id: "invalid", transport: "stdio" },
+      "not-a-config",
+    ]),
+    "utf8",
+  );
+
+  const services = createDesktopServices({
+    dataDir: dir,
+    snapshotFilePath: path.join(dir, "snapshots.json"),
+    vaultPassphrase: "test-passphrase",
+  });
+  const servers = services.mcp.listServers();
+  assert.deepEqual(servers.map((server) => server.id), ["notion"]);
+  assert.equal(servers[0]!.preset, "notion");
+  assert.equal(servers[0]!.configured, false);
+
+  const handlers = createIpcHandlers(services);
+  const snapshot = expectOk<WorkspaceSnapshot>(await handlers["workspace:snapshot"](undefined));
+  assert.deepEqual(snapshot.mcpServers.map((server) => server.id), ["notion"]);
+  assert.ok(!JSON.stringify(snapshot).includes(secret));
+  for (const server of snapshot.mcpServers) {
+    assert.deepEqual(Object.keys(server).sort(), ["configured", "id", "name", "preset", "transport"]);
+  }
+  await services.runtime.close();
+});
+
+test("createDesktopServices tolerates a missing or corrupt mcp-servers.json", async () => {
+  const missingDir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-mcp-missing-"));
+  const missing = createDesktopServices({
+    dataDir: missingDir,
+    snapshotFilePath: path.join(missingDir, "snapshots.json"),
+    vaultPassphrase: "test-passphrase",
+  });
+  assert.deepEqual(missing.mcp.listServers(), []);
+  await missing.runtime.close();
+
+  const corruptDir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-mcp-corrupt-"));
+  await fsp.writeFile(path.join(corruptDir, "mcp-servers.json"), "{not json", "utf8");
+  const corrupt = createDesktopServices({
+    dataDir: corruptDir,
+    snapshotFilePath: path.join(corruptDir, "snapshots.json"),
+    vaultPassphrase: "test-passphrase",
+  });
+  assert.deepEqual(corrupt.mcp.listServers(), []);
+  await corrupt.runtime.close();
 });

@@ -1,0 +1,553 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { IPC_CHANNELS } from "../apps/desktop/src/shared/ipc-contract.ts";
+
+const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
+const RENDERER_DIR = path.join(REPO_ROOT, "apps/desktop/src/renderer");
+
+function readRenderer(file: string): string {
+  return fs.readFileSync(path.join(RENDERER_DIR, file), "utf8");
+}
+
+// --- Task 7: design tokens & color gate --------------------------------------
+
+test("design tokens expose Apple blue and a six-step graphite scale with no orange", () => {
+  const css = readRenderer("design-tokens.css");
+  assert.match(css, /--brand-blue\s*:\s*#0095ff/i);
+  assert.match(css, /--brand-blue-strong\s*:\s*#007aff/i);
+  for (const level of ["900", "700", "500", "300", "100", "50"]) {
+    assert.match(css, new RegExp(`--graphite-${level}\\s*:`), `missing --graphite-${level}`);
+  }
+  assert.match(css, /color-scheme\s*:\s*light/);
+  assert.doesNotMatch(css, /#(?:ff9500|ff9f0a|ff8c00|f97316|ea580c|d94e28)\b/i);
+});
+
+test("renderer files outside design-tokens.css contain no raw color literals", () => {
+  const colorLiteral = /#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/;
+  for (const file of ["index.html", "styles.css", "app.mjs", "ui-state.mjs"]) {
+    const source = readRenderer(file);
+    assert.ok(!colorLiteral.test(source), `${file} contains a raw hex color`);
+    assert.ok(!/\brgba?\s*\(/i.test(source), `${file} contains rgb()`);
+    assert.ok(!/\bhsla?\s*\(/i.test(source), `${file} contains hsl()`);
+  }
+  assert.ok(readRenderer("styles.css").includes("var(--brand-blue"));
+});
+
+// --- Task 8: two-column HTML shell & static contract -------------------------
+
+test("index.html renders the two-column shell with four ordered tabs and ARIA wiring", () => {
+  const html = readRenderer("index.html");
+  assert.ok(html.includes('class="app-shell"'));
+  assert.ok(html.includes('id="chat-pane"'));
+  assert.ok(html.includes('id="workspace"'));
+
+  const tabs = [...html.matchAll(/id="tab-([a-z]+)"[^>]*>([^<]+)</g)];
+  assert.deepEqual(tabs.map((match) => match[1]), ["today", "workshop", "schedule", "accounts"]);
+  assert.deepEqual(tabs.map((match) => match[2]!.trim()), ["今日", "工坊", "排期", "账号"]);
+
+  for (const id of ["today", "workshop", "schedule", "accounts"]) {
+    assert.match(html, new RegExp(`id="tab-${id}"[^>]*role="tab"`));
+    assert.ok(html.includes(`aria-controls="panel-${id}"`));
+    assert.match(html, new RegExp(`id="panel-${id}"[^>]*role="tabpanel"`));
+    assert.ok(html.includes(`aria-labelledby="tab-${id}"`));
+  }
+  assert.match(html, /id="tab-today"[^>]*aria-selected="true"/);
+  assert.equal((html.match(/aria-selected="true"/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /id="panel-today"[^>]*\bhidden\b/);
+  for (const id of ["workshop", "schedule", "accounts"]) {
+    assert.match(html, new RegExp(`id="panel-${id}"[^>]*\\bhidden\\b`));
+  }
+});
+
+test("index.html contains the left-column, MCP importer, and accounts controls", () => {
+  const html = readRenderer("index.html");
+  for (const id of [
+    "billing-status",
+    "style-capsule",
+    "style-editor",
+    "style-count",
+    "btn-style-save",
+    "style-status",
+    "subagent-strip",
+    "btn-subagent-toggle",
+    "subagent-count",
+    "subagent-list",
+    "chat-log",
+    "chat-form",
+    "chat-input",
+    "btn-chat-send",
+    "briefing-output",
+    "btn-briefing",
+    "mcp-server-select",
+    "mcp-document-id",
+    "mcp-title",
+    "btn-mcp-import",
+    "mcp-status",
+    "draft-list",
+    "schedule-empty",
+    "schedule-draft-count",
+    "schedule-subagent-count",
+    "platform-grid",
+    "btn-sync-all",
+    "status-line",
+    "license-form",
+    "llm-form",
+    "api-key-list",
+    "api-key-create",
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
+  }
+  assert.match(html, /id="style-input"[^>]*maxlength="20000"/);
+  assert.ok(html.includes('aria-expanded="false"'));
+  assert.ok(html.includes('aria-controls="style-editor"'));
+});
+
+test("index.html keeps CSP, local assets, and design tokens before styles", () => {
+  const html = readRenderer("index.html");
+  assert.ok(html.includes("default-src 'self'"));
+  assert.ok(html.includes("script-src 'self'"));
+  assert.ok(html.includes("connect-src 'none'"));
+  const tokensIndex = html.indexOf('href="design-tokens.css"');
+  const stylesIndex = html.indexOf('href="styles.css"');
+  assert.ok(tokensIndex >= 0, "missing design-tokens.css link");
+  assert.ok(stylesIndex > tokensIndex, "design-tokens.css must load before styles.css");
+  assert.ok(/<script\b[^>]*type="module"[^>]*src="app\.mjs"/.test(html));
+  assert.ok(!/<script\b(?![^>]*\bsrc\s*=)[^>]*>/i.test(html), "no inline <script> blocks allowed");
+  assert.ok(!/\bstyle\s*=/i.test(html), "no inline style attributes allowed");
+  assert.ok(!/https?:\/\//i.test(html), "no remote URLs allowed");
+});
+
+// --- Task 10: app wiring static checks ---------------------------------------
+
+test("app.mjs binds only allowlisted channels and safe DOM APIs", () => {
+  const source = readRenderer("app.mjs");
+  const literals = [
+    ...source.matchAll(
+      /["']((?:platforms|vault|llm|briefing|billing|apikeys|workspace|subagents|mcp|style):[a-z-]+)["']/g,
+    ),
+  ].map((match) => match[1]!);
+  assert.ok(literals.length > 0);
+  const known = new Set<string>(IPC_CHANNELS);
+  for (const literal of literals) {
+    assert.ok(known.has(literal), `unknown channel literal ${literal}`);
+  }
+  for (const required of [
+    "workspace:snapshot",
+    "subagents:start",
+    "subagents:cancel",
+    "mcp:import-draft",
+    "style:save",
+    "platforms:list",
+    "platforms:sync",
+    "platforms:qr-login",
+    "briefing:generate",
+    "billing:status",
+    "llm:get-config",
+    "apikeys:list",
+    "apikeys:issue",
+  ]) {
+    assert.ok(literals.includes(required), `missing interaction ${required}`);
+  }
+  for (const banned of [
+    "innerHTML",
+    "outerHTML",
+    "insertAdjacentHTML",
+    "eval(",
+    "new Function",
+    "document.write",
+  ]) {
+    assert.ok(!source.includes(banned), `banned DOM API ${banned}`);
+  }
+  assert.ok(!/\bstyle\s*\.\s*\w+\s*=/.test(source), "no inline style writes allowed");
+  assert.ok(source.includes("beforeunload"), "polling timers must be cleared on unload");
+  assert.ok(source.includes("replyIdentity"), "chat dedupe must be scoped by session identity");
+  assert.ok(source.includes("btn-qr"));
+  assert.ok(!/from\s+["']node:/.test(source), "renderer must not import Node modules");
+  assert.ok(!/\brequire\s*\(/.test(source), "renderer must not use require()");
+});
+
+test("renderer sources contain no OS absolute paths", () => {
+  for (const file of ["index.html", "styles.css", "app.mjs", "ui-state.mjs"]) {
+    const source = readRenderer(file);
+    assert.ok(!/[A-Za-z]:\\\\/.test(source), `${file} contains a Windows absolute path`);
+    assert.ok(!/\/Users\//.test(source), `${file} contains a macOS absolute path`);
+    assert.ok(!/~\//.test(source), `${file} contains a home shorthand`);
+  }
+});
+
+// --- Task 9: ui-state pure helpers with a fake document ---------------------
+
+interface FakeElement {
+  tagName: string;
+  className: string;
+  textContent: string;
+  hidden: boolean;
+  type: string;
+  disabled: boolean;
+  selected: boolean;
+  value: string;
+  dataset: Record<string, string>;
+  children: FakeElement[];
+  attrs: Map<string, string>;
+  append(...nodes: FakeElement[]): void;
+  replaceChildren(...nodes: FakeElement[]): void;
+  setAttribute(name: string, value: string): void;
+  getAttribute(name: string): string | null;
+}
+
+function makeFakeElement(tagName: string): FakeElement {
+  return {
+    tagName,
+    className: "",
+    textContent: "",
+    hidden: false,
+    type: "",
+    disabled: false,
+    selected: false,
+    value: "",
+    dataset: {},
+    children: [],
+    attrs: new Map<string, string>(),
+    append(...nodes: FakeElement[]): void {
+      this.children.push(...nodes);
+    },
+    replaceChildren(...nodes: FakeElement[]): void {
+      this.children = [...nodes];
+    },
+    setAttribute(name: string, value: string): void {
+      this.attrs.set(name, value);
+    },
+    getAttribute(name: string): string | null {
+      return this.attrs.get(name) ?? null;
+    },
+  };
+}
+
+interface FakeDocument {
+  createElement(tagName: string): FakeElement;
+}
+
+interface UiState {
+  activeTab: string;
+  subagentsCollapsed: boolean;
+  styleOpen: boolean;
+  messages: Array<Record<string, unknown>>;
+  snapshot: unknown;
+}
+
+interface UiModule {
+  TABS: string[];
+  createUiState(): UiState;
+  setActiveTab(state: UiState, tab: string): UiState;
+  toggleSubagents(state: UiState): UiState;
+  appendChatMessage(state: UiState, message: Record<string, unknown>): UiState;
+  mergeSnapshot(state: UiState, snapshot: unknown): UiState;
+  subagentLabel(record: Record<string, unknown>): { typeText: string; stateText: string; tone: string };
+  chatReplyFrom(record: Record<string, unknown>): string | null;
+  replyIdentity(record: Record<string, unknown>): string;
+  createPoller(
+    fetchSnapshot: () => Promise<unknown>,
+    onSnapshot: (snapshot: unknown) => void,
+    timers: {
+      setInterval(callback: () => void, intervalMs: number): number;
+      clearInterval(handle: number): void;
+    },
+    intervalMs: number,
+    onError?: (error: unknown) => void,
+  ): { start(): void; stop(): void };
+  renderMcpServerSelect(
+    document: FakeDocument,
+    select: FakeElement,
+    servers: Array<{ id: string; name?: string }>,
+    previousKey?: string | null,
+  ): string | null;
+  renderTabBar(document: FakeDocument, state: UiState): FakeElement;
+  renderSubagentList(document: FakeDocument, records: Array<Record<string, unknown>>): FakeElement;
+}
+
+async function loadUiState(): Promise<UiModule> {
+  const url = pathToFileURL(path.join(RENDERER_DIR, "ui-state.mjs")).href;
+  return (await import(url)) as UiModule;
+}
+
+function makeFakeDocument(): FakeDocument {
+  return { createElement: (tagName: string) => makeFakeElement(tagName) };
+}
+
+function flush(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+function makeTimers() {
+  let callback: (() => void) | null = null;
+  let nextId = 1;
+  let current = 0;
+  return {
+    setInterval(fn: () => void): number {
+      callback = fn;
+      current = nextId;
+      nextId += 1;
+      return current;
+    },
+    clearInterval(handle: number): void {
+      if (handle === current) callback = null;
+    },
+    tick(): void {
+      callback?.();
+    },
+    isActive(): boolean {
+      return callback !== null;
+    },
+  };
+}
+
+test("ui-state defaults and tab switching are pure", async () => {
+  const ui = await loadUiState();
+  assert.deepEqual(ui.TABS, ["today", "workshop", "schedule", "accounts"]);
+  const state = ui.createUiState();
+  assert.equal(state.activeTab, "today");
+  assert.equal(state.subagentsCollapsed, true);
+  assert.equal(state.styleOpen, false);
+  assert.deepEqual(state.messages, []);
+  assert.equal(state.snapshot, null);
+
+  const next = ui.setActiveTab(state, "workshop");
+  assert.equal(next.activeTab, "workshop");
+  assert.equal(state.activeTab, "today");
+  assert.equal(ui.setActiveTab(state, "nope"), state);
+
+  const toggled = ui.toggleSubagents(state);
+  assert.equal(toggled.subagentsCollapsed, false);
+  assert.equal(ui.toggleSubagents(toggled).subagentsCollapsed, true);
+
+  const merged = ui.mergeSnapshot(state, { ok: true });
+  assert.deepEqual(merged.snapshot, { ok: true });
+});
+
+test("renderTabBar marks exactly one tab selected and keeps label order", async () => {
+  const ui = await loadUiState();
+  const document = makeFakeDocument();
+  const bar = ui.renderTabBar(document, { ...ui.createUiState(), activeTab: "workshop" });
+  assert.equal(bar.children.length, 4);
+  assert.deepEqual(
+    bar.children.map((child) => child.textContent),
+    ["今日", "工坊", "排期", "账号"],
+  );
+  const selected = bar.children.filter((child) => child.getAttribute("aria-selected") === "true");
+  assert.equal(selected.length, 1);
+  assert.equal(selected[0]!.textContent, "工坊");
+  for (const child of bar.children) {
+    assert.equal(child.getAttribute("role"), "tab");
+  }
+});
+
+test("subagent labels and rendered lists use Chinese states and stable classes", async () => {
+  const ui = await loadUiState();
+  const records = [
+    { id: "sub_1", type: "chat-reply", state: "running", progress: ["正在生成"], createdAt: "" },
+    { id: "sub_2", type: "chat-reply", state: "failed", progress: [], createdAt: "" },
+    { id: "sub_3", type: "echo", state: "succeeded", progress: [], createdAt: "", result: { reply: "x" } },
+    { id: "sub_4", type: "echo", state: "queued", progress: [], createdAt: "" },
+  ];
+
+  assert.deepEqual(ui.subagentLabel(records[0]!), {
+    typeText: "对话",
+    stateText: "运行中",
+    tone: "running",
+  });
+  assert.deepEqual(ui.subagentLabel(records[1]!), {
+    typeText: "对话",
+    stateText: "失败",
+    tone: "error",
+  });
+  assert.deepEqual(ui.subagentLabel(records[2]!), {
+    typeText: "回声",
+    stateText: "已完成",
+    tone: "ok",
+  });
+  assert.equal(ui.subagentLabel({ type: "x", state: "cancelled" }).stateText, "已取消");
+
+  const list = ui.renderSubagentList(makeFakeDocument(), records);
+  assert.equal(list.children.length, 4);
+  assert.ok(list.children[0]!.className.includes("state-running"));
+  assert.equal(list.children[0]!.children[1]!.textContent, "运行中");
+  assert.equal(list.children[0]!.children[2]!.textContent, "正在生成");
+  assert.ok(list.children[1]!.className.includes("state-failed"));
+  assert.equal(list.children[1]!.children[1]!.textContent, "失败");
+  assert.ok(list.children[2]!.className.includes("state-succeeded"));
+  const cancelButtons = list.children.filter((item) =>
+    item.children.some((child) => child.tagName === "button"),
+  );
+  assert.equal(cancelButtons.length, 2);
+});
+
+test("chat helpers cap history at 200 and only surface succeeded replies", async () => {
+  const ui = await loadUiState();
+  let state = ui.createUiState();
+  for (let index = 0; index < 205; index += 1) {
+    state = ui.appendChatMessage(state, { role: "user", text: `m${index}` });
+  }
+  assert.equal(state.messages.length, 200);
+  assert.equal(state.messages[0]!.text, "m5");
+  assert.equal(state.messages[199]!.text, "m204");
+
+  assert.equal(ui.chatReplyFrom({ state: "succeeded", result: { reply: "你好" } }), "你好");
+  assert.equal(ui.chatReplyFrom({ state: "failed", result: { reply: "x" } }), null);
+  assert.equal(ui.chatReplyFrom({ state: "succeeded", result: { other: 1 } }), null);
+  assert.equal(ui.chatReplyFrom({ state: "running" }), null);
+});
+
+test("reply identity separates a new session from a reused coordinator id", async () => {
+  const ui = await loadUiState();
+  const previous = {
+    id: "sub_1",
+    type: "chat-reply",
+    state: "succeeded",
+    createdAt: "2026-12-06T01:00:00.000Z",
+  };
+  const current = { ...previous, createdAt: "2026-12-06T02:00:00.000Z" };
+  assert.notEqual(ui.replyIdentity(previous), ui.replyIdentity(current));
+  assert.equal(ui.replyIdentity(previous), ui.replyIdentity({ ...previous }));
+  assert.equal(ui.replyIdentity({}), "|");
+});
+
+test("createPoller keeps polling after one failure and stops cleanly", async () => {
+  const ui = await loadUiState();
+  const timers = makeTimers();
+  let calls = 0;
+  const seen: unknown[] = [];
+  const poller = ui.createPoller(
+    async () => {
+      calls += 1;
+      if (calls === 2) throw new Error("transient failure");
+      return { calls };
+    },
+    (snapshot) => seen.push(snapshot),
+    timers,
+    1000,
+  );
+
+  poller.start();
+  assert.equal(timers.isActive(), true);
+  assert.equal(calls, 0);
+
+  timers.tick();
+  await flush();
+  assert.equal(calls, 1);
+  assert.equal(seen.length, 1);
+
+  timers.tick();
+  await flush();
+  assert.equal(calls, 2);
+  assert.equal(seen.length, 1);
+
+  timers.tick();
+  await flush();
+  assert.equal(calls, 3);
+  assert.equal(seen.length, 2);
+
+  poller.stop();
+  assert.equal(timers.isActive(), false);
+  timers.tick();
+  await flush();
+  assert.equal(calls, 3);
+});
+
+test("createPoller skips overlapping ticks and surfaces failures", async () => {
+  const ui = await loadUiState();
+  const timers = makeTimers();
+  let calls = 0;
+  let release: (value: unknown) => void = () => undefined;
+  const pending = new Promise<unknown>((resolve) => {
+    release = resolve;
+  });
+  const seen: unknown[] = [];
+  const errors: unknown[] = [];
+  const poller = ui.createPoller(
+    () => {
+      calls += 1;
+      return calls === 1 ? pending : Promise.reject(new Error("transient failure"));
+    },
+    (snapshot) => seen.push(snapshot),
+    timers,
+    1000,
+    (error) => errors.push(error),
+  );
+
+  poller.start();
+  timers.tick();
+  await flush();
+  assert.equal(calls, 1);
+
+  timers.tick();
+  await flush();
+  assert.equal(calls, 1, "overlapping tick must be skipped while one is in flight");
+
+  release({ ok: true });
+  await flush();
+  assert.equal(seen.length, 1);
+
+  timers.tick();
+  await flush();
+  assert.equal(calls, 2);
+  assert.equal(seen.length, 1);
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0] instanceof Error, true);
+
+  poller.stop();
+});
+
+test("renderMcpServerSelect shows the empty hint on first render and caches afterwards", async () => {
+  const ui = await loadUiState();
+  const document = makeFakeDocument();
+  const select = makeFakeElement("select");
+
+  const initial = ui.renderMcpServerSelect(document, select, [], null);
+  assert.equal(initial, "");
+  assert.equal(select.disabled, true);
+  assert.equal(select.children.length, 1);
+  const hint = select.children[0]!;
+  assert.equal(hint.textContent, "在 mcp-servers.json 注册 Notion / Google Docs");
+  assert.equal(hint.value, "");
+  assert.equal(hint.disabled, true);
+  assert.equal(hint.selected, true);
+
+  assert.equal(ui.renderMcpServerSelect(document, select, [], ""), null);
+  assert.equal(select.children.length, 1);
+
+  const servers = [
+    { id: "notion", name: "Notion" },
+    { id: "google-docs", name: "Google Docs" },
+  ];
+  assert.equal(ui.renderMcpServerSelect(document, select, servers, ""), "notion|google-docs");
+  assert.equal(select.disabled, false);
+  assert.deepEqual(
+    select.children.map((option) => option.value),
+    ["notion", "google-docs"],
+  );
+  assert.deepEqual(
+    select.children.map((option) => option.textContent),
+    ["Notion", "Google Docs"],
+  );
+  assert.equal(ui.renderMcpServerSelect(document, select, servers, "notion|google-docs"), null);
+
+  assert.equal(ui.renderMcpServerSelect(document, select, [], "notion|google-docs"), "");
+  assert.equal(select.disabled, true);
+});
+
+// --- Task 11: single-file renderer build -------------------------------------
+
+test("build-desktop bundles app.mjs as browser ESM and copies only static assets", () => {
+  const source = fs.readFileSync(path.join(REPO_ROOT, "scripts/build-desktop.mjs"), "utf8");
+  assert.ok(source.includes("apps/desktop/src/renderer/app.mjs"));
+  assert.match(source, /platform:\s*"browser"/);
+  assert.match(source, /format:\s*"esm"/);
+  assert.match(source, /target:\s*"chrome120"/);
+  assert.ok(source.includes("renderer/app.mjs"));
+  for (const asset of ["index.html", "styles.css", "design-tokens.css"]) {
+    assert.ok(source.includes(asset), `build must copy ${asset}`);
+  }
+});
