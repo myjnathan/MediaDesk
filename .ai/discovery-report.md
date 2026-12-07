@@ -98,3 +98,12 @@
 - Duration: 1833s
 - Tests: 0
 - Summary: Creators draft in MediaDesk for hours but have no sense of daily output or whether a piece will land before its deadline, while Ulysses users lean on "Set deadlines & daily goals and monitor your writing behavior." Add a fully local 写作目标 engine that counts CJK-aware words (each CJK character = 1, each Latin word = 1), records the positive word delta of every draft save into a per-day activity log, and computes today's progress toward a user-set daily target, the current writing streak, and per-draft deadline pace (days left and required words/day). It surfaces as a 写作目标 section in Today (progress bar, daily target editor, streak badge, deadline list) and a compact pace line for the open draft in the Workshop editor; it reads and writes only local draft metadata and goal records through the existing StorageDriver, with no LLM, network, schedule, push, or publish calls.
+
+## EXP-012 — Add newsletter email edition export with email-safe HTML and .eml preview
+- Date: 2026-12-07T08:56:39+00:00
+- Category: visual-automation
+- Competitor: Ghost (with Substack as adjacent benchmark) (https://docs.ghost.org/newsletters/)
+- Commit: `ff4b2b7`
+- Duration: 1104s
+- Tests: 0
+- Summary: Creators who syndicate a MediaDesk draft to a newsletter have only the WeChat inline layout (EXP-002) and XHS/quote cards, none of which survive email clients; Ghost ships newsletters as "a beautiful HTML template that is standardised for most popular email clients" and Substack exposes custom email CSS/headers/footers. Add a local 邮件通讯 edition: a deterministic compiler that turns the draft into email-safe HTML (presentation tables, 600px max width, fully inline CSS derived from the active StudioTheme token map, hidden preheader, web-safe CJK font stack, dark-mode-safe colors), a plain-text alternative, a subject/preheader pair, and an RFC-822 .eml with multipart/alternative + multipart/related CID attachments resolved from the EXP-006 image library, previewed at 600px and 375px. It lives in packages/core/src/studio/newsletter.ts behind studio:newsletter-preview/export IPC and a Workshop 邮件通讯 panel; it only writes local .html/.eml files and never sends, pushes, or publishes, so Draft-First is preserved.
