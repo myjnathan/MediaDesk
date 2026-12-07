@@ -277,6 +277,30 @@
       ],
       "passes": true,
       "verified_by": "tests/discovery-loop.test.ts full-cycle integration test + ./scripts/verify.sh exit 0 (8 gates; 534 tests pass; build clean; React Electron E2E green; 0 files > 400/500 LOC) @ 2026-12-07"
+    },
+    {
+      "id": "EXP-001",
+      "milestone": "0.1.1xx-explore",
+      "title": "Per-platform queue slots with one-click next-slot scheduling",
+      "description": "Creators currently have to hand-type a datetime for every scheduled draft, so maintaining a consistent posting cadence is tedious and easy to lapse. Borrow Buffer's \"Scheduled posts per channel\" + \"Visual content calendar\" queue model: let the user define recurring weekly posting slots per platform, then one-click \"加入队列\" places a draft into the next open slot (timezone/DST-aware, skipping already-occupied slots) and previews the next three slots. It lives in packages/core/src/schedule (new queue-slots domain) and the React SchedulePane; queuing only writes a scheduled item and still requires the human Draft-First push, so nothing auto-publishes.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: given weekly slots (e.g. Mon/Wed/Fri 09:00 and 20:00 for a platform) plus existing scheduled items, computeNextOpenSlot(now) returns the earliest future slot not already occupied, in the configured IANA timezone, including across a DST transition.",
+        "Unit/queueing: a queued draft produces a ScheduleItem with status 'scheduled' and plannedAt equal to the computed slot, writes only to schedule storage, and triggers no draft push/publish call (Draft-First preserved).",
+        "Playwright E2E: on the Schedule pane, configure slots, click '加入队列' for a draft, and assert the item renders under the correct day in the week view and the '下一时段' preview advances past the assigned slot.",
+        "Guardrail: queueing a draft to a platform whose next slots are all reserved returns a clear attention/guardrail message instead of double-booking a slot, and the store state is unchanged."
+      ],
+      "category": "social-scheduling",
+      "competitor_source": "Buffer",
+      "source_url": "https://buffer.com/pricing",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/panes/SchedulePane.tsx (slot config section, '加入队列' control, next-3-slots preview)",
+        "apps/desktop/src/renderer-react/stores/schedule-store.ts and domain/schedule.ts (queue state and slot-view helpers)",
+        "packages/core/src/schedule/queue-slots.ts + types.ts (slot model and next-open-slot computation)",
+        "apps/desktop/src/shared/ipc-contract.ts + apps/desktop/src/main ipc handler for schedule:queue-next-slot"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
