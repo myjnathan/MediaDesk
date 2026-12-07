@@ -157,10 +157,8 @@ export async function runQueueFlow({ page, app, problems }) {
   }
 
   // The only IPC failures this flow may cause are the expected queue-full refusals.
-  const auditNew = await app.evaluate(
-    (since) => (globalThis.__mediadeskIpcAudit ?? []).slice(since),
-    auditBefore,
-  );
+  const auditAll = await app.evaluate(() => globalThis.__mediadeskIpcAudit ?? []);
+  const auditNew = auditAll.slice(auditBefore);
   const isExpected = (entry) =>
     entry.channel === "schedule:queue-next-slot" && entry.code === "SCHEDULE_INVALID";
   const expected = auditNew.filter(isExpected);

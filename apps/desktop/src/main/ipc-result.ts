@@ -50,6 +50,8 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   INVALID_LAYOUT_SETTINGS: "Invalid layout settings",
   REVIEW_NOT_FOUND: "Review passage not found",
   INVALID_VARIANT: "Channel variant is not valid",
+  ASSET_IN_USE: "Image asset is still referenced by a draft",
+  MEDIA_ASSET_MISSING: "Image asset is missing",
 };
 
 export class MissingCookieError extends Error {

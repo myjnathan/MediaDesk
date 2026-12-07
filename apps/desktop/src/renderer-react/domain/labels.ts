@@ -48,6 +48,8 @@ export const ERROR_TEXT: Partial<Record<IpcErrorCode, string>> = {
   COMPANION_NOT_RUNNING: "请先启动伴侣服务再生成配对码。",
   COMPANION_DEVICE_NOT_FOUND: "未找到该已配对设备。",
   REVIEW_NOT_FOUND: "回顾素材不存在或已被移除。",
+  ASSET_IN_USE: "该素材仍被草稿引用，请先移除引用再删除。",
+  MEDIA_ASSET_MISSING: "素材文件缺失，请重新导入。",
 };
 
 export interface LlmPreset {

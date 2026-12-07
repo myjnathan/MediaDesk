@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import type { StyleFinding } from "../../../shared/ipc-contract.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
+import { useMediaStore } from "../../stores/media-store.ts";
 import { useReviewStore } from "../../stores/review-store.ts";
 import { editorContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
@@ -21,6 +22,7 @@ export function EditorPanel() {
   const runStyleCheck = useWorkshopStore((state) => state.runStyleCheck);
   const savePassage = useReviewStore((state) => state.savePassage);
   const closeEditor = useWorkshopStore((state) => state.closeEditor);
+  const openMediaLibrary = useMediaStore((state) => state.openDrawer);
   const editorRef = useRef<HTMLTextAreaElement>(null);
 
   const selected = selectedDraftId !== null;
@@ -54,6 +56,14 @@ export function EditorPanel() {
           </p>
         </div>
         <div className="button-row">
+          <button
+            id="btn-open-media-library"
+            type="button"
+            className="btn small"
+            onClick={openMediaLibrary}
+          >
+            插入素材
+          </button>
           <button
             id="btn-style-check"
             type="button"

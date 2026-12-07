@@ -62,3 +62,4 @@ export * from "./ipc-workspace-types.ts";
 export * from "./ipc-studio-types.ts";
 export * from "./ipc-schedule-types.ts";
 export * from "./ipc-review-types.ts";
+export * from "./ipc-media-types.ts";

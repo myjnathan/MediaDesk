@@ -31,6 +31,8 @@ import { MCP_SERVERS_FILE, protectConfigSecrets } from "../../../../packages/cor
 import { MediaDeskRuntime } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
 import type { DraftRecord } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
 import { ChannelVariantStore } from "../../../../packages/core/src/studio/channel-variants.ts";
+import { MediaLibrary } from "../../../../packages/core/src/media/media-library.ts";
+import { createAssetResolvingUploader } from "../../../../packages/core/src/media/resolve-upload.ts";
 import { createSessionMediaUploader } from "../adapters/media-upload.ts";
 import { createLiveDraftTransport } from "../adapters/draft-push.ts";
 import { resolveVaultPassphrase, type SafeStorageLike } from "./vault-bootstrap.ts";
@@ -133,6 +135,7 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
   const briefingEngine = new BriefingEngine(llmClient, now);
   const ledger = new QuotaLedger(options.initialTier ?? "free", options.initialQuota ?? 3);
   const apiKeyStore = new ApiKeyStore();
+  const mediaLibrary = new MediaLibrary({ storage, rootDir: dataDir, now });
 
   const mcp = new McpClientManager({ vault, requestTimeoutMs: 30_000 });
   let migratedSecrets = false;
@@ -161,6 +164,7 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     now,
     llmClient,
     dataDir,
+    mediaLibrary,
   };
   if (options.sessions) dependencies.sessions = options.sessions;
   const phase2Fixture = process.env.MEDIADESK_E2E_PHASE2_FIXTURE === "1";
@@ -212,7 +216,11 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
           readAsset: readLocalMediaAsset,
         })
       : undefined;
-    dependencies.mediaUploader = createPageContextMediaUploader(pageDeps, fallbackUploader);
+    const uploader = createPageContextMediaUploader(pageDeps, fallbackUploader);
+    dependencies.mediaUploader = createAssetResolvingUploader({
+      resolve: (id) => mediaLibrary.resolveAssetForUpload(id),
+      uploader,
+    });
   }
   const rewriteDraft = async (draft: DraftRecord, instruction: string): Promise<string> => {
     const settings = readLlmSettings(vault);

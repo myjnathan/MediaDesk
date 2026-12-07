@@ -8,6 +8,7 @@ import { ChatPanel } from "../components/workshop/ChatPanel.tsx";
 import { StudioPanel } from "../components/workshop/StudioPanel.tsx";
 import { McpImportForm } from "../components/workshop/McpImportForm.tsx";
 import { McpDrawer } from "../components/workshop/McpDrawer.tsx";
+import { MediaLibraryDrawer } from "../components/workshop/MediaLibraryDrawer.tsx";
 
 export function WorkshopPane() {
   const snapshot = useWorkspaceStore((state) => state.snapshot);
@@ -39,6 +40,7 @@ export function WorkshopPane() {
     <div className="pane-stack workshop-pane">
       <McpImportForm />
       <McpDrawer />
+      <MediaLibraryDrawer />
       <div className="workbench-grid">
         <div className="workbench-column">
           <DraftPanel />

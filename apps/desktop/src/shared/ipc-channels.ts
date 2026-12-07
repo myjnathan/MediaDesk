@@ -55,6 +55,11 @@ export type IpcChannel =
   | "review:daily"
   | "review:save-passage"
   | "review:grade"
+  | "media:import"
+  | "media:list"
+  | "media:search"
+  | "media:update-meta"
+  | "media:delete"
   | "companion:status"
   | "companion:configure"
   | "companion:pairing-offer"
@@ -107,7 +112,9 @@ export type IpcErrorCode =
   | "COMPANION_DEVICE_NOT_FOUND"
   | "INVALID_LAYOUT_SETTINGS"
   | "REVIEW_NOT_FOUND"
-  | "INVALID_VARIANT";
+  | "INVALID_VARIANT"
+  | "ASSET_IN_USE"
+  | "MEDIA_ASSET_MISSING";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -156,6 +163,8 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "INVALID_LAYOUT_SETTINGS",
   "REVIEW_NOT_FOUND",
   "INVALID_VARIANT",
+  "ASSET_IN_USE",
+  "MEDIA_ASSET_MISSING",
 ];
 
 export interface IpcError {
@@ -222,6 +231,11 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "review:daily",
   "review:save-passage",
   "review:grade",
+  "media:import",
+  "media:list",
+  "media:search",
+  "media:update-meta",
+  "media:delete",
   "companion:status",
   "companion:configure",
   "companion:pairing-offer",

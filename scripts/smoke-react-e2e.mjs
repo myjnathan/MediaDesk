@@ -14,6 +14,7 @@ import { runWorkshopFlows } from "./smoke-workshop-flows.mjs";
 import { runCompanionFlow, stopCompanion } from "./smoke-companion-flow.mjs";
 import { runPwaFlow } from "./smoke-pwa-flow.mjs";
 import { runPhase2Flow } from "./smoke-phase2-flow.mjs";
+import { collectIpcFailures } from "./smoke-ipc-audit.mjs";
 import {
   runSqliteRuntimeCheck,
   seedLegacyDraft,
@@ -270,7 +271,7 @@ async function main() {
     }
     const zipFile = await waitForFile(exportDir, /-cards\.zip$/);
     if (!zipFile) problems.push(`ZIP export was not written under ${exportDir}`);
-    await runWorkshopFlows({ page, app, problems });
+    const workshopFlow = await runWorkshopFlows({ page, app, problems });
 
     // --- Phase-2 creators: single + batch draft dispatch through the page drivers
     await runPhase2Flow({ page, problems });
@@ -356,19 +357,13 @@ async function main() {
     await stopCompanion(page);
 
     const ipcFailures = await app.evaluate(() => globalThis.__mediadeskIpcAudit ?? []);
-    let queueGuardrailRefusals = queueFlow?.guardrailRefusals ?? 0;
-    for (const failure of ipcFailures) {
-      if (failure.channel === "studio:edit" && failure.code === "LLM_AUTH_FAILED") continue;
-      if (
-        failure.channel === "schedule:queue-next-slot" &&
-        failure.code === "SCHEDULE_INVALID" &&
-        queueGuardrailRefusals > 0
-      ) {
-        queueGuardrailRefusals -= 1;
-        continue;
-      }
-      problems.push(`ipc failure: ${failure.channel} -> ${failure.code}`);
-    }
+    problems.push(
+      ...collectIpcFailures({
+        audit: ipcFailures,
+        queueGuardrailRefusals: queueFlow?.guardrailRefusals ?? 0,
+        assetInUseRefusals: workshopFlow?.assetInUseRefusals ?? 0,
+      }),
+    );
   } catch (error) {
     const audit = app
       ? await app.evaluate(() => globalThis.__mediadeskIpcAudit ?? []).catch(() => [])
@@ -390,7 +385,7 @@ async function main() {
     return;
   }
   console.log(
-    "React shell E2E passed: 4 panes, MCP drawer, live pull-only import (stdio FS + HTTP Notion), Studio card export, Phase-2 single + batch draft dispatch (sspai/woshipm/uisdc/wechat-channels), schedule wake catch-up + guardrail attention badge, per-platform queue slots (next-slot one-click + queue-full guardrail), companion QR pairing + revocation, iPhone PWA (390x844 safe-area, pairing, live rewrite preview, offline degradation), tokens & Craft Floor clean.",
+    "React shell E2E passed: 4 panes, MCP drawer, live pull-only import (stdio FS + HTTP Notion), Studio card export, Phase-2 single + batch draft dispatch (sspai/woshipm/uisdc/wechat-channels), local image material library (import dedupe, tag/search filtering, caret insert, in-use delete guard), schedule wake catch-up + guardrail attention badge, per-platform queue slots (next-slot one-click + queue-full guardrail), companion QR pairing + revocation, iPhone PWA (390x844 safe-area, pairing, live rewrite preview, offline degradation), tokens & Craft Floor clean.",
   );
 }
 
