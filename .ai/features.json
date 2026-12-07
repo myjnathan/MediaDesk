@@ -518,7 +518,7 @@
       ],
       "origin": "continuous-discovery",
       "passes": true,
-      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 610 node tests pass = 605 baseline + 5 evergreen; build clean; React Electron E2E green incl. evergreen recycle flow; 0 files > 400/500 LOC; contract 75 channels/49 codes) @ 2026-12-07"
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 610 node tests pass = 605 baseline + 5 evergreen; build clean; React Electron E2E green incl. evergreen recycle flow; 0 files > 400/500 LOC; contract 75 channels/49 codes; gate 8 now also rejects NUL bytes in tracked text sources) @ 2026-12-07 (re-verified after replacing the raw NUL separator in evergreen-store.ts entryKey with a printable U+0000 escape, so git diff/blame treat the file as text)"
     }
   ]
 }

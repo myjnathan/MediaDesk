@@ -93,7 +93,7 @@ else
   echo "SKIP: playwright-core/electron missing locally (run npm install to enable)."
 fi
 
-echo "[8/8] Scanning tracked files for accidental secrets..."
+echo "[8/8] Scanning tracked files for accidental secrets & control characters..."
 PEM_PREFIX="-----BEGIN "
 SECRET_PATTERN="(${PEM_PREFIX}(RSA |OPENSSH |EC )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|ch_live_[A-Za-z0-9]{16,})"
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -103,5 +103,41 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     exit 1
   fi
 fi
+
+python3 - <<'PY'
+import subprocess
+import sys
+from pathlib import Path
+
+exts = {
+    ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".java", ".rs",
+    ".css", ".json", ".md", ".sh", ".html", ".yml", ".yaml",
+}
+try:
+    raw_tracked = subprocess.run(
+        ["git", "ls-files", "-z"], check=True, capture_output=True
+    ).stdout.split(b"\0")
+except Exception:
+    raw_tracked = []
+offenders = []
+for raw in raw_tracked:
+    if not raw:
+        continue
+    p = Path(raw.decode("utf-8", "surrogateescape"))
+    if p.suffix.lower() not in exts or not p.is_file():
+        continue
+    if p.as_posix().startswith("tests/fixtures/"):
+        continue
+    try:
+        if b"\x00" in p.read_bytes():
+            offenders.append(p.as_posix())
+    except OSError:
+        continue
+if offenders:
+    print("ERROR: NUL control byte found in tracked text source files:", file=sys.stderr)
+    for name in offenders:
+        print(f"  - {name}", file=sys.stderr)
+    sys.exit(1)
+PY
 
 echo "ALL VERIFY CHECKS PASSED."

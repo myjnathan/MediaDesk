@@ -28,7 +28,7 @@ import { SqliteStorageDriver } from "../../../../packages/core/src/storage/sqlit
 import { McpClientManager } from "../../../../packages/core/src/mcp-client/manager.ts";
 import { ReviewStore } from "../../../../packages/core/src/review/index.ts";
 import { MCP_SERVERS_FILE, protectConfigSecrets } from "../../../../packages/core/src/mcp-client/config.ts";
-import { MediaDeskRuntime } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
+import { MediaDeskRuntime, MediaDeskRuntimeError } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
 import type { DraftRecord } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
 import { ChannelVariantStore } from "../../../../packages/core/src/studio/channel-variants.ts";
 import { MediaLibrary } from "../../../../packages/core/src/media/media-library.ts";
@@ -358,7 +358,11 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     scheduleStore: schedule.store,
     queueStore: schedule.queue,
     now,
-    draftExists: (draftId) => runtime.getDraft(draftId).then(() => true, () => false),
+    draftExists: (draftId) =>
+      runtime.getDraft(draftId).then(() => true, (error) => {
+        if (error instanceof MediaDeskRuntimeError && error.code === "draft_not_found") return false;
+        throw error;
+      }),
   });
   dependencies.reviewStore = new ReviewStore({ storage, now });
 
