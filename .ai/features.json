@@ -353,6 +353,32 @@
       "origin": "continuous-discovery",
       "verified_by": "./scripts/verify.sh exit 0 (8 gates; 564 tests pass = 560 baseline + 4 new style-check unit tests; build clean; React Electron E2E incl. style-check flow: panel severity classes, click-to-jump exact span, re-run after edit, no push IPC; 0 files > 400/500 LOC) @ 2026-12-07",
       "passes": true
+    },
+    {
+      "id": "EXP-004",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add Daily Review to resurface saved draft passages with spaced repetition",
+      "description": "Creators accumulate dozens of drafts, so their strongest paragraphs get buried and are rarely reused. Borrow Readwise's Daily Review: let a creator save any selected passage from the Workshop editor as a review highlight, then surface a small, deterministic spaced-repetition queue (up to 10 due passages, no LLM or network) in the Today pane with 保留 / 已掌握 / 丢开 actions, plus 接着写 which seeds a Draft-First local draft for repurposing. It lives in a new packages/core/src/review domain (SM-2-lite scheduler + storage-backed store) and the TodayPane/EditorPanel, persists to the existing local storage driver, and never pushes or publishes to any platform.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: scheduler — a freshly captured passage is due immediately; grade 'keep' advances it to interval 1 day, a second keep to 3 days and a third to 7 days (SM-2-lite table), computed purely from the injected now and identical on repeated runs; 'master' and 'discard' remove it from selectDailyQueue permanently with no clock reads.",
+        "Unit: capturePassage validates start/end as integers with 0 <= start < end <= markdown.length, trims the slice, caps it at 500 chars, and rejects malformed payloads (non-string markdown, out-of-range offsets, empty selection) with a structured INVALID_PAYLOAD error without writing storage.",
+        "Unit: review:daily returns due active passages only, sorted by dueAt then createdAt then id and limited to 10, each carrying its source draft title; grading a passage writes only the review store and triggers no draft push/publish call (Draft-First preserved).",
+        "Playwright E2E: seed a draft, select a paragraph in #draft-editor and click 存为回顾素材; on the Today tab the passage appears in 今日回顾; 保留 removes it from today's queue while 已掌握 retires it, and 接着写 opens a new local draft prefilled with the passage in Workshop; no draft-push IPC fires."
+      ],
+      "category": "visual-automation",
+      "competitor_source": "Readwise",
+      "source_url": "https://readwise.io/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/panes/TodayPane.tsx (今日回顾 daily queue section with 保留/已掌握/丢开/接着写 actions)",
+        "apps/desktop/src/renderer-react/components/workshop/EditorPanel.tsx (存为回顾素材 button capturing textarea selection offsets)",
+        "apps/desktop/src/renderer-react/stores/review-store.ts (new Zustand store for daily queue, save-passage, and grading)",
+        "apps/desktop/src/shared/ipc-channels.ts, shared/ipc-review-types.ts, main/ipc-types.ts (new review:daily / review:save-passage / review:grade channels and dependency)",
+        "apps/desktop/src/main/handlers-review.ts + desktop-services.ts (wire ReviewStore to the existing local storage driver)",
+        "packages/core/src/review/{types,scheduler,review-store}.ts + index.ts (deterministic spaced-repetition domain and persistence)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
