@@ -1080,8 +1080,8 @@
         "the radial action ring switches mood preview, jumps to Motion Studio, triggers pet/poke, and toggles dock/minimize",
         "Craft Floor audit reports zero nested liquid-surface/cards, zero inline color styles, zero raw hex/rgb, and Lucide-only icons"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 864 tests pass; build clean; React Electron E2E green incl. Muse cross-pane stage: one persistent figurine spring-morphing hero/dock/corner with mood preserved, radial ring 4 s mood previews/pet/poke/Motion Studio expand/dock-minimize cycle, poke-after-sleep wakes from the sleeping mood, Craft Floor clean; 0 files > 400/500 LOC). MUSE-004 mounts one persistent MuseCompanionStage fixed overlay that measures the active pane slot and CSS-spring-morphs hero/dock/corner without remounting the MuseScene canvas (live mood and preview kept separate); MuseRadialRing exposes 9 Lucide-only vector actions (5 mood previews, Motion Studio, pet, poke, dock/minimize cycle) with design-token-only CSS and no nested liquid surfaces; muse-stage-mode.ts holds the pure staging rules and MuseStudioShell the expanded 360 stage. Fixed the flaky MUSE-003 bridge step: after the Workshop editor auto-scrolls the shared document, switching to Today briefly left the hero slot off-screen and the E2E clicked the figurine mid-520 ms spring, so openToday now scrolls the pane to top and waits for the overlay to settle on the Today slot before poking @ 2026-12-08"
     },
     {
       "id": "MUSE-005",
