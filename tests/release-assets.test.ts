@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -102,10 +103,29 @@ test("electron-builder wires brand icons, hardened runtime and signing hashes", 
   assert.match(config, /gatekeeperAssess: false/);
   assert.match(config, /entitlements: build\/entitlements\.mac\.plist/);
   assert.match(config, /entitlementsInherit: build\/entitlements\.mac\.inherit\.plist/);
-  assert.match(config, /signingHashAlgorithms:\s*\n\s*-\s*sha256/);
+  // electron-builder 26 requires signingHashAlgorithms under win.signtoolOptions.
+  const signToolIndex = config.indexOf("signtoolOptions:");
+  const hashesIndex = config.indexOf("signingHashAlgorithms:");
+  assert.ok(signToolIndex >= 0, "win.signtoolOptions block is missing");
+  assert.ok(hashesIndex > signToolIndex, "signingHashAlgorithms must be nested under signtoolOptions");
+  assert.match(config, /signtoolOptions:\s*\n\s+signingHashAlgorithms:\s*\n\s+-\s*sha256/);
+  // Production dependencies must be packaged; electron-builder excludes devDependencies itself.
+  assert.ok(!config.includes("!**/node_modules/*"), "files must not exclude all node_modules");
   // Packaging tests elsewhere depend on these payload globs; keep them intact.
   assert.match(config, /dist\/electron-vite\/\*\*\/\*/);
   assert.match(config, /dist\/packages\/\*\*\/\*/);
+});
+
+test("electron-builder.yml validates against the installed app-builder-lib schema", async () => {
+  const require = createRequire(import.meta.url);
+  const entry = require.resolve("app-builder-lib");
+  const configModule = path.join(path.dirname(entry), "util", "config", "config.js");
+  const { getConfig, validateConfiguration } = require(configModule) as {
+    getConfig: (projectDir: string, configPath: string | null, configFromOptions: null) => Promise<unknown>;
+    validateConfiguration: (config: unknown, debugLogger: { isEnabled: boolean; add: () => void }) => Promise<void>;
+  };
+  const config = await getConfig(REPO_ROOT, null, null);
+  await validateConfiguration(config, { isEnabled: false, add: () => {} });
 });
 
 test("hardened-runtime entitlements grant JIT without dropping library validation carelessly", () => {

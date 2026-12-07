@@ -9,10 +9,27 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HELPERS = path.join(ROOT, "scripts", "discovery-helpers.py");
 const LOOP = path.join(ROOT, "scripts", "discovery-loop.py");
-const PYTHON = process.env.DISCOVERY_TEST_PYTHON ?? "python3";
+const PYTHON = resolvePython();
+
+function resolvePython(): string {
+  const override = process.env.DISCOVERY_TEST_PYTHON;
+  if (override) return override;
+  for (const cmd of ["python3", "python"]) {
+    if (spawnSync(cmd, ["--version"], { encoding: "utf8" }).status === 0) return cmd;
+  }
+  throw new Error(
+    "No Python interpreter found: set DISCOVERY_TEST_PYTHON or ensure python3/python is on PATH",
+  );
+}
+
+const PYTHON_ENV = { PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" };
 
 function helper(args: string[], input?: string) {
-  return spawnSync(PYTHON, [HELPERS, ...args], { input, encoding: "utf8" });
+  return spawnSync(PYTHON, [HELPERS, ...args], {
+    input,
+    encoding: "utf8",
+    env: { ...process.env, ...PYTHON_ENV },
+  });
 }
 
 function tempDir(t: TestContext, prefix = "mediadesk-discovery-"): string {
@@ -183,7 +200,7 @@ test("--dry-run --max-cycles 1 exits 0 without mutating git", (t) => {
   const result = spawnSync(
     PYTHON,
     [LOOP, "--repo", repo, "--dry-run", "--max-cycles", "1"],
-    { encoding: "utf8", env: { ...process.env, DISCOVERY_CLAUDE_BIN: "/nonexistent/claude" } },
+    { encoding: "utf8", env: { ...process.env, ...PYTHON_ENV, DISCOVERY_CLAUDE_BIN: "/nonexistent/claude" } },
   );
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /DRY-RUN cycle EXP-001/);
@@ -197,7 +214,7 @@ test(".ai/STOP_DISCOVERY halts the loop cleanly with exit 0", (t) => {
   const result = spawnSync(
     PYTHON,
     [LOOP, "--repo", repo, "--hours", "8", "--max-cycles", "0"],
-    { encoding: "utf8", env: { ...process.env, DISCOVERY_CLAUDE_BIN: "/nonexistent/claude" } },
+    { encoding: "utf8", env: { ...process.env, ...PYTHON_ENV, DISCOVERY_CLAUDE_BIN: "/nonexistent/claude" } },
   );
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /clean stop: .ai\/STOP_DISCOVERY present/);
@@ -209,6 +226,10 @@ test(".ai/STOP_DISCOVERY halts the loop cleanly with exit 0", (t) => {
 });
 
 test("full cycle discovers, implements, merges, records, and cleans up", (t) => {
+  if (process.platform === "win32") {
+    t.skip("full discovery-loop cycle executes POSIX ./scripts/verify.sh and POSIX claude shim");
+    return;
+  }
   const repo = makeLoopRepo(t);
   const bin = fakeClaude(t);
   const seed = git(repo, "rev-parse", "HEAD").trim();
@@ -219,6 +240,7 @@ test("full cycle discovers, implements, merges, records, and cleans up", (t) => 
       encoding: "utf8",
       env: {
         ...process.env,
+        ...PYTHON_ENV,
         PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
         DISCOVERY_PAI_WT: path.join(bin, "absent-pai-wt"),
       },

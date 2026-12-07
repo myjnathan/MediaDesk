@@ -76,7 +76,7 @@ async function main() {
     stub = await startLlmStub();
     app = await electron.launch({
       executablePath,
-      args: [MAIN],
+      args: process.platform === "linux" ? ["--no-sandbox", "--disable-gpu", MAIN] : [MAIN],
       cwd: workDir,
       env: {
         ...process.env,

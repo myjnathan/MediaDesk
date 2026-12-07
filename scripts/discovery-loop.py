@@ -51,7 +51,8 @@ def log(root: Path, message: str, dry: bool) -> None:
 
 def run(cmd: list[str], cwd: Path, timeout: float | None = None) -> Result:
     try:
-        proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout)
         return Result(proc.returncode, (proc.stdout or "") + (proc.stderr or ""))
     except subprocess.TimeoutExpired as error:
         out = error.stdout or ""

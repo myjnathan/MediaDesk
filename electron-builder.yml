@@ -11,7 +11,6 @@ files:
   - dist/electron-vite/**/*
   - dist/packages/**/*
   - package.json
-  - "!**/node_modules/*"
 
 mac:
   icon: build/icon.icns
@@ -32,8 +31,9 @@ mac:
 
 win:
   icon: build/icon.ico
-  signingHashAlgorithms:
-    - sha256
+  signtoolOptions:
+    signingHashAlgorithms:
+      - sha256
   target:
     - target: nsis
       arch:

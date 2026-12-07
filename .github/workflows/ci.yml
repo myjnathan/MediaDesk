@@ -28,7 +28,11 @@ jobs:
       - name: Run deterministic verification gate (Lint + tsc + Tests + Secret Scan)
         run: |
           chmod +x scripts/verify.sh
-          ./scripts/verify.sh
+          if command -v xvfb-run >/dev/null 2>&1; then
+            xvfb-run -a --server-args="-screen 0 1440x900x24" ./scripts/verify.sh
+          else
+            ./scripts/verify.sh
+          fi
 
       - name: Verify Gate 0 approved baseline
         run: |
