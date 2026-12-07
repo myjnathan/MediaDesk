@@ -116,3 +116,12 @@
 - Duration: 997s
 - Tests: 0
 - Summary: After a human completes a Draft-First push, MediaDesk records nothing about what worked, so queue slots and cadence never improve. Borrow Buffer Insights + Weekly Takeaways ("turn your results into clear suggestions you can act on in a click"): add a local 表现记录 that attaches views/likes/comments/saves to any completed scheduled item, then deterministic on-device rules compute engagement rate, best weekday×hour buckets with a minimum-sample guard, paused weekdays in the queue, and per-platform comparisons. It surfaces as a 本周复盘 section in Today and a 表现 heatmap plus quick-log on completed items in Schedule, and each takeaway's 采纳时段 merges the recommended slot into the existing EXP-001 queue config. All data stays local with no scraping or network calls; it only writes metrics and queue config and never pushes or publishes, so Draft-First is preserved.
+
+## EXP-014 — Add WeChat cover composer with paired 2.35:1 and 1:1 crops
+- Date: 2026-12-07T09:30:21+00:00
+- Category: cn-creator
+- Competitor: 135编辑器 (135editor) (https://www.135editor.com/)
+- Commit: `659fa31`
+- Duration: 1015s
+- Tests: 0
+- Summary: Every WeChat MP draft needs a cover, yet the WeChat driver currently sends cover_url0 empty and MediaDesk has no way to produce one; 135编辑器's template center advertises 封面图/海报长图 as part of its one-click template suite. Add a local 公众号封面 composer: pick a base image from the EXP-006 素材库 (or use a token-colored gradient fallback), set the draft title/subtitle, alignment, scrim strength and a focal point, and deterministically render the paired 2.35:1 (1080×460) 首图 and 1:1 (1080×1080) 方形封面 with CJK-aware auto-fit and focal-point-anchored crops that keep the subject in frame. It lives in packages/core/src/studio/cover.ts behind studio:cover-render/studio:cover-save IPC, reuses the card-capture BrowserWindow and 素材库, previews both ratios plus a WeChat feed-card mock in the Workshop 封面 panel, and only writes local PNGs — it never uploads, pushes, or publishes, so Draft-First is preserved.
