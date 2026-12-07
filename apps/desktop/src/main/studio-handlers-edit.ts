@@ -217,6 +217,9 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
     if (payload.title !== undefined && typeof payload.title !== "string") {
       return fail("INVALID_PAYLOAD");
     }
+    if (payload.footnotes !== undefined && typeof payload.footnotes !== "boolean") {
+      return fail("INVALID_PAYLOAD");
+    }
     const selection = readLayoutSelection(payload);
     if (!selection.ok) return fail(selection.code);
     const interactive =
@@ -235,6 +238,7 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
         presetId: selection.presetId,
         layout: selection.layout,
         interactive: interactive.blocks,
+        footnotes: payload.footnotes === true,
       });
       return ok({
         theme,
@@ -242,6 +246,7 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
         presetId: compiled.presetId,
         layout: compiled.layout,
         blocks: compiled.blocks,
+        footnotes: compiled.footnotes,
       });
     } catch {
       return fail("RENDER_FAILED");

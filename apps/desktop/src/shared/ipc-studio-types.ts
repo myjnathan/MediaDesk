@@ -21,7 +21,6 @@ export type {
 } from "../../../../packages/core/src/studio/title-score.ts";
 import type { MediaWarning } from "../../../../packages/core/src/studio/media-rewrite.ts";
 import type { TweetWarning } from "../../../../packages/core/src/studio/tweet.ts";
-import type { LayoutPresetId, LayoutSettings } from "../../../../packages/core/src/studio/layout-presets.ts";
 import type { MarkdownBlock } from "../../../../packages/core/src/studio/markdown.ts";
 import type { ChannelVariant } from "../../../../packages/core/src/studio/channel-variants.ts";
 import type {
@@ -50,6 +49,7 @@ export * from "./ipc-studio-outline-types.ts";
 export * from "./ipc-studio-mockup-types.ts";
 export * from "./ipc-studio-interactive-types.ts";
 export * from "./ipc-studio-bulk-types.ts";
+export * from "./ipc-studio-wechat-types.ts";
 
 export type StudioAction = "save" | "rewrite" | "undo" | "redo";
 
@@ -126,23 +126,6 @@ export interface StudioCardRenderResponse {
   captured: boolean;
 }
 
-export interface StudioWechatRenderRequest {
-  markdown: string;
-  title?: string;
-  theme: StudioTheme;
-  presetId?: LayoutPresetId;
-  layout?: unknown;
-  interactive?: unknown;
-}
-
-export interface StudioWechatRenderResponse {
-  theme: StudioTheme;
-  html: string;
-  presetId: LayoutPresetId;
-  layout: LayoutSettings;
-  blocks: MarkdownBlock[];
-}
-
 export interface StudioGuardrailRequest {
   draftId?: string;
   markdown?: string;
@@ -188,22 +171,6 @@ export interface StudioPushResponse {
   autoPublish: false;
   remoteDraftId?: string;
   url?: string;
-}
-
-export interface StudioCopyWechatRequest {
-  draftId?: string;
-  markdown?: string;
-  title?: string;
-  theme: StudioTheme;
-  presetId?: LayoutPresetId;
-  layout?: unknown;
-  interactive?: unknown;
-}
-
-export interface StudioCopyWechatResponse {
-  copied: true;
-  html: string;
-  warnings: GuardrailFinding[];
 }
 
 export interface StudioExportCardsRequest {

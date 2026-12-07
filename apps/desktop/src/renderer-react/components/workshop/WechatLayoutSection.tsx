@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   LAYOUT_BOUNDS,
   LAYOUT_PRESETS,
@@ -10,6 +10,7 @@ import {
 import { useStudioStore } from "../../stores/studio-store.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { StatusLine } from "../StatusLine.tsx";
+import { FootnoteInline, FootnoteListPreview } from "./wechat-footnote-preview.tsx";
 
 type NumericLayoutKey = "lineHeight" | "letterSpacing" | "paragraphSpacing" | "firstLineIndent" | "sidePadding";
 
@@ -29,26 +30,30 @@ function PreviewBlock({
   block,
   preset,
   dividerNumber,
+  numbers,
 }: {
   block: MarkdownBlock;
   preset: LayoutPreset;
   dividerNumber: number;
+  numbers: Map<string, number> | null;
 }) {
+  const inline = (text: string) =>
+    numbers ? <FootnoteInline text={text} numbers={numbers} /> : text;
   switch (block.type) {
     case "heading":
       return (
         <p className="wechat-preview-heading" data-level={block.level}>
-          {block.text}
+          {inline(block.text)}
         </p>
       );
     case "paragraph":
-      return <p className="wechat-preview-paragraph">{block.text}</p>;
+      return <p className="wechat-preview-paragraph">{inline(block.text)}</p>;
     case "quote":
-      return <blockquote className="wechat-preview-quote">{block.text}</blockquote>;
+      return <blockquote className="wechat-preview-quote">{inline(block.text)}</blockquote>;
     case "list": {
       const items = block.items.map((item, index) => (
         <li key={index} className="wechat-preview-list-item">
-          {item}
+          {inline(item)}
         </li>
       ));
       return block.ordered ? (
@@ -81,8 +86,11 @@ export function WechatLayoutSection() {
   const layout = useStudioStore((state) => state.layout);
   const blocks = useStudioStore((state) => state.wechatBlocks);
   const wechatHtml = useStudioStore((state) => state.wechatHtml);
+  const footnotes = useStudioStore((state) => state.footnotes);
+  const wechatFootnotes = useStudioStore((state) => state.wechatFootnotes);
   const setPreset = useStudioStore((state) => state.setPreset);
   const setLayout = useStudioStore((state) => state.setLayout);
+  const setFootnotes = useStudioStore((state) => state.setFootnotes);
   const syncLayoutForDraft = useStudioStore((state) => state.syncLayoutForDraft);
   const renderWechat = useStudioStore((state) => state.renderWechat);
   const copyWechatSource = useStudioStore((state) => state.copyWechatSource);
@@ -91,6 +99,11 @@ export function WechatLayoutSection() {
 
   const previewRef = useRef<HTMLDivElement>(null);
   const preset = presetById(presetId);
+  const numberByUrl = useMemo(
+    () => new Map(wechatFootnotes.map((entry) => [entry.url, entry.number])),
+    [wechatFootnotes],
+  );
+  const activeNumbers = footnotes ? numberByUrl : null;
 
   useEffect(() => {
     syncLayoutForDraft(selectedDraftId);
@@ -177,6 +190,18 @@ export function WechatLayoutSection() {
             onChange={(event) => setLayout({ justify: event.target.checked })}
           />
         </label>
+        <label className="field-inline wechat-control">
+          链接转脚注
+          <input
+            id="wechat-footnotes-toggle"
+            type="checkbox"
+            checked={footnotes}
+            onChange={(event) => setFootnotes(event.target.checked)}
+          />
+        </label>
+        <span id="wechat-footnote-count" className="wechat-footnote-count" data-active={footnotes}>
+          {footnotes ? `已转换 ${wechatFootnotes.length} 个外部链接` : "关闭"}
+        </span>
       </div>
 
       <div
@@ -188,10 +213,21 @@ export function WechatLayoutSection() {
         {blocks.length === 0 ? (
           <p className="wechat-preview-empty">生成后在此预览排版效果。</p>
         ) : (
-          blocks.map((block, index) => {
-            if (block.type === "divider") dividerCount += 1;
-            return <PreviewBlock key={index} block={block} preset={preset} dividerNumber={dividerCount} />;
-          })
+          <>
+            {blocks.map((block, index) => {
+              if (block.type === "divider") dividerCount += 1;
+              return (
+                <PreviewBlock
+                  key={index}
+                  block={block}
+                  preset={preset}
+                  dividerNumber={dividerCount}
+                  numbers={activeNumbers}
+                />
+              );
+            })}
+            <FootnoteListPreview entries={activeNumbers ? wechatFootnotes : []} />
+          </>
         )}
       </div>
 

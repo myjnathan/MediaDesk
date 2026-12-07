@@ -968,7 +968,8 @@
         "packages/core/src/studio/index.ts (export the new domain)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "verified_by": "Fresh post-edit ./scripts/verify.sh exit 0 (log .verify-exp026.log; ALL VERIFY CHECKS PASSED; 8 gates; 10 new unit tests + React Electron E2E green incl. 链接转脚注 flow: preview + #wechat-output carry [n] superscript refs and 引用链接 footer, duplicate URL reuses its number, mp.weixin article stays a clickable anchor, 复制公众号源码 matches #wechat-output exactly, per-draft toggle persists across draft switches, zero push/schedule IPC; 0 files > 400/500 LOC; contract 114 channels/64 codes). Extracted StudioWechat*/StudioCopyWechat* types into apps/desktop/src/shared/ipc-studio-wechat-types.ts to keep ipc-studio-types.ts within the 400-line ratchet. @ 2026-12-07",
+      "passes": true
     }
   ]
 }

@@ -36,6 +36,9 @@ export function createExportHandlers(context: StudioInputContext): Record<string
     if (payload.title !== undefined && typeof payload.title !== "string") {
       return fail("INVALID_PAYLOAD");
     }
+    if (payload.footnotes !== undefined && typeof payload.footnotes !== "boolean") {
+      return fail("INVALID_PAYLOAD");
+    }
     const selection = readLayoutSelection(payload);
     if (!selection.ok) return fail(selection.code);
     const interactive =
@@ -55,6 +58,7 @@ export function createExportHandlers(context: StudioInputContext): Record<string
         presetId: selection.presetId,
         layout: selection.layout,
         interactive: interactive.blocks,
+        footnotes: payload.footnotes === true,
       });
       if (!context.clipboard) return fail("CLIPBOARD_UNAVAILABLE");
       context.clipboard.write({ text: compiled.text, html: compiled.html });

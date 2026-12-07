@@ -325,6 +325,7 @@ test("studio request/response shapes are declared for all five channels", () => 
       justify: false,
     },
     blocks: [{ type: "heading", level: 1, text: "x" }],
+    footnotes: [],
   };
   const guardrail: StudioGuardrailResponse = {
     platform: "douyin",

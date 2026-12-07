@@ -10,6 +10,13 @@ import {
 import { escapeHtml, parseMarkdown, plainText, renderInlineHtml, type MarkdownBlock } from "./markdown.ts";
 import type { StudioTheme, TokenMap } from "./tokens.ts";
 import {
+  appendFootnoteListText,
+  createFootnoteState,
+  renderCompiledInlineWithFootnotes,
+  renderFootnoteList,
+  type LinkFootnote,
+} from "./wechat-footnotes.ts";
+import {
   renderInteractiveBlocks,
   type WechatInteractiveBlock,
 } from "./wechat-interactive.ts";
@@ -25,6 +32,7 @@ export interface WechatCompileOptions extends WechatRenderOptions {
   presetId?: LayoutPresetId;
   layout?: LayoutSettings;
   interactive?: WechatInteractiveBlock[];
+  footnotes?: boolean;
 }
 
 export interface WechatCompiledDocument {
@@ -34,6 +42,7 @@ export interface WechatCompiledDocument {
   blocks: MarkdownBlock[];
   presetId: LayoutPresetId;
   layout: LayoutSettings;
+  footnotes: LinkFootnote[];
 }
 
 const FONT_STACK =
@@ -169,20 +178,21 @@ function compileBlock(
   preset: LayoutPreset,
   layout: LayoutSettings,
   dividerIndex: number,
+  renderInline: (text: string) => string,
 ): string {
   switch (block.type) {
     case "heading":
-      return `<h${block.level} style="${style(tokens, preset.heading)}">${renderCompiledInline(block.text, tokens)}</h${block.level}>`;
+      return `<h${block.level} style="${style(tokens, preset.heading)}">${renderInline(block.text)}</h${block.level}>`;
     case "paragraph":
-      return `<p style="${style(tokens, `${preset.paragraph}${paragraphLayoutDeclarations(layout)}`)}">${withLineBreaks(renderCompiledInline(block.text, tokens))}</p>`;
+      return `<p style="${style(tokens, `${preset.paragraph}${paragraphLayoutDeclarations(layout)}`)}">${withLineBreaks(renderInline(block.text))}</p>`;
     case "quote":
-      return `<blockquote style="${style(tokens, preset.quote)}">${withLineBreaks(renderCompiledInline(block.text, tokens))}</blockquote>`;
+      return `<blockquote style="${style(tokens, preset.quote)}">${withLineBreaks(renderInline(block.text))}</blockquote>`;
     case "list": {
       const tag = block.ordered ? "ol" : "ul";
       const items = block.items
         .map(
           (item) =>
-            `<li style="${style(tokens, preset.listItem)}">${renderCompiledInline(item, tokens)}</li>`,
+            `<li style="${style(tokens, preset.listItem)}">${renderInline(item)}</li>`,
         )
         .join("");
       const listStyle = block.ordered ? preset.orderedList : preset.unorderedList;
@@ -201,16 +211,21 @@ export function compileWechatHtml(options: WechatCompileOptions): WechatCompiled
   const blocks = parseMarkdown(options.markdown);
   const preset = resolveLayoutPreset(options.presetId);
   const layout = options.layout ?? DEFAULT_LAYOUT_SETTINGS;
+  const footnoteState = options.footnotes ? createFootnoteState() : null;
+  const renderInline = (text: string): string =>
+    footnoteState
+      ? renderCompiledInlineWithFootnotes(text, options.tokens, footnoteState)
+      : renderCompiledInline(text, options.tokens);
   const parts: string[] = [];
   if (options.title !== undefined) {
     parts.push(
-      `<h1 style="${style(options.tokens, preset.title)}">${renderCompiledInline(options.title, options.tokens)}</h1>`,
+      `<h1 style="${style(options.tokens, preset.title)}">${renderInline(options.title)}</h1>`,
     );
   }
   let dividerIndex = 0;
   for (const block of blocks) {
     if (block.type === "divider") dividerIndex += 1;
-    parts.push(compileBlock(block, options.tokens, preset, layout, dividerIndex));
+    parts.push(compileBlock(block, options.tokens, preset, layout, dividerIndex, renderInline));
   }
   if (options.interactive !== undefined && options.interactive.length > 0) {
     parts.push(
@@ -219,6 +234,10 @@ export function compileWechatHtml(options: WechatCompileOptions): WechatCompiled
         tokens: options.tokens,
       }),
     );
+  }
+  const footnotes = footnoteState?.entries ?? [];
+  if (footnotes.length > 0) {
+    parts.push(renderFootnoteList(footnotes, options.tokens));
   }
 
   const warnings: GuardrailFinding[] = scanMarkdownImages(options.markdown)
@@ -230,12 +249,15 @@ export function compileWechatHtml(options: WechatCompileOptions): WechatCompiled
       url: image.src,
     }));
 
+  const text = footnotes.length > 0 ? appendFootnoteListText(plainText(blocks), footnotes) : plainText(blocks);
+
   return {
     html: parts.join("\n"),
-    text: plainText(blocks),
+    text,
     warnings,
     blocks,
     presetId: preset.id,
     layout,
+    footnotes,
   };
 }

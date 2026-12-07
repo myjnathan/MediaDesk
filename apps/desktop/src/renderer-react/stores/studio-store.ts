@@ -9,6 +9,7 @@ import type {
 import { DEFAULT_LAYOUT_SETTINGS, DEFAULT_PRESET_ID } from "../../shared/ipc-contract.ts";
 import type {
   DraftBatchStatus,
+  LinkFootnote,
   StudioCardPageView,
   StudioCardRenderResponse,
   StudioCopyWechatResponse,
@@ -52,9 +53,12 @@ interface StudioState {
   cardPages: StudioCardPageView[];
   wechatHtml: string;
   wechatBlocks: MarkdownBlock[];
+  wechatFootnotes: LinkFootnote[];
   presetId: LayoutPresetId;
   layout: LayoutSettings;
   layoutByDraft: Record<string, DraftLayoutSelection>;
+  footnotes: boolean;
+  footnotesByDraft: Record<string, boolean>;
   guardrail: StudioGuardrailResponse | null;
   batchResults: BatchResultView[];
   exportPath: string | null;
@@ -62,6 +66,7 @@ interface StudioState {
   setScale(scale: 1 | 2): void;
   setPreset(presetId: LayoutPresetId): void;
   setLayout(patch: Partial<LayoutSettings>): void;
+  setFootnotes(value: boolean): void;
   syncLayoutForDraft(draftId: string | null): void;
   renderCard(): Promise<void>;
   renderWechat(): Promise<void>;
@@ -106,15 +111,28 @@ function persistDraftLayout(
   set({ layoutByDraft: { ...current, [draftId]: { presetId, layout } } });
 }
 
+function persistDraftFootnotes(
+  set: (partial: Partial<StudioState>) => void,
+  value: boolean,
+): void {
+  const draftId = useWorkshopStore.getState().selectedDraftId;
+  if (!draftId) return;
+  const current = useStudioStore.getState().footnotesByDraft;
+  set({ footnotesByDraft: { ...current, [draftId]: value } });
+}
+
 export const useStudioStore = create<StudioState>((set, get) => ({
   theme: "apple",
   scale: 1,
   cardPages: [],
   wechatHtml: "",
   wechatBlocks: [],
+  wechatFootnotes: [],
   presetId: DEFAULT_PRESET_ID,
   layout: { ...DEFAULT_LAYOUT_SETTINGS },
   layoutByDraft: {},
+  footnotes: false,
+  footnotesByDraft: {},
   guardrail: null,
   batchResults: [],
   exportPath: null,
@@ -137,11 +155,17 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     persistDraftLayout(set, get().presetId, layout);
     void get().renderWechat();
   },
+  setFootnotes(value) {
+    set({ footnotes: value });
+    persistDraftFootnotes(set, value);
+    void get().renderWechat();
+  },
   syncLayoutForDraft(draftId) {
     const saved = draftId === null ? undefined : get().layoutByDraft[draftId];
     const presetId = saved?.presetId ?? DEFAULT_PRESET_ID;
     const layout = saved === undefined ? { ...DEFAULT_LAYOUT_SETTINGS } : { ...saved.layout };
-    set({ presetId, layout });
+    const footnotes = draftId === null ? false : (get().footnotesByDraft[draftId] ?? false);
+    set({ presetId, layout, footnotes });
   },
 
   async renderCard() {
@@ -179,12 +203,14 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         presetId: get().presetId,
         layout: get().layout,
         interactive: useWechatInteractiveStore.getState().draftPayload(),
+        footnotes: get().footnotes,
       });
       if (seq !== wechatRenderSeq) return;
       const status = wechatSourceStatus(result);
       set({
         wechatHtml: result.html,
         wechatBlocks: result.blocks,
+        wechatFootnotes: Array.isArray(result.footnotes) ? result.footnotes : [],
         presetId: result.presetId,
         layout: result.layout,
       });
@@ -222,6 +248,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         presetId: get().presetId,
         layout: get().layout,
         interactive: useWechatInteractiveStore.getState().draftPayload(),
+        footnotes: get().footnotes,
       });
       const status = wechatCopyStatus(result.warnings);
       setStatus("wechat-status", status.text, status.tone);

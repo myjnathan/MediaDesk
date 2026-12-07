@@ -7,6 +7,7 @@ import { runCollageFlow } from "./smoke-collage-flow.mjs";
 import { runMockupFlow } from "./smoke-mockup-flow.mjs";
 import { runCoverFlow } from "./smoke-cover-flow.mjs";
 import { runLayoutPresetsFlow } from "./smoke-layout-presets-flow.mjs";
+import { runWechatFootnotesFlow } from "./smoke-wechat-footnotes-flow.mjs";
 import { runLinksFlow } from "./smoke-links-flow.mjs";
 import { runMediaLibraryFlow } from "./smoke-media-library-flow.mjs";
 import { runNewsletterFlow } from "./smoke-newsletter-flow.mjs";
@@ -24,6 +25,7 @@ import { runTemplatesFlow } from "./smoke-templates-flow.mjs";
 
 export async function runWorkshopFlows({ page, app, problems, exportDir }) {
   await runLayoutPresetsFlow({ page, app, problems });
+  await runWechatFootnotesFlow({ page, app, problems });
   await runStyleCheckFlow({ page, app, problems });
   await runTitleScoreFlow({ page, app, problems });
   await runReviewFlow({ page, app, problems });
