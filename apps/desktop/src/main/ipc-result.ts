@@ -40,6 +40,7 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   PATH_NOT_ALLOWED: "Path is not part of this export",
   SCHEDULE_NOT_FOUND: "Schedule item not found",
   SCHEDULE_INVALID: "Schedule request is not valid",
+  EVERGREEN_INVALID: "Evergreen entry is not valid",
   TWEET_EMPTY: "There is no tweet text to copy",
   COMPOSER_UNAVAILABLE: "The X composer is not available",
   COMPANION_UNAVAILABLE: "Companion service is not available",

@@ -6,6 +6,7 @@ import type {
   UpcomingSlot,
   WeeklySlot,
 } from "../../../../packages/core/src/schedule/types.ts";
+import type { EvergreenEntry } from "../../../../packages/core/src/schedule/evergreen.ts";
 
 export interface ScheduleListResponse {
   items: ScheduleItem[];
@@ -65,4 +66,23 @@ export interface ScheduleQueueNextResponse {
   item: ScheduleItem;
   slot: UpcomingSlot;
   preview: UpcomingSlot[];
+}
+
+export interface ScheduleEvergreenListResponse {
+  entries: EvergreenEntry[];
+}
+
+export interface ScheduleEvergreenSaveResponse {
+  entry: EvergreenEntry;
+}
+
+export interface ScheduleEvergreenRemoveResponse {
+  removed: boolean;
+  entries: EvergreenEntry[];
+}
+
+export interface ScheduleEvergreenRecycleResponse {
+  queued: ScheduleItem[];
+  unfilled: number;
+  entries: EvergreenEntry[];
 }

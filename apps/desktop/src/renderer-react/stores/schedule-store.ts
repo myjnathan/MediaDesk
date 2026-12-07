@@ -1,12 +1,17 @@
 import { create } from "zustand";
 import type {
   DraftTargetPlatform,
+  EvergreenEntry,
   PlatformSlotConfig,
   ScheduleItem,
   UpcomingSlot,
   WeeklySlot,
 } from "../../shared/ipc-contract.ts";
 import type {
+  ScheduleEvergreenListResponse,
+  ScheduleEvergreenRecycleResponse,
+  ScheduleEvergreenRemoveResponse,
+  ScheduleEvergreenSaveResponse,
   ScheduleListResponse,
   ScheduleQueueNextResponse,
   ScheduleQueueSaveResponse,
@@ -27,6 +32,7 @@ interface ScheduleState {
   anchor: string;
   queueConfigs: PlatformSlotConfig[];
   queuePreviews: Record<string, UpcomingSlot[]>;
+  evergreenEntries: EvergreenEntry[];
   setView(view: ScheduleView): void;
   shiftWeek(days: number): void;
   loadSchedule(): Promise<void>;
@@ -46,6 +52,15 @@ interface ScheduleState {
     slots: WeeklySlot[];
   }): Promise<boolean>;
   queueNextSlot(input: { draftId: string; platform: DraftTargetPlatform }): Promise<boolean>;
+  loadEvergreen(): Promise<void>;
+  saveEvergreen(input: {
+    draftId: string;
+    platform: DraftTargetPlatform;
+    intervalDays: number;
+    enabled?: boolean;
+  }): Promise<boolean>;
+  removeEvergreen(input: { draftId: string; platform: DraftTargetPlatform }): Promise<boolean>;
+  recycleEvergreen(platform: DraftTargetPlatform): Promise<boolean>;
 }
 
 function setStatus(key: string, text: string, tone = ""): void {
@@ -63,6 +78,16 @@ function upsertConfig(
   return next;
 }
 
+function upsertEvergreen(entries: EvergreenEntry[], entry: EvergreenEntry): EvergreenEntry[] {
+  const index = entries.findIndex(
+    (candidate) => candidate.draftId === entry.draftId && candidate.platform === entry.platform,
+  );
+  if (index < 0) return [...entries, entry];
+  const next = entries.slice();
+  next[index] = entry;
+  return next;
+}
+
 function previewMap(data: ScheduleQueueStateResponse | null): Record<string, UpcomingSlot[]> {
   if (!data || typeof data.previews !== "object" || data.previews === null) return {};
   return data.previews;
@@ -75,6 +100,7 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
   anchor: new Date().toISOString(),
   queueConfigs: [],
   queuePreviews: {},
+  evergreenEntries: [],
 
   setView(view) {
     set({ view });
@@ -193,6 +219,71 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
       return true;
     } catch (error) {
       setStatus("queue-status-line", errorText(error), "error");
+      return false;
+    }
+  },
+
+  async loadEvergreen() {
+    try {
+      const data = await call<ScheduleEvergreenListResponse>("schedule:evergreen-list");
+      set({
+        evergreenEntries: data && Array.isArray(data.entries) ? data.entries : [],
+      });
+    } catch (error) {
+      setStatus("evergreen-status-line", errorText(error), "error");
+    }
+  },
+
+  async saveEvergreen(input) {
+    try {
+      const data = await call<ScheduleEvergreenSaveResponse>("schedule:evergreen-save", input);
+      set((state) => ({
+        evergreenEntries: upsertEvergreen(state.evergreenEntries, data.entry),
+      }));
+      setStatus("evergreen-status-line", "已加入常青库。", "ok");
+      return true;
+    } catch (error) {
+      setStatus("evergreen-status-line", errorText(error), "error");
+      return false;
+    }
+  },
+
+  async removeEvergreen(input) {
+    try {
+      const data = await call<ScheduleEvergreenRemoveResponse>(
+        "schedule:evergreen-remove",
+        input,
+      );
+      set({ evergreenEntries: data && Array.isArray(data.entries) ? data.entries : [] });
+      setStatus("evergreen-status-line", "已移出常青库。", "ok");
+      return true;
+    } catch (error) {
+      setStatus("evergreen-status-line", errorText(error), "error");
+      return false;
+    }
+  },
+
+  async recycleEvergreen(platform) {
+    try {
+      const data = await call<ScheduleEvergreenRecycleResponse>("schedule:evergreen-recycle", {
+        platform,
+      });
+      set({ evergreenEntries: data && Array.isArray(data.entries) ? data.entries : [] });
+      const queued = data && Array.isArray(data.queued) ? data.queued.length : 0;
+      if (queued === 0) {
+        setStatus("evergreen-status-line", "暂无到期的常青草稿可补位。", "warn");
+      } else {
+        const tail = data.unfilled > 0 ? `，还有 ${data.unfilled} 篇待补位` : "";
+        setStatus(
+          "evergreen-status-line",
+          `已回收 ${queued} 篇到开放时段${tail}（仅写入排期，仍需人工 Draft-First）。`,
+          "ok",
+        );
+      }
+      await get().loadSchedule();
+      return true;
+    } catch (error) {
+      setStatus("evergreen-status-line", errorText(error), "error");
       return false;
     }
   },

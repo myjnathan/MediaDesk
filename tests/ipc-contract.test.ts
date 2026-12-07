@@ -101,7 +101,7 @@ import {
 } from "../apps/desktop/src/main/vault-bootstrap.ts";
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 71 documented channels", () => {
+test("IPC contract covers exactly the 75 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -158,6 +158,10 @@ test("IPC contract covers exactly the 71 documented channels", () => {
     "schedule:queue-state",
     "schedule:queue-save",
     "schedule:queue-next-slot",
+    "schedule:evergreen-list",
+    "schedule:evergreen-save",
+    "schedule:evergreen-remove",
+    "schedule:evergreen-recycle",
     "review:daily",
     "review:save-passage",
     "review:grade",
@@ -176,7 +180,7 @@ test("IPC contract covers exactly the 71 documented channels", () => {
     "links:convert",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 71);
+  assert.equal(IPC_CHANNELS.length, 75);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -184,7 +188,7 @@ test("IPC contract covers exactly the 71 documented channels", () => {
   }
 });
 
-test("IPC error codes cover exactly the 48 documented codes", () => {
+test("IPC error codes cover exactly the 49 documented codes", () => {
   const expected = [
     "UNKNOWN_CHANNEL",
     "INVALID_PAYLOAD",
@@ -222,6 +226,7 @@ test("IPC error codes cover exactly the 48 documented codes", () => {
     "PATH_NOT_ALLOWED",
     "SCHEDULE_NOT_FOUND",
     "SCHEDULE_INVALID",
+    "EVERGREEN_INVALID",
     "TWEET_EMPTY",
     "COMPOSER_UNAVAILABLE",
     "COMPANION_UNAVAILABLE",
@@ -235,7 +240,7 @@ test("IPC error codes cover exactly the 48 documented codes", () => {
     "ASSET_IN_USE",
     "MEDIA_ASSET_MISSING",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 48);
+  assert.equal(IPC_ERROR_CODES.length, 49);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });

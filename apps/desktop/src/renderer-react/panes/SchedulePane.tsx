@@ -18,6 +18,8 @@ import { draftsOf, subagentsOf } from "../domain/snapshot.ts";
 import { platformLabel } from "../domain/labels.ts";
 import { StatusLine } from "../components/StatusLine.tsx";
 import { QueuePanel } from "../components/schedule/QueuePanel.tsx";
+import { EvergreenPanel } from "../components/schedule/EvergreenPanel.tsx";
+import { isEvergreen } from "../domain/evergreen.ts";
 
 const PLATFORM_OPTIONS: DraftTargetPlatform[] = [
   "wechat-mp",
@@ -37,11 +39,13 @@ function ScheduleStatusBadge({ status }: { status: string }) {
 function ScheduleItemRow({
   item,
   compact,
+  evergreen,
   onReschedule,
   onComplete,
 }: {
   item: ScheduleItemView;
   compact: boolean;
+  evergreen: boolean;
   onReschedule(id: string, plannedAt: string): void;
   onComplete(id: string): void;
 }) {
@@ -53,6 +57,7 @@ function ScheduleItemRow({
         <span className="schedule-title">{scheduleTitle(item)}</span>
         <span className="schedule-time">{formatScheduleTime(item.plannedAt)}</span>
       </div>
+      {evergreen ? <span className="evergreen-badge">常青</span> : null}
       <ScheduleStatusBadge status={item.status} />
       {compact ? null : (
         <div className="schedule-actions">
@@ -98,6 +103,7 @@ export function SchedulePane() {
   const createSchedule = useScheduleStore((state) => state.createSchedule);
   const reschedule = useScheduleStore((state) => state.reschedule);
   const complete = useScheduleStore((state) => state.complete);
+  const evergreenEntries = useScheduleStore((state) => state.evergreenEntries);
   const setStatus = useWorkspaceStore((state) => state.setStatus);
 
   const drafts = draftsOf(snapshot);
@@ -274,6 +280,8 @@ export function SchedulePane() {
 
       <QueuePanel drafts={drafts} />
 
+      <EvergreenPanel drafts={drafts} />
+
       <section id="schedule-week-view" className="schedule-week-view" hidden={view !== "week"}>
         <div className="schedule-week-head">
           <button
@@ -314,6 +322,7 @@ export function SchedulePane() {
                       key={item.id}
                       item={item as ScheduleItemView}
                       compact
+                      evergreen={isEvergreen(evergreenEntries, item.draftId, item.platform)}
                       onReschedule={handleReschedule}
                       onComplete={(id) => void complete(id)}
                     />
@@ -335,6 +344,7 @@ export function SchedulePane() {
                 key={item.id}
                 item={item}
                 compact={false}
+                evergreen={isEvergreen(evergreenEntries, item.draftId, item.platform)}
                 onReschedule={handleReschedule}
                 onComplete={(id) => void complete(id)}
               />

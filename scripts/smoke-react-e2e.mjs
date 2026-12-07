@@ -10,6 +10,7 @@ import { runChatFlow } from "./smoke-chat-flow.mjs";
 import { runMcpPullOnlyFlow } from "./smoke-mcp-flow.mjs";
 import { runScheduleFlow } from "./smoke-schedule-flow.mjs";
 import { runQueueFlow } from "./smoke-queue-flow.mjs";
+import { runEvergreenFlow } from "./smoke-evergreen-flow.mjs";
 import { runWorkshopFlows } from "./smoke-workshop-flows.mjs";
 import { runCompanionFlow, stopCompanion } from "./smoke-companion-flow.mjs";
 import { runPwaFlow } from "./smoke-pwa-flow.mjs";
@@ -292,6 +293,7 @@ async function main() {
 
     await runScheduleFlow({ page, app, problems });
     const queueFlow = await runQueueFlow({ page, app, problems });
+    await runEvergreenFlow({ page, app, problems });
 
     // --- Accounts: platforms, live sessions, BYOK LLM config and local API keys
     await page.click("#tab-accounts");

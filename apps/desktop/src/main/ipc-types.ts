@@ -14,6 +14,7 @@ import type { MediaUploader } from "../../../../packages/core/src/studio/media-r
 import type { MediaAsset } from "../adapters/media-upload.ts";
 import type { ScheduleStore } from "../../../../packages/core/src/schedule/schedule-store.ts";
 import type { ScheduleQueueStore } from "../../../../packages/core/src/schedule/queue-store.ts";
+import type { EvergreenStore } from "../../../../packages/core/src/schedule/evergreen-store.ts";
 import type { ReviewStore } from "../../../../packages/core/src/review/review-store.ts";
 import type { MediaLibrary } from "../../../../packages/core/src/media/media-library.ts";
 import type { SessionCaptureManager } from "./session-capture.ts";
@@ -60,6 +61,7 @@ export interface DesktopIpcDependencies {
   readMediaAsset?: (src: string) => Promise<MediaAsset | null>;
   scheduleStore?: ScheduleStore;
   scheduleQueue?: ScheduleQueueStore;
+  evergreenStore?: EvergreenStore;
   reviewStore?: ReviewStore;
   mediaLibrary?: MediaLibrary;
   companion?: CompanionService;

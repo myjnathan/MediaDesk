@@ -42,6 +42,7 @@ import {
 } from "./page-drivers.ts";
 import { phase2FixtureEvaluation } from "./phase2-e2e-fixture.ts";
 import { createScheduleServices } from "./schedule.ts";
+import { EvergreenStore } from "../../../../packages/core/src/schedule/index.ts";
 import { verifyLicense } from "../../../license-server/src/server.ts";
 import type { ScheduleNotification } from "../../../../packages/core/src/schedule/scheduler.ts";
 import type { DraftPushTransport } from "../../../../packages/core/src/studio/draft-first.ts";
@@ -352,6 +353,13 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
   });
   dependencies.scheduleStore = schedule.store;
   dependencies.scheduleQueue = schedule.queue;
+  dependencies.evergreenStore = new EvergreenStore({
+    storage,
+    scheduleStore: schedule.store,
+    queueStore: schedule.queue,
+    now,
+    draftExists: (draftId) => runtime.getDraft(draftId).then(() => true, () => false),
+  });
   dependencies.reviewStore = new ReviewStore({ storage, now });
 
   const services: DesktopServices = { ...dependencies, storage, mcp, runtime, schedule };

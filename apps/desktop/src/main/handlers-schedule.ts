@@ -1,5 +1,6 @@
 import { isDraftTarget } from "../../../../packages/core/src/studio/draft-first.ts";
 import {
+  EvergreenError,
   ScheduleError,
   type UpcomingSlot,
   type WeeklySlot,
@@ -11,6 +12,12 @@ import { mapScheduleError } from "./ipc-session-helpers.ts";
 function failSchedule(error: unknown): ReturnType<typeof fail> {
   const code = mapScheduleError(error);
   return error instanceof ScheduleError ? fail(code, error.detail) : fail(code);
+}
+
+function failEvergreen(error: unknown): ReturnType<typeof fail> {
+  return error instanceof EvergreenError
+    ? fail("EVERGREEN_INVALID", error.detail)
+    : fail("INTERNAL_ERROR");
 }
 
 export function createScheduleHandlers(
@@ -139,6 +146,78 @@ export function createScheduleHandlers(
         return ok(result);
       } catch (error) {
         return failSchedule(error);
+      }
+    },
+
+    "schedule:evergreen-list": async () => {
+      if (!deps.evergreenStore) return fail("INTERNAL_ERROR");
+      try {
+        return ok({ entries: await deps.evergreenStore.list() });
+      } catch (error) {
+        return failEvergreen(error);
+      }
+    },
+
+    "schedule:evergreen-save": async (payload) => {
+      if (!isRecord(payload)) return fail("EVERGREEN_INVALID", "payload must be an object");
+      const draftId = nonEmptyString(payload.draftId);
+      if (!draftId) return fail("EVERGREEN_INVALID", "draftId is required");
+      if (!isDraftTarget(payload.platform)) {
+        return fail("EVERGREEN_INVALID", "unknown draft platform");
+      }
+      if (typeof payload.intervalDays !== "number") {
+        return fail("EVERGREEN_INVALID", "intervalDays must be a number");
+      }
+      if (payload.enabled !== undefined && typeof payload.enabled !== "boolean") {
+        return fail("EVERGREEN_INVALID", "enabled must be a boolean");
+      }
+      if (!deps.evergreenStore) return fail("INTERNAL_ERROR");
+      try {
+        const entry = await deps.evergreenStore.save({
+          draftId,
+          platform: payload.platform,
+          intervalDays: payload.intervalDays,
+          enabled: payload.enabled as boolean | undefined,
+        });
+        return ok({ entry });
+      } catch (error) {
+        return failEvergreen(error);
+      }
+    },
+
+    "schedule:evergreen-remove": async (payload) => {
+      if (!isRecord(payload)) return fail("EVERGREEN_INVALID", "payload must be an object");
+      const draftId = nonEmptyString(payload.draftId);
+      if (!draftId) return fail("EVERGREEN_INVALID", "draftId is required");
+      if (!isDraftTarget(payload.platform)) {
+        return fail("EVERGREEN_INVALID", "unknown draft platform");
+      }
+      if (!deps.evergreenStore) return fail("INTERNAL_ERROR");
+      try {
+        return ok(await deps.evergreenStore.remove({ draftId, platform: payload.platform }));
+      } catch (error) {
+        return failEvergreen(error);
+      }
+    },
+
+    "schedule:evergreen-recycle": async (payload) => {
+      if (!isRecord(payload)) return fail("EVERGREEN_INVALID", "payload must be an object");
+      if (!isDraftTarget(payload.platform)) {
+        return fail("EVERGREEN_INVALID", "unknown draft platform");
+      }
+      if (payload.limit !== undefined && typeof payload.limit !== "number") {
+        return fail("EVERGREEN_INVALID", "limit must be a number");
+      }
+      if (!deps.evergreenStore) return fail("INTERNAL_ERROR");
+      try {
+        return ok(
+          await deps.evergreenStore.recycleIntoSlots({
+            platform: payload.platform,
+            limit: payload.limit as number | undefined,
+          }),
+        );
+      } catch (error) {
+        return failEvergreen(error);
       }
     },
   };

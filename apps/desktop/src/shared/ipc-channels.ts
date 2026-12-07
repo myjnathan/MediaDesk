@@ -54,6 +54,10 @@ export type IpcChannel =
   | "schedule:queue-state"
   | "schedule:queue-save"
   | "schedule:queue-next-slot"
+  | "schedule:evergreen-list"
+  | "schedule:evergreen-save"
+  | "schedule:evergreen-remove"
+  | "schedule:evergreen-recycle"
   | "review:daily"
   | "review:save-passage"
   | "review:grade"
@@ -108,6 +112,7 @@ export type IpcErrorCode =
   | "PATH_NOT_ALLOWED"
   | "SCHEDULE_NOT_FOUND"
   | "SCHEDULE_INVALID"
+  | "EVERGREEN_INVALID"
   | "TWEET_EMPTY"
   | "COMPOSER_UNAVAILABLE"
   | "COMPANION_UNAVAILABLE"
@@ -158,6 +163,7 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "PATH_NOT_ALLOWED",
   "SCHEDULE_NOT_FOUND",
   "SCHEDULE_INVALID",
+  "EVERGREEN_INVALID",
   "TWEET_EMPTY",
   "COMPOSER_UNAVAILABLE",
   "COMPANION_UNAVAILABLE",
@@ -235,6 +241,10 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "schedule:queue-state",
   "schedule:queue-save",
   "schedule:queue-next-slot",
+  "schedule:evergreen-list",
+  "schedule:evergreen-save",
+  "schedule:evergreen-remove",
+  "schedule:evergreen-recycle",
   "review:daily",
   "review:save-passage",
   "review:grade",

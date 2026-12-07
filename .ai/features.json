@@ -517,7 +517,8 @@
         "packages/core/src/schedule/evergreen.ts + evergreen-store.ts + index.ts (entry model, interval clamping, deterministic candidate selection, cooldown/duplicate guards, StorageDriver-backed persistence, recycle-into-open-slots orchestration reusing listOpenSlots)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 610 node tests pass = 605 baseline + 5 evergreen; build clean; React Electron E2E green incl. evergreen recycle flow; 0 files > 400/500 LOC; contract 75 channels/49 codes) @ 2026-12-07"
     }
   ]
 }

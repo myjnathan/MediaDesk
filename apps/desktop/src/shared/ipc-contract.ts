@@ -54,6 +54,7 @@ export type {
   UpcomingSlot,
   WeeklySlot,
 } from "../../../../packages/core/src/schedule/types.ts";
+export type { EvergreenEntry } from "../../../../packages/core/src/schedule/evergreen.ts";
 
 export * from "./ipc-channels.ts";
 export * from "./ipc-companion-types.ts";
