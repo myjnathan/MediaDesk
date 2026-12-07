@@ -491,6 +491,33 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (8 gates; 605 node tests pass incl. 12 quote-card tests; build clean; Playwright Electron E2E generates a 9:16 centered card with attribution from a #draft-editor selection, saves the PNG into the 素材库 drawer, and fires zero draft pushes) @ 2026-12-07"
+    },
+    {
+      "id": "EXP-009",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add evergreen recycling library that refills open queue slots",
+      "description": "Creators accumulate proven drafts that deserve to resurface, but MediaDesk's queue (EXP-001) only places new drafts and nothing helps re-promote past winners like MeetEdgar's \"Limitless content library\" / Hypefury \"Autoplug\" / SocialBee recycling. Add a local 常青库: mark drafts as evergreen per platform with a clamped cooldown interval (e.g. 7–365 days), then a 回收补位 action deterministically selects the least-recently-recycled eligible drafts and fills open weekly queue slots with normal scheduled items via the existing listOpenSlots/queue config, recording lastQueuedAt and recycleCount. It lives in a new packages/core/src/schedule/{evergreen,evergreen-store}.ts domain persisted through StorageDriver and surfaces in the SchedulePane; it only creates Draft-First schedule items and never pushes or publishes, so a human still triggers every push.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: selectRecycleCandidates is deterministic and rotation-fair — candidates are enabled entries containing the platform whose lastQueuedAt is null or older than intervalDays, sorted by lastQueuedAt ascending (never-recycled first), then createdAt, then draftId; with entries A (never), B (3 days ago, interval 7) and C (30 days ago, interval 7), the result is exactly [C, A] and repeated runs with the same injected now return deeply equal output with no wall-clock reads.",
+        "Unit: interval boundary and duplicate-active guard — lastQueuedAt exactly now minus intervalDays*86_400_000 is eligible while one minute less is not; an entry is excluded when the draft already has a non-completed schedule item on that platform, while the same draft remains eligible on a different platform.",
+        "Unit: recycleIntoSlots fills only the open slots returned by listOpenSlots for the platform's saved config, caps the run at the requested limit, and for each accepted candidate calls scheduleStore.create({draftId, platform, plannedAt}) yielding status 'scheduled'; it then updates only the evergreen store's lastQueuedAt/recycleCount and invokes no push, transport, or auto-publish call (Draft-First preserved), returning queued items plus an unfilled count when slots run out instead of throwing.",
+        "Unit: markEvergreen/update validation — intervalDays outside 7..365, an unknown platform, unknown draft id, or a malformed payload returns a structured EVERGREEN_INVALID error and leaves storage byte-identical; removing an entry deletes only that entry and never touches schedule items.",
+        "Playwright E2E: seed two published drafts, mark one 常青 with a 7-day cooldown for 微信公众号, configure weekly queue slots in the Schedule pane, click 回收补位 — a new scheduled row with that draft's title and a 常青 badge appears under the correct week day; clicking 回收补位 again the same day adds no duplicate and shows a token-styled notice; no studio:push-drafts IPC fires."
+      ],
+      "category": "social-scheduling",
+      "competitor_source": "MeetEdgar (with Hypefury Autoplug and SocialBee recycling as adjacent benchmarks)",
+      "source_url": "https://meetedgar.com/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/panes/SchedulePane.tsx (常青库 section with per-platform interval, last-recycled label, and 回收补位 action)",
+        "apps/desktop/src/renderer-react/components/schedule/EvergreenPanel.tsx (new panel: mark/unmark drafts, cooldown input, queue-fill results and token-styled notices, no nested cards)",
+        "apps/desktop/src/renderer-react/stores/schedule-store.ts (evergreen entries, recycle results, and evergreen IPC calls)",
+        "apps/desktop/src/shared/ipc-channels.ts + new apps/desktop/src/shared/ipc-schedule-types.ts (schedule:evergreen-list, schedule:evergreen-save, schedule:evergreen-remove, schedule:evergreen-recycle channels and types)",
+        "apps/desktop/src/main/handlers-schedule.ts + desktop-services.ts (validate payloads, wire EvergreenStore to StorageDriver, ScheduleStore, and ScheduleQueueStore)",
+        "packages/core/src/schedule/evergreen.ts + evergreen-store.ts + index.ts (entry model, interval clamping, deterministic candidate selection, cooldown/duplicate guards, StorageDriver-backed persistence, recycle-into-open-slots orchestration reusing listOpenSlots)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
