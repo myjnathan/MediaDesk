@@ -970,6 +970,54 @@
       "origin": "continuous-discovery",
       "verified_by": "Fresh post-edit ./scripts/verify.sh exit 0 (log .verify-exp026.log; ALL VERIFY CHECKS PASSED; 8 gates; 10 new unit tests + React Electron E2E green incl. 链接转脚注 flow: preview + #wechat-output carry [n] superscript refs and 引用链接 footer, duplicate URL reuses its number, mp.weixin article stays a clickable anchor, 复制公众号源码 matches #wechat-output exactly, per-draft toggle persists across draft switches, zero push/schedule IPC; 0 files > 400/500 LOC; contract 114 channels/64 codes). Extracted StudioWechat*/StudioCopyWechat* types into apps/desktop/src/shared/ipc-studio-wechat-types.ts to keep ipc-studio-types.ts within the 400-line ratchet. @ 2026-12-07",
       "passes": true
+    },
+    {
+      "id": "PI-001",
+      "milestone": "0.1.1xx-pi",
+      "title": "Embed @mariozechner/pi-ai + @mariozechner/pi-agent-core unified BYOK LLM transport",
+      "description": "Install @mariozechner/pi-agent-core and @mariozechner/pi-ai (MIT) in packages/core/src/agent/ (zero electron imports). Build pi-model.ts and pi-llm-client.ts mapping MediaDesk BYOK config (DeepSeek, OpenAI, Anthropic Claude, Google Gemini, Ollama, custom OpenAI-compatible baseUrl) to @mariozechner/pi-ai Models and completeSimple/streamSimple. Route BriefingEngine, LlmConnection probe, and chat completion through Pi AI while keeping full backwards compatibility, structured upstream error mapping, and zero API key leaks. Note: desktop-services.ts is at 400 LOC cap — put new wiring in a dedicated helper module.",
+      "depends_on": [
+        "LIVE-001"
+      ],
+      "e2e_checks": [
+        "Unit: pi-model resolver maps openai, anthropic, google, deepseek, ollama, and custom OpenAI-compatible baseUrl configs to valid @mariozechner/pi-ai Model objects without leaking apiKey in errors.",
+        "Unit: PiLlmClient satisfies LlmClient (complete + completeChat) via injected pi-ai runner and maps HTTP 401/429/5xx, timeout, and empty responses to BriefingUpstreamError cleanly.",
+        "Build & E2E: electron-vite + esbuild bundle @mariozechner/pi-ai cleanly and ./scripts/verify.sh exits 0 with all existing Playwright E2E flows passing."
+      ],
+      "passes": false,
+      "verified_by": null
+    },
+    {
+      "id": "PI-002",
+      "milestone": "0.1.1xx-pi",
+      "title": "Replace custom chat/subagent loop with @mariozechner/pi-agent-core Agent runtime and creator tools",
+      "description": "Build packages/core/src/agent/pi-agent-runtime.ts and mediadesk-tools.ts on top of @mariozechner/pi-agent-core Agent + TypeBox AgentTool definitions. Register Draft-First/Pull-Only safe creator tools: list_drafts/search_drafts (SQLite FTS), read_draft/read_style, run_style_check/run_guardrail/score_headline, propose_draft_edit (returns LCS paragraph diff hunks without auto-mutating or publishing), list_schedule/suggest_next_slot, and list_mcp_sources/pull_mcp_doc. Persist per-session Pi Agent message history via StorageDriver with abort/reset support, and bridge SubagentCoordinator to emit real Pi Agent tool/turn progress events.",
+      "depends_on": [
+        "PI-001"
+      ],
+      "e2e_checks": [
+        "Unit: PiAgentRuntime runs multi-step tool loops via @mariozechner/pi-agent-core Agent with injected streamFn, invokes registered MediaDesk tools (search_drafts, run_style_check, propose_draft_edit), persists session history across turns, and supports AbortSignal cancellation.",
+        "Unit: every registered Pi tool enforces Draft-First & Pull-Only invariants (zero auto-publish, zero external MCP write, zero silent draft overwrite).",
+        "Unit & Gate: packages/core/src/agent/* has zero electron imports, all files <= 400 LOC, and ./scripts/verify.sh exits 0."
+      ],
+      "passes": false,
+      "verified_by": null
+    },
+    {
+      "id": "PI-003",
+      "milestone": "0.1.1xx-pi",
+      "title": "Wire Pi Agent live tool-call trace, abort/reset, and multi-provider presets into Workshop & Accounts UI",
+      "description": "Connect PiAgentRuntime into Electron IPC (dedicated apps/desktop/src/main/handlers-agent.ts + agent-bootstrap.ts, keeping desktop-services.ts <= 400 LOC). Upgrade React ChatPanel.tsx + workshop-store.ts with Pi tool-call trace chips (showing called tool names & compact result summaries), Stop/Abort generation button, New/Reset session button, and multi-provider presets (DeepSeek, OpenAI, Anthropic Claude, Google Gemini, Ollama) in AccountsPane LlmSection.tsx. Follow Liquid Glass & Stringers Craft Floor (zero nested cards, zero raw hex/rgb, Lucide icons) and add Playwright Electron E2E smoke-pi-agent-flow.mjs.",
+      "depends_on": [
+        "PI-002"
+      ],
+      "e2e_checks": [
+        "Playwright E2E: in Workshop send a chat prompt routed through PiAgentRuntime against the local OpenAI-compatible stub with tool-call response; assert tool-call trace chip renders in ChatPanel, paragraph diff preview can be accepted/rejected, Reset Session clears transcript cleanly, and Abort cancels an in-flight turn without uncaught errors.",
+        "Playwright E2E: in Accounts -> BYOK LLM select Anthropic Claude & Google Gemini presets, verify provider/model defaults populate cleanly without raw colors or nested cards.",
+        "Full Gate: ./scripts/verify.sh exits 0 (all 8 gates green, 0 LOC debt, Craft Floor clean)."
+      ],
+      "passes": false,
+      "verified_by": null
     }
   ]
 }
