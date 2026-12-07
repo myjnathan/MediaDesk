@@ -126,13 +126,63 @@ def persist(root: Path, entry: dict, section: str, message: str, push_base: str 
         if report.stat().st_size == 0:
             handle.write("# MediaDesk Continuous Discovery Report\n")
         handle.write("\n" + section.rstrip() + "\n")
-    git(root, "add", ".ai/discovery-ledger.jsonl", ".ai/discovery-report.md")
-    if git(root, "diff", "--cached", "--quiet").rc == 1:
-        git(root, "commit", "-m", message)
+    added = git(root, "add", ".ai/discovery-ledger.jsonl", ".ai/discovery-report.md")
+    if added.rc != 0:
+        raise RuntimeError(f"git add failed (rc {added.rc}): {helpers.tail(added.out, 10)}")
+    staged = git(root, "diff", "--cached", "--quiet")
+    if staged.rc not in (0, 1):
+        raise RuntimeError(f"git diff --cached failed (rc {staged.rc}): {helpers.tail(staged.out, 10)}")
+    if staged.rc == 1:
+        committed = git(root, "commit", "-m", message)
+        if committed.rc != 0:
+            raise RuntimeError(
+                f"git commit failed (rc {committed.rc}): {helpers.tail(committed.out, 10)}")
     if push_base:
         pushed = git(root, "push", "origin", push_base)
         if pushed.rc != 0:
             log(root, f"WARN push failed transiently: {helpers.tail(pushed.out, 5)}", False)
+
+def commit_pending(root: Path, worktree: Path, exp_id: str, label: str) -> str | None:
+    status = git(worktree, "status", "--porcelain", "--untracked-files=all")
+    if status.rc != 0:
+        return f"git status failed: {status.out[-500:]}"
+    if not status.out.strip():
+        return None
+    added = git(worktree, "add", "--all")
+    if added.rc != 0:
+        return f"git add --all failed: {added.out[-500:]}"
+    committed = git(worktree, "commit", "-m",
+                    f"chore(discovery): commit {label} output for {exp_id}")
+    if committed.rc != 0:
+        return f"git commit failed: {committed.out[-500:]}"
+    log(root, f"committed pending {label} output for {exp_id}", False)
+    return None
+
+def ship_ready_problem(worktree: Path, exp_id: str, base: str) -> str | None:
+    status = git(worktree, "status", "--porcelain", "--untracked-files=all")
+    if status.rc != 0:
+        return f"git status failed: {status.out[-500:]}"
+    if status.out.strip():
+        return f"worktree tree is not clean after verify:\n{status.out.strip()[:1500]}"
+    count = git(worktree, "rev-list", "--count", f"{base}..HEAD")
+    try:
+        commits = int(count.out.strip()) if count.rc == 0 else -1
+    except ValueError:
+        commits = -1
+    if commits < 2:
+        return (f"{exp_id} needs its propose commit plus >=1 implementation commit beyond "
+                f"{base}; found {count.out.strip() or 'none'}")
+    path = worktree / ".ai" / "features.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        return f"cannot read {path}: {error}"
+    entry = next((f for f in data.get("features", []) if f.get("id") == exp_id), None)
+    if entry is None:
+        return f"{exp_id} is missing from .ai/features.json"
+    if entry.get("passes") is not True:
+        return f"{exp_id} has not flipped passes:true in .ai/features.json"
+    return None
 
 def record_success(root: Path, base: str, exp_id: str, proposal: dict, sha: str,
                    duration: int, tests: int, no_push: bool) -> None:
@@ -210,6 +260,9 @@ def run_cycle(args: argparse.Namespace, root: Path, base: str, exp_id: str,
 
         run_claude(worker_prompt(worktree, feature), WORKER_TOOLS, args.worker_budget_usd,
                    worktree, root, "Worker", timeout=10800, accept_edits=True)
+        pending = commit_pending(root, worktree, exp_id, "worker")
+        if pending:
+            return fail(pending, proposal)
         verified = verify(worktree)
         if verified.rc != 0:
             heal = ("Your verifier failed. Fix the root cause without weakening tests or the "
@@ -217,9 +270,15 @@ def run_cycle(args: argparse.Namespace, root: Path, base: str, exp_id: str,
             run_claude(worker_prompt(worktree, feature, heal), WORKER_TOOLS,
                        args.worker_budget_usd, worktree, root, "Self-heal",
                        timeout=7200, accept_edits=True)
+            pending = commit_pending(root, worktree, exp_id, "self-heal")
+            if pending:
+                return fail(pending, proposal)
             verified = verify(worktree)
         if verified.rc != 0:
             return fail(f"verify failed after self-heal\n{helpers.tail(verified.out, 80)}", proposal)
+        problem = ship_ready_problem(worktree, exp_id, base)
+        if problem:
+            return fail(problem, proposal)
 
         tests = helpers.parse_test_count(verified.out)
         reviewer = run_claude(review_prompt(worktree, feature, base), REVIEW_TOOLS,
@@ -232,8 +291,14 @@ def run_cycle(args: argparse.Namespace, root: Path, base: str, exp_id: str,
             run_claude(worker_prompt(worktree, feature, fix), WORKER_TOOLS,
                        args.worker_budget_usd, worktree, root, "Remediation",
                        timeout=7200, accept_edits=True)
+            pending = commit_pending(root, worktree, exp_id, "remediation")
+            if pending:
+                return fail(pending, proposal)
             verified = verify(worktree)
             if verified.rc == 0:
+                problem = ship_ready_problem(worktree, exp_id, base)
+                if problem:
+                    return fail(problem, proposal)
                 reviewer = run_claude(review_prompt(worktree, feature, base, findings),
                                       REVIEW_TOOLS, args.review_budget_usd, worktree, root,
                                       "Reviewer (recheck)", timeout=1800)
@@ -241,6 +306,9 @@ def run_cycle(args: argparse.Namespace, root: Path, base: str, exp_id: str,
         if verified.rc != 0 or verdict != "PASS":
             return fail(f"final verdict={verdict or 'NONE'}, verify rc={verified.rc}\n"
                         f"{helpers.tail(verified.out, 40)}", proposal)
+        problem = ship_ready_problem(worktree, exp_id, base)
+        if problem:
+            return fail(problem, proposal)
 
         merge = git(root, "merge", "--ff-only", f"feat/{slug}")
         if merge.rc != 0:
@@ -265,6 +333,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", default=os.environ.get("DISCOVERY_BASE_BRANCH"))
     parser.add_argument("--repo", default=None)
     args = parser.parse_args(argv)
+    if args.dry_run and args.max_cycles == 0:
+        args.max_cycles = 1
     root = Path(args.repo).expanduser().resolve() if args.repo else helpers.default_repo()
     dry, start = args.dry_run, time.monotonic()
     base, completed, hard_streak, soft_streak = helpers.resolve_base(root, args.base), 0, 0, 0
@@ -287,7 +357,11 @@ def main(argv: list[str] | None = None) -> int:
         exp_id = helpers.next_exp_id(helpers.load_features(root), helpers.load_ledger(root))
         index, category = helpers.category_for(completed)
         log(root, f"cycle {completed + 1}: {exp_id} [{index}] {category['key']}", dry)
-        success = run_cycle(args, root, base, exp_id, category)
+        try:
+            success = run_cycle(args, root, base, exp_id, category)
+        except RuntimeError as error:
+            log(root, f"FATAL: {error}", dry)
+            return 2
         completed += 1
         if success:
             hard_streak = soft_streak = 0

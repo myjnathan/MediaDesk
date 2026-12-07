@@ -39,7 +39,7 @@ def ledger_path(repo: Path) -> Path:
 def load_features(repo: Path) -> list[dict]:
     path = features_path(repo)
     if not path.is_file():
-        return []
+        raise FileNotFoundError(f"required features file missing: {path}")
     data = json.loads(path.read_text(encoding="utf-8"))
     return data.get("features", []) if isinstance(data, dict) else []
 
@@ -163,7 +163,9 @@ def tail(text: str, lines: int) -> str:
 
 def read_prompt(root: Path, name: str) -> str:
     path = root / ".ai" / "prompts" / name
-    return path.read_text(encoding="utf-8") if path.is_file() else ""
+    if not path.is_file():
+        raise FileNotFoundError(f"required prompt missing: {path}")
+    return path.read_text(encoding="utf-8")
 
 def parse_test_count(text: str) -> int:
     for pattern in (r"# tests\s+(\d+)", r"(\d+)\s+tests?\s+pass", r"(\d+)\s+passing"):
@@ -201,10 +203,12 @@ def create_worktree(root: Path, slug: str, base: str) -> Path | None:
 
 def clone_node_modules(root: Path, worktree: Path) -> None:
     source, target = root / "node_modules", worktree / "node_modules"
-    if source.is_dir() and not target.exists():
-        cmd = ["cp", "-cR", str(source), str(target)] if sys.platform == "darwin" else \
-            ["ln", "-s", str(source), str(target)]
-        _exec(cmd, root)
+    if not source.is_dir() or target.exists():
+        return
+    cmd = ["cp", "-cR"] if sys.platform == "darwin" else ["cp", "-aR"]
+    rc, out = _exec([*cmd, str(source), str(target)], root)
+    if rc != 0:
+        raise RuntimeError(f"node_modules copy failed (rc {rc}): {tail(out, 20)}")
 
 def add_feature(worktree: Path, exp_id: str, proposal: dict) -> bool:
     path = worktree / ".ai" / "features.json"

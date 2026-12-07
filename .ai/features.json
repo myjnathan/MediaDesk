@@ -264,6 +264,19 @@
       ],
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (8 gates; 526 node tests pass = 521 prior + 5 new phase-2 draft dispatch; build clean; React Electron E2E green incl. Phase-2 single + batch push; 0 files > 400/500 LOC; version 0.1.104). Remediation of reviewer REJECT: fixed ICO directory endianness (writeUInt32LE/readUInt32LE) so build/icon.ico is recognized as 'MS Windows icon resource' and stays byte-for-byte reproducible from scripts/generate-icons.mjs; eliminated the unreachable 'missing verified draft endpoint' dead path by routing sspai/woshipm/uisdc/wechat-channels through the real page-context driver (discover same-origin editor link from the authenticated creator console, fill title/body, click a draft-save control that explicitly excludes publish controls) in page-drivers.ts + phase2-drivers.ts, with loud DraftUnsupportedError/HumanActionRequiredError on discovery/field/save failure; added a gated MEDIADESK_E2E_PHASE2_FIXTURE seam (phase2-e2e-fixture.ts) and scripts/smoke-phase2-flow.mjs wired into the Electron E2E that drives all four Phase-2 targets through studio:push-drafts and studio:push-drafts-batch and asserts no 'missing verified draft endpoint'; release.yml runs the gate under xvfb-run on Linux and keeps unsigned fallback (mac.identity=null / CSC_IDENTITY_AUTO_DISCOVERY=false) when signing secrets are unset, on both workflow_dispatch and v* tags; tests/phase2-adapters.test.ts adds discovery/fill/dispatch/failure coverage; tests/release-assets.test.ts covers the little-endian ICO and reproducibility @ 2026-12-07"
+    },
+    {
+      "id": "DISC-001",
+      "milestone": "0.1.1xx-explore",
+      "title": "Continuous competitor-discovery-to-ship harness",
+      "description": "Ship .ai/prompts/discover.md and scripts/discovery-{helpers,loop}.py: rotating live-web competitor discovery, EXP-NNN proposal validation, isolated worktree worker, verified-tree-equals-merged-tree gate, fresh read-only reviewer, ledger/report persistence, and circuit breaker.",
+      "depends_on": [],
+      "e2e_checks": [
+        "One full discover -> propose -> worker -> verify -> review -> merge -> record cycle succeeds with --max-cycles 1 --no-push",
+        "Worktree is clean before review/merge and removed after merge; ledger and report are committed on base"
+      ],
+      "passes": true,
+      "verified_by": "tests/discovery-loop.test.ts full-cycle integration test + ./scripts/verify.sh exit 0 (8 gates; 534 tests pass; build clean; React Electron E2E green; 0 files > 400/500 LOC) @ 2026-12-07"
     }
   ]
 }

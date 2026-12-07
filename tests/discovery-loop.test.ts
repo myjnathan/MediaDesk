@@ -64,6 +64,48 @@ const validProposal = {
   ui_touchpoints: ["Workshop pane"],
 };
 
+function makeLoopRepo(t: TestContext): string {
+  const repo = makeRepo(t);
+  fs.writeFileSync(path.join(repo, ".gitignore"), "node_modules/\n.ai/runs/\n");
+  const scripts = path.join(repo, "scripts");
+  fs.mkdirSync(scripts, { recursive: true });
+  const verify = path.join(scripts, "verify.sh");
+  fs.writeFileSync(verify, "#!/bin/sh\necho '# tests 42'\nexit 0\n");
+  fs.chmodSync(verify, 0o755);
+  git(repo, "add", ".");
+  git(repo, "commit", "-m", "chore: add fake verify harness");
+  return repo;
+}
+
+function fakeClaude(t: TestContext): string {
+  const bin = tempDir(t, "mediadesk-fake-claude-");
+  const file = path.join(bin, "claude");
+  fs.writeFileSync(file, `#!/usr/bin/env node
+const fs = require("node:fs");
+const { execFileSync } = require("node:child_process");
+const args = process.argv.slice(2);
+if (args.includes("--json-schema")) {
+  process.stdout.write(JSON.stringify({ structured_output: ${JSON.stringify(validProposal)} }) + "\\n");
+  process.exit(0);
+}
+if (args.includes("--permission-mode")) {
+  fs.writeFileSync("implementation.txt", "EXP-001 implementation\\n");
+  const file = ".ai/features.json";
+  const data = JSON.parse(fs.readFileSync(file, "utf8"));
+  const feature = data.features.find((item) => item.id === "EXP-001");
+  feature.passes = true;
+  feature.verified_by = "integration-test";
+  fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\\n");
+  execFileSync("git", ["add", "-A"], { stdio: "ignore" });
+  execFileSync("git", ["commit", "-m", "feat(exp-001): implementation"], { stdio: "ignore" });
+  process.exit(0);
+}
+process.stdout.write("Audited the diff.\\nVERDICT: PASS\\n");
+`);
+  fs.chmodSync(file, 0o755);
+  return bin;
+}
+
 test("next_exp_id continues from features and ledger without reuse", (t) => {
   const repo = tempDir(t);
   const features = writeFeatures(repo, [{ id: "EXP-001", title: "First" }]);
@@ -164,4 +206,40 @@ test(".ai/STOP_DISCOVERY halts the loop cleanly with exit 0", (t) => {
     fs.existsSync(path.join(path.dirname(repo), `wt-${path.basename(repo)}-exp-001`)),
     false,
   );
+});
+
+test("full cycle discovers, implements, merges, records, and cleans up", (t) => {
+  const repo = makeLoopRepo(t);
+  const bin = fakeClaude(t);
+  const seed = git(repo, "rev-parse", "HEAD").trim();
+  const result = spawnSync(
+    PYTHON,
+    [LOOP, "--repo", repo, "--max-cycles", "1", "--no-push"],
+    {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+        DISCOVERY_PAI_WT: path.join(bin, "absent-pai-wt"),
+      },
+    },
+  );
+  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  assert.notEqual(git(repo, "rev-parse", "HEAD").trim(), seed);
+  assert.match(git(repo, "log", "--oneline", "main"), /feat\(exp-001\): implementation/);
+  const features = JSON.parse(fs.readFileSync(path.join(repo, ".ai", "features.json"), "utf8"));
+  const feature = features.features.find((item: { id: string }) => item.id === "EXP-001");
+  assert.equal(feature.passes, true);
+  const ledger = fs.readFileSync(path.join(repo, ".ai", "discovery-ledger.jsonl"), "utf8");
+  assert.match(ledger, /"id": "EXP-001"/);
+  assert.match(ledger, /"status": "merged"/);
+  const report = fs.readFileSync(path.join(repo, ".ai", "discovery-report.md"), "utf8");
+  assert.match(report, /EXP-001/);
+  assert.equal(git(repo, "branch", "--list", "feat/exp-001").trim(), "");
+  assert.equal(
+    fs.existsSync(path.join(path.dirname(repo), `wt-${path.basename(repo)}-exp-001`)),
+    false,
+  );
+  const worktrees = git(repo, "worktree", "list", "--porcelain");
+  assert.equal((worktrees.match(/^worktree /gm) ?? []).length, 1);
 });
