@@ -710,6 +710,31 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (8 gates; 681 tests pass = 670 baseline + 11 new; build clean; React Electron E2E green incl. code card flow; 0 files > 400/500 LOC; contract 93 channels/54 codes)"
+    },
+    {
+      "id": "EXP-017",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add local X thread composer with smart splitting and per-post preview",
+      "description": "Creators with long-form drafts must hand-cut text into a chain of X posts, while MediaDesk's X flow (EXP-005 variants plus copyCompliantTweet) only validates and copies one post. Borrow Typefully's thread-composing model, whose docs confirm threads of up to 50 posts with per-post character limits enforced before scheduling: add a deterministic on-device thread splitter that turns the current draft (or selected range / saved X variant) into ordered thread posts, splitting only at paragraph -> sentence -> clause -> word boundaries with X-weighted counting (CJK = 2, URL = 23), a configurable limit (default 280, optional 25,000 long-form), an optional counted '1/7' numbering prefix, and per-post edit/merge/split/reorder plus copy-whole-thread. It lives in packages/core/src/studio/thread-split.ts behind a studio:thread-plan IPC channel and a Workshop ThreadComposerPanel, and only writes local plan state / clipboard text, never pushing, scheduling, or publishing, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: splitThreadPosts on markdown mixing paragraphs, sentences, inline code, fenced code blocks and URLs never breaks inside a fenced block, inline-code span, URL, or mid-word; every returned post's xWeightedLength is <= the configured limit (CJK=2, URL=23); and re-joining posts with the numbering prefix stripped reproduces the source text with no lost or duplicated characters.",
+        "Unit: numbering mode 'n/m' is included in each post's counted length and the denominator equals the post count; empty input yields zero posts, under-limit input yields exactly one post, and repeated runs on identical input are byte-identical; an unrepresentable input (single URL/word longer than the limit) returns a structured SINGLE_TOKEN_TOO_LONG error without throwing.",
+        "Unit/IPC: studio:thread-plan accepts either {draftId} or {markdown, limit, numbering} and returns ordered posts with per-post weighted counts and overflow flags, rejects malformed payloads (neither source, both sources, non-numeric limit, limit outside clamped bounds) with INVALID_PAYLOAD, mutates no draft or schedule state, and fires no push/publish call.",
+        "Playwright E2E: open a seeded long draft in Workshop, click zh thread composer's smart-split action, assert one post card per planned post with a remaining-character count <= 280; edit and drag-reorder two cards and confirm order persists; click copy-whole-thread and assert the clipboard equals the cards joined by blank lines; assert no draft-push IPC was invoked."
+      ],
+      "category": "social-scheduling",
+      "competitor_source": "Typefully",
+      "source_url": "https://support.typefully.com/en/articles/8717699-twitter-x-posting-limitations",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/ThreadComposerPanel.tsx (new panel: split controls, numbered post cards, inline edit, drag reorder, merge/split, copy thread)",
+        "apps/desktop/src/renderer-react/stores/thread-store.ts (thread plan state and studio:thread-plan IPC calls)",
+        "apps/desktop/src/shared/ipc-contract.ts + ipc-studio-types.ts and apps/desktop/src/main/studio-handlers-variants.ts (new studio:thread-plan channel with payload validation)",
+        "packages/core/src/studio/thread-split.ts + index.ts (X-weighted counter, boundary-aware splitter, numbering, deterministic plan output)",
+        "scripts/smoke-thread-composer-flow.mjs wired into the existing Electron E2E suite"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
