@@ -21,5 +21,6 @@ export * from "./code-highlight.ts";
 export * from "./code-card.ts";
 export * from "./cover.ts";
 export * from "./collage.ts";
+export * from "./mockup.ts";
 export * from "./newsletter.ts";
 export * from "./thread-split.ts";

@@ -11,6 +11,10 @@ import {
   renderCollageHtml,
   type Collage,
 } from "../../../../packages/core/src/studio/collage.ts";
+import {
+  renderMockupHtml,
+  type Mockup,
+} from "../../../../packages/core/src/studio/mockup.ts";
 import type { StudioTheme, TokenMap } from "../../../../packages/core/src/studio/tokens.ts";
 import type { CardCaptureFn } from "./studio.ts";
 
@@ -106,6 +110,21 @@ export async function captureCollage(
     index: 0,
     width: Math.round(collage.width),
     height: Math.round(collage.height),
+  });
+}
+
+// A screenshot mockup is one arbitrary-size page pinned to its canvas preset,
+// so it reuses the same native-pixel offscreen capture as the other cards.
+export async function captureMockup(
+  mockup: Mockup,
+  options: { theme: StudioTheme; tokens: TokenMap },
+  capture: CardCaptureFn,
+): Promise<string> {
+  const html = renderMockupHtml(mockup, options);
+  return capture(html, {
+    index: 0,
+    width: Math.round(mockup.width),
+    height: Math.round(mockup.height),
   });
 }
 

@@ -47,6 +47,7 @@ export * from "./ipc-studio-history-types.ts";
 export * from "./ipc-studio-code-card-types.ts";
 export * from "./ipc-studio-thread-types.ts";
 export * from "./ipc-studio-outline-types.ts";
+export * from "./ipc-studio-mockup-types.ts";
 
 export type StudioAction = "save" | "rewrite" | "undo" | "redo";
 

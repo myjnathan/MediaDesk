@@ -52,6 +52,8 @@ export type IpcChannel =
   | "studio:cover-save"
   | "studio:collage-render"
   | "studio:collage-save"
+  | "studio:mockup-render"
+  | "studio:mockup-save"
   | "studio:history-list"
   | "studio:history-preview"
   | "studio:history-snapshot"
@@ -153,6 +155,7 @@ export type IpcErrorCode =
   | "COVER_INVALID_OPTION"
   | "COVER_IMAGE_NOT_FOUND"
   | "COLLAGE_INVALID_OPTION"
+  | "MOCKUP_INVALID_OPTION"
   | "SINGLE_TOKEN_TOO_LONG";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
@@ -211,6 +214,7 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "COVER_INVALID_OPTION",
   "COVER_IMAGE_NOT_FOUND",
   "COLLAGE_INVALID_OPTION",
+  "MOCKUP_INVALID_OPTION",
   "SINGLE_TOKEN_TOO_LONG",
 ];
 
@@ -275,6 +279,8 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "studio:cover-save",
   "studio:collage-render",
   "studio:collage-save",
+  "studio:mockup-render",
+  "studio:mockup-save",
   "studio:history-list",
   "studio:history-preview",
   "studio:history-snapshot",

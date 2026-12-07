@@ -811,7 +811,8 @@
         "packages/core/src/media/media-library.ts integration for saving into folder 截图样机 with SHA-256 dedupe"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": ".verify-exp020-final.log (./scripts/verify.sh exit 0; 729 tests = 718 baseline + 11 new; React Electron E2E green incl. screenshot 截图样机 browser-frame X 链接卡 flow; contract 99 channels/57 codes; 0 files > 400/500 LOC)"
     }
   ]
 }

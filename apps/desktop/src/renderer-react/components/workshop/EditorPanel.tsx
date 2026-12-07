@@ -8,6 +8,7 @@ import { useQuoteCardStore } from "../../stores/quote-card-store.ts";
 import { useCodeCardStore } from "../../stores/code-card-store.ts";
 import { useCoverStore } from "../../stores/cover-store.ts";
 import { useCollageStore } from "../../stores/collage-store.ts";
+import { useMockupStore } from "../../stores/mockup-store.ts";
 import { useTitleScoreStore } from "../../stores/title-score-store.ts";
 import { useThreadStore } from "../../stores/thread-store.ts";
 import { useOutlineStore } from "../../stores/outline-store.ts";
@@ -115,6 +116,10 @@ export function EditorPanel() {
     useCollageStore.getState().openPanel();
   };
 
+  const openMockup = (): void => {
+    useMockupStore.getState().openPanel();
+  };
+
   const openThreadComposer = (): void => {
     const node = editorRef.current;
     const selection =
@@ -218,6 +223,14 @@ export function EditorPanel() {
             onClick={openCollage}
           >
             拼版
+          </button>
+          <button
+            id="btn-open-mockup"
+            type="button"
+            className="btn small"
+            onClick={openMockup}
+          >
+            样机
           </button>
           <button
             id="btn-version-history"

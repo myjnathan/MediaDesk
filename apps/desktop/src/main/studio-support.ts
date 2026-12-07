@@ -184,6 +184,7 @@ const STUDIO_ERROR_MESSAGES: Partial<Record<IpcErrorCode, string>> = {
   COVER_INVALID_OPTION: "Cover options are not valid",
   COVER_IMAGE_NOT_FOUND: "Cover base image was not found",
   COLLAGE_INVALID_OPTION: "Collage options are not valid",
+  MOCKUP_INVALID_OPTION: "Mockup options are not valid",
 };
 
 export class StudioRequestError extends Error {

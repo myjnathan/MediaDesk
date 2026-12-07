@@ -4,6 +4,7 @@
 import { runChannelVariantsFlow } from "./smoke-channel-variants-flow.mjs";
 import { runCodeCardFlow } from "./smoke-code-card-flow.mjs";
 import { runCollageFlow } from "./smoke-collage-flow.mjs";
+import { runMockupFlow } from "./smoke-mockup-flow.mjs";
 import { runCoverFlow } from "./smoke-cover-flow.mjs";
 import { runLayoutPresetsFlow } from "./smoke-layout-presets-flow.mjs";
 import { runLinksFlow } from "./smoke-links-flow.mjs";
@@ -31,9 +32,10 @@ export async function runWorkshopFlows({ page, app, problems, exportDir }) {
   const outline = await runOutlineFlow({ page, app, problems });
   const cover = await runCoverFlow({ page, app, problems });
   const collage = await runCollageFlow({ page, app, problems });
+  const mockup = await runMockupFlow({ page, app, problems });
   const newsletter = await runNewsletterFlow({ page, app, problems, exportDir });
   const links = await runLinksFlow({ page, app, problems });
   const goals = await runGoalsFlow({ page, app, problems });
   const history = await runHistoryFlow({ page, app, problems });
-  return { ...media, ...quote, ...code, ...thread, ...outline, ...cover, ...collage, ...newsletter, ...links, ...goals, ...history };
+  return { ...media, ...quote, ...code, ...thread, ...outline, ...cover, ...collage, ...mockup, ...newsletter, ...links, ...goals, ...history };
 }
