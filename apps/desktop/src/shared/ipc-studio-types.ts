@@ -41,6 +41,7 @@ export {
   QUOTE_CARD_PADDING_PRESETS,
   QUOTE_CARD_DEFAULT_PADDING,
 } from "../../../../packages/core/src/studio/quote-card.ts";
+export * from "./ipc-studio-cover-types.ts";
 
 export type StudioAction = "save" | "rewrite" | "undo" | "redo";
 

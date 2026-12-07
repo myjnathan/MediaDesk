@@ -56,6 +56,8 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   GOAL_INVALID_PAYLOAD: "Writing goal is not valid",
   NEWSLETTER_INVALID_INPUT: "Newsletter input is not valid",
   INVALID_PERFORMANCE_RECORD: "Performance record is not valid",
+  COVER_INVALID_OPTION: "Cover options are not valid",
+  COVER_IMAGE_NOT_FOUND: "Cover base image was not found",
 };
 
 export class MissingCookieError extends Error {

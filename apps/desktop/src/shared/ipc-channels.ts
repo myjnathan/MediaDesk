@@ -46,6 +46,8 @@ export type IpcChannel =
   | "studio:quote-card-save"
   | "studio:newsletter-preview"
   | "studio:newsletter-export"
+  | "studio:cover-render"
+  | "studio:cover-save"
   | "x:copy-compliant-tweet"
   | "x:open-composer"
   | "drafts:create"
@@ -137,7 +139,9 @@ export type IpcErrorCode =
   | "MEDIA_ASSET_MISSING"
   | "GOAL_INVALID_PAYLOAD"
   | "NEWSLETTER_INVALID_INPUT"
-  | "INVALID_PERFORMANCE_RECORD";
+  | "INVALID_PERFORMANCE_RECORD"
+  | "COVER_INVALID_OPTION"
+  | "COVER_IMAGE_NOT_FOUND";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -192,6 +196,8 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "GOAL_INVALID_PAYLOAD",
   "NEWSLETTER_INVALID_INPUT",
   "INVALID_PERFORMANCE_RECORD",
+  "COVER_INVALID_OPTION",
+  "COVER_IMAGE_NOT_FOUND",
 ];
 
 export interface IpcError {
@@ -249,6 +255,8 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "studio:quote-card-save",
   "studio:newsletter-preview",
   "studio:newsletter-export",
+  "studio:cover-render",
+  "studio:cover-save",
   "x:copy-compliant-tweet",
   "x:open-composer",
   "drafts:create",

@@ -1,3 +1,4 @@
+import { createCoverHandlers } from "./studio-handlers-cover.ts";
 import { createEditHandlers } from "./studio-handlers-edit.ts";
 import { createExportHandlers } from "./studio-handlers-export.ts";
 import { createNewsletterHandlers } from "./studio-handlers-newsletter.ts";
@@ -53,6 +54,7 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     ...createExportHandlers(context),
     ...createVariantHandlers(context),
     ...createQuoteCardHandlers(context),
+    ...createCoverHandlers(context),
     ...createNewsletterHandlers(context),
     ...createTitleScoreHandlers(),
   };

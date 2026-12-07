@@ -5,6 +5,7 @@ import { useMediaStore } from "../../stores/media-store.ts";
 import { useReviewStore } from "../../stores/review-store.ts";
 import { useLinksStore } from "../../stores/links-store.ts";
 import { useQuoteCardStore } from "../../stores/quote-card-store.ts";
+import { useCoverStore } from "../../stores/cover-store.ts";
 import { useTitleScoreStore } from "../../stores/title-score-store.ts";
 import { editorContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
@@ -81,6 +82,10 @@ export function EditorPanel() {
     useQuoteCardStore.getState().openFromSelection(text);
   };
 
+  const openCover = (): void => {
+    useCoverStore.getState().openPanel(editorTitle);
+  };
+
   const selectTitleSpan = (start: number, end: number): void => {
     const node = titleRef.current;
     if (!node) return;
@@ -133,6 +138,15 @@ export function EditorPanel() {
             onClick={openQuoteCard}
           >
             生成金句卡片
+          </button>
+          <button
+            id="btn-open-cover"
+            type="button"
+            className="btn small"
+            disabled={!selected}
+            onClick={openCover}
+          >
+            封面
           </button>
           <button
             id="btn-backlinks"

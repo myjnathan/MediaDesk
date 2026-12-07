@@ -101,7 +101,7 @@ import {
 } from "../apps/desktop/src/main/vault-bootstrap.ts";
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 85 documented channels", () => {
+test("IPC contract covers exactly the 87 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -150,6 +150,8 @@ test("IPC contract covers exactly the 85 documented channels", () => {
     "studio:quote-card-save",
     "studio:newsletter-preview",
     "studio:newsletter-export",
+    "studio:cover-render",
+    "studio:cover-save",
     "x:copy-compliant-tweet",
     "x:open-composer",
     "drafts:create",
@@ -190,7 +192,7 @@ test("IPC contract covers exactly the 85 documented channels", () => {
     "analytics:apply-bucket",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 85);
+  assert.equal(IPC_CHANNELS.length, 87);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -198,7 +200,7 @@ test("IPC contract covers exactly the 85 documented channels", () => {
   }
 });
 
-test("IPC error codes cover exactly the 52 documented codes", () => {
+test("IPC error codes cover exactly the 54 documented codes", () => {
   const expected = [
     "UNKNOWN_CHANNEL",
     "INVALID_PAYLOAD",
@@ -252,8 +254,10 @@ test("IPC error codes cover exactly the 52 documented codes", () => {
     "GOAL_INVALID_PAYLOAD",
     "NEWSLETTER_INVALID_INPUT",
     "INVALID_PERFORMANCE_RECORD",
+    "COVER_INVALID_OPTION",
+    "COVER_IMAGE_NOT_FOUND",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 52);
+  assert.equal(IPC_ERROR_CODES.length, 54);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });

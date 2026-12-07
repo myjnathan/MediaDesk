@@ -52,6 +52,8 @@ export const ERROR_TEXT: Partial<Record<IpcErrorCode, string>> = {
   MEDIA_ASSET_MISSING: "素材文件缺失，请重新导入。",
   GOAL_INVALID_PAYLOAD: "写作目标不合法，请输入有效数值与未来日期。",
   NEWSLETTER_INVALID_INPUT: "邮件通讯输入不合法，请检查主题与摘要长度。",
+  COVER_INVALID_OPTION: "封面参数不合法，请检查标题、焦点与遮罩强度。",
+  COVER_IMAGE_NOT_FOUND: "所选的封面底图已失效，请重新选择素材。",
 };
 
 export interface LlmPreset {

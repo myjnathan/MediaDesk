@@ -2,6 +2,7 @@
 // the Today-pane daily review. Keeping them in one entry point avoids growing
 // the main orchestrator past its file-size budget.
 import { runChannelVariantsFlow } from "./smoke-channel-variants-flow.mjs";
+import { runCoverFlow } from "./smoke-cover-flow.mjs";
 import { runLayoutPresetsFlow } from "./smoke-layout-presets-flow.mjs";
 import { runLinksFlow } from "./smoke-links-flow.mjs";
 import { runMediaLibraryFlow } from "./smoke-media-library-flow.mjs";
@@ -20,8 +21,9 @@ export async function runWorkshopFlows({ page, app, problems, exportDir }) {
   await runChannelVariantsFlow({ page, app, problems });
   const media = await runMediaLibraryFlow({ page, app, problems });
   const quote = await runQuoteCardFlow({ page, app, problems });
+  const cover = await runCoverFlow({ page, app, problems });
   const newsletter = await runNewsletterFlow({ page, app, problems, exportDir });
   const links = await runLinksFlow({ page, app, problems });
   const goals = await runGoalsFlow({ page, app, problems });
-  return { ...media, ...quote, ...newsletter, ...links, ...goals };
+  return { ...media, ...quote, ...cover, ...newsletter, ...links, ...goals };
 }

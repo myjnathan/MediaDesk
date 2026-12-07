@@ -1824,6 +1824,143 @@
   color: var(--text-muted);
 }
 
+/* WeChat cover composer (paired 2.35:1 + 1:1 covers) */
+
+.cover-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.cover-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.cover-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cover-control-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.cover-option-row {
+  display: flex;
+  gap: 6px;
+}
+
+.cover-stage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 12px;
+  background: var(--surface-subtle);
+  border-radius: var(--radius-card);
+}
+
+.cover-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.cover-preview-frame {
+  position: relative;
+  width: 240px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--studio-bg);
+}
+
+.cover-preview[data-ratio="hero"] .cover-preview-frame {
+  aspect-ratio: 1080 / 460;
+}
+
+.cover-preview[data-ratio="square"] .cover-preview-frame {
+  aspect-ratio: 1 / 1;
+}
+
+.cover-preview-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cover-preview-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.cover-preview-caption {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.cover-feed-mock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cover-feed-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 360px;
+  padding: 10px;
+  background: var(--surface-subtle);
+  border-radius: var(--radius-card);
+}
+
+.cover-feed-image {
+  display: block;
+  width: 96px;
+  height: 41px;
+  object-fit: cover;
+  border-radius: var(--radius-control);
+}
+
+.cover-feed-image--fallback {
+  background: linear-gradient(135deg, var(--studio-accent) 0%, var(--studio-fg) 100%);
+}
+
+.cover-feed-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cover-feed-title {
+  font-size: 13px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cover-feed-subtitle {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Title score (on-device headline grading) */
 
 .title-score-panel {

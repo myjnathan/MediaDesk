@@ -179,6 +179,8 @@ const STUDIO_ERROR_MESSAGES: Partial<Record<IpcErrorCode, string>> = {
   INVALID_VARIANT: "Channel variant is not valid",
   NEWSLETTER_INVALID_INPUT: "Newsletter input is not valid",
   MEDIA_ASSET_MISSING: "Image asset is missing",
+  COVER_INVALID_OPTION: "Cover options are not valid",
+  COVER_IMAGE_NOT_FOUND: "Cover base image was not found",
 };
 
 export class StudioRequestError extends Error {

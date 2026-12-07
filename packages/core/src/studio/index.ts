@@ -17,4 +17,5 @@ export * from "./edit-session.ts";
 export * from "./diff.ts";
 export * from "./channel-variants.ts";
 export * from "./quote-card.ts";
+export * from "./cover.ts";
 export * from "./newsletter.ts";

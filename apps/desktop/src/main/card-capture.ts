@@ -8,6 +8,12 @@ import type { CardCaptureFn } from "./studio.ts";
 
 export interface CapturedImage {
   toDataURL(): string;
+  getSize?(): { width: number; height: number };
+  resize?(options: {
+    width: number;
+    height: number;
+    quality?: "good" | "better" | "best";
+  }): CapturedImage;
 }
 
 export interface OffscreenWindow {
@@ -40,7 +46,17 @@ export function createElectronCardCapture(electron: ElectronCaptureModule): Card
     });
     try {
       await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-      const image = await window.webContents.capturePage();
+      let image = await window.webContents.capturePage();
+      // Retina display scale can inflate the captured bitmap; the caller asked
+      // for exact page pixels, so pin the image to those dimensions.
+      const size = typeof image.getSize === "function" ? image.getSize() : null;
+      if (
+        size &&
+        (size.width !== page.width || size.height !== page.height) &&
+        typeof image.resize === "function"
+      ) {
+        image = image.resize({ width: page.width, height: page.height, quality: "best" });
+      }
       return image.toDataURL();
     } finally {
       window.destroy();

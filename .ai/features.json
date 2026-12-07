@@ -653,7 +653,8 @@
         "packages/core/src/studio/cover.ts + studio/index.ts (paired ratio specs, focal-point crop math, CJK title fitting, deterministic HTML renderer, token-only colors)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 658 tests pass = 644 baseline + 14 new; build clean; React Electron E2E green incl. cover composer flow; 0 files > 400/500 LOC; contract 87 channels/54 codes)"
     }
   ]
 }
