@@ -12,6 +12,8 @@ const LONG_BODY = [
   "",
   "第三段：每条串推都会显示剩余字符数，编辑与拖动排序都会即时重算。",
   "",
+  "第四段：长文拆分先把正文看作段落、句子、子句与单词组成的树，再自顶向下贪心装填，绝不把一个受保护的片段或单词拦腰截断。",
+  "",
   "结束。",
 ].join("\n");
 const PUSH_CHANNELS = ["studio:push-drafts", "studio:push-drafts-batch"];

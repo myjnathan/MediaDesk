@@ -734,7 +734,8 @@
         "scripts/smoke-thread-composer-flow.mjs wired into the existing Electron E2E suite"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 697 tests pass = 681 baseline + 16 new; build clean; React Electron E2E green incl. thread composer flow; 0 files > 400/500 LOC; contract 94 channels/55 codes)"
     }
   ]
 }
