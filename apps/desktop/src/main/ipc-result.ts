@@ -54,6 +54,7 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   ASSET_IN_USE: "Image asset is still referenced by a draft",
   MEDIA_ASSET_MISSING: "Image asset is missing",
   GOAL_INVALID_PAYLOAD: "Writing goal is not valid",
+  NEWSLETTER_INVALID_INPUT: "Newsletter input is not valid",
 };
 
 export class MissingCookieError extends Error {

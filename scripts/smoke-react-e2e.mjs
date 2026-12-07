@@ -272,7 +272,7 @@ async function main() {
     }
     const zipFile = await waitForFile(exportDir, /-cards\.zip$/);
     if (!zipFile) problems.push(`ZIP export was not written under ${exportDir}`);
-    const workshopFlow = await runWorkshopFlows({ page, app, problems });
+    const workshopFlow = await runWorkshopFlows({ page, app, problems, exportDir });
 
     // --- Phase-2 creators: single + batch draft dispatch through the page drivers
     await runPhase2Flow({ page, problems });

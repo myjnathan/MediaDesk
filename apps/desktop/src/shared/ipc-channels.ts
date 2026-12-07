@@ -44,6 +44,8 @@ export type IpcChannel =
   | "studio:remove-variant"
   | "studio:quote-card-render"
   | "studio:quote-card-save"
+  | "studio:newsletter-preview"
+  | "studio:newsletter-export"
   | "x:copy-compliant-tweet"
   | "x:open-composer"
   | "drafts:create"
@@ -130,7 +132,8 @@ export type IpcErrorCode =
   | "INVALID_VARIANT"
   | "ASSET_IN_USE"
   | "MEDIA_ASSET_MISSING"
-  | "GOAL_INVALID_PAYLOAD";
+  | "GOAL_INVALID_PAYLOAD"
+  | "NEWSLETTER_INVALID_INPUT";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -183,6 +186,7 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "ASSET_IN_USE",
   "MEDIA_ASSET_MISSING",
   "GOAL_INVALID_PAYLOAD",
+  "NEWSLETTER_INVALID_INPUT",
 ];
 
 export interface IpcError {
@@ -238,6 +242,8 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "studio:remove-variant",
   "studio:quote-card-render",
   "studio:quote-card-save",
+  "studio:newsletter-preview",
+  "studio:newsletter-export",
   "x:copy-compliant-tweet",
   "x:open-composer",
   "drafts:create",

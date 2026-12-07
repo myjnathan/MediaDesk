@@ -601,7 +601,8 @@
         "apps/desktop/src/renderer-react/styles/panes.css (design-token preview frame and states, no nested cards)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 633 tests pass = 626 baseline + 7 new; build clean; React Electron E2E green incl. newsletter flow; 0 files > 400/500 LOC; contract 82 channels/51 codes)"
     }
   ]
 }

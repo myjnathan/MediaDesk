@@ -361,3 +361,29 @@ export interface StudioQuoteCardSaveResponse {
   asset: MediaAssetView;
   deduped: boolean;
 }
+
+export interface StudioNewsletterPreviewRequest {
+  draftId?: string;
+  markdown?: string;
+  title?: string;
+  subject: string;
+  preheader?: string;
+  theme: StudioTheme;
+}
+
+export interface StudioNewsletterPreviewResponse {
+  subject: string;
+  preheader: string;
+  theme: StudioTheme;
+  heading: string;
+  blocks: MarkdownBlock[];
+  html: string;
+  text: string;
+  cidIds: string[];
+}
+
+export type StudioNewsletterExportRequest = StudioNewsletterPreviewRequest;
+
+export type StudioNewsletterExportResponse =
+  | { cancelled: false; directory: string; files: string[] }
+  | { cancelled: true };

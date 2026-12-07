@@ -12,6 +12,8 @@ import { guardrailTone } from "../../domain/studio.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { ChannelVariantsSection } from "./ChannelVariantsSection.tsx";
 import { WechatLayoutSection } from "./WechatLayoutSection.tsx";
+import { NewsletterPanel } from "./NewsletterPanel.tsx";
+import { useNewsletterStore } from "../../stores/newsletter-store.ts";
 
 const PLATFORM_OPTIONS: DraftTargetPlatform[] = [
   "wechat-mp",
@@ -42,6 +44,7 @@ export function StudioPanel() {
   const copyCompliantTweet = useStudioStore((state) => state.copyCompliantTweet);
   const batchEntry = useWorkspaceStore((state) => state.statuses["push-batch-status"]);
   const variantValidation = useVariantStore((state) => state.validation);
+  const openNewsletter = useNewsletterStore((state) => state.openPanel);
 
   const [guardrailPlatform, setGuardrailPlatform] = useState<DraftTargetPlatform>("wechat-mp");
   const [pushPlatform, setPushPlatform] = useState<DraftTargetPlatform>("wechat-mp");
@@ -101,6 +104,14 @@ export function StudioPanel() {
         >
           打开导出目录
         </button>
+        <button
+          id="btn-newsletter"
+          type="button"
+          className="btn"
+          onClick={openNewsletter}
+        >
+          邮件通讯
+        </button>
       </div>
       <StatusLine id="card-status" />
       <StatusLine id="export-status" />
@@ -120,6 +131,8 @@ export function StudioPanel() {
       </div>
 
       <WechatLayoutSection />
+
+      <NewsletterPanel />
 
       <div className="studio-subhead">
         <h4>合规预检</h4>

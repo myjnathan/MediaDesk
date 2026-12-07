@@ -5,13 +5,14 @@ import { runChannelVariantsFlow } from "./smoke-channel-variants-flow.mjs";
 import { runLayoutPresetsFlow } from "./smoke-layout-presets-flow.mjs";
 import { runLinksFlow } from "./smoke-links-flow.mjs";
 import { runMediaLibraryFlow } from "./smoke-media-library-flow.mjs";
+import { runNewsletterFlow } from "./smoke-newsletter-flow.mjs";
 import { runQuoteCardFlow } from "./smoke-quote-card-flow.mjs";
 import { runReviewFlow } from "./smoke-review-flow.mjs";
 import { runGoalsFlow } from "./smoke-goals-flow.mjs";
 import { runStyleCheckFlow } from "./smoke-style-check-flow.mjs";
 import { runTitleScoreFlow } from "./smoke-title-score-flow.mjs";
 
-export async function runWorkshopFlows({ page, app, problems }) {
+export async function runWorkshopFlows({ page, app, problems, exportDir }) {
   await runLayoutPresetsFlow({ page, app, problems });
   await runStyleCheckFlow({ page, app, problems });
   await runTitleScoreFlow({ page, app, problems });
@@ -19,7 +20,8 @@ export async function runWorkshopFlows({ page, app, problems }) {
   await runChannelVariantsFlow({ page, app, problems });
   const media = await runMediaLibraryFlow({ page, app, problems });
   const quote = await runQuoteCardFlow({ page, app, problems });
+  const newsletter = await runNewsletterFlow({ page, app, problems, exportDir });
   const links = await runLinksFlow({ page, app, problems });
   const goals = await runGoalsFlow({ page, app, problems });
-  return { ...media, ...quote, ...links, ...goals };
+  return { ...media, ...quote, ...newsletter, ...links, ...goals };
 }

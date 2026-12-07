@@ -51,6 +51,7 @@ export const ERROR_TEXT: Partial<Record<IpcErrorCode, string>> = {
   ASSET_IN_USE: "该素材仍被草稿引用，请先移除引用再删除。",
   MEDIA_ASSET_MISSING: "素材文件缺失，请重新导入。",
   GOAL_INVALID_PAYLOAD: "写作目标不合法，请输入有效数值与未来日期。",
+  NEWSLETTER_INVALID_INPUT: "邮件通讯输入不合法，请检查主题与摘要长度。",
 };
 
 export interface LlmPreset {

@@ -1,5 +1,6 @@
 import { createEditHandlers } from "./studio-handlers-edit.ts";
 import { createExportHandlers } from "./studio-handlers-export.ts";
+import { createNewsletterHandlers } from "./studio-handlers-newsletter.ts";
 import { createPushHandlers } from "./studio-handlers-push.ts";
 import { createQuoteCardHandlers } from "./studio-handlers-quote-card.ts";
 import { createTitleScoreHandlers } from "./studio-handlers-title.ts";
@@ -52,6 +53,7 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     ...createExportHandlers(context),
     ...createVariantHandlers(context),
     ...createQuoteCardHandlers(context),
+    ...createNewsletterHandlers(context),
     ...createTitleScoreHandlers(),
   };
 }

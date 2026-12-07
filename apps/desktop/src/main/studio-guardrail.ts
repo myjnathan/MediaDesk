@@ -14,7 +14,7 @@ import {
   parseCardPages,
 } from "./studio-support.ts";
 
-interface DraftSource {
+export interface DraftSource {
   markdown: string;
   title?: string;
 }
