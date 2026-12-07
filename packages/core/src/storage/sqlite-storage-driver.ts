@@ -59,6 +59,14 @@ function asNumber(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
+function migrationReadError(target: string, error: unknown): StorageError {
+  const reason = error instanceof Error ? error.message : String(error);
+  return new StorageError(
+    "migration_read_failed",
+    `unable to read legacy snapshot ${target}: ${reason}`,
+  );
+}
+
 /**
  * Key/value storage backed by Node 24's built-in node:sqlite (DatabaseSync).
  * The first open of a data directory migrates any legacy JSON snapshots written
@@ -154,7 +162,12 @@ export class SqliteStorageDriver implements SearchableStorageDriver {
       LIMIT ?
     `);
 
-    this.#migrateLegacySnapshots();
+    try {
+      this.#migrateLegacySnapshots();
+    } catch (error) {
+      this.#db.close();
+      throw error;
+    }
   }
 
   get dbPath(): string {
@@ -284,39 +297,25 @@ export class SqliteStorageDriver implements SearchableStorageDriver {
   #migrateLegacySnapshots(): void {
     this.#assertOpen();
     if (this.#selectValue.get(MIGRATION_MARKER) !== undefined) return;
-    const legacy: Array<{ key: string; raw: string }> = [];
-    if (this.#migrateLegacy) this.#scan(this.#rootDir, legacy);
+    if (!this.#migrateLegacy) return;
     this.#transaction(() => {
-      for (const entry of legacy) {
-        const result = this.#insertIgnore.run(
-          entry.key,
-          entry.raw,
-          new Date().toISOString(),
-        );
-        if (Number(result.changes) > 0) {
-          const parsed = parseJson(entry.raw);
-          this.#reindex(
-            entry.key,
-            extractDocuments(parsed === undefined ? entry.raw : parsed),
-          );
-        }
-      }
+      this.#scan(this.#rootDir);
       this.#upsertValue.run(MIGRATION_MARKER, "1", new Date().toISOString());
     });
   }
 
-  #scan(dir: string, out: Array<{ key: string; raw: string }>): void {
+  #scan(dir: string): void {
     let entries: Dirent[];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
+    } catch (error) {
+      throw migrationReadError(path.relative(this.#rootDir, dir) || ".", error);
     }
     for (const entry of entries) {
       if (entry.name.startsWith(".")) continue;
       const absolute = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        this.#scan(absolute, out);
+        this.#scan(absolute);
         continue;
       }
       if (!entry.isFile()) continue;
@@ -324,10 +323,16 @@ export class SqliteStorageDriver implements SearchableStorageDriver {
       if (entry.name.endsWith(".tmp")) continue;
       const relative = path.relative(this.#rootDir, absolute).split(path.sep).join("/");
       if (relative.startsWith("..")) continue;
+      let raw: string;
       try {
-        out.push({ key: relative, raw: fs.readFileSync(absolute, "utf8") });
-      } catch {
-        continue;
+        raw = fs.readFileSync(absolute, "utf8");
+      } catch (error) {
+        throw migrationReadError(relative, error);
+      }
+      const result = this.#insertIgnore.run(relative, raw, new Date().toISOString());
+      if (Number(result.changes) > 0) {
+        const parsed = parseJson(raw);
+        this.#reindex(relative, extractDocuments(parsed === undefined ? raw : parsed));
       }
     }
   }

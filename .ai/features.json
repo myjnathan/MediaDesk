@@ -184,7 +184,7 @@
         "FTS query over 1000+ drafts returns < 50ms in packaged desktop run"
       ],
       "passes": true,
-      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 455 tests pass = 450 baseline + 5 sqlite; build clean; node:sqlite DatabaseSync driver with one-shot legacy JSON migration preserving encrypted vault records + drafts, FTS5 trigram search over drafts & chat history (CJK/English + short-query LIKE fallback); Electron-runtime smoke migrates 1200 legacy drafts and queries FTS < 50ms, and the launched Electron app migrates a seeded legacy draft into SQLite and indexes it; zero native npm sqlite dependencies; 0 files > 400/500 LOC) @ 2026-12-07"
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 457 tests pass = 450 baseline + 5 sqlite + 2 remediation; build clean; node:sqlite DatabaseSync driver with one-shot legacy JSON migration preserving encrypted vault records + drafts, FTS5 trigram search over drafts & chat history (CJK/English + short-query LIKE fallback); Electron-runtime smoke migrates 1200 legacy drafts and queries FTS < 50ms, and the launched Electron app migrates a seeded legacy draft into SQLite and indexes it; zero native npm sqlite dependencies; migration read failures now throw StorageError migration_read_failed inside the transaction (rollback, no MIGRATION_MARKER) and migrateLegacy:false no longer seals the marker; 0 files > 400/500 LOC) @ 2026-12-07"
     },
     {
       "id": "REL-001",

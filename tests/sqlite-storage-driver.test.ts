@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test, { type TestContext } from "node:test";
 import {
   FileStorageDriver,
@@ -103,6 +104,91 @@ test("first open migrates legacy encrypted vault and draft JSON, then runs only 
   const again = new SqliteStorageDriver({ rootDir: root });
   assert.deepEqual(await again.readJson("runtime/drafts.json"), legacyDrafts);
   again.close();
+});
+
+test("unreadable legacy snapshot fails loudly, rolls back, and a later open migrates cleanly", async (t) => {
+  const isRoot =
+    typeof process.getuid === "function" && process.getuid() === 0;
+  if (process.platform === "win32" || isRoot) {
+    t.skip("chmod 0o000 does not deny access on Windows or as root");
+    return;
+  }
+
+  const root = await tempRoot(t);
+  const legacy = new FileStorageDriver({ rootDir: root });
+  const drafts: Draft[] = [
+    { id: "draft_visible", title: "可见草稿", markdown: "root-visible-body" },
+  ];
+  await legacy.writeJson("runtime/drafts.json", drafts);
+
+  const locked = path.join(root, "locked");
+  await fs.mkdir(locked, { recursive: true });
+  await fs.writeFile(
+    path.join(locked, "hidden.json"),
+    JSON.stringify({ id: "locked_doc", title: "隐藏草稿", markdown: "locked-body" }),
+  );
+  await fs.chmod(locked, 0o000);
+  t.after(async () => {
+    await fs.chmod(locked, 0o755).catch(() => undefined);
+  });
+
+  const failsLoudly = (error: unknown): boolean =>
+    error instanceof StorageError && error.code === "migration_read_failed";
+  assert.throws(() => new SqliteStorageDriver({ rootDir: root }), failsLoudly);
+
+  // The marker was never written, so a second attempt retries (and still fails).
+  assert.throws(() => new SqliteStorageDriver({ rootDir: root }), failsLoudly);
+
+  const raw = new DatabaseSync(path.join(root, "mediadesk.db"));
+  try {
+    const row = raw.prepare("SELECT COUNT(*) AS total FROM storage").get() as {
+      total: number;
+    };
+    assert.equal(
+      Number(row.total),
+      0,
+      "partial migration rows must be rolled back and MIGRATION_MARKER absent",
+    );
+  } finally {
+    raw.close();
+  }
+
+  // Restoring permissions lets a fresh open migrate every legacy record.
+  await fs.chmod(locked, 0o755);
+  const driver = new SqliteStorageDriver({ rootDir: root });
+  assert.deepEqual(await driver.readJson("runtime/drafts.json"), drafts);
+  assert.deepEqual(await driver.readJson("locked/hidden.json"), {
+    id: "locked_doc",
+    title: "隐藏草稿",
+    markdown: "locked-body",
+  });
+  assert.ok(
+    (await driver.search("root-visible-body")).some((hit) => hit.docId === "draft_visible"),
+  );
+  driver.close();
+});
+
+test("migrateLegacy: false leaves legacy data unmigrated and unsealed for a later open", async (t) => {
+  const root = await tempRoot(t);
+  const legacy = new FileStorageDriver({ rootDir: root });
+  const drafts: Draft[] = [
+    { id: "draft_deferred", title: "延迟迁移", markdown: "deferred-body-token" },
+  ];
+  await legacy.writeJson("runtime/drafts.json", drafts);
+
+  const skipped = new SqliteStorageDriver({ rootDir: root, migrateLegacy: false });
+  assert.equal(await skipped.readJson("runtime/drafts.json"), null);
+  assert.deepEqual(await skipped.search("deferred-body-token"), []);
+  skipped.close();
+
+  const migrated = new SqliteStorageDriver({ rootDir: root });
+  assert.deepEqual(await migrated.readJson("runtime/drafts.json"), drafts);
+  assert.ok(
+    (await migrated.search("deferred-body-token")).some(
+      (hit) => hit.docId === "draft_deferred",
+    ),
+  );
+  migrated.close();
 });
 
 test("FTS indexes drafts and chat history for CJK, English, scoped and short queries", async (t) => {
