@@ -188,3 +188,12 @@
 - Duration: 896s
 - Tests: 0
 - Summary: After scheduling a week of posts, creators cannot see how their XHS/Douyin/X/WeChat-MP profile will look to followers, so clashing or repetitive covers only surface after publishing; Later's Visual Planner promises "See your profile the way your followers will" and a drag-and-drop reorder of upcoming scheduled posts. Add a deterministic 主页预览 panel in Schedule that renders a platform's upcoming scheduled items in that platform's real profile layout (XHS 3-column 3:4 grid, X 3-column media grid, Douyin 2-column grid, WeChat MP history list with 2.35:1 covers), resolving each tile's cover from an explicit 素材库 override, else the first asset:// image in the draft markdown, else a token-styled title card. Dragging a tile swaps only the plannedAt values among scheduled items (slot times stay occupied, content moves), and a cover picker persists overrides through StorageDriver; everything stays local, rewrites only local schedule/plan state, and never pushes or publishes, so Draft-First is preserved.
+
+## EXP-022 — Add WeChat interactive SVG blocks: slide gallery, click-to-reveal, tap popup
+- Date: 2026-12-07T12:00:22+00:00
+- Category: cn-creator
+- Competitor: 135编辑器 (135editor) (https://www.135editor.com/)
+- Commit: `11837be`
+- Duration: 1417s
+- Tests: 0
+- Summary: WeChat creators expect the "SVG动效" that 135编辑器 sells ("滑动、弹窗、点击展开等炫酷交互效果"), but MediaDesk's WeChat export (compileWechatHtml) emits only static inline styles, so articles feel flat next to competitors'. Add a local 互动组件 composer in the Workshop WeChat panel: creators assemble deterministic interactive blocks — a 2–9 image 滑动图集 (scroll-snap strip with captions and dots drawn from the EXP-006 素材库), a 点击展开 reveal (headline bar plus hidden body), and a 点击弹窗 note card — generated as script-free inline SVG/SMIL and scroll-snap HTML whose colors resolve only from StudioTheme tokens and whose text/attributes are escaped. Blocks are persisted per draft through StorageDriver and appended by compileWechatHtml (new packages/core/src/studio/wechat-interactive.ts behind a studio:wechat-interactive IPC), so copying/pasting into WeChat keeps working while Draft-First is preserved — no push, publish, network, or LLM call.
