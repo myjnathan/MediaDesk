@@ -26,3 +26,12 @@
 - Duration: 1032s
 - Tests: 0
 - Summary: Creators polishing a draft before WeChat/XHS export have no editorial feedback beyond the compliance guardrail, which only blocks sensitive words and length violations. Borrow iA Writer's on-device Style Check: add a deterministic runStyleCheck engine in packages/core/src/studio/style-check.ts that flags clichés ("随着…的发展", "众所周知"), filler ("其实", "基本上", "在一定程度上"), redundant collocations ("再次重申", "提前预告"), over-long sentences, and repeated sentence openers, returning exact markdown source offsets plus text stats (characters, sentences, average length, long-sentence ratio) with no LLM or network calls. It surfaces as a "文风检查" panel beside the Workshop editor: clicking a finding selects the exact span in the draft textarea, and the check can be re-run on demand while compliance guardrail and Draft-First push remain untouched.
+
+## EXP-004 — Add Daily Review to resurface saved draft passages with spaced repetition
+- Date: 2026-12-07T06:12:33+00:00
+- Category: visual-automation
+- Competitor: Readwise (https://readwise.io/)
+- Commit: `57dd44d`
+- Duration: 666s
+- Tests: 0
+- Summary: Creators accumulate dozens of drafts, so their strongest paragraphs get buried and are rarely reused. Borrow Readwise's Daily Review: let a creator save any selected passage from the Workshop editor as a review highlight, then surface a small, deterministic spaced-repetition queue (up to 10 due passages, no LLM or network) in the Today pane with 保留 / 已掌握 / 丢开 actions, plus 接着写 which seeds a Draft-First local draft for repurposing. It lives in a new packages/core/src/review domain (SM-2-lite scheduler + storage-backed store) and the TodayPane/EditorPanel, persists to the existing local storage driver, and never pushes or publishes to any platform.
