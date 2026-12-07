@@ -89,3 +89,12 @@
 - Duration: 688s
 - Tests: 0
 - Summary: 公众号 creators live and die by 打开率, yet MediaDesk only checks body prose (文风检查, EXP-003) and per-platform copy length (平台版本, EXP-005); the draft title itself gets no quality feedback, while 壹伴's "AI标题评分" sets the expectation of a score plus concrete rewrite advice. Add a deterministic, on-device 标题评分 engine in packages/core/src/studio/title-score.ts that scores a title 0–100 across CJK-aware length, presence of concrete numbers, curiosity/question hooks, keyword front-loading, punctuation abuse, and 标题党/诱导性词, returning a dimension breakdown plus ordered, actionable rewrite hints (e.g. 加入具体数字, 缩短到 20 字内, 去掉诱导词) with exact source spans for any flagged phrase. It surfaces as a live 标题评分 panel beside the Workshop editor that re-scores as the title changes, with every color resolved from design-tokens and no LLM or network calls; it only reads and optionally edits local draft title text, so Draft-First push stays untouched.
+
+## EXP-011 — Add on-device daily writing goals with deadline pacing and streaks
+- Date: 2026-12-07T08:38:09+00:00
+- Category: editorial-pkm
+- Competitor: Ulysses (https://ulysses.app/)
+- Commit: `3cc0e44`
+- Duration: 1833s
+- Tests: 0
+- Summary: Creators draft in MediaDesk for hours but have no sense of daily output or whether a piece will land before its deadline, while Ulysses users lean on "Set deadlines & daily goals and monitor your writing behavior." Add a fully local 写作目标 engine that counts CJK-aware words (each CJK character = 1, each Latin word = 1), records the positive word delta of every draft save into a per-day activity log, and computes today's progress toward a user-set daily target, the current writing streak, and per-draft deadline pace (days left and required words/day). It surfaces as a 写作目标 section in Today (progress bar, daily target editor, streak badge, deadline list) and a compact pace line for the open draft in the Workshop editor; it reads and writes only local draft metadata and goal records through the existing StorageDriver, with no LLM, network, schedule, push, or publish calls.
