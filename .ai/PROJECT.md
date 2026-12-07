@@ -1,7 +1,7 @@
 # North Star & Architecture Constitution — MediaDesk (creatorhub-desktop)
 
 - Date: 2026-12-06
-- Primary Stack: TypeScript (Node 24 erasable syntax) + Electron (`apps/desktop`) + `electron-vite` + React 19 + Zustand (Route A) + `packages/{core,server,dsh-plugin}` + `apps/mobile-ios`
+- Primary Stack: TypeScript (Node 24 erasable syntax) + Electron (`apps/desktop`) + `electron-vite` + React 19 + Zustand (Route A) + Pi Agent SDK (`@mariozechner/pi-agent-core` + `@mariozechner/pi-ai`) + `packages/{core,server,dsh-plugin}` + `apps/mobile-ios`
 - Versioning Rule: 保持 `0.1.1xx` 直至创作者核心链路在真机实测完全可用后，方可升入 `0.2.0`
 - Status: approved (2026-12-06 Nathan 确认「按 Harness 持续进行」；Workers 只读此文件)
 - Change Policy: **Coding Workers 只读此文件。** 只有人类明确调整产品或技术边界时才修订。
@@ -28,6 +28,7 @@
 ## 3. Verified OSS Benchmarks (Adopt-First Registry)
 | Domain | Reference Repo (License) | Adopted Patterns / Files |
 | :--- | :--- | :--- |
+| 内嵌 Agent 底座与多模型统一层（BYOK 多提供商 + 工具循环 + 会话管理） | `badlogic/pi-mono` (`@mariozechner/pi-agent-core`, `@mariozechner/pi-ai`, MIT) | `Agent`, `AgentTool` (TypeBox), `completeSimple` / `streamSimple`, unified OpenAI / Anthropic / Google / DeepSeek / Ollama transport |
 | 桌面工程骨架 / Keychain 3s 熔断 / 四合一 MCP 粘贴 / Mobile QR 配对 / DSH 自动发现 | `stablyai/orca` (MIT) | `src/shared/bot-tool-paste.ts`, `src/main/macos-keychain/generic-password.ts`, `src/main/server/serve-pairing-output.ts`, `src/main/dsh/dsh-acp-launch-spec.ts`, `electron-vite` + React + `oxlint`/`knip` |
 | UI 风格与工艺底线（macOS 桌面 & iPhone PWA） | `komako-workshop/stringers` (Open Source) | `skills/stringers/references/{design,craft-floor,mobile-stacks}.md`（禁嵌套卡片、单一视觉令牌源、矢量图标一致性、CJK 字距/行高、iOS Safe Area） |
 | 微信公众号同步 & 多平台驱动 | `wechatsync/Wechatsync` (MIT) | `v2` `weixin.ts`、`sspai.ts`、`woshipm.ts` |
