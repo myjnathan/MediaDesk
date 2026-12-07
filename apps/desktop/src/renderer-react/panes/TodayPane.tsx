@@ -1,6 +1,8 @@
+import { useEffect } from "react";
 import { useWorkspaceStore } from "../stores/workspace-store.ts";
 import { useWorkshopStore } from "../stores/workshop-store.ts";
 import { useAccountsStore } from "../stores/accounts-store.ts";
+import { useReviewStore } from "../stores/review-store.ts";
 import {
   activeSubagentCount,
   billingText,
@@ -30,6 +32,15 @@ export function TodayPane() {
   const setStyleDraft = useWorkshopStore((state) => state.setStyleDraft);
   const saveStyle = useWorkshopStore((state) => state.saveStyle);
   const cancelSubagent = useWorkshopStore((state) => state.cancelSubagent);
+  const reviewDaily = useReviewStore((state) => state.daily);
+  const reviewLoading = useReviewStore((state) => state.loading);
+  const loadDaily = useReviewStore((state) => state.loadDaily);
+  const gradeReview = useReviewStore((state) => state.grade);
+  const repurposeReview = useReviewStore((state) => state.repurpose);
+
+  useEffect(() => {
+    void loadDaily();
+  }, [loadDaily]);
 
   const styleContent = styleDraft ?? style.content;
   const summary = briefingText ?? today?.latestBriefing?.summary ?? "";
@@ -67,6 +78,69 @@ export function TodayPane() {
             {summary || "还没有简报，点击上方按钮通过 BYOK 模型生成。"}
           </p>
         </div>
+      </section>
+
+      <section className="pane-section" id="today-review">
+        <div className="section-head">
+          <div>
+            <h3>今日回顾</h3>
+            <p className="section-hint">每天最多 10 条到期段落，间隔重复帮你重拾好素材。</p>
+          </div>
+          <span id="review-count" className="badge" data-tone="brand">
+            {`${reviewDaily.length} 条`}
+          </span>
+        </div>
+        {reviewDaily.length === 0 ? (
+          <p id="review-empty" className="empty-line">
+            {reviewLoading
+              ? "正在加载今日回顾…"
+              : "今天没有到期的回顾素材。在工坊选中段落点击「存为回顾素材」。"}
+          </p>
+        ) : (
+          <ul id="review-queue" className="review-queue">
+            {reviewDaily.map((passage) => (
+              <li key={passage.id} className="review-item" data-review-id={passage.id}>
+                <p className="review-text">{passage.text}</p>
+                <p className="review-source">{`来源：${passage.draftTitle || "未命名草稿"}`}</p>
+                <div className="review-actions">
+                  <button
+                    type="button"
+                    className="btn small primary review-action"
+                    data-action="keep"
+                    onClick={() => void gradeReview(passage.id, "keep")}
+                  >
+                    保留
+                  </button>
+                  <button
+                    type="button"
+                    className="btn small review-action"
+                    data-action="master"
+                    onClick={() => void gradeReview(passage.id, "master")}
+                  >
+                    已掌握
+                  </button>
+                  <button
+                    type="button"
+                    className="btn small review-action"
+                    data-action="discard"
+                    onClick={() => void gradeReview(passage.id, "discard")}
+                  >
+                    丢开
+                  </button>
+                  <button
+                    type="button"
+                    className="btn small ghost review-action"
+                    data-action="repurpose"
+                    onClick={() => void repurposeReview(passage)}
+                  >
+                    接着写
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <StatusLine id="review-status" />
       </section>
 
       <section className="pane-section">

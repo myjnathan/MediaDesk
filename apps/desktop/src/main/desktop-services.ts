@@ -26,6 +26,7 @@ import {
 import { resolveDataDir } from "../../../../packages/core/src/storage/storage-driver.ts";
 import { SqliteStorageDriver } from "../../../../packages/core/src/storage/sqlite-storage-driver.ts";
 import { McpClientManager } from "../../../../packages/core/src/mcp-client/manager.ts";
+import { ReviewStore } from "../../../../packages/core/src/review/index.ts";
 import { MCP_SERVERS_FILE, protectConfigSecrets } from "../../../../packages/core/src/mcp-client/config.ts";
 import { MediaDeskRuntime } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
 import type { DraftRecord } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
@@ -328,6 +329,7 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
   });
   dependencies.scheduleStore = schedule.store;
   dependencies.scheduleQueue = schedule.queue;
+  dependencies.reviewStore = new ReviewStore({ storage, now });
 
   const services: DesktopServices = { ...dependencies, storage, mcp, runtime, schedule };
   if (options.captureCardHtml) services.captureCardHtml = options.captureCardHtml;

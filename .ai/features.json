@@ -378,7 +378,8 @@
         "packages/core/src/review/{types,scheduler,review-store}.ts + index.ts (deterministic spaced-repetition domain and persistence)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "2026-12-07 ./scripts/verify.sh (8/8 gates, 570 unit tests, Electron E2E incl. daily-review flow); scheduler/capture/queue/push-free checks in tests/review-daily.test.ts"
     }
   ]
 }

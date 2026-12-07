@@ -5,6 +5,7 @@ import { createCompanionHandlers } from "./handlers-companion.ts";
 import { createLlmHandlers } from "./handlers-llm.ts";
 import { createMcpHandlers } from "./handlers-mcp.ts";
 import { createPlatformHandlers } from "./handlers-platforms.ts";
+import { createReviewHandlers } from "./handlers-review.ts";
 import { createScheduleHandlers } from "./handlers-schedule.ts";
 import { createWorkspaceHandlers } from "./handlers-workspace.ts";
 import { fail } from "./ipc-result.ts";
@@ -44,6 +45,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     ...createBillingHandlers(deps),
     ...createWorkspaceHandlers(deps),
     ...createMcpHandlers(deps),
+    ...createReviewHandlers(deps),
     ...createCompanionHandlers(deps),
 
     "studio:edit": studioHandlers?.["studio:edit"] ?? unavailable,

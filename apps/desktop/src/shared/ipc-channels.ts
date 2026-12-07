@@ -49,6 +49,9 @@ export type IpcChannel =
   | "schedule:queue-state"
   | "schedule:queue-save"
   | "schedule:queue-next-slot"
+  | "review:daily"
+  | "review:save-passage"
+  | "review:grade"
   | "companion:status"
   | "companion:configure"
   | "companion:pairing-offer"
@@ -99,7 +102,8 @@ export type IpcErrorCode =
   | "COMPANION_BIND_FAILED"
   | "COMPANION_NOT_RUNNING"
   | "COMPANION_DEVICE_NOT_FOUND"
-  | "INVALID_LAYOUT_SETTINGS";
+  | "INVALID_LAYOUT_SETTINGS"
+  | "REVIEW_NOT_FOUND";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -146,6 +150,7 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "COMPANION_NOT_RUNNING",
   "COMPANION_DEVICE_NOT_FOUND",
   "INVALID_LAYOUT_SETTINGS",
+  "REVIEW_NOT_FOUND",
 ];
 
 export interface IpcError {
@@ -206,6 +211,9 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "schedule:queue-state",
   "schedule:queue-save",
   "schedule:queue-next-slot",
+  "review:daily",
+  "review:save-passage",
+  "review:grade",
   "companion:status",
   "companion:configure",
   "companion:pairing-offer",

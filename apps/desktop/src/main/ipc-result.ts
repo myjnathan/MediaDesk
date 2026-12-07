@@ -48,6 +48,7 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   COMPANION_NOT_RUNNING: "Companion server is not running",
   COMPANION_DEVICE_NOT_FOUND: "Companion device not found",
   INVALID_LAYOUT_SETTINGS: "Invalid layout settings",
+  REVIEW_NOT_FOUND: "Review passage not found",
 };
 
 export class MissingCookieError extends Error {

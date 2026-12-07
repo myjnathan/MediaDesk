@@ -13,6 +13,7 @@ import { AccountsPane } from "./panes/AccountsPane.tsx";
 import { useWorkspaceStore } from "./stores/workspace-store.ts";
 import { useAccountsStore } from "./stores/accounts-store.ts";
 import { useScheduleStore } from "./stores/schedule-store.ts";
+import { useReviewStore } from "./stores/review-store.ts";
 
 function Pane({ id }: { id: TabId }) {
   if (id === "today") return <TodayPane />;
@@ -34,6 +35,7 @@ export function App() {
     const schedule = useScheduleStore.getState();
     void schedule.loadSchedule();
     schedule.startPolling();
+    void useReviewStore.getState().loadDaily();
     const onBeforeUnload = () => {
       useWorkspaceStore.getState().stopPolling();
       useAccountsStore.getState().stopSessionPolling();
@@ -50,6 +52,7 @@ export function App() {
 
   useEffect(() => {
     if (activeTab === "schedule") void useScheduleStore.getState().loadSchedule();
+    if (activeTab === "today") void useReviewStore.getState().loadDaily();
     if (activeTab === "accounts") useAccountsStore.getState().startSessionPolling();
     else useAccountsStore.getState().stopSessionPolling();
   }, [activeTab]);

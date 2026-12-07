@@ -1396,3 +1396,44 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Daily Review (Readwise-style spaced repetition) */
+
+.review-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--brand-blue);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+
+.review-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+}
+
+.review-source {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

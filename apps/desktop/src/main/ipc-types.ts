@@ -14,6 +14,7 @@ import type { MediaUploader } from "../../../../packages/core/src/studio/media-r
 import type { MediaAsset } from "../adapters/media-upload.ts";
 import type { ScheduleStore } from "../../../../packages/core/src/schedule/schedule-store.ts";
 import type { ScheduleQueueStore } from "../../../../packages/core/src/schedule/queue-store.ts";
+import type { ReviewStore } from "../../../../packages/core/src/review/review-store.ts";
 import type { SessionCaptureManager } from "./session-capture.ts";
 import type { CompanionService } from "./companion-service.ts";
 import type { CardCaptureFn } from "./studio-support.ts";
@@ -58,6 +59,7 @@ export interface DesktopIpcDependencies {
   readMediaAsset?: (src: string) => Promise<MediaAsset | null>;
   scheduleStore?: ScheduleStore;
   scheduleQueue?: ScheduleQueueStore;
+  reviewStore?: ReviewStore;
   companion?: CompanionService;
 }
 

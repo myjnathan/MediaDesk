@@ -47,6 +47,7 @@ export const ERROR_TEXT: Partial<Record<IpcErrorCode, string>> = {
   COMPANION_BIND_FAILED: "伴侣服务无法绑定该地址或端口。",
   COMPANION_NOT_RUNNING: "请先启动伴侣服务再生成配对码。",
   COMPANION_DEVICE_NOT_FOUND: "未找到该已配对设备。",
+  REVIEW_NOT_FOUND: "回顾素材不存在或已被移除。",
 };
 
 export interface LlmPreset {

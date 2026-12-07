@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import type { StyleFinding } from "../../../shared/ipc-contract.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
+import { useReviewStore } from "../../stores/review-store.ts";
 import { editorContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { StyleCheckPanel } from "./StyleCheckPanel.tsx";
@@ -18,6 +19,7 @@ export function EditorPanel() {
   const updateEditor = useWorkshopStore((state) => state.updateEditor);
   const submitEditorAction = useWorkshopStore((state) => state.submitEditorAction);
   const runStyleCheck = useWorkshopStore((state) => state.runStyleCheck);
+  const savePassage = useReviewStore((state) => state.savePassage);
   const closeEditor = useWorkshopStore((state) => state.closeEditor);
   const editorRef = useRef<HTMLTextAreaElement>(null);
 
@@ -28,6 +30,18 @@ export function EditorPanel() {
     if (!node) return;
     node.focus();
     node.setSelectionRange(finding.start, finding.end);
+  };
+
+  const saveSelectedPassage = (): void => {
+    const node = editorRef.current;
+    if (!node || !selectedDraftId) return;
+    void savePassage({
+      draftId: selectedDraftId,
+      markdown: editorContent,
+      start: node.selectionStart,
+      end: node.selectionEnd,
+      title: editorTitle,
+    });
   };
 
   return (
@@ -48,6 +62,15 @@ export function EditorPanel() {
             onClick={() => void runStyleCheck()}
           >
             文风检查
+          </button>
+          <button
+            id="btn-save-review"
+            type="button"
+            className="btn small"
+            disabled={!selected}
+            onClick={saveSelectedPassage}
+          >
+            存为回顾素材
           </button>
           <button
             id="btn-editor-save"
@@ -102,6 +125,7 @@ export function EditorPanel() {
         placeholder="在此编辑 Markdown 正文。"
         onChange={(event) => updateEditor(event.target.value, editorTitle)}
       />
+      <StatusLine id="review-save-status" />
       {styleCheckOpen ? (
         <>
           <StyleCheckPanel
