@@ -2741,3 +2741,103 @@
 .code-token-plain {
   color: var(--studio-fg);
 }
+
+/* X thread composer (EXP-017). Token-only Craft Floor: no literal colors. */
+.thread-composer-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--studio-rule);
+  border-radius: var(--radius-card);
+  background: var(--studio-bg);
+}
+
+.thread-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.thread-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.thread-control-label {
+  font-size: 12px;
+  color: var(--studio-muted);
+}
+
+.thread-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--studio-fg);
+}
+
+.thread-loading {
+  font-size: 12px;
+  color: var(--studio-muted);
+}
+
+.thread-post-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thread-post-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--studio-rule);
+  border-radius: var(--radius-control);
+  background: var(--studio-code-bg);
+}
+
+.thread-post-card--overflow {
+  border-color: var(--studio-accent);
+}
+
+.thread-post-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.thread-post-position {
+  font-weight: 600;
+  color: var(--studio-title);
+}
+
+.thread-post-remaining {
+  font-family: var(--font-mono);
+  color: var(--studio-muted);
+}
+
+.thread-post-card--overflow .thread-post-remaining {
+  color: var(--studio-accent);
+}
+
+.thread-post-body {
+  min-height: 88px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.thread-post-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

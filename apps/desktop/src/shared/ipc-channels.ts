@@ -54,6 +54,7 @@ export type IpcChannel =
   | "studio:history-preview"
   | "studio:history-snapshot"
   | "studio:history-restore"
+  | "studio:thread-plan"
   | "x:copy-compliant-tweet"
   | "x:open-composer"
   | "drafts:create"
@@ -147,7 +148,8 @@ export type IpcErrorCode =
   | "NEWSLETTER_INVALID_INPUT"
   | "INVALID_PERFORMANCE_RECORD"
   | "COVER_INVALID_OPTION"
-  | "COVER_IMAGE_NOT_FOUND";
+  | "COVER_IMAGE_NOT_FOUND"
+  | "SINGLE_TOKEN_TOO_LONG";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -204,6 +206,7 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "INVALID_PERFORMANCE_RECORD",
   "COVER_INVALID_OPTION",
   "COVER_IMAGE_NOT_FOUND",
+  "SINGLE_TOKEN_TOO_LONG",
 ];
 
 export interface IpcError {
@@ -269,6 +272,7 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "studio:history-preview",
   "studio:history-snapshot",
   "studio:history-restore",
+  "studio:thread-plan",
   "x:copy-compliant-tweet",
   "x:open-composer",
   "drafts:create",

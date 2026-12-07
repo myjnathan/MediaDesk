@@ -8,12 +8,14 @@ import { useQuoteCardStore } from "../../stores/quote-card-store.ts";
 import { useCodeCardStore } from "../../stores/code-card-store.ts";
 import { useCoverStore } from "../../stores/cover-store.ts";
 import { useTitleScoreStore } from "../../stores/title-score-store.ts";
+import { useThreadStore } from "../../stores/thread-store.ts";
 import { editorContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { StyleCheckPanel } from "./StyleCheckPanel.tsx";
 import { BacklinksPanel } from "./BacklinksPanel.tsx";
 import { QuoteCardPanel } from "./QuoteCardPanel.tsx";
 import { CodeCardPanel } from "./CodeCardPanel.tsx";
+import { ThreadComposerPanel } from "./ThreadComposerPanel.tsx";
 import { TitleScorePanel } from "./TitleScorePanel.tsx";
 import { GoalPacePanel } from "./GoalPacePanel.tsx";
 import { VersionHistoryPanel } from "./VersionHistoryPanel.tsx";
@@ -99,6 +101,15 @@ export function EditorPanel() {
     useCoverStore.getState().openPanel(editorTitle);
   };
 
+  const openThreadComposer = (): void => {
+    const node = editorRef.current;
+    const selection =
+      node && node.selectionStart !== node.selectionEnd
+        ? editorContent.slice(node.selectionStart, node.selectionEnd)
+        : editorContent;
+    useThreadStore.getState().openPanel(selection, selectedDraftId);
+  };
+
   const selectTitleSpan = (start: number, end: number): void => {
     const node = titleRef.current;
     if (!node) return;
@@ -160,6 +171,15 @@ export function EditorPanel() {
             onClick={openCodeCard}
           >
             生成代码卡片
+          </button>
+          <button
+            id="btn-thread-split"
+            type="button"
+            className="btn small"
+            disabled={!selected}
+            onClick={openThreadComposer}
+          >
+            拆分为 X 串推
           </button>
           <button
             id="btn-open-cover"
@@ -278,6 +298,7 @@ export function EditorPanel() {
       <VersionHistoryPanel />
       <QuoteCardPanel />
       <CodeCardPanel />
+      <ThreadComposerPanel />
       <GoalPacePanel />
       <div className="row-between">
         <StatusLine id="editor-status" />

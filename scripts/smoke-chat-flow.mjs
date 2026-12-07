@@ -38,6 +38,19 @@ async function sendChat(page, text) {
 }
 
 export async function runChatFlow({ page, stub, goodKey, badKey, problems }) {
+  // Select the shared workshop fixture explicitly so the paragraph diff is computed
+  // against a known base regardless of which draft earlier flows left selected.
+  await page.click("#tab-workshop");
+  await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
+  await page.locator("#draft-list .draft-select", { hasText: "E2E 卡片草稿" }).first().click();
+  await page.waitForFunction(
+    () =>
+      (document.getElementById("draft-editor")?.value ?? "").includes("第一段正文。") &&
+      (document.getElementById("draft-editor")?.value ?? "").includes("第二页正文。"),
+    undefined,
+    { timeout: 10_000 },
+  );
+
   // 1. A bad key must surface the provider's structured 401 diagnostics in the chat log
   //    without touching the draft.
   await page.click("#tab-accounts");
