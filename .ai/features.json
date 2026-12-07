@@ -546,6 +546,35 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (8 gates; 616 node tests pass = 610 baseline + 6 title-score; build clean; React Electron E2E green incl. title-score flow; 0 files > 400/500 LOC; contract 76 channels/49 codes). Added deterministic on-device 标题评分: packages/core/src/studio/title-score.ts (CJK-weighted length + presence of digits/curiosity hooks/front-loading/punctuation abuse/标题党 terms, 0-100 across six dimensions summing to 100, exact [start,end) findings sorted ascending, ordered suggestions incl. 加入具体数字/缩短到 20 字内/去掉诱导词, no LLM/network/wall-clock/random); studio:title-score IPC with payload validation (INVALID_PAYLOAD, no push/schedule, draft untouched); Zustand title-score-store with request-seq guard; live TitleScorePanel (gauge + dimension bars + click-to-highlight findings/suggestions) beside the Workshop editor, re-scoring on title change with token-only colors; tests/studio-title-score.test.ts (determinism/discriminative/spans/malformed/handler) + scripts/smoke-title-score-flow.mjs wired through smoke-workshop-flows.mjs (bland→improved score rise + hint drop, 标题党 error-toned warning clears, no studio:push-drafts IPC) @ 2026-12-07"
+    },
+    {
+      "id": "EXP-011",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add on-device daily writing goals with deadline pacing and streaks",
+      "description": "Creators draft in MediaDesk for hours but have no sense of daily output or whether a piece will land before its deadline, while Ulysses users lean on \"Set deadlines & daily goals and monitor your writing behavior.\" Add a fully local 写作目标 engine that counts CJK-aware words (each CJK character = 1, each Latin word = 1), records the positive word delta of every draft save into a per-day activity log, and computes today's progress toward a user-set daily target, the current writing streak, and per-draft deadline pace (days left and required words/day). It surfaces as a 写作目标 section in Today (progress bar, daily target editor, streak badge, deadline list) and a compact pace line for the open draft in the Workshop editor; it reads and writes only local draft metadata and goal records through the existing StorageDriver, with no LLM, network, schedule, push, or publish calls.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: countWords is deterministic and CJK-aware — '你好世界 hello world' yields 6 words (4 CJK characters + 2 Latin words), whitespace and punctuation contribute 0, mixed strings with digits and emoji follow the documented rule, and repeated runs return deeply equal output without reading the wall clock, randomness, or network.",
+        "Unit: recordDraftSave applies only positive per-draft deltas keyed by the local date from an injected time in an IANA timezone — 100→160 words adds 60, saving the identical 160-word draft again adds 0, 160→140 adds 0 (never negative), and the next day's edit baselines from 140; two different drafts edited the same day sum into one day's total, and no push or transport call is invoked.",
+        "Unit: computeStreak counts consecutive completed days that met the daily target, where an unmet today does not reset yesterday's streak but a fully missed prior day does; a word delta recorded at 23:59:30 Asia/Shanghai lands on that date and one at 00:00:30 lands on the next, and changing the daily target applies from that day forward without rewriting historical activity.",
+        "Unit: computeDeadlinePace with an injected now, 1,200 words remaining to a 3,000-word target, and a deadline 4 days out returns daysLeft 4, requiredPerDay ceil(remaining/daysLeft), and an ahead/on-track/behind status relative to the daily target; target-reached, deadline today, past-deadline, malformed payloads (non-integer values, invalid date, unknown draft id) return a structured GOAL_INVALID_PAYLOAD without mutating storage or firing schedule/push calls.",
+        "Playwright E2E: set 每日目标 to 500 in Today, open a seeded draft in Workshop, type enough text to cross the save threshold, return to Today and assert 今日字数 plus the progress bar increased by the positive delta and the 连续 streak badge renders with token-based classes; set 目标字数 + 截止日期 on the open draft in the editor, assert the pace line appears and updates after an edit; invalid input shows an error-toned status message; no studio:push-drafts IPC fires."
+      ],
+      "category": "editorial-pkm",
+      "competitor_source": "Ulysses",
+      "source_url": "https://ulysses.app/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/panes/TodayPane.tsx (writing goals section: today's progress bar, 每日目标 editor, 连续 streak badge, deadline list)",
+        "apps/desktop/src/renderer-react/components/today/WritingGoalsPanel.tsx (new panel with token-styled progress and goal controls, no nested cards)",
+        "apps/desktop/src/renderer-react/components/workshop/EditorPanel.tsx (per-draft 目标字数/截止日期 controls and live pace line)",
+        "apps/desktop/src/renderer-react/stores/goals-store.ts (new Zustand store for daily summary, target/deadline IPC, and refresh after saves)",
+        "apps/desktop/src/shared/ipc-channels.ts + new apps/desktop/src/shared/ipc-goals-types.ts + apps/desktop/src/main/handlers-goals.ts + desktop-services.ts (goals:summary, goals:set-daily-target, goals:set-deadline, goals:remove-deadline channels with payload validation)",
+        "packages/core/src/goals/{word-count,writing-goals,goals-store}.ts + index.ts (CJK-aware word counter, date-keyed positive-delta ledger, streak and deadline-pace computation, StorageDriver-backed persistence)",
+        "packages/core/src/facade/media-desk-runtime.ts saveDraft + apps/desktop/src/main/studio-handlers-edit.ts save call sites (record word delta after each successful draft save)",
+        "apps/desktop/src/renderer-react/styles/panes.css (design-token progress bar, streak badge, and pace states)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
