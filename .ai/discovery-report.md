@@ -62,3 +62,12 @@
 - Duration: 1046s
 - Tests: 0
 - Summary: Creators who write series, follow-ups, or recurring columns have no way to see how their drafts reference each other, so related pieces drift apart. Borrow Obsidian's Backlinks panel: parse [[Draft Title]] and [[draftId|label]] wiki-links from draft markdown into a deterministic local link index, and add a 关联 panel beside the Workshop editor listing 链接提及 (drafts linking here) and 未链接提及 (plain-text occurrences of this draft's title), each with a context snippet and click-to-jump to the mentioning draft; a 转为链接 action rewrites a selected plain mention into a wiki-link. It lives in a new packages/core/src/links domain (no LLM or network) served through new links IPC and computed on demand by scanning existing StorageDriver drafts, and it only edits local draft markdown — never schedule, push, or publish.
+
+## EXP-008 — Add selection-based quote share cards with auto-fit CJK typography
+- Date: 2026-12-07T07:35:55+00:00
+- Category: visual-automation
+- Competitor: Ray.so (https://ray.so/)
+- Commit: `68cb31b`
+- Duration: 1046s
+- Tests: 0
+- Summary: Creators want to turn a single punchy sentence from a draft into a polished, shareable image for 朋友圈/微博/小红书 covers, but MediaDesk only exports the whole article as 3:4 carousel pages — there is no single highlight card, no aspect-ratio choice, no author attribution, and no auto-fit typography. Borrow Ray.so's "Create beautiful images of your code" treatment: add a selection-based 金句卡片 generator that takes the editor selection (or a quoted passage) plus optional author/source and renders one deterministic card in square (1080×1080), 4:5 (1080×1350), 9:16 (1080×1920) or link (1200×630) ratios with clamped padding presets, alignment, a quote mark, and CJK-aware auto-fit line breaking that shrinks to fit and ellipsizes overflow. It lives in a new packages/core/src/studio/quote-card.ts domain rendered through the existing card-capture.ts BrowserWindow capturePage pipeline; every color resolves from design-tokens via resolveStudioTheme (no literal hex/rgb), and 保存到素材库 stores the PNG in the EXP-006 image library — it only writes local images and never pushes or publishes, so Draft-First is preserved.
