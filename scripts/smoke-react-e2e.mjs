@@ -364,6 +364,7 @@ async function main() {
         audit: ipcFailures,
         queueGuardrailRefusals: queueFlow?.guardrailRefusals ?? 0,
         assetInUseRefusals: workshopFlow?.assetInUseRefusals ?? 0,
+        goalInvalidRefusals: workshopFlow?.goalInvalidRefusals ?? 0,
       }),
     );
   } catch (error) {

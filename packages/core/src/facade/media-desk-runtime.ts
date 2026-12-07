@@ -10,10 +10,7 @@ import type {
   McpDraftRequest,
   McpVaultLike,
 } from "../mcp-client/index.ts";
-import {
-  MemoryStorageDriver,
-  type StorageDriver,
-} from "../storage/storage-driver.ts";
+import { MemoryStorageDriver, type StorageDriver } from "../storage/storage-driver.ts";
 import {
   SubagentCoordinator,
   type SubagentRecord,
@@ -24,6 +21,7 @@ import {
   type DraftTargetPlatform,
 } from "../studio/draft-first.ts";
 import type { ChannelVariantStore } from "../studio/channel-variants.ts";
+import { countWords, type WritingGoalsStore } from "../goals/index.ts";
 import {
   rewriteDraftRecord,
   type DraftRewriteFn,
@@ -78,6 +76,7 @@ export interface MediaDeskRuntimeOptions {
   draftTransport?: DraftPushTransport;
   rewriteDraft?: DraftRewriteFn;
   variantStore?: ChannelVariantStore;
+  writingGoals?: WritingGoalsStore;
 }
 
 export class MediaDeskRuntime {
@@ -91,6 +90,7 @@ export class MediaDeskRuntime {
   readonly #draftTransport: DraftPushTransport | undefined;
   readonly #rewriteDraft: DraftRewriteFn | undefined;
   readonly variantStore: ChannelVariantStore | undefined;
+  readonly #writingGoals: WritingGoalsStore | undefined;
   readonly #writes = new Set<Promise<void>>();
 
   constructor(options: MediaDeskRuntimeOptions = {}) {
@@ -103,6 +103,7 @@ export class MediaDeskRuntime {
     this.#draftTransport = options.draftTransport;
     this.#rewriteDraft = options.rewriteDraft;
     this.variantStore = options.variantStore;
+    this.#writingGoals = options.writingGoals;
     this.subagents = new SubagentCoordinator({ now: this.#now });
   }
 
@@ -287,6 +288,9 @@ export class MediaDeskRuntime {
     if (patch.markdown !== undefined) updated.markdown = patch.markdown;
     drafts[index] = updated;
     await this.#storage.writeJson(DRAFTS_KEY, drafts);
+    if (this.#writingGoals) {
+      await this.#writingGoals.recordDraftSave(draftId, countWords(updated.markdown ?? ""));
+    }
     return updated;
   }
 

@@ -13,11 +13,7 @@ import {
   createOpenAiCompatibleClient,
 } from "../core/briefing-engine.ts";
 import type { LlmClient } from "../core/briefing-engine.ts";
-import {
-  buildChatMessages,
-  buildChatPrompt,
-  type ChatHistoryTurn,
-} from "../core/chat-prompt.ts";
+import { buildChatMessages, buildChatPrompt, type ChatHistoryTurn } from "../core/chat-prompt.ts";
 import {
   buildEditMessages,
   buildEditPrompt,
@@ -27,6 +23,7 @@ import { resolveDataDir } from "../../../../packages/core/src/storage/storage-dr
 import { SqliteStorageDriver } from "../../../../packages/core/src/storage/sqlite-storage-driver.ts";
 import { McpClientManager } from "../../../../packages/core/src/mcp-client/manager.ts";
 import { ReviewStore } from "../../../../packages/core/src/review/index.ts";
+import { WritingGoalsStore } from "../../../../packages/core/src/goals/index.ts";
 import { MCP_SERVERS_FILE, protectConfigSecrets } from "../../../../packages/core/src/mcp-client/config.ts";
 import { MediaDeskRuntime, MediaDeskRuntimeError } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
 import type { DraftRecord } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
@@ -137,6 +134,7 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
   const ledger = new QuotaLedger(options.initialTier ?? "free", options.initialQuota ?? 3);
   const apiKeyStore = new ApiKeyStore();
   const mediaLibrary = new MediaLibrary({ storage, rootDir: dataDir, now });
+  const writingGoals = new WritingGoalsStore({ storage, now });
 
   const mcp = new McpClientManager({ vault, requestTimeoutMs: 30_000 });
   let migratedSecrets = false;
@@ -166,6 +164,7 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     llmClient,
     dataDir,
     mediaLibrary,
+    writingGoals,
   };
   if (options.sessions) dependencies.sessions = options.sessions;
   const phase2Fixture = process.env.MEDIADESK_E2E_PHASE2_FIXTURE === "1";
@@ -256,6 +255,7 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     draftTransport: recordedTransport,
     rewriteDraft,
     variantStore,
+    writingGoals,
     syncPlatforms: async (platforms) => {
       const ids = (
         platforms && platforms.length > 0

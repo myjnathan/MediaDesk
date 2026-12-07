@@ -50,6 +50,7 @@ export const ERROR_TEXT: Partial<Record<IpcErrorCode, string>> = {
   REVIEW_NOT_FOUND: "回顾素材不存在或已被移除。",
   ASSET_IN_USE: "该素材仍被草稿引用，请先移除引用再删除。",
   MEDIA_ASSET_MISSING: "素材文件缺失，请重新导入。",
+  GOAL_INVALID_PAYLOAD: "写作目标不合法，请输入有效数值与未来日期。",
 };
 
 export interface LlmPreset {

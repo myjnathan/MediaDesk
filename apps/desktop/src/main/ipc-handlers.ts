@@ -2,6 +2,7 @@ import { createOpenAiCompatibleClient } from "../core/briefing-engine.ts";
 import { createStudioIpcHandlers } from "./studio.ts";
 import { createBillingHandlers } from "./handlers-billing.ts";
 import { createCompanionHandlers } from "./handlers-companion.ts";
+import { createGoalsHandlers } from "./handlers-goals.ts";
 import { createLlmHandlers } from "./handlers-llm.ts";
 import { createMcpHandlers } from "./handlers-mcp.ts";
 import { createMediaHandlers } from "./handlers-media.ts";
@@ -51,6 +52,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     ...createMcpHandlers(deps),
     ...createReviewHandlers(deps),
     ...createMediaHandlers(deps),
+    ...createGoalsHandlers(deps),
     ...createCompanionHandlers(deps),
 
     "studio:edit": studioHandlers?.["studio:edit"] ?? unavailable,

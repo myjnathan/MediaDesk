@@ -53,6 +53,7 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   INVALID_VARIANT: "Channel variant is not valid",
   ASSET_IN_USE: "Image asset is still referenced by a draft",
   MEDIA_ASSET_MISSING: "Image asset is missing",
+  GOAL_INVALID_PAYLOAD: "Writing goal is not valid",
 };
 
 export class MissingCookieError extends Error {

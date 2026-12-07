@@ -7,6 +7,7 @@ import { runLinksFlow } from "./smoke-links-flow.mjs";
 import { runMediaLibraryFlow } from "./smoke-media-library-flow.mjs";
 import { runQuoteCardFlow } from "./smoke-quote-card-flow.mjs";
 import { runReviewFlow } from "./smoke-review-flow.mjs";
+import { runGoalsFlow } from "./smoke-goals-flow.mjs";
 import { runStyleCheckFlow } from "./smoke-style-check-flow.mjs";
 import { runTitleScoreFlow } from "./smoke-title-score-flow.mjs";
 
@@ -19,5 +20,6 @@ export async function runWorkshopFlows({ page, app, problems }) {
   const media = await runMediaLibraryFlow({ page, app, problems });
   const quote = await runQuoteCardFlow({ page, app, problems });
   const links = await runLinksFlow({ page, app, problems });
-  return { ...media, ...quote, ...links };
+  const goals = await runGoalsFlow({ page, app, problems });
+  return { ...media, ...quote, ...links, ...goals };
 }

@@ -574,7 +574,8 @@
         "apps/desktop/src/renderer-react/styles/panes.css (design-token progress bar, streak badge, and pace states)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "scripts/verify.sh"
     }
   ]
 }

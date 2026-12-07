@@ -101,7 +101,7 @@ import {
 } from "../apps/desktop/src/main/vault-bootstrap.ts";
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 76 documented channels", () => {
+test("IPC contract covers exactly the 80 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -179,9 +179,13 @@ test("IPC contract covers exactly the 76 documented channels", () => {
     "links:backlinks",
     "links:unlinked",
     "links:convert",
+    "goals:summary",
+    "goals:set-daily-target",
+    "goals:set-deadline",
+    "goals:remove-deadline",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 76);
+  assert.equal(IPC_CHANNELS.length, 80);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -189,7 +193,7 @@ test("IPC contract covers exactly the 76 documented channels", () => {
   }
 });
 
-test("IPC error codes cover exactly the 49 documented codes", () => {
+test("IPC error codes cover exactly the 50 documented codes", () => {
   const expected = [
     "UNKNOWN_CHANNEL",
     "INVALID_PAYLOAD",
@@ -240,8 +244,9 @@ test("IPC error codes cover exactly the 49 documented codes", () => {
     "INVALID_VARIANT",
     "ASSET_IN_USE",
     "MEDIA_ASSET_MISSING",
+    "GOAL_INVALID_PAYLOAD",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 49);
+  assert.equal(IPC_ERROR_CODES.length, 50);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });

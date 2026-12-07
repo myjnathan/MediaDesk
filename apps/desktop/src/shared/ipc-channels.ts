@@ -70,6 +70,10 @@ export type IpcChannel =
   | "links:backlinks"
   | "links:unlinked"
   | "links:convert"
+  | "goals:summary"
+  | "goals:set-daily-target"
+  | "goals:set-deadline"
+  | "goals:remove-deadline"
   | "companion:status"
   | "companion:configure"
   | "companion:pairing-offer"
@@ -125,7 +129,8 @@ export type IpcErrorCode =
   | "REVIEW_NOT_FOUND"
   | "INVALID_VARIANT"
   | "ASSET_IN_USE"
-  | "MEDIA_ASSET_MISSING";
+  | "MEDIA_ASSET_MISSING"
+  | "GOAL_INVALID_PAYLOAD";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -177,6 +182,7 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "INVALID_VARIANT",
   "ASSET_IN_USE",
   "MEDIA_ASSET_MISSING",
+  "GOAL_INVALID_PAYLOAD",
 ];
 
 export interface IpcError {
@@ -258,6 +264,10 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "links:backlinks",
   "links:unlinked",
   "links:convert",
+  "goals:summary",
+  "goals:set-daily-target",
+  "goals:set-deadline",
+  "goals:remove-deadline",
   "companion:status",
   "companion:configure",
   "companion:pairing-offer",

@@ -12,6 +12,7 @@ import { StyleCheckPanel } from "./StyleCheckPanel.tsx";
 import { BacklinksPanel } from "./BacklinksPanel.tsx";
 import { QuoteCardPanel } from "./QuoteCardPanel.tsx";
 import { TitleScorePanel } from "./TitleScorePanel.tsx";
+import { GoalPacePanel } from "./GoalPacePanel.tsx";
 
 export function EditorPanel() {
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
@@ -229,6 +230,7 @@ export function EditorPanel() {
       ) : null}
       {backlinksOpen ? <BacklinksPanel /> : null}
       <QuoteCardPanel />
+      <GoalPacePanel />
       <div className="row-between">
         <StatusLine id="editor-status" />
         <span className="count">{dirty ? "未保存" : "已同步"}</span>
