@@ -627,7 +627,8 @@
         "packages/core/src/analytics/{types,performance,weekly-takeaways,analytics-store}.ts + index.ts (deterministic engagement aggregation, takeaway rules, StorageDriver-backed persistence)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 644 tests pass = 633 baseline + 11 new; build clean; React Electron E2E green incl. analytics flow; desktop-services.ts at 400 LOC cap; contract 85 channels/52 codes)"
     }
   ]
 }

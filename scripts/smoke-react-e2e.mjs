@@ -11,6 +11,7 @@ import { runMcpPullOnlyFlow } from "./smoke-mcp-flow.mjs";
 import { runScheduleFlow } from "./smoke-schedule-flow.mjs";
 import { runQueueFlow } from "./smoke-queue-flow.mjs";
 import { runEvergreenFlow } from "./smoke-evergreen-flow.mjs";
+import { runAnalyticsFlow } from "./smoke-analytics-flow.mjs";
 import { runWorkshopFlows } from "./smoke-workshop-flows.mjs";
 import { runCompanionFlow, stopCompanion } from "./smoke-companion-flow.mjs";
 import { runPwaFlow } from "./smoke-pwa-flow.mjs";
@@ -294,6 +295,7 @@ async function main() {
     await runScheduleFlow({ page, app, problems });
     const queueFlow = await runQueueFlow({ page, app, problems });
     await runEvergreenFlow({ page, app, problems });
+    await runAnalyticsFlow({ page, app, problems });
 
     // --- Accounts: platforms, live sessions, BYOK LLM config and local API keys
     await page.click("#tab-accounts");
@@ -388,7 +390,7 @@ async function main() {
     return;
   }
   console.log(
-    "React shell E2E passed: 4 panes, MCP drawer, live pull-only import (stdio FS + HTTP Notion), Studio card export, Phase-2 single + batch draft dispatch (sspai/woshipm/uisdc/wechat-channels), local image material library (import dedupe, tag/search filtering, caret insert, in-use delete guard), schedule wake catch-up + guardrail attention badge, per-platform queue slots (next-slot one-click + queue-full guardrail), companion QR pairing + revocation, iPhone PWA (390x844 safe-area, pairing, live rewrite preview, offline degradation), tokens & Craft Floor clean.",
+    "React shell E2E passed: 4 panes, MCP drawer, live pull-only import (stdio FS + HTTP Notion), Studio card export, Phase-2 single + batch draft dispatch (sspai/woshipm/uisdc/wechat-channels), local image material library (import dedupe, tag/search filtering, caret insert, in-use delete guard), schedule wake catch-up + guardrail attention badge, per-platform queue slots (next-slot one-click + queue-full guardrail), local performance log + weekly takeaways (heatmap buckets, 采纳时段 queue merge, no push IPC), companion QR pairing + revocation, iPhone PWA (390x844 safe-area, pairing, live rewrite preview, offline degradation), tokens & Craft Floor clean.",
   );
 }
 

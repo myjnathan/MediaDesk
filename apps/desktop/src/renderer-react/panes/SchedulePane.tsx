@@ -19,6 +19,8 @@ import { platformLabel } from "../domain/labels.ts";
 import { StatusLine } from "../components/StatusLine.tsx";
 import { QueuePanel } from "../components/schedule/QueuePanel.tsx";
 import { EvergreenPanel } from "../components/schedule/EvergreenPanel.tsx";
+import { PerformanceHeatmap } from "../components/schedule/PerformanceHeatmap.tsx";
+import { QuickLogForm } from "../components/schedule/QuickLogForm.tsx";
 import { isEvergreen } from "../domain/evergreen.ts";
 
 const PLATFORM_OPTIONS: DraftTargetPlatform[] = [
@@ -279,6 +281,10 @@ export function SchedulePane() {
       </section>
 
       <QueuePanel drafts={drafts} />
+
+      <PerformanceHeatmap />
+
+      <QuickLogForm items={ordered} />
 
       <EvergreenPanel drafts={drafts} />
 

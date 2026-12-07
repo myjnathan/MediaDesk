@@ -24,6 +24,7 @@ import { SqliteStorageDriver } from "../../../../packages/core/src/storage/sqlit
 import { McpClientManager } from "../../../../packages/core/src/mcp-client/manager.ts";
 import { ReviewStore } from "../../../../packages/core/src/review/index.ts";
 import { WritingGoalsStore } from "../../../../packages/core/src/goals/index.ts";
+import { AnalyticsStore } from "../../../../packages/core/src/analytics/index.ts";
 import { MCP_SERVERS_FILE, protectConfigSecrets } from "../../../../packages/core/src/mcp-client/config.ts";
 import { MediaDeskRuntime, MediaDeskRuntimeError } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
 import type { DraftRecord } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
@@ -343,7 +344,6 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     }
   });
   registerGuardrailSubagent(runtime);
-
   const schedule = createScheduleServices({
     storage,
     notify: options.scheduleNotify ?? (async () => undefined),
@@ -365,7 +365,7 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
       }),
   });
   dependencies.reviewStore = new ReviewStore({ storage, now });
-
+  dependencies.analyticsStore = new AnalyticsStore({ storage, schedule: schedule.store, queue: schedule.queue, now });
   const services: DesktopServices = { ...dependencies, storage, mcp, runtime, schedule };
   if (options.captureCardHtml) services.captureCardHtml = options.captureCardHtml;
   if (options.rendererDir) services.rendererDir = options.rendererDir;

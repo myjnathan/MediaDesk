@@ -15,6 +15,7 @@ import {
 import { subagentLabel } from "../domain/chat.ts";
 import { StatusLine } from "../components/StatusLine.tsx";
 import { WritingGoalsPanel } from "../components/today/WritingGoalsPanel.tsx";
+import { WeeklyTakeawaysPanel } from "../components/today/WeeklyTakeawaysPanel.tsx";
 
 const MAX_STYLE_LENGTH = 20000;
 
@@ -49,6 +50,8 @@ export function TodayPane() {
   return (
     <div className="pane-grid today-pane">
       <WritingGoalsPanel />
+
+      <WeeklyTakeawaysPanel />
 
       <section className="pane-section">
         <div className="section-head">

@@ -76,6 +76,9 @@ export type IpcChannel =
   | "goals:set-daily-target"
   | "goals:set-deadline"
   | "goals:remove-deadline"
+  | "analytics:overview"
+  | "analytics:record-performance"
+  | "analytics:apply-bucket"
   | "companion:status"
   | "companion:configure"
   | "companion:pairing-offer"
@@ -133,7 +136,8 @@ export type IpcErrorCode =
   | "ASSET_IN_USE"
   | "MEDIA_ASSET_MISSING"
   | "GOAL_INVALID_PAYLOAD"
-  | "NEWSLETTER_INVALID_INPUT";
+  | "NEWSLETTER_INVALID_INPUT"
+  | "INVALID_PERFORMANCE_RECORD";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -187,6 +191,7 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "MEDIA_ASSET_MISSING",
   "GOAL_INVALID_PAYLOAD",
   "NEWSLETTER_INVALID_INPUT",
+  "INVALID_PERFORMANCE_RECORD",
 ];
 
 export interface IpcError {
@@ -274,6 +279,9 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "goals:set-daily-target",
   "goals:set-deadline",
   "goals:remove-deadline",
+  "analytics:overview",
+  "analytics:record-performance",
+  "analytics:apply-bucket",
   "companion:status",
   "companion:configure",
   "companion:pairing-offer",
