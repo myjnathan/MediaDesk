@@ -206,3 +206,12 @@
 - Duration: 1321s
 - Tests: 0
 - Summary: Creators who publish recurring formats (weekly roundups, product reviews, tutorials, 书单) retype the same headings, intro, CTA and 关注引导 for every draft, and MediaDesk has no reusable structures. Borrow Obsidian's Templates core plugin, which inserts predefined snippets and expands {{title}}, {{date}} and {{time}} with optional custom formats at the cursor: add a local 模板库 where creators save any draft as a template or author one, supporting {{title}}, {{date}}, {{time}}, {{date:YYYY年MM月DD日}} (a small local Moment-style token subset, no new dependency), {{weekday}}, {{platform}}, {{cursor}} and {{selection}} for wrapping the current selection. A deterministic resolver expands variables in a fixed IANA timezone, leaves unknown tokens untouched while reporting them, and previews the result; templates persist through StorageDriver behind new templates IPC and surface as a 模板库 panel plus 从模板新建 / 插入模板 actions in Workshop. It only creates or edits local draft markdown (reusing drafts:create) and never schedules, pushes or publishes, so Draft-First and the offline guarantee hold.
+
+## EXP-024 — Add CSV-driven bulk card generation with column mapping and ZIP export
+- Date: 2026-12-07T12:36:13+00:00
+- Category: visual-automation
+- Competitor: Canva (Bulk Create) (https://www.canva.com/help/bulk-create/)
+- Commit: `f35c90b`
+- Duration: 820s
+- Tests: 0
+- Summary: Creators who publish listicles, 书单, 榜单, speaker cards, or product comparisons currently hand-produce each XHS 3:4 card one at a time even though the content is a simple table. Borrow Canva Bulk Create's spreadsheet-to-design model: import a CSV (or paste a Markdown table), map columns such as 标题/正文/署名 to the card template, preview the generated cards in a grid, and deterministically render one card per row with CJK auto-fit, de-duplicated filenames, and a manifest, then export a ZIP or save the PNGs into the EXP-006 素材库. It lives in a new packages/core/src/studio/bulk-create.ts domain behind studio:bulk-* IPC and a Workshop 批量卡片 panel, reusing the offscreen card-capture and ZIP pipeline; it only writes local images and never uploads, pushes, schedules, or publishes, so Draft-First is preserved.
