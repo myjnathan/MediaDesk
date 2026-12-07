@@ -80,3 +80,12 @@
 - Duration: 1198s
 - Tests: 0
 - Summary: Creators accumulate proven drafts that deserve to resurface, but MediaDesk's queue (EXP-001) only places new drafts and nothing helps re-promote past winners like MeetEdgar's "Limitless content library" / Hypefury "Autoplug" / SocialBee recycling. Add a local 常青库: mark drafts as evergreen per platform with a clamped cooldown interval (e.g. 7–365 days), then a 回收补位 action deterministically selects the least-recently-recycled eligible drafts and fills open weekly queue slots with normal scheduled items via the existing listOpenSlots/queue config, recording lastQueuedAt and recycleCount. It lives in a new packages/core/src/schedule/{evergreen,evergreen-store}.ts domain persisted through StorageDriver and surfaces in the SchedulePane; it only creates Draft-First schedule items and never pushes or publishes, so a human still triggers every push.
+
+## EXP-010 — Add on-device headline score & clickbait-safe rewrite hints
+- Date: 2026-12-07T08:07:32+00:00
+- Category: cn-creator
+- Competitor: 壹伴助手 (Yiban) (https://yiban.io/)
+- Commit: `488a98b`
+- Duration: 688s
+- Tests: 0
+- Summary: 公众号 creators live and die by 打开率, yet MediaDesk only checks body prose (文风检查, EXP-003) and per-platform copy length (平台版本, EXP-005); the draft title itself gets no quality feedback, while 壹伴's "AI标题评分" sets the expectation of a score plus concrete rewrite advice. Add a deterministic, on-device 标题评分 engine in packages/core/src/studio/title-score.ts that scores a title 0–100 across CJK-aware length, presence of concrete numbers, curiosity/question hooks, keyword front-loading, punctuation abuse, and 标题党/诱导性词, returning a dimension breakdown plus ordered, actionable rewrite hints (e.g. 加入具体数字, 缩短到 20 字内, 去掉诱导词) with exact source spans for any flagged phrase. It surfaces as a live 标题评分 panel beside the Workshop editor that re-scores as the title changes, with every color resolved from design-tokens and no LLM or network calls; it only reads and optionally edits local draft title text, so Draft-First push stays untouched.
