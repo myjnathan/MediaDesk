@@ -436,6 +436,32 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "2026-12-07 ./scripts/verify.sh (8/8 gates, 587 unit tests = 582 baseline + 5 media-library tests, build clean, React Electron E2E incl. media-library flow); SHA-256 dedupe/4-format headers/in-use guard/caret insert/rewrite composition in tests/media-library.test.ts; contract 66 channels/48 codes in tests/ipc-contract.test.ts"
+    },
+    {
+      "id": "EXP-007",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add cross-draft wiki-links with backlinks and unlinked mentions",
+      "description": "Creators who write series, follow-ups, or recurring columns have no way to see how their drafts reference each other, so related pieces drift apart. Borrow Obsidian's Backlinks panel: parse [[Draft Title]] and [[draftId|label]] wiki-links from draft markdown into a deterministic local link index, and add a 关联 panel beside the Workshop editor listing 链接提及 (drafts linking here) and 未链接提及 (plain-text occurrences of this draft's title), each with a context snippet and click-to-jump to the mentioning draft; a 转为链接 action rewrites a selected plain mention into a wiki-link. It lives in a new packages/core/src/links domain (no LLM or network) served through new links IPC and computed on demand by scanning existing StorageDriver drafts, and it only edits local draft markdown — never schedule, push, or publish.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: parseWikiLinks extracts [[标题]] and [[draftId|别名]] with exact [start,end) source offsets, ignores anything inside fenced code blocks, inline code, and URL spans, skips an unterminated [[ without throwing, and returns deeply equal output on repeated runs.",
+        "Unit: backlinks for draft B return only drafts whose wiki-links resolve to B by exact draftId or trimmed exact title, each with mention offsets and a context line; self-links and links to a different draft with a similar title are excluded. Unlinked mentions return plain-text occurrences of B's title outside code/URL/wiki-link spans, excluding B itself, sorted ascending by offset.",
+        "Unit: convertMention replaces exactly the matched span with [[B|original text]] while preserving every other byte of the markdown; stale or overlapping offsets return a structured INVALID_PAYLOAD and leave the draft unchanged, and no schedule or push/transport call is invoked.",
+        "Playwright E2E: seed draft A that contains [[B]] plus a plain-text mention of B's title, open B in Workshop and the 关联 panel — A appears under 链接提及 and the plain mention under 未链接提及; clicking 转为链接 rewrites #draft-editor and the item moves to 链接提及 after refresh; clicking a backlink entry selects draft A; no studio:push-drafts IPC fires."
+      ],
+      "category": "editorial-pkm",
+      "competitor_source": "Obsidian",
+      "source_url": "https://obsidian.md/help/plugins/backlinks",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/BacklinksPanel.tsx (new 关联 panel: 链接提及/未链接提及 lists, context snippets, 转为链接, click-to-jump)",
+        "apps/desktop/src/renderer-react/components/workshop/EditorPanel.tsx (关联 toggle beside 文风检查 and caret/selection-based link insertion)",
+        "apps/desktop/src/renderer-react/stores/workshop-store.ts (backlink state, panel toggle, link conversion and jump actions)",
+        "apps/desktop/src/shared/ipc-channels.ts + ipc-studio-types.ts + apps/desktop/src/main/studio-handlers-links.ts (links:backlinks, links:unlinked, links:convert channels with payload validation)",
+        "packages/core/src/links/{parse,backlinks}.ts + index.ts (wiki-link parser with offset mapping, resolver, unlinked-mention scanner, span conversion)",
+        "apps/desktop/src/renderer-react/styles/panes.css (design-token mention list and states, no nested cards)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
