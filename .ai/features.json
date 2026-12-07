@@ -629,6 +629,31 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (8 gates; 644 tests pass = 633 baseline + 11 new; build clean; React Electron E2E green incl. analytics flow; desktop-services.ts at 400 LOC cap; contract 85 channels/52 codes)"
+    },
+    {
+      "id": "EXP-014",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add WeChat cover composer with paired 2.35:1 and 1:1 crops",
+      "description": "Every WeChat MP draft needs a cover, yet the WeChat driver currently sends cover_url0 empty and MediaDesk has no way to produce one; 135编辑器's template center advertises 封面图/海报长图 as part of its one-click template suite. Add a local 公众号封面 composer: pick a base image from the EXP-006 素材库 (or use a token-colored gradient fallback), set the draft title/subtitle, alignment, scrim strength and a focal point, and deterministically render the paired 2.35:1 (1080×460) 首图 and 1:1 (1080×1080) 方形封面 with CJK-aware auto-fit and focal-point-anchored crops that keep the subject in frame. It lives in packages/core/src/studio/cover.ts behind studio:cover-render/studio:cover-save IPC, reuses the card-capture BrowserWindow and 素材库, previews both ratios plus a WeChat feed-card mock in the Workshop 封面 panel, and only writes local PNGs — it never uploads, pushes, or publishes, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit (crop math): for a 2000×1000 source and focus {x:0.2,y:0.5}, buildWechatCover returns both a 1080×460 and a 1080×1080 crop whose source rects stay fully inside the image and are anchored on the mapped focal pixel as close to the crop center as the bounds allow (clamping at edges); repeated calls with identical input are deeply equal, and a focus value outside [0,1] is either clamped to the documented bound or rejected with COVER_INVALID_OPTION, never producing an out-of-bounds crop.",
+        "Unit (title fit + tokens): a long CJK title shrinks font only within the documented min/max, wraps by character, and truncates with an ellipsis at maxLines with truncated:true; the rendered HTML contains no literal hex/rgb color and every color resolves from resolveStudioTheme tokens; compiling the same spec twice is byte-identical (no clock or randomness).",
+        "Unit/IPC: studio:cover-render accepts either a baseImageId from the media library or no image (token gradient fallback), returning both ratio previews; an unknown baseImageId returns COVER_IMAGE_NOT_FOUND, and a malformed payload (non-string title, empty title, bad focus object) returns COVER_INVALID_OPTION without writing storage and without invoking any draft push/publish handler.",
+        "Playwright E2E: open a seeded draft, open 封面 in Workshop, type a title, pick a 素材库 image, move the focal point left, and click 生成封面; assert the panel shows 1080×460 and 1080×1080 previews carrying the chosen focus in a data attribute; click 保存到素材库 and assert two new assets with those exact dimensions appear in the media library, with zero studio:push-drafts IPC calls fired."
+      ],
+      "category": "cn-creator",
+      "competitor_source": "135编辑器 (135editor)",
+      "source_url": "https://www.135editor.com/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/CoverPanel.tsx (title/subtitle inputs, base-image picker from 素材库, focal-point control, ratio previews, WeChat feed-card mock, 保存到素材库)",
+        "apps/desktop/src/renderer-react/stores/cover-store.ts and panes/WorkshopPane.tsx (Zustand cover state, render/save IPC calls, panel open/close)",
+        "apps/desktop/src/shared/ipc-channels.ts + shared/ipc-studio-types.ts + main/ipc-handlers.ts + main/studio.ts (studio:cover-render and studio:cover-save channels with payload validation)",
+        "apps/desktop/src/main/studio-handlers-cover.ts + main/card-capture.ts (capture 1080×460 and 1080×1080 from deterministic cover HTML and write PNGs into the media-library store)",
+        "packages/core/src/studio/cover.ts + studio/index.ts (paired ratio specs, focal-point crop math, CJK title fitting, deterministic HTML renderer, token-only colors)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
