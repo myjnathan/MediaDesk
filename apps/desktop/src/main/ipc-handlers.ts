@@ -81,6 +81,8 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "studio:newsletter-export": studioHandlers?.["studio:newsletter-export"] ?? unavailable,
     "studio:cover-render": studioHandlers?.["studio:cover-render"] ?? unavailable,
     "studio:cover-save": studioHandlers?.["studio:cover-save"] ?? unavailable,
+    "studio:collage-render": studioHandlers?.["studio:collage-render"] ?? unavailable,
+    "studio:collage-save": studioHandlers?.["studio:collage-save"] ?? unavailable,
     "studio:history-list": studioHandlers?.["studio:history-list"] ?? unavailable,
     "studio:history-preview": studioHandlers?.["studio:history-preview"] ?? unavailable,
     "studio:history-snapshot": studioHandlers?.["studio:history-snapshot"] ?? unavailable,

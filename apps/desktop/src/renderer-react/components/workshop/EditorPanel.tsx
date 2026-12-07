@@ -7,6 +7,7 @@ import { useLinksStore } from "../../stores/links-store.ts";
 import { useQuoteCardStore } from "../../stores/quote-card-store.ts";
 import { useCodeCardStore } from "../../stores/code-card-store.ts";
 import { useCoverStore } from "../../stores/cover-store.ts";
+import { useCollageStore } from "../../stores/collage-store.ts";
 import { useTitleScoreStore } from "../../stores/title-score-store.ts";
 import { useThreadStore } from "../../stores/thread-store.ts";
 import { editorContextLabel } from "../../domain/snapshot.ts";
@@ -101,6 +102,10 @@ export function EditorPanel() {
     useCoverStore.getState().openPanel(editorTitle);
   };
 
+  const openCollage = (): void => {
+    useCollageStore.getState().openPanel();
+  };
+
   const openThreadComposer = (): void => {
     const node = editorRef.current;
     const selection =
@@ -126,7 +131,7 @@ export function EditorPanel() {
             {editorContextLabel(selectedDraftId, editorTitle)}
           </p>
         </div>
-        <div className="button-row">
+        <div className="button-row wrap">
           <button
             id="btn-open-media-library"
             type="button"
@@ -189,6 +194,14 @@ export function EditorPanel() {
             onClick={openCover}
           >
             封面
+          </button>
+          <button
+            id="btn-open-collage"
+            type="button"
+            className="btn small"
+            onClick={openCollage}
+          >
+            拼版
           </button>
           <button
             id="btn-version-history"

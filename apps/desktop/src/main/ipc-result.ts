@@ -58,6 +58,7 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   INVALID_PERFORMANCE_RECORD: "Performance record is not valid",
   COVER_INVALID_OPTION: "Cover options are not valid",
   COVER_IMAGE_NOT_FOUND: "Cover base image was not found",
+  COLLAGE_INVALID_OPTION: "Collage options are not valid",
   SINGLE_TOKEN_TOO_LONG: "A single token exceeds the thread budget",
 };
 

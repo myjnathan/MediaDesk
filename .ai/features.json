@@ -760,7 +760,8 @@
         "apps/desktop/src/renderer-react/styles/panes.css (design-token collage panel styling, no nested cards, vector icons only)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 710 tests pass = 697 baseline + 13 new; build clean; React Electron E2E green incl. multi-image collage flow; 0 files > 400/500 LOC; contract 96 channels/56 codes). Engine split into packages/core/src/studio/collage-core.ts (validated deterministic grid + cover/contain focal crops reusing cover.ts computeCrop) and collage-build.ts (source validation + token-only HTML) behind a collage.ts barrel; studio:collage-render/save resolve EXP-006 assets, capture one PNG at the exact canvas size through card-capture, and save under 拼版 with content-hash dedupe and zero push/schedule writes; CollagePanel + collage-store drive the 2–9 image picker, presets, clamped gutter/padding, per-cell fit/focus/caption, live 3×2 preview, 导出 PNG and 保存到素材库; the smoke flow asserts five seeded images -> 3×2 at gutter 32, a 1080×1440 exported PNG and 拼版 folder storage with no Draft-First IPC."
     }
   ]
 }

@@ -194,7 +194,7 @@ function fitText(
   };
 }
 
-function computeCrop(
+export function computeCrop(
   sourceWidth: number,
   sourceHeight: number,
   targetWidth: number,

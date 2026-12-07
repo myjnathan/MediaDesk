@@ -20,5 +20,6 @@ export * from "./quote-card.ts";
 export * from "./code-highlight.ts";
 export * from "./code-card.ts";
 export * from "./cover.ts";
+export * from "./collage.ts";
 export * from "./newsletter.ts";
 export * from "./thread-split.ts";

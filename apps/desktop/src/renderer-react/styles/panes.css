@@ -1961,6 +1961,159 @@
   white-space: nowrap;
 }
 
+/* Collage (multi-image 图文拼版) */
+
+.collage-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.collage-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.collage-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.collage-control-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.collage-option-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.collage-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.collage-asset-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.collage-asset {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 84px;
+  padding: 4px;
+  background: transparent;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.collage-asset.selected {
+  border-color: var(--studio-accent);
+  background: var(--surface-subtle);
+}
+
+.collage-asset img {
+  display: block;
+  width: 100%;
+  height: 64px;
+  object-fit: cover;
+  border-radius: var(--radius-control);
+}
+
+.collage-asset-caption {
+  font-size: 10px;
+  color: var(--text-muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collage-image-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.collage-cell-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.collage-cell-controls .collage-field {
+  min-width: 96px;
+}
+
+.collage-asset-name {
+  font-size: 11px;
+  color: var(--text-primary);
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collage-stage {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+  background: var(--surface-subtle);
+  border-radius: var(--radius-card);
+}
+
+.collage-preview {
+  position: relative;
+  width: 100%;
+  max-width: 320px;
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--studio-bg);
+}
+
+.collage-preview-cell {
+  position: absolute;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background-color: var(--studio-quote-bg);
+}
+
+.collage-preview-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 2px 4px;
+  font-size: 10px;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--studio-fg);
+  background: var(--studio-quote-bg);
+  border-top: 1px solid var(--studio-rule);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* Title score (on-device headline grading) */
 
 .title-score-panel {

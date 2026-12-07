@@ -42,6 +42,7 @@ export {
   QUOTE_CARD_DEFAULT_PADDING,
 } from "../../../../packages/core/src/studio/quote-card.ts";
 export * from "./ipc-studio-cover-types.ts";
+export * from "./ipc-studio-collage-types.ts";
 export * from "./ipc-studio-history-types.ts";
 export * from "./ipc-studio-code-card-types.ts";
 export * from "./ipc-studio-thread-types.ts";

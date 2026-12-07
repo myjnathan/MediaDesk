@@ -7,6 +7,10 @@ import {
   renderCodeCardHtml,
   type CodeCard,
 } from "../../../../packages/core/src/studio/code-card.ts";
+import {
+  renderCollageHtml,
+  type Collage,
+} from "../../../../packages/core/src/studio/collage.ts";
 import type { StudioTheme, TokenMap } from "../../../../packages/core/src/studio/tokens.ts";
 import type { CardCaptureFn } from "./studio.ts";
 
@@ -88,6 +92,21 @@ export async function captureCodeCard(
 ): Promise<string> {
   const html = renderCodeCardHtml(card, options);
   return capture(html, { index: 0, width: card.width, height: card.height });
+}
+
+// A collage is one arbitrary-size page (auto-height grows with the cell rows),
+// so it uses the same native-pixel offscreen capture as the other cards.
+export async function captureCollage(
+  collage: Collage,
+  options: { theme: StudioTheme; tokens: TokenMap },
+  capture: CardCaptureFn,
+): Promise<string> {
+  const html = renderCollageHtml(collage, options);
+  return capture(html, {
+    index: 0,
+    width: Math.round(collage.width),
+    height: Math.round(collage.height),
+  });
 }
 
 export async function renderCardPagesToPng(

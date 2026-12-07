@@ -101,7 +101,7 @@ import {
 } from "../apps/desktop/src/main/vault-bootstrap.ts";
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 94 documented channels", () => {
+test("IPC contract covers exactly the 96 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -154,6 +154,8 @@ test("IPC contract covers exactly the 94 documented channels", () => {
     "studio:newsletter-export",
     "studio:cover-render",
     "studio:cover-save",
+    "studio:collage-render",
+    "studio:collage-save",
     "studio:history-list",
     "studio:history-preview",
     "studio:history-snapshot",
@@ -199,7 +201,7 @@ test("IPC contract covers exactly the 94 documented channels", () => {
     "analytics:apply-bucket",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 94);
+  assert.equal(IPC_CHANNELS.length, 96);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -207,7 +209,7 @@ test("IPC contract covers exactly the 94 documented channels", () => {
   }
 });
 
-test("IPC error codes cover exactly the 55 documented codes", () => {
+test("IPC error codes cover exactly the 56 documented codes", () => {
   const expected = [
     "UNKNOWN_CHANNEL",
     "INVALID_PAYLOAD",
@@ -263,9 +265,10 @@ test("IPC error codes cover exactly the 55 documented codes", () => {
     "INVALID_PERFORMANCE_RECORD",
     "COVER_INVALID_OPTION",
     "COVER_IMAGE_NOT_FOUND",
+    "COLLAGE_INVALID_OPTION",
     "SINGLE_TOKEN_TOO_LONG",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 55);
+  assert.equal(IPC_ERROR_CODES.length, 56);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });
