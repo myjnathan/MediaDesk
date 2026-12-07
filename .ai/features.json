@@ -919,6 +919,30 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (fresh post-edit log .verify-exp024-final.log; 8 gates; 764 tests pass = 752 baseline + 12 new; build clean; React Electron E2E green incl. Workshop CSV 批量卡片 3-row import + 标题/正文/署名 column map + 3:4 1080x1440 preview grid showing all 3 titles + stored-method ZIP with exactly 3 1080x1440 PNGs plus manifest.json in row order, zero push/schedule IPC; 0 files > 400/500 LOC after splitting the editor toolbar into EditorToolbar.tsx; contract 109 channels/62 codes). Added the local bulk card generator: packages/core/src/studio/bulk-create.ts (RFC 4180 parser with BOM/CRLF/quoted commas + embedded newlines + escaped quotes and structured INVALID_CSV, BULK_RATIOS 3:4/1:1/4:5/9:16, BULK_MAX_ROWS 200, buildBulkCards with slugged -2 de-duped filenames and a manifest, deterministic fixed-date ZIP, token-only card HTML with CJK title/body auto-fit) behind studio:bulk-preview/studio:bulk-export handlers that reuse offscreen card capture, the ZIP writer and the EXP-006 media library (zip or save-to-library, never uploads/pushes/schedules/publishes); Zustand bulk-create-store + token-only BulkCreatePanel (CSV file import or paste, header-mapped selects, theme/ratio chooser, PNG preview grid, export path + status) mounted in WorkshopPane with a 批量卡片 editor-toolbar button; tests/studio-bulk-create.test.ts (8) + tests/ipc-studio-bulk.test.ts (4) + scripts/smoke-bulk-create-flow.mjs wired through smoke-workshop-flows @ 2026-12-07"
+    },
+    {
+      "id": "EXP-025",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add content category mix planner with balance targets and gap suggestions",
+      "description": "Creators rely on MediaDesk's queue slots (EXP-001) to keep a cadence, but they have no way to see whether the upcoming week is editorially balanced — a run of product promos with no 干货/tutorial, or a category that never gets scheduled. SocialBee's content-category model (\"Categorize your posts into folders based on topics\"; \"category-based SocialBee calendar\") makes each post carry a topic and drives a category-based posting plan. Add a local 内容配比 planner: define per-platform categories with target shares (e.g., 干货 40% / 产品 30% / 日常 20% / 互动 10%), tag drafts and scheduled items with a category, and compute a deterministic next-7/30-day report of actual vs target mix with per-category counts, deltas, over/under-represented flags and a balance score; a 补充建议 action names the most under-represented category and, where open queue slots exist, offers to fill them with eligible drafts of that category. It lives in a new packages/core/src/schedule/content-mix{,-store}.ts domain persisted through StorageDriver behind schedule:content-mix-* IPC and a 内容配比 section in the Schedule pane, and it only writes Draft-First ScheduleItems — the human still triggers every push, with no auto-publish or network calls.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: computeContentMix over a fixed set of scheduled items with known categories returns exact per-category counts/shares, target deltas and a deterministic balance score, and the report window includes only items whose plannedAt falls inside [now, now+windowDays] with status 'scheduled' (draft/completed/attention_needed and out-of-window items excluded).",
+        "Unit: saving targets whose shares do not sum to 100 returns structured INVALID_MIX_TARGETS without throwing, assigning an unknown category returns UNKNOWN_CATEGORY, and deleting a category reassigns its items to 未分类; suggestCategory returns the category with the largest positive target-minus-actual gap and returns null when every category is within tolerance.",
+        "Unit: assigning categories and computing the mix is byte-for-byte deterministic (no timestamps/randomness in the report) and persists categories/targets through StorageDriver across a fresh store instance.",
+        "Playwright E2E: in the Schedule pane set targets, tag an item, and assert the 内容配比 bars show the correct share and flag the over-represented category; clicking 补充建议 highlights the under-represented category, and filling an open slot creates a ScheduleItem with status 'scheduled' while asserting no draft push/publish IPC is invoked (Draft-First preserved)."
+      ],
+      "category": "social-scheduling",
+      "competitor_source": "SocialBee (Content Categories + category-based posting plans)",
+      "source_url": "https://socialbee.com/features/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/panes/SchedulePane.tsx (内容配比 section: target editor, per-category share bars, over/under flags, 补充建议)",
+        "apps/desktop/src/renderer-react/stores/schedule-store.ts (category assignment + mix state and IPC calls)",
+        "apps/desktop/src/shared/ipc-channels.ts + apps/desktop/src/main/handlers-schedule.ts (schedule:content-mix-get / -save / -assign / -suggest channels and handlers)",
+        "packages/core/src/schedule/content-mix.ts + content-mix-store.ts (category taxonomy, mix computation, balance score, suggestion logic, StorageDriver persistence)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
