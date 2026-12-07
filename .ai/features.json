@@ -576,6 +576,32 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (8 gates; 626 tests pass = 624 baseline + 2 deadline time-zone boundary; build clean; React Electron E2E green incl. writing-goals flow with edit->pace-update assertion; 0 files > 400/500 LOC; contract 80 channels/50 codes)"
+    },
+    {
+      "id": "EXP-012",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add newsletter email edition export with email-safe HTML and .eml preview",
+      "description": "Creators who syndicate a MediaDesk draft to a newsletter have only the WeChat inline layout (EXP-002) and XHS/quote cards, none of which survive email clients; Ghost ships newsletters as \"a beautiful HTML template that is standardised for most popular email clients\" and Substack exposes custom email CSS/headers/footers. Add a local 邮件通讯 edition: a deterministic compiler that turns the draft into email-safe HTML (presentation tables, 600px max width, fully inline CSS derived from the active StudioTheme token map, hidden preheader, web-safe CJK font stack, dark-mode-safe colors), a plain-text alternative, a subject/preheader pair, and an RFC-822 .eml with multipart/alternative + multipart/related CID attachments resolved from the EXP-006 image library, previewed at 600px and 375px. It lives in packages/core/src/studio/newsletter.ts behind studio:newsletter-preview/export IPC and a Workshop 邮件通讯 panel; it only writes local .html/.eml files and never sends, pushes, or publishes, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: compileNewsletterHtml emits email-safe, fully inline markup — presentation-role tables with max-width:600px, a visually hidden preheader span carrying the preheader text, every image as <img src=\"cid:<id>\">, and NO <script>, <style> block that is the sole carrier of layout, <link rel=\"stylesheet\">, display:flex, display:grid, or position:absolute; every color/background declaration equals a value present in the supplied StudioTheme TokenMap (the compiler itself introduces zero literal colors), and repeated compiles of identical input are byte-identical.",
+        "Unit: buildNewsletterEml produces a valid RFC-822 message using CRLF line endings with multipart/alternative ordering text/plain before text/html; when the body references asset:// ids it nests the HTML part in multipart/related with one Base64 part per distinct asset from the EXP-006 media store and matching Content-ID <id>, while a draft with no images yields no related part; buildPlainTextAlternative strips markdown markers, renders links as 'label (url)', keeps CJK punctuation, and is deterministic.",
+        "Unit: an empty/whitespace subject or a preheader over 140 characters returns a structured NEWSLETTER_INVALID_INPUT, and an unresolvable asset:// id surfaces MEDIA_ASSET_MISSING, each leaving the draft byte-identical and writing no file while invoking no push, schedule, or transport call (Draft-First preserved); two references to the same asset produce two cid references but exactly one attachment.",
+        "Playwright E2E: in Workshop open the 邮件通讯 panel, set subject and preheader on a seeded draft containing a library image, toggle 桌面/手机 and assert the same rendered HTML appears framed at 600px and 375px; toggle 深色 and assert token-derived colors change; click 导出, choose a temp directory, and assert an .html and an .eml were written containing the subject, preheader, and a cid-referenced image, with no studio:push-drafts IPC firing."
+      ],
+      "category": "visual-automation",
+      "competitor_source": "Ghost (with Substack as adjacent benchmark)",
+      "source_url": "https://docs.ghost.org/newsletters/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/NewsletterPanel.tsx (new 邮件通讯 panel: subject/preheader fields, 桌面/手机 preview toggle, 深色 toggle, 导出 .html/.eml)",
+        "apps/desktop/src/renderer-react/components/workshop/StudioPanel.tsx (open 邮件通讯 alongside the WeChat/XHS export tabs)",
+        "apps/desktop/src/renderer-react/stores/newsletter-store.ts (Zustand state for preview HTML, subject/preheader, export directory and results)",
+        "apps/desktop/src/shared/ipc-channels.ts + apps/desktop/src/shared/ipc-studio-types.ts + apps/desktop/src/main/studio-handlers-newsletter.ts (studio:newsletter-preview and studio:newsletter-export channels with payload validation)",
+        "packages/core/src/studio/newsletter.ts + index.ts (email-safe table HTML compiler, plain-text alternative, .eml MIME multipart builder, token resolution, CID image resolution via existing media rewrite)",
+        "apps/desktop/src/renderer-react/styles/panes.css (design-token preview frame and states, no nested cards)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
