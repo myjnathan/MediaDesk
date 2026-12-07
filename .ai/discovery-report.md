@@ -125,3 +125,12 @@
 - Duration: 1015s
 - Tests: 0
 - Summary: Every WeChat MP draft needs a cover, yet the WeChat driver currently sends cover_url0 empty and MediaDesk has no way to produce one; 135编辑器's template center advertises 封面图/海报长图 as part of its one-click template suite. Add a local 公众号封面 composer: pick a base image from the EXP-006 素材库 (or use a token-colored gradient fallback), set the draft title/subtitle, alignment, scrim strength and a focal point, and deterministically render the paired 2.35:1 (1080×460) 首图 and 1:1 (1080×1080) 方形封面 with CJK-aware auto-fit and focal-point-anchored crops that keep the subject in frame. It lives in packages/core/src/studio/cover.ts behind studio:cover-render/studio:cover-save IPC, reuses the card-capture BrowserWindow and 素材库, previews both ratios plus a WeChat feed-card mock in the Workshop 封面 panel, and only writes local PNGs — it never uploads, pushes, or publishes, so Draft-First is preserved.
+
+## EXP-015 — Add local draft version history with snapshots, diff preview and restore
+- Date: 2026-12-07T09:45:12+00:00
+- Category: editorial-pkm
+- Competitor: Notion (page version history), with Obsidian File recovery as an adjacent benchmark (https://www.notion.com/help/duplicate-delete-and-restore-content)
+- Commit: `e95e225`
+- Duration: 886s
+- Tests: 0
+- Summary: MediaDesk persists only the latest draft content, so a bad AI rewrite, an accidental save, or a slash-and-rewrite session permanently destroys earlier prose; the existing undo stack is in-memory and dies with the session. Borrow Notion's Version history (with Obsidian File recovery as an adjacent benchmark): persist per-draft snapshots automatically on every explicit save and immediately before AI hunks are applied, deduped by content hash and pruned under a clamped retention policy, then expose a 版本历史 panel in the Workshop editor that lists versions newest-first with word deltas and source badges, previews any version against the current draft using the existing diffParagraphs hunks, and offers 恢复此版本 which first snapshots the current state (reversible restore) before writing the older markdown back. It lives in a new packages/core/src/history domain behind studio:history-* IPC, reuses the existing StorageDriver and design tokens, and only reads/writes local draft content — no push, publish, or network calls, so Draft-First is preserved.
