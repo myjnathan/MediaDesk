@@ -25,7 +25,6 @@ interface TemplatesState {
   loading: boolean;
   insertCaret: { start: number; end: number } | null;
   caretRequest: { start: number; end: number } | null;
-  openManage(): void;
   openInsert(start: number, end: number): void;
   close(): void;
   refresh(): Promise<void>;
@@ -57,11 +56,6 @@ export const useTemplatesStore = create<TemplatesState>((set, get) => ({
   loading: false,
   insertCaret: null,
   caretRequest: null,
-
-  openManage() {
-    set({ open: true, mode: "manage", insertCaret: null });
-    void get().refresh();
-  },
 
   openInsert(start, end) {
     set({ open: true, mode: "insert", insertCaret: { start, end } });

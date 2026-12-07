@@ -891,7 +891,7 @@
         "packages/core/src/templates/{templates.ts,template-store.ts} (variable resolution, local date-token formatting, StorageDriver-backed template CRUD) wired through MediaDeskRuntime"
       ],
       "origin": "continuous-discovery",
-      "verified_by": "./scripts/verify.sh exit 0 (fresh post-edit log .verify-exp023-final.log; 8 gates; 752 tests pass = 742 baseline + 10 new; build clean; React Electron E2E green incl. draft template library save-from-draft + 从模板新建 resolved title/date + caret at {{cursor}} + mid-paragraph insert preserving prose + unknown-variable warning + list persistence across draft switches with no push/schedule IPC; 0 files > 400/500 LOC; contract 107 channels/59 codes) @ 2026-12-07",
+      "verified_by": "./scripts/verify.sh exit 0 (fresh post-edit log .verify-exp023-remediation.log; 8 gates; 752 tests pass = 742 baseline + 10 new; build clean; React Electron E2E green incl. draft template library save-from-draft + 从模板新建 resolved title/date + caret at {{cursor}} + mid-paragraph insert preserving prose + unknown-variable warning + list persistence across draft switches with no push/schedule IPC; 0 files > 400/500 LOC; contract 107 channels/59 codes). Addressed reviewer REJECT: removed dead saveFromDraft/SaveTemplateFromDraftInput and TemplateStore.get, removed unused openManage, and dropped the write-only TemplateRecord.description (incl. save request, handler and MAX_TEMPLATE_DESCRIPTION) so no half-finished or silently wiped surface remains; trimmed template module headers to the local-only invariant. @ 2026-12-07",
       "passes": true
     }
   ]

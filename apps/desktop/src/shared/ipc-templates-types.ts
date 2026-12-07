@@ -10,7 +10,6 @@ export interface TemplateSaveRequest {
   id?: string;
   name?: string;
   body: string;
-  description?: string;
 }
 
 export interface TemplateSaveResponse {

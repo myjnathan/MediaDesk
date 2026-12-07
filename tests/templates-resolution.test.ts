@@ -114,7 +114,7 @@ test("the store round-trips exact markdown through the StorageDriver", async () 
   const driver = new MemoryStorageDriver();
   const store = new TemplateStore({ storage: driver, now: () => FIXED });
   const body = "# {{title}}\n\n正文第一行。\n\n第二段 {{date:YYYY年MM月DD日}}。\n";
-  const saved = await store.save({ name: "周报模板", body, description: "每周" });
+  const saved = await store.save({ name: "周报模板", body });
   assert.match(saved.id, /^tpl-\d{4}$/);
   assert.equal(saved.createdAt, FIXED_ISO);
   assert.equal(saved.body, body, "the exact markdown body must be preserved");

@@ -1,15 +1,9 @@
-// Draft template variable expansion. Borrows the shape of Obsidian's Templates
-// core plugin: a saved snippet is expanded with {{title}}, {{date}}, {{time}},
-// {{weekday}}, {{platform}}, {{selection}} and a cursor marker, with a small
-// local Moment-style date-token subset for custom date formats. Everything here
-// is pure and deterministic for a fixed clock and IANA timezone: no dependency,
-// no network and no DOM. It only produces text; it never schedules, pushes or
-// publishes a draft.
+// Pure, deterministic draft-template variable expansion: no dependency, no
+// network, no DOM, and it never schedules, pushes or publishes.
 
 export const DEFAULT_TEMPLATE_TIMEZONE = "Asia/Shanghai";
 export const MAX_TEMPLATE_BODY = 20000;
 export const MAX_TEMPLATE_NAME = 200;
-export const MAX_TEMPLATE_DESCRIPTION = 2000;
 
 const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
 const TOKEN = /\{\{([^{}]*)\}\}/g;

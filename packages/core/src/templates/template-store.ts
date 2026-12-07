@@ -1,13 +1,7 @@
-// StorageDriver-backed template library. Saves exact markdown bodies, supports
-// create-from-draft and edits, and persists through the shared StorageDriver.
-// It only reads and writes local template records: no schedule, push or publish
-// path exists here.
+// StorageDriver-backed template library: local records only, never schedule,
+// push or publish.
 import type { StorageDriver } from "../storage/storage-driver.ts";
-import {
-  MAX_TEMPLATE_BODY,
-  MAX_TEMPLATE_DESCRIPTION,
-  MAX_TEMPLATE_NAME,
-} from "./templates.ts";
+import { MAX_TEMPLATE_BODY, MAX_TEMPLATE_NAME } from "./templates.ts";
 
 export const TEMPLATE_STORAGE_KEY = "templates/templates.json";
 const DEFAULT_TEMPLATE_NAME = "未命名模板";
@@ -29,7 +23,6 @@ export interface TemplateRecord {
   id: string;
   name: string;
   body: string;
-  description: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -38,12 +31,6 @@ export interface SaveTemplateInput {
   id?: string;
   name?: string;
   body: string;
-  description?: string;
-}
-
-export interface SaveTemplateFromDraftInput {
-  title?: string;
-  markdown: string;
 }
 
 type TemplateStorage = Pick<StorageDriver, "readJson" | "writeJson">;
@@ -82,17 +69,6 @@ function requireBody(value: unknown): string {
   return value;
 }
 
-function readDescription(value: unknown): string {
-  if (value === undefined) return "";
-  if (typeof value !== "string") {
-    throw new TemplateStoreError("INVALID_PAYLOAD", "description must be a string");
-  }
-  if (value.length > MAX_TEMPLATE_DESCRIPTION) {
-    throw new TemplateStoreError("INVALID_PAYLOAD", `description exceeds ${MAX_TEMPLATE_DESCRIPTION} characters`);
-  }
-  return value;
-}
-
 function requireId(value: unknown): string {
   if (typeof value !== "string") throw new TemplateStoreError("INVALID_PAYLOAD", "template id must be a string");
   const trimmed = value.trim();
@@ -114,17 +90,8 @@ export class TemplateStore {
     return this.#readAll();
   }
 
-  async get(id: string): Promise<TemplateRecord> {
-    const templateId = requireId(id);
-    const records = await this.#readAll();
-    const record = records.find((item) => item.id === templateId);
-    if (!record) throw new TemplateStoreError("NOT_FOUND", `template not found: ${templateId}`);
-    return record;
-  }
-
   async save(input: SaveTemplateInput): Promise<TemplateRecord> {
     const body = requireBody(input.body);
-    const description = readDescription(input.description);
     const at = this.#now().toISOString();
     return this.#exclusive(async () => {
       const records = await this.#readAll();
@@ -137,7 +104,6 @@ export class TemplateStore {
           ...current,
           name: requireName(input.name, current.name),
           body,
-          description,
           updatedAt: at,
         };
         records[index] = updated;
@@ -148,21 +114,12 @@ export class TemplateStore {
         id: nextTemplateId(records),
         name: requireName(input.name, DEFAULT_TEMPLATE_NAME),
         body,
-        description,
         createdAt: at,
         updatedAt: at,
       };
       records.push(record);
       await this.#writeAll(records);
       return record;
-    });
-  }
-
-  async saveFromDraft(input: SaveTemplateFromDraftInput): Promise<TemplateRecord> {
-    const title = typeof input.title === "string" ? input.title : "";
-    return this.save({
-      name: title.trim().length > 0 ? title : DEFAULT_TEMPLATE_NAME,
-      body: input.markdown,
     });
   }
 

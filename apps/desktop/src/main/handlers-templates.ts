@@ -42,17 +42,15 @@ export function createTemplatesHandlers(
       if (typeof payload.body !== "string") return fail("INVALID_PAYLOAD");
       const id = readOptionalString(payload.id);
       const name = readOptionalString(payload.name);
-      const description = readOptionalString(payload.description);
-      if (id === null || name === null || description === null) return fail("INVALID_PAYLOAD");
+      if (id === null || name === null) return fail("INVALID_PAYLOAD");
       const templates = store();
       if (!templates) return fail("INTERNAL_ERROR");
       try {
-        const input: { id?: string; name?: string; body: string; description?: string } = {
+        const input: { id?: string; name?: string; body: string } = {
           body: payload.body,
         };
         if (id !== undefined) input.id = id;
         if (name !== undefined) input.name = name;
-        if (description !== undefined) input.description = description;
         return ok<TemplateSaveResponse>({ template: await templates.save(input) });
       } catch (error) {
         return failTemplate(error);
