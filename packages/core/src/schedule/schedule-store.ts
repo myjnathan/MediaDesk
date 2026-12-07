@@ -14,11 +14,13 @@ const CATCH_UP_LIMIT_MS = 24 * 60 * 60 * 1000;
 
 export class ScheduleError extends Error {
   readonly code: string;
+  readonly detail: string;
 
   constructor(code: string, message: string) {
     super(`ScheduleError: ${code}: ${message}`);
     this.name = "ScheduleError";
     this.code = code;
+    this.detail = message;
   }
 }
 

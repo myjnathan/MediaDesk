@@ -44,3 +44,26 @@ export interface ScheduleScanResult {
     message: string | null;
   };
 }
+
+/** ISO weekday (1 = Monday … 7 = Sunday) and a wall-clock minute of the day. */
+export interface WeeklySlot {
+  dayOfWeek: number;
+  hour: number;
+  minute: number;
+}
+
+/** Recurring weekly posting slots for one platform in one IANA timezone. */
+export interface PlatformSlotConfig {
+  platform: DraftTargetPlatform;
+  timezone: string;
+  slots: WeeklySlot[];
+}
+
+/** A resolved future slot, already converted to an absolute UTC instant. */
+export interface UpcomingSlot {
+  plannedAt: string;
+  dayOfWeek: number;
+  hour: number;
+  minute: number;
+  timezone: string;
+}

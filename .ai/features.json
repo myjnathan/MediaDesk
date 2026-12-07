@@ -300,7 +300,8 @@
         "apps/desktop/src/shared/ipc-contract.ts + apps/desktop/src/main ipc handler for schedule:queue-next-slot"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 548 tests pass = 534 baseline + 14 new queue-slot domain/IPC/renderer tests; build clean; Electron Playwright E2E incl. configure slots -> 加入队列 -> week-view placement + 下一时段 advance + queue-full guardrail; 0 files > 400/500 LOC) @ 2026-12-07"
     }
   ]
 }

@@ -149,6 +149,9 @@ test("IPC contract covers exactly the 46 documented channels", () => {
     "schedule:create",
     "schedule:reschedule",
     "schedule:complete",
+    "schedule:queue-state",
+    "schedule:queue-save",
+    "schedule:queue-next-slot",
     "companion:status",
     "companion:configure",
     "companion:pairing-offer",
@@ -156,7 +159,7 @@ test("IPC contract covers exactly the 46 documented channels", () => {
     "companion:revoke-device",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 51);
+  assert.equal(IPC_CHANNELS.length, 54);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {

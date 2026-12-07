@@ -45,6 +45,9 @@ export type IpcChannel =
   | "schedule:create"
   | "schedule:reschedule"
   | "schedule:complete"
+  | "schedule:queue-state"
+  | "schedule:queue-save"
+  | "schedule:queue-next-slot"
   | "companion:status"
   | "companion:configure"
   | "companion:pairing-offer"
@@ -196,6 +199,9 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "schedule:create",
   "schedule:reschedule",
   "schedule:complete",
+  "schedule:queue-state",
+  "schedule:queue-save",
+  "schedule:queue-next-slot",
   "companion:status",
   "companion:configure",
   "companion:pairing-offer",

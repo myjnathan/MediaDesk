@@ -327,6 +327,7 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     onError: options.scheduleOnError,
   });
   dependencies.scheduleStore = schedule.store;
+  dependencies.scheduleQueue = schedule.queue;
 
   const services: DesktopServices = { ...dependencies, storage, mcp, runtime, schedule };
   if (options.captureCardHtml) services.captureCardHtml = options.captureCardHtml;

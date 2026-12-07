@@ -17,6 +17,7 @@ import {
 import { draftsOf, subagentsOf } from "../domain/snapshot.ts";
 import { platformLabel } from "../domain/labels.ts";
 import { StatusLine } from "../components/StatusLine.tsx";
+import { QueuePanel } from "../components/schedule/QueuePanel.tsx";
 
 const PLATFORM_OPTIONS: DraftTargetPlatform[] = [
   "wechat-mp",
@@ -270,6 +271,8 @@ export function SchedulePane() {
         </form>
         <StatusLine id="schedule-status-line" />
       </section>
+
+      <QueuePanel drafts={drafts} />
 
       <section id="schedule-week-view" className="schedule-week-view" hidden={view !== "week"}>
         <div className="schedule-week-head">

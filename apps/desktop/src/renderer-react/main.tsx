@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import "../renderer/design-tokens.css";
 import "./styles/shell.css";
 import "./styles/panes.css";
+import "./styles/queue.css";
 import { App } from "./App.tsx";
 
 function platformId(): "darwin" | "win32" | "linux" {

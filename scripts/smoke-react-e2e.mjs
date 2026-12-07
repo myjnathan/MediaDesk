@@ -9,6 +9,7 @@ import { BAD_KEY, GOOD_KEY, startLlmStub } from "./smoke-llm-stub.mjs";
 import { runChatFlow } from "./smoke-chat-flow.mjs";
 import { runMcpPullOnlyFlow } from "./smoke-mcp-flow.mjs";
 import { runScheduleFlow } from "./smoke-schedule-flow.mjs";
+import { runQueueFlow } from "./smoke-queue-flow.mjs";
 import { runCompanionFlow, stopCompanion } from "./smoke-companion-flow.mjs";
 import { runPwaFlow } from "./smoke-pwa-flow.mjs";
 import { runPhase2Flow } from "./smoke-phase2-flow.mjs";
@@ -287,6 +288,7 @@ async function main() {
     await page.waitForSelector("#schedule-list .schedule-item", { timeout: 10_000 });
 
     await runScheduleFlow({ page, app, problems });
+    const queueFlow = await runQueueFlow({ page, app, problems });
 
     // --- Accounts: platforms, live sessions, BYOK LLM config and local API keys
     await page.click("#tab-accounts");
@@ -352,8 +354,17 @@ async function main() {
     await stopCompanion(page);
 
     const ipcFailures = await app.evaluate(() => globalThis.__mediadeskIpcAudit ?? []);
+    let queueGuardrailRefusals = queueFlow?.guardrailRefusals ?? 0;
     for (const failure of ipcFailures) {
       if (failure.channel === "studio:edit" && failure.code === "LLM_AUTH_FAILED") continue;
+      if (
+        failure.channel === "schedule:queue-next-slot" &&
+        failure.code === "SCHEDULE_INVALID" &&
+        queueGuardrailRefusals > 0
+      ) {
+        queueGuardrailRefusals -= 1;
+        continue;
+      }
       problems.push(`ipc failure: ${failure.channel} -> ${failure.code}`);
     }
   } catch (error) {
@@ -377,7 +388,7 @@ async function main() {
     return;
   }
   console.log(
-    "React shell E2E passed: 4 panes, MCP drawer, live pull-only import (stdio FS + HTTP Notion), Studio card export, Phase-2 single + batch draft dispatch (sspai/woshipm/uisdc/wechat-channels), schedule wake catch-up + guardrail attention badge, companion QR pairing + revocation, iPhone PWA (390x844 safe-area, pairing, live rewrite preview, offline degradation), tokens & Craft Floor clean.",
+    "React shell E2E passed: 4 panes, MCP drawer, live pull-only import (stdio FS + HTTP Notion), Studio card export, Phase-2 single + batch draft dispatch (sspai/woshipm/uisdc/wechat-channels), schedule wake catch-up + guardrail attention badge, per-platform queue slots (next-slot one-click + queue-full guardrail), companion QR pairing + revocation, iPhone PWA (390x844 safe-area, pairing, live rewrite preview, offline degradation), tokens & Craft Floor clean.",
   );
 }
 

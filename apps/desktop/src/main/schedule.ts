@@ -1,5 +1,6 @@
 import type { StorageDriver } from "../../../../packages/core/src/storage/storage-driver.ts";
 import {
+  ScheduleQueueStore,
   ScheduleScheduler,
   ScheduleStore,
   type ScheduleNotification,
@@ -7,6 +8,7 @@ import {
 
 export interface ScheduleServices {
   store: ScheduleStore;
+  queue: ScheduleQueueStore;
   scheduler: ScheduleScheduler;
   dispose: () => void;
 }
@@ -19,6 +21,11 @@ export function createScheduleServices(options: {
   onError?: (error: unknown) => void;
 }): ScheduleServices {
   const store = new ScheduleStore(options.storage, { now: options.now });
+  const queue = new ScheduleQueueStore({
+    storage: options.storage,
+    scheduleStore: store,
+    now: options.now,
+  });
   const scheduler = new ScheduleScheduler({
     store,
     notify: options.notify,
@@ -28,6 +35,7 @@ export function createScheduleServices(options: {
   });
   return {
     store,
+    queue,
     scheduler,
     dispose: () => scheduler.stop(),
   };

@@ -32,10 +32,13 @@ export type { GuardrailCardPage, GuardrailFinding } from "../../../../packages/c
 export type { MediaWarning } from "../../../../packages/core/src/studio/media-rewrite.ts";
 export type { TweetWarning } from "../../../../packages/core/src/studio/tweet.ts";
 export type {
+  PlatformSlotConfig,
   ScheduleCreateInput,
   ScheduleItem,
   ScheduleScanResult,
   ScheduleStatus,
+  UpcomingSlot,
+  WeeklySlot,
 } from "../../../../packages/core/src/schedule/types.ts";
 
 export * from "./ipc-channels.ts";

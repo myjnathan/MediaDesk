@@ -1,6 +1,17 @@
 import { create } from "zustand";
-import type { DraftTargetPlatform, ScheduleItem } from "../../shared/ipc-contract.ts";
-import type { ScheduleListResponse } from "../../shared/ipc-schedule-types.ts";
+import type {
+  DraftTargetPlatform,
+  PlatformSlotConfig,
+  ScheduleItem,
+  UpcomingSlot,
+  WeeklySlot,
+} from "../../shared/ipc-contract.ts";
+import type {
+  ScheduleListResponse,
+  ScheduleQueueNextResponse,
+  ScheduleQueueSaveResponse,
+  ScheduleQueueStateResponse,
+} from "../../shared/ipc-schedule-types.ts";
 import { call, errorText } from "../ipc.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
 
@@ -14,6 +25,8 @@ interface ScheduleState {
   scan: ScheduleListResponse["scan"] | null;
   view: ScheduleView;
   anchor: string;
+  queueConfigs: PlatformSlotConfig[];
+  queuePreviews: Record<string, UpcomingSlot[]>;
   setView(view: ScheduleView): void;
   shiftWeek(days: number): void;
   loadSchedule(): Promise<void>;
@@ -26,10 +39,33 @@ interface ScheduleState {
   }): Promise<void>;
   reschedule(id: string, plannedAt: string): Promise<void>;
   complete(id: string): Promise<void>;
+  loadQueueState(): Promise<void>;
+  saveQueueConfig(input: {
+    platform: DraftTargetPlatform;
+    timezone: string;
+    slots: WeeklySlot[];
+  }): Promise<boolean>;
+  queueNextSlot(input: { draftId: string; platform: DraftTargetPlatform }): Promise<boolean>;
 }
 
 function setStatus(key: string, text: string, tone = ""): void {
   useWorkspaceStore.getState().setStatus(key, text, tone);
+}
+
+function upsertConfig(
+  configs: PlatformSlotConfig[],
+  config: PlatformSlotConfig,
+): PlatformSlotConfig[] {
+  const index = configs.findIndex((entry) => entry.platform === config.platform);
+  if (index < 0) return [...configs, config];
+  const next = configs.slice();
+  next[index] = config;
+  return next;
+}
+
+function previewMap(data: ScheduleQueueStateResponse | null): Record<string, UpcomingSlot[]> {
+  if (!data || typeof data.previews !== "object" || data.previews === null) return {};
+  return data.previews;
 }
 
 export const useScheduleStore = create<ScheduleState>((set, get) => ({
@@ -37,6 +73,8 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
   scan: null,
   view: "week",
   anchor: new Date().toISOString(),
+  queueConfigs: [],
+  queuePreviews: {},
 
   setView(view) {
     set({ view });
@@ -104,6 +142,58 @@ export const useScheduleStore = create<ScheduleState>((set, get) => ({
       await get().loadSchedule();
     } catch (error) {
       setStatus("schedule-status-line", errorText(error), "error");
+    }
+  },
+
+  async loadQueueState() {
+    try {
+      const data = await call<ScheduleQueueStateResponse>("schedule:queue-state");
+      set({
+        queueConfigs: data && Array.isArray(data.configs) ? data.configs : [],
+        queuePreviews: previewMap(data),
+      });
+    } catch (error) {
+      setStatus("queue-status-line", errorText(error), "error");
+    }
+  },
+
+  async saveQueueConfig(input) {
+    try {
+      const data = await call<ScheduleQueueSaveResponse>("schedule:queue-save", input);
+      set((state) => ({
+        queueConfigs: upsertConfig(state.queueConfigs, data.config),
+        queuePreviews: {
+          ...state.queuePreviews,
+          [input.platform]: Array.isArray(data.preview) ? data.preview : [],
+        },
+      }));
+      setStatus("queue-status-line", "已保存该平台的每周时段。", "ok");
+      return true;
+    } catch (error) {
+      setStatus("queue-status-line", errorText(error), "error");
+      return false;
+    }
+  },
+
+  async queueNextSlot(input) {
+    try {
+      const data = await call<ScheduleQueueNextResponse>("schedule:queue-next-slot", input);
+      set((state) => ({
+        queuePreviews: {
+          ...state.queuePreviews,
+          [input.platform]: Array.isArray(data.preview) ? data.preview : [],
+        },
+      }));
+      setStatus(
+        "queue-status-line",
+        "已加入队列（仅写入排期，仍需人工 Draft-First 推送）。",
+        "ok",
+      );
+      await get().loadSchedule();
+      return true;
+    } catch (error) {
+      setStatus("queue-status-line", errorText(error), "error");
+      return false;
     }
   },
 }));

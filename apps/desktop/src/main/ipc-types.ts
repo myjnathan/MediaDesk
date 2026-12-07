@@ -13,6 +13,7 @@ import type { DraftPushTransport } from "../../../../packages/core/src/studio/dr
 import type { MediaUploader } from "../../../../packages/core/src/studio/media-rewrite.ts";
 import type { MediaAsset } from "../adapters/media-upload.ts";
 import type { ScheduleStore } from "../../../../packages/core/src/schedule/schedule-store.ts";
+import type { ScheduleQueueStore } from "../../../../packages/core/src/schedule/queue-store.ts";
 import type { SessionCaptureManager } from "./session-capture.ts";
 import type { CompanionService } from "./companion-service.ts";
 import type { CardCaptureFn } from "./studio-support.ts";
@@ -56,6 +57,7 @@ export interface DesktopIpcDependencies {
   random?: () => number;
   readMediaAsset?: (src: string) => Promise<MediaAsset | null>;
   scheduleStore?: ScheduleStore;
+  scheduleQueue?: ScheduleQueueStore;
   companion?: CompanionService;
 }
 
