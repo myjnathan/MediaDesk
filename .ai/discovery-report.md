@@ -134,3 +134,12 @@
 - Duration: 886s
 - Tests: 0
 - Summary: MediaDesk persists only the latest draft content, so a bad AI rewrite, an accidental save, or a slash-and-rewrite session permanently destroys earlier prose; the existing undo stack is in-memory and dies with the session. Borrow Notion's Version history (with Obsidian File recovery as an adjacent benchmark): persist per-draft snapshots automatically on every explicit save and immediately before AI hunks are applied, deduped by content hash and pruned under a clamped retention policy, then expose a 版本历史 panel in the Workshop editor that lists versions newest-first with word deltas and source badges, previews any version against the current draft using the existing diffParagraphs hunks, and offers 恢复此版本 which first snapshots the current state (reversible restore) before writing the older markdown back. It lives in a new packages/core/src/history domain behind studio:history-* IPC, reuses the existing StorageDriver and design tokens, and only reads/writes local draft content — no push, publish, or network calls, so Draft-First is preserved.
+
+## EXP-016 — Add Ray.so-style code snippet cards with local syntax highlighting
+- Date: 2026-12-07T09:58:07+00:00
+- Category: visual-automation
+- Competitor: Ray.so (https://ray.so/)
+- Commit: `3d538e0`
+- Duration: 769s
+- Tests: 0
+- Summary: Technical creators publishing to WeChat/XHS constantly need polished screenshots of code, but MediaDesk has no way to produce one: the 金句卡片 only renders prose, WeChat inline HTML strips code styling, and creators currently copy drafts out to ray.so. Borrow Ray.so's "Create beautiful images of your code": a new selection action 生成代码卡片 in the Workshop editor turns the selected fenced block (or selection) into a deterministic code card with a dependency-free local tokenizer (JS/TS/JSON/CSS/HTML/Shell/Python/Go/plain), optional line numbers, macOS window chrome, filename label, padding presets, and light/dark themes drawn exclusively from STUDIO_THEMES tokens — long lines wrap only at token boundaries and never mid-token. It lives in packages/core/src/studio/code-card.ts + code-highlight.ts behind studio:code-card-render/save IPC (contract 91→93 channels), previewed at exact pixel size in a CodeCardPanel, with 导出 PNG and 保存到素材库 reusing the offscreen card-capture and the EXP-006 content-hash media library (folder 代码卡片). Render and save only write local PNGs; no push, publish, schedule, or network call is ever made, so Draft-First is preserved.
