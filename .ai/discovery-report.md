@@ -152,3 +152,12 @@
 - Duration: 2158s
 - Tests: 0
 - Summary: Creators with long-form drafts must hand-cut text into a chain of X posts, while MediaDesk's X flow (EXP-005 variants plus copyCompliantTweet) only validates and copies one post. Borrow Typefully's thread-composing model, whose docs confirm threads of up to 50 posts with per-post character limits enforced before scheduling: add a deterministic on-device thread splitter that turns the current draft (or selected range / saved X variant) into ordered thread posts, splitting only at paragraph -> sentence -> clause -> word boundaries with X-weighted counting (CJK = 2, URL = 23), a configurable limit (default 280, optional 25,000 long-form), an optional counted '1/7' numbering prefix, and per-post edit/merge/split/reorder plus copy-whole-thread. It lives in packages/core/src/studio/thread-split.ts behind a studio:thread-plan IPC channel and a Workshop ThreadComposerPanel, and only writes local plan state / clipboard text, never pushing, scheduling, or publishing, so Draft-First is preserved.
+
+## EXP-018 — Add multi-image collage composer for WeChat & XHS grids
+- Date: 2026-12-07T10:57:48+00:00
+- Category: cn-creator
+- Competitor: 135编辑器 (135editor) — 图片拼图 / 导出高清长图 (https://www.135editor.com/)
+- Commit: `01d0eb2`
+- Duration: 1413s
+- Tests: 0
+- Summary: 公众号/XHS creators constantly need multi-image layouts — 九宫格图文, 2×2 对比图, 竖排长图 — but MediaDesk can only produce single quote/code cards and covers, so creators assemble grids by hand in 秀米/135编辑器's 图片拼图. Add a local 图文拼版 composer: pick 2–9 images from the EXP-006 素材库 and a layout (九宫格 3×3, 四宫格 2×2, 双列/三列, 横排, 竖排长图); a deterministic grid engine computes non-overlapping cell rectangles honoring canvas ratio (XHS 3:4 1080×1440, square 1080×1080, or auto-height), clamped gutter/padding, per-cell cover/contain fit with focal-point anchoring (reusing cover.ts crop logic), optional captions and token-derived rounded corners/background. It renders through the existing offscreen card-capture BrowserWindow and saves PNGs into the EXP-006 library (folder 拼版), previewed in a new Workshop 拼版 panel; it only writes local images — never uploads, pushes, or publishes, so Draft-First is preserved.
