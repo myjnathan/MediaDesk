@@ -893,6 +893,31 @@
       "origin": "continuous-discovery",
       "verified_by": "./scripts/verify.sh exit 0 (fresh post-edit log .verify-exp023-remediation.log; 8 gates; 752 tests pass = 742 baseline + 10 new; build clean; React Electron E2E green incl. draft template library save-from-draft + 从模板新建 resolved title/date + caret at {{cursor}} + mid-paragraph insert preserving prose + unknown-variable warning + list persistence across draft switches with no push/schedule IPC; 0 files > 400/500 LOC; contract 107 channels/59 codes). Addressed reviewer REJECT: removed dead saveFromDraft/SaveTemplateFromDraftInput and TemplateStore.get, removed unused openManage, and dropped the write-only TemplateRecord.description (incl. save request, handler and MAX_TEMPLATE_DESCRIPTION) so no half-finished or silently wiped surface remains; trimmed template module headers to the local-only invariant. @ 2026-12-07",
       "passes": true
+    },
+    {
+      "id": "EXP-024",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add CSV-driven bulk card generation with column mapping and ZIP export",
+      "description": "Creators who publish listicles, 书单, 榜单, speaker cards, or product comparisons currently hand-produce each XHS 3:4 card one at a time even though the content is a simple table. Borrow Canva Bulk Create's spreadsheet-to-design model: import a CSV (or paste a Markdown table), map columns such as 标题/正文/署名 to the card template, preview the generated cards in a grid, and deterministically render one card per row with CJK auto-fit, de-duplicated filenames, and a manifest, then export a ZIP or save the PNGs into the EXP-006 素材库. It lives in a new packages/core/src/studio/bulk-create.ts domain behind studio:bulk-* IPC and a Workshop 批量卡片 panel, reusing the offscreen card-capture and ZIP pipeline; it only writes local images and never uploads, pushes, schedules, or publishes, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: parseBulkCsv handles RFC 4180 quoted fields containing commas and embedded newlines, UTF-8 BOM, and CRLF line endings; an unbalanced quote returns a structured INVALID_CSV error without throwing.",
+        "Unit: buildBulkCards maps 标题/正文/署名 columns to one deterministic card spec per data row with the chosen ratio's exact pixel dimensions, slugged and de-duplicated filenames (-2 suffix), and a manifest.json enumerating every row; a missing required column returns BULK_MISSING_COLUMN and an empty or over-limit table returns BULK_ROW_LIMIT.",
+        "Unit: rendering the same input twice produces a byte-identical ZIP containing exactly N PNGs plus manifest.json in stable row order (deterministic, no timestamps or randomness).",
+        "Playwright E2E: in the Workshop 批量卡片 panel import a 3-row CSV, map columns, choose 3:4 (1080x1440), generate the preview grid showing all 3 row titles, export the ZIP, and assert it holds 3 PNGs + manifest.json while no push/publish IPC channel is invoked."
+      ],
+      "category": "visual-automation",
+      "competitor_source": "Canva (Bulk Create)",
+      "source_url": "https://www.canva.com/help/bulk-create/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/BulkCreatePanel.tsx (CSV import, column-mapping selects, template/ratio chooser, preview grid, export)",
+        "apps/desktop/src/renderer-react/stores/bulk-create-store.ts (imported rows, column mapping, preview/export state + IPC calls)",
+        "apps/desktop/src/shared/ipc-contract.ts + apps/desktop/src/main/studio-handlers-bulk.ts (new studio:bulk-preview / studio:bulk-export channels with CSV and mapping validation)",
+        "packages/core/src/studio/bulk-create.ts (+ CSV parser) building card specs and the ZIP manifest, reusing packages/core/src/studio/zip.ts, card-renderer.ts, and the EXP-006 media library",
+        "apps/desktop/src/main/card-capture.ts (reused offscreen BrowserWindow capturePage rendering for each generated card)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
