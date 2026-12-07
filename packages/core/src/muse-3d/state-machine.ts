@@ -146,6 +146,9 @@ function eventOutcome(event: MuseInteractionEvent): MuseEventOutcome {
       return outcome("curious", TRANSIENT_MS.curious);
     case "pet":
       return outcome("celebrating", PET_MS);
+    // Motion Studio's explicit trigger; the deck must drive all nine moods.
+    case "sleep":
+      return outcome("sleeping", 0, true);
   }
 }
 

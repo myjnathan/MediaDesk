@@ -1096,8 +1096,8 @@
         "the 9-state trigger deck drives each mood and the three finish modes switch materials from design tokens",
         "orbit-lock and reduced-motion toggles persist and measurably freeze orbit return and oscillation"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "tests/muse-studio.test.ts (10 node:test cases: sleep trigger, 9-mood deck, per-finish materials, deterministic graph geometry, store transition/finish/toggle projection) + Playwright Electron E2E scripts/smoke-muse-studio-flow.mjs wired through scripts/smoke-workshop-flows.mjs (9/9 SVG graph nodes, 36/36 edges, nine-state deck drives every mood, idle->thinking and thinking->writing edges highlighted, orbit-lock 2.01->2.01 held, unlocked 2.31->0.00 sprung, reduced-motion canvas freeze, three finish fingerprints distinct, graphite/orbit-lock/reduced-motion persist through close/reopen); ./scripts/verify.sh exit 0"
     },
     {
       "id": "MUSE-006",

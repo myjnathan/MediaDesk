@@ -44,7 +44,8 @@ export type MuseInteractionEvent =
   | { type: "listen-start" }
   | { type: "listen-end" }
   | { type: "poke" }
-  | { type: "pet" };
+  | { type: "pet" }
+  | { type: "sleep" };
 
 export interface MuseStateSnapshot {
   mood: MuseMoodState;

@@ -9,17 +9,25 @@ import {
   reduceMuseState,
   stepMuseTimers,
   type MuseInteractionEvent,
+  type MuseMaterialFinish,
   type MuseMoodState,
   type MuseStateSnapshot,
 } from "../../../../../packages/core/src/muse-3d/index.ts";
+
+export interface MuseTransition {
+  from: MuseMoodState;
+  to: MuseMoodState;
+}
 
 export interface MuseStoreState {
   snapshot: MuseStateSnapshot;
   mood: MuseMoodState;
   previousMood: MuseMoodState;
+  lastTransition: MuseTransition | null;
   alertReason: string | null;
   reducedMotion: boolean;
   orbitLocked: boolean;
+  finish: MuseMaterialFinish;
   inactivityMs: number;
   dispatch(event: MuseInteractionEvent): void;
   poke(): void;
@@ -28,6 +36,7 @@ export interface MuseStoreState {
   tick(): void;
   setReducedMotion(value: boolean): void;
   setOrbitLocked(value: boolean): void;
+  setFinish(value: MuseMaterialFinish): void;
   setInactivityMs(value: number): void;
 }
 
@@ -35,11 +44,12 @@ export interface MuseStoreOptions {
   now?: () => number;
   inactivityMs?: number;
   initial?: MuseStateSnapshot;
+  initialReducedMotion?: boolean;
 }
 
 type MuseProjection = Pick<
   MuseStoreState,
-  "snapshot" | "mood" | "previousMood" | "alertReason"
+  "snapshot" | "mood" | "previousMood" | "lastTransition" | "alertReason"
 >;
 
 function project(snapshot: MuseStateSnapshot): MuseProjection {
@@ -47,6 +57,12 @@ function project(snapshot: MuseStateSnapshot): MuseProjection {
     snapshot,
     mood: snapshot.mood,
     previousMood: snapshot.previousMood,
+    // The reducer only advances previousMood on a real change, so this is the
+    // most recent graph edge the live mood actually crossed.
+    lastTransition:
+      snapshot.mood === snapshot.previousMood
+        ? null
+        : { from: snapshot.previousMood, to: snapshot.mood },
     alertReason: snapshot.alertReason,
   };
 }
@@ -56,8 +72,9 @@ export function createMuseStore(options: MuseStoreOptions = {}) {
   const start = options.initial ?? createInitialMuseState(now());
   return create<MuseStoreState>((set, get) => ({
     ...project(start),
-    reducedMotion: false,
+    reducedMotion: options.initialReducedMotion ?? false,
     orbitLocked: false,
+    finish: "porcelain",
     inactivityMs: options.inactivityMs ?? MUSE_INACTIVITY_TIMEOUT_MS,
 
     dispatch(event) {
@@ -90,6 +107,10 @@ export function createMuseStore(options: MuseStoreOptions = {}) {
       set({ orbitLocked: value });
     },
 
+    setFinish(value) {
+      set({ finish: value });
+    },
+
     setInactivityMs(value) {
       if (!Number.isFinite(value) || value <= 0) return;
       set({ inactivityMs: value });
@@ -97,4 +118,11 @@ export function createMuseStore(options: MuseStoreOptions = {}) {
   }));
 }
 
-export const useMuseStore = createMuseStore();
+function detectReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export const useMuseStore = createMuseStore({
+  initialReducedMotion: detectReducedMotion(),
+});

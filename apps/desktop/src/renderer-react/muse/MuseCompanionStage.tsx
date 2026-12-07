@@ -53,6 +53,14 @@ function viewportRect(mode: MuseStageMode): StageRect | null {
 export function MuseCompanionStage() {
   const activeTab = useShellStore((state) => state.activeTab);
   const liveMood = useMuseStore((state) => state.mood);
+  const lastTransition = useMuseStore((state) => state.lastTransition);
+  const finish = useMuseStore((state) => state.finish);
+  const reducedMotion = useMuseStore((state) => state.reducedMotion);
+  const orbitLocked = useMuseStore((state) => state.orbitLocked);
+  const dispatch = useMuseStore((state) => state.dispatch);
+  const setFinish = useMuseStore((state) => state.setFinish);
+  const setReducedMotion = useMuseStore((state) => state.setReducedMotion);
+  const setOrbitLocked = useMuseStore((state) => state.setOrbitLocked);
   const poke = useMuseStore((state) => state.poke);
   const pet = useMuseStore((state) => state.pet);
 
@@ -166,15 +174,32 @@ export function MuseCompanionStage() {
         data-muse-live-mood={liveMood}
         data-muse-preview={previewMood ?? ""}
         data-muse-dock={override ?? "auto"}
+        data-muse-finish={finish}
+        data-muse-reduced-motion={reducedMotion ? "true" : "false"}
+        data-muse-orbit-locked={orbitLocked ? "true" : "false"}
       >
         <MuseScene
+          finish={finish}
           mood={renderedMood}
+          reducedMotion={reducedMotion}
+          orbitLocked={orbitLocked}
           onPoke={handlePoke}
           onPet={handlePet}
           className="muse-companion-scene"
         >
           {studioOpen ? (
-            <MuseStudioShell onClose={closeStudio} />
+            <MuseStudioShell
+              mood={liveMood}
+              transition={lastTransition}
+              finish={finish}
+              reducedMotion={reducedMotion}
+              orbitLocked={orbitLocked}
+              onTrigger={dispatch}
+              onFinish={setFinish}
+              onToggleReducedMotion={() => setReducedMotion(!reducedMotion)}
+              onToggleOrbitLock={() => setOrbitLocked(!orbitLocked)}
+              onClose={closeStudio}
+            />
           ) : (
             <MuseRadialRing
               mode={mode}

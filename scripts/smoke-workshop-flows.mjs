@@ -26,6 +26,7 @@ import { runPiAgentFlow } from "./smoke-pi-agent-flow.mjs";
 import { runMuseSceneFlow } from "./smoke-muse-scene-flow.mjs";
 import { runMuseBridgeFlow } from "./smoke-muse-bridge-flow.mjs";
 import { runMuseStageFlow } from "./smoke-muse-stage-flow.mjs";
+import { runMuseStudioFlow } from "./smoke-muse-studio-flow.mjs";
 
 export async function runWorkshopFlows({ page, app, problems, exportDir, stub }) {
   await runLayoutPresetsFlow({ page, app, problems });
@@ -53,5 +54,6 @@ export async function runWorkshopFlows({ page, app, problems, exportDir, stub })
   const muse = await runMuseSceneFlow({ page, problems });
   const museBridge = await runMuseBridgeFlow({ page, problems });
   const museStage = await runMuseStageFlow({ page, problems });
-  return { ...media, ...quote, ...code, ...thread, ...outline, ...cover, ...collage, ...mockup, ...bulk, ...newsletter, ...links, ...goals, ...history, ...interactive, ...muse, ...museBridge, ...museStage };
+  const museStudio = await runMuseStudioFlow({ page, problems });
+  return { ...media, ...quote, ...code, ...thread, ...outline, ...cover, ...collage, ...mockup, ...bulk, ...newsletter, ...links, ...goals, ...history, ...interactive, ...muse, ...museBridge, ...museStage, ...museStudio };
 }
