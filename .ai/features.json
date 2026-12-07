@@ -380,6 +380,32 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "2026-12-07 ./scripts/verify.sh (8/8 gates, 570 unit tests, Electron E2E incl. daily-review flow); scheduler/capture/queue/push-free checks in tests/review-daily.test.ts"
+    },
+    {
+      "id": "EXP-005",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add per-platform copy variants with live limit checks before Draft-First push",
+      "description": "Every Draft-First push currently sends the same title and markdown to all targets (verified in studio-handlers-push.ts and MediaDeskRuntime.pushDraftToDrafts), so X truncates long prose, XHS needs a 20-character note title plus hashtags, and WeChat MP has its own title ceiling. Borrow Postiz's per-channel previews (\"Each channel gets its own preview so you can tweak copy, media, or hashtags per platform\"): let a draft hold editable per-platform variants (title, body, tags/X copy) shown in a new 平台版本 section of the Workshop export panel, with live remaining-character counters and CJK-weighted validation. Push and X-copy resolve the saved variant and fall back to the exact master draft when absent; it lives in a new packages/core/src/studio/channel-variants.ts domain (platform profiles, weighted counting, validation, StorageDriver-backed store) wired through variant IPC into studio:push-drafts/-batch and copyCompliantTweet, and only changes which local text is sent — the human still presses Draft-First push, with no auto-publish or network calls.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: validateChannelVariant uses CJK-aware X weighting (CJK/emoji = 2, Latin/space = 1) — 140 CJK chars pass at 280 while 141 fail with remaining -2; wechat-mp titles over 64 and xiaohongshu titles over 20 yield field-level over-limit errors; unknown platforms or non-string fields return a structured INVALID_VARIANT without throwing.",
+        "Unit: resolveChannelVariant returns the saved override only when every profile check passes, otherwise returns the draft's exact master title/markdown (deep-equal, no mutation); a transport spy confirms pushDraftToDrafts forwards variant title+markdown, and with no variant forwards byte-identical master text.",
+        "Unit: the StorageDriver-backed variant store persists one record per (draftId, platform) in MemoryStorageDriver, overwrite is idempotent, remove deletes only that platform, and save/remove never invoke draft push, the schedule store, or the transport (Draft-First preserved).",
+        "Playwright E2E: seed a draft, open 平台版本 in Workshop, select X, type over-limit copy → the counter shows negative remaining and 推入草稿箱 is disabled/blocked with a token-styled error; 恢复主稿 restores master title/body; saving a valid variant persists after switching drafts and back, and pushing through the E2E transport sends the variant text with autoPublish=false."
+      ],
+      "category": "social-scheduling",
+      "competitor_source": "Postiz",
+      "source_url": "https://postiz.com/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/StudioPanel.tsx and new components/workshop/ChannelVariantsSection.tsx (平台版本 platform selector, title/body/tags fields, live counters, 恢复主稿)",
+        "apps/desktop/src/renderer-react/stores/studio-store.ts (variant state, variant IPC calls, push gating when a variant is invalid)",
+        "apps/desktop/src/shared/ipc-channels.ts, apps/desktop/src/shared/ipc-studio-types.ts and new apps/desktop/src/main/studio-handlers-variants.ts (get/save/validate variant IPC with payload validation)",
+        "apps/desktop/src/main/studio-handlers-push.ts + packages/core/src/facade/media-desk-runtime.ts (resolve variant and allow a title override in pushDraftToDrafts)",
+        "packages/core/src/studio/channel-variants.ts + index.ts (platform profiles, weighted character counting, validation, StorageDriver-backed variant store)",
+        "apps/desktop/src/renderer-react/styles/panes.css (design-token counter and field states, no nested cards)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
