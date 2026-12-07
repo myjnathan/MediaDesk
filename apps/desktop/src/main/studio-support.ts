@@ -30,6 +30,7 @@ import type {
 } from "../adapters/media-upload.ts";
 import type { SessionContext } from "../adapters/session-protocol.ts";
 import type { GuardrailCardPage } from "../../../../packages/core/src/studio/guardrail.ts";
+import type { MediaLibrary } from "../../../../packages/core/src/media/media-library.ts";
 import {
   isLayoutPresetId,
   normalizeLayoutSettings,
@@ -142,6 +143,7 @@ export interface StudioIpcDependencies extends StudioFileDependencies {
   sessions?: { getContext(platform: MediaPlatform): Promise<SessionContext> };
   readMediaAsset?: (src: string) => Promise<MediaAsset | null>;
   mediaUploader?: MediaUploader;
+  mediaLibrary?: MediaLibrary;
   scheduleStore?: ScheduleLinkage;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
@@ -312,6 +314,7 @@ export interface StudioInputContext {
   sessions?: { getContext(platform: MediaPlatform): Promise<SessionContext> };
   readMediaAsset: (src: string) => Promise<MediaAsset | null>;
   mediaUploader?: MediaUploader;
+  mediaLibrary?: MediaLibrary;
   scheduleStore?: ScheduleLinkage;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;

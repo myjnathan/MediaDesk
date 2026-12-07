@@ -33,6 +33,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
         sessions: deps.sessions,
         readMediaAsset: deps.readMediaAsset,
         mediaUploader: deps.mediaUploader,
+        mediaLibrary: deps.mediaLibrary,
         scheduleStore: deps.scheduleStore,
         sleep: deps.sleep,
         random: deps.random,
@@ -66,6 +67,8 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "studio:get-variant": studioHandlers?.["studio:get-variant"] ?? unavailable,
     "studio:save-variant": studioHandlers?.["studio:save-variant"] ?? unavailable,
     "studio:remove-variant": studioHandlers?.["studio:remove-variant"] ?? unavailable,
+    "studio:quote-card-render": studioHandlers?.["studio:quote-card-render"] ?? unavailable,
+    "studio:quote-card-save": studioHandlers?.["studio:quote-card-save"] ?? unavailable,
 
     "links:backlinks": linkHandlers?.["links:backlinks"] ?? unavailable,
     "links:unlinked": linkHandlers?.["links:unlinked"] ?? unavailable,

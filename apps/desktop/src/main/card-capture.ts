@@ -1,4 +1,8 @@
 import { renderCardHtmlPages, type CardPage } from "../../../../packages/core/src/studio/card-renderer.ts";
+import {
+  renderQuoteCardHtml,
+  type QuoteCard,
+} from "../../../../packages/core/src/studio/quote-card.ts";
 import type { StudioTheme, TokenMap } from "../../../../packages/core/src/studio/tokens.ts";
 import type { CardCaptureFn } from "./studio.ts";
 
@@ -42,6 +46,17 @@ export function createElectronCardCapture(electron: ElectronCaptureModule): Card
       window.destroy();
     }
   };
+}
+
+// A quote card is a single arbitrary-size page, so the same offscreen capture
+// path that renders carousel pages also renders it at its native width/height.
+export async function captureQuoteCard(
+  card: QuoteCard,
+  options: { theme: StudioTheme; tokens: TokenMap },
+  capture: CardCaptureFn,
+): Promise<string> {
+  const html = renderQuoteCardHtml(card, options);
+  return capture(html, { index: 0, width: card.width, height: card.height });
 }
 
 export async function renderCardPagesToPng(

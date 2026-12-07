@@ -489,7 +489,8 @@
         "apps/desktop/src/renderer-react/styles/panes.css (design-token card preview states, no nested cards)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 605 node tests pass incl. 12 quote-card tests; build clean; Playwright Electron E2E generates a 9:16 centered card with attribution from a #draft-editor selection, saves the PNG into the 素材库 drawer, and fires zero draft pushes) @ 2026-12-07"
     }
   ]
 }

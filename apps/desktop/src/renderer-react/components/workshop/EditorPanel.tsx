@@ -4,10 +4,12 @@ import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { useMediaStore } from "../../stores/media-store.ts";
 import { useReviewStore } from "../../stores/review-store.ts";
 import { useLinksStore } from "../../stores/links-store.ts";
+import { useQuoteCardStore } from "../../stores/quote-card-store.ts";
 import { editorContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { StyleCheckPanel } from "./StyleCheckPanel.tsx";
 import { BacklinksPanel } from "./BacklinksPanel.tsx";
+import { QuoteCardPanel } from "./QuoteCardPanel.tsx";
 
 export function EditorPanel() {
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
@@ -54,6 +56,14 @@ export function EditorPanel() {
     });
   };
 
+  const openQuoteCard = (): void => {
+    const node = editorRef.current;
+    const text = node
+      ? editorContent.slice(node.selectionStart, node.selectionEnd)
+      : "";
+    useQuoteCardStore.getState().openFromSelection(text);
+  };
+
   return (
     <section className="pane-section editor-panel bento-card">
       <div className="section-head">
@@ -80,6 +90,15 @@ export function EditorPanel() {
             onClick={() => void runStyleCheck()}
           >
             文风检查
+          </button>
+          <button
+            id="btn-quote-card"
+            type="button"
+            className="btn small"
+            disabled={!selected}
+            onClick={openQuoteCard}
+          >
+            生成金句卡片
           </button>
           <button
             id="btn-backlinks"
@@ -165,6 +184,7 @@ export function EditorPanel() {
         </>
       ) : null}
       {backlinksOpen ? <BacklinksPanel /> : null}
+      <QuoteCardPanel />
       <div className="row-between">
         <StatusLine id="editor-status" />
         <span className="count">{dirty ? "未保存" : "已同步"}</span>

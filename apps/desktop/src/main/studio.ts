@@ -1,6 +1,7 @@
 import { createEditHandlers } from "./studio-handlers-edit.ts";
 import { createExportHandlers } from "./studio-handlers-export.ts";
 import { createPushHandlers } from "./studio-handlers-push.ts";
+import { createQuoteCardHandlers } from "./studio-handlers-quote-card.ts";
 import { createVariantHandlers } from "./studio-handlers-variants.ts";
 import { readLocalMediaAsset } from "./studio-media.ts";
 import {
@@ -38,6 +39,7 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     sessions: deps.sessions,
     readMediaAsset: deps.readMediaAsset ?? readLocalMediaAsset,
     mediaUploader: deps.mediaUploader,
+    mediaLibrary: deps.mediaLibrary,
     scheduleStore: deps.scheduleStore,
     sleep: deps.sleep,
     random: deps.random,
@@ -48,5 +50,6 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     ...createPushHandlers(context),
     ...createExportHandlers(context),
     ...createVariantHandlers(context),
+    ...createQuoteCardHandlers(context),
   };
 }

@@ -12,6 +12,7 @@ import type { DraftPushInput, DraftPushTransport } from "../../packages/core/src
 import type { DraftTargetPlatform } from "../../packages/core/src/studio/draft-first.ts";
 import { ChannelVariantStore } from "../../packages/core/src/studio/channel-variants.ts";
 import { MediaDeskRuntime } from "../../packages/core/src/facade/media-desk-runtime.ts";
+import { MediaLibrary } from "../../packages/core/src/media/media-library.ts";
 import type { McpClientManager } from "../../packages/core/src/mcp-client/manager.ts";
 import type {
   McpContentSource,
@@ -49,6 +50,7 @@ export interface StudioHarness {
   draftId: string;
   pushes: DraftPushInput[];
   prompts: { prompt: string; config: BriefingByokConfig }[];
+  mediaLibrary: MediaLibrary;
 }
 
 export interface StudioHarnessOptions {
@@ -87,6 +89,7 @@ export interface StudioHarnessOptions {
     ): Promise<unknown>;
   };
   sleep?: (ms: number) => Promise<void>;
+  withMediaLibrary?: boolean;
 }
 
 export async function makeStudioHarness(
@@ -159,6 +162,8 @@ export async function makeStudioHarness(
   registerGuardrailSubagent(runtime);
   const draft = await runtime.importMcpDraft({ serverId: "fixture", documentId: "page-1" });
 
+  const mediaLibrary = new MediaLibrary({ storage, rootDir: dir });
+
   const deps: DesktopIpcDependencies = {
     ...base.deps,
     runtime,
@@ -167,6 +172,7 @@ export async function makeStudioHarness(
     llmClient,
     rendererDir,
   };
+  if (options.withMediaLibrary) deps.mediaLibrary = mediaLibrary;
   if (options.captureCardHtml) deps.captureCardHtml = options.captureCardHtml;
   if (options.clipboard) deps.clipboard = options.clipboard;
   if (options.openExternal) deps.openExternal = options.openExternal;
@@ -191,5 +197,6 @@ export async function makeStudioHarness(
     draftId: draft.id,
     pushes,
     prompts,
+    mediaLibrary,
   };
 }

@@ -13,10 +13,23 @@ import type { TweetWarning } from "../../../../packages/core/src/studio/tweet.ts
 import type { LayoutPresetId, LayoutSettings } from "../../../../packages/core/src/studio/layout-presets.ts";
 import type { MarkdownBlock } from "../../../../packages/core/src/studio/markdown.ts";
 import type { ChannelVariant } from "../../../../packages/core/src/studio/channel-variants.ts";
+import type {
+  QuoteCardAlign,
+  QuoteCardRatio,
+} from "../../../../packages/core/src/studio/quote-card.ts";
+import type { MediaAssetView } from "../../../../packages/core/src/media/types.ts";
 import type { BacklinkMention, UnlinkedMention } from "../../../../packages/core/src/links/index.ts";
 import type { IpcErrorCode } from "./ipc-channels.ts";
 
 export type { BacklinkMention, UnlinkedMention } from "../../../../packages/core/src/links/index.ts";
+export type { QuoteCardAlign, QuoteCardRatio } from "../../../../packages/core/src/studio/quote-card.ts";
+export {
+  QUOTE_CARD_RATIOS,
+  QUOTE_CARD_ALIGNS,
+  QUOTE_CARD_PADDING_BOUNDS,
+  QUOTE_CARD_PADDING_PRESETS,
+  QUOTE_CARD_DEFAULT_PADDING,
+} from "../../../../packages/core/src/studio/quote-card.ts";
 
 export type StudioAction = "save" | "rewrite" | "undo" | "redo";
 
@@ -294,4 +307,40 @@ export interface LinksConvertResponse {
   start: number;
   end: number;
   inserted: string;
+}
+
+export interface StudioQuoteCardOptions {
+  text: string;
+  ratio: QuoteCardRatio;
+  theme: StudioTheme;
+  align: QuoteCardAlign;
+  padding?: number;
+  author?: string;
+  source?: string;
+}
+
+export type StudioQuoteCardRenderRequest = StudioQuoteCardOptions;
+
+export interface StudioQuoteCardRenderResponse {
+  width: number;
+  height: number;
+  ratio: QuoteCardRatio;
+  theme: StudioTheme;
+  align: QuoteCardAlign;
+  padding: number;
+  fontSize: number;
+  lineHeight: number;
+  lines: string[];
+  lineCount: number;
+  truncated: boolean;
+  attribution: string;
+  html: string;
+  pngDataUrl?: string;
+}
+
+export type StudioQuoteCardSaveRequest = StudioQuoteCardOptions;
+
+export interface StudioQuoteCardSaveResponse {
+  asset: MediaAssetView;
+  deduped: boolean;
 }

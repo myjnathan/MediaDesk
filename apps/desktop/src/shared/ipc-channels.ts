@@ -41,6 +41,8 @@ export type IpcChannel =
   | "studio:get-variant"
   | "studio:save-variant"
   | "studio:remove-variant"
+  | "studio:quote-card-render"
+  | "studio:quote-card-save"
   | "x:copy-compliant-tweet"
   | "x:open-composer"
   | "drafts:create"
@@ -220,6 +222,8 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "studio:get-variant",
   "studio:save-variant",
   "studio:remove-variant",
+  "studio:quote-card-render",
+  "studio:quote-card-save",
   "x:copy-compliant-tweet",
   "x:open-composer",
   "drafts:create",
