@@ -8,6 +8,17 @@ export type {
   StyleFinding,
   StyleStats,
 } from "../../../../packages/core/src/studio/style-check.ts";
+import type { TitleScoreReport } from "../../../../packages/core/src/studio/title-score.ts";
+export type {
+  TitleDimensionKey,
+  TitleFinding,
+  TitleFindingCode,
+  TitleFindingSeverity,
+  TitleScoreDimension,
+  TitleScoreReport,
+  TitleSuggestion,
+  TitleSuggestionId,
+} from "../../../../packages/core/src/studio/title-score.ts";
 import type { MediaWarning } from "../../../../packages/core/src/studio/media-rewrite.ts";
 import type { TweetWarning } from "../../../../packages/core/src/studio/tweet.ts";
 import type { LayoutPresetId, LayoutSettings } from "../../../../packages/core/src/studio/layout-presets.ts";
@@ -147,6 +158,12 @@ export interface StudioStyleCheckResponse {
   findings: StyleFinding[];
   stats: StyleStats;
 }
+
+export interface StudioTitleScoreRequest {
+  title: string;
+}
+
+export type StudioTitleScoreResponse = TitleScoreReport;
 
 export interface StudioPushRequest {
   draftId: string;

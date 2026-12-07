@@ -8,10 +8,12 @@ import { runMediaLibraryFlow } from "./smoke-media-library-flow.mjs";
 import { runQuoteCardFlow } from "./smoke-quote-card-flow.mjs";
 import { runReviewFlow } from "./smoke-review-flow.mjs";
 import { runStyleCheckFlow } from "./smoke-style-check-flow.mjs";
+import { runTitleScoreFlow } from "./smoke-title-score-flow.mjs";
 
 export async function runWorkshopFlows({ page, app, problems }) {
   await runLayoutPresetsFlow({ page, app, problems });
   await runStyleCheckFlow({ page, app, problems });
+  await runTitleScoreFlow({ page, app, problems });
   await runReviewFlow({ page, app, problems });
   await runChannelVariantsFlow({ page, app, problems });
   const media = await runMediaLibraryFlow({ page, app, problems });

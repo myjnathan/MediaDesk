@@ -544,7 +544,8 @@
         "apps/desktop/src/renderer-react/styles/panes.css (design-token score gauge and severity states, no nested cards)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 616 node tests pass = 610 baseline + 6 title-score; build clean; React Electron E2E green incl. title-score flow; 0 files > 400/500 LOC; contract 76 channels/49 codes). Added deterministic on-device 标题评分: packages/core/src/studio/title-score.ts (CJK-weighted length + presence of digits/curiosity hooks/front-loading/punctuation abuse/标题党 terms, 0-100 across six dimensions summing to 100, exact [start,end) findings sorted ascending, ordered suggestions incl. 加入具体数字/缩短到 20 字内/去掉诱导词, no LLM/network/wall-clock/random); studio:title-score IPC with payload validation (INVALID_PAYLOAD, no push/schedule, draft untouched); Zustand title-score-store with request-seq guard; live TitleScorePanel (gauge + dimension bars + click-to-highlight findings/suggestions) beside the Workshop editor, re-scoring on title change with token-only colors; tests/studio-title-score.test.ts (determinism/discriminative/spans/malformed/handler) + scripts/smoke-title-score-flow.mjs wired through smoke-workshop-flows.mjs (bland→improved score rise + hint drop, 标题党 error-toned warning clears, no studio:push-drafts IPC) @ 2026-12-07"
     }
   ]
 }

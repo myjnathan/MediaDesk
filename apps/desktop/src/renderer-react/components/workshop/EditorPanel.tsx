@@ -5,11 +5,13 @@ import { useMediaStore } from "../../stores/media-store.ts";
 import { useReviewStore } from "../../stores/review-store.ts";
 import { useLinksStore } from "../../stores/links-store.ts";
 import { useQuoteCardStore } from "../../stores/quote-card-store.ts";
+import { useTitleScoreStore } from "../../stores/title-score-store.ts";
 import { editorContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { StyleCheckPanel } from "./StyleCheckPanel.tsx";
 import { BacklinksPanel } from "./BacklinksPanel.tsx";
 import { QuoteCardPanel } from "./QuoteCardPanel.tsx";
+import { TitleScorePanel } from "./TitleScorePanel.tsx";
 
 export function EditorPanel() {
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
@@ -29,11 +31,25 @@ export function EditorPanel() {
   const openMediaLibrary = useMediaStore((state) => state.openDrawer);
   const backlinksOpen = useLinksStore((state) => state.open);
   const toggleBacklinks = useLinksStore((state) => state.toggle);
+  const titleScoreOpen = useTitleScoreStore((state) => state.open);
+  const titleScoreReport = useTitleScoreStore((state) => state.report);
+  const titleScoreLoading = useTitleScoreStore((state) => state.loading);
+  const toggleTitleScore = useTitleScoreStore((state) => state.toggle);
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (useLinksStore.getState().open) void useLinksStore.getState().refresh();
   }, [selectedDraftId]);
+
+  useEffect(() => {
+    if (!titleScoreOpen) return;
+    if (editorTitle.trim().length === 0) {
+      useTitleScoreStore.getState().clear();
+      return;
+    }
+    void useTitleScoreStore.getState().analyze(editorTitle);
+  }, [titleScoreOpen, editorTitle, selectedDraftId]);
 
   const selected = selectedDraftId !== null;
 
@@ -64,6 +80,13 @@ export function EditorPanel() {
     useQuoteCardStore.getState().openFromSelection(text);
   };
 
+  const selectTitleSpan = (start: number, end: number): void => {
+    const node = titleRef.current;
+    if (!node) return;
+    node.focus();
+    node.setSelectionRange(start, end);
+  };
+
   return (
     <section className="pane-section editor-panel bento-card">
       <div className="section-head">
@@ -90,6 +113,16 @@ export function EditorPanel() {
             onClick={() => void runStyleCheck()}
           >
             文风检查
+          </button>
+          <button
+            id="btn-title-score"
+            type="button"
+            className="btn small"
+            aria-pressed={titleScoreOpen}
+            disabled={!selected}
+            onClick={toggleTitleScore}
+          >
+            标题评分
           </button>
           <button
             id="btn-quote-card"
@@ -159,6 +192,7 @@ export function EditorPanel() {
       </div>
       <input
         id="draft-title"
+        ref={titleRef}
         className="text-input"
         value={editorTitle}
         placeholder="草稿标题"
@@ -173,6 +207,16 @@ export function EditorPanel() {
         onChange={(event) => updateEditor(event.target.value, editorTitle)}
       />
       <StatusLine id="review-save-status" />
+      {titleScoreOpen ? (
+        <>
+          <TitleScorePanel
+            report={titleScoreReport}
+            loading={titleScoreLoading}
+            onSelect={selectTitleSpan}
+          />
+          <StatusLine id="title-score-status" />
+        </>
+      ) : null}
       {styleCheckOpen ? (
         <>
           <StyleCheckPanel

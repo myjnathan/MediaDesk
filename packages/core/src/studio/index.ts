@@ -5,6 +5,7 @@ export * from "./wechat-theme.ts";
 export * from "./layout-presets.ts";
 export * from "./guardrail.ts";
 export * from "./style-check.ts";
+export * from "./title-score.ts";
 export * from "./images.ts";
 export * from "./export.ts";
 export * from "./zip.ts";
