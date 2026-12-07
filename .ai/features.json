@@ -866,7 +866,7 @@
       ],
       "origin": "continuous-discovery",
       "passes": true,
-      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 742 tests pass; build clean; React Electron E2E green incl. 互动组件 2-slide scroll-snap gallery + click-to-reveal begin=click SMIL + per-draft persistence, no push IPC; 0 files > 400/500 LOC; contract 103 channels/59 codes) @ 2026-12-07"
+      "verified_by": "./scripts/verify.sh exit 0 (remediation; 8 gates; 742 tests pass; build clean; React Electron E2E green incl. 互动组件 2-slide scroll-snap gallery + click-to-reveal begin=click SMIL + per-draft persistence, no push IPC; interactive HTML now inlines concrete StudioTheme token hex — no bare :root text node, no var(--studio-*) — asserted by unit + smoke; 0 files > 400/500 LOC; contract 103 channels/59 codes) @ 2026-12-07"
     }
   ]
 }

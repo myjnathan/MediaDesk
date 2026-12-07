@@ -4,11 +4,7 @@
 // The composer validates/persists drafts per draft elsewhere; compileWechatHtml
 // appends renderInteractiveBlocks after the body.
 import { escapeHtml } from "./markdown.ts";
-import {
-  STUDIO_TOKEN_NAMES,
-  type StudioTheme,
-  type TokenMap,
-} from "./tokens.ts";
+import type { StudioTheme, TokenMap } from "./tokens.ts";
 
 export const INTERACTIVE_MIN_SLIDES = 2;
 export const INTERACTIVE_MAX_SLIDES = 9;
@@ -179,21 +175,22 @@ function px(value: number): string {
   return `${Math.round(value * 100) / 100}px`;
 }
 
-function tokenStyle(tokens: TokenMap): string {
-  const declarations: string[] = [];
-  for (const name of STUDIO_TOKEN_NAMES) {
-    const value = tokens[name];
-    if (typeof value === "string" && value.length > 0) declarations.push(`${name}: ${value};`);
-  }
-  for (const name of ["--radius-control", "--radius-card"]) {
-    const value = tokens[name];
-    if (typeof value === "string" && value.length > 0) declarations.push(`${name}: ${value};`);
-  }
-  return `:root { ${declarations.join(" ")} }`;
+/** Colours are inlined as concrete StudioTheme token values (never `var(...)`
+ *  or a `<style>`/`:root` block) so pasted WeChat HTML stays correct after
+ *  WeChat strips stylesheets. */
+function tokenValue(tokens: TokenMap, name: string): string {
+  const value = tokens[name];
+  return escapeHtml(typeof value === "string" ? value : "");
 }
 
-function renderGallery(block: InteractiveGalleryBlock, index: number): string {
+function renderGallery(
+  block: InteractiveGalleryBlock,
+  index: number,
+  tokens: TokenMap,
+): string {
   const radius = px(block.radius);
+  const muted = tokenValue(tokens, "--studio-muted");
+  const accent = tokenValue(tokens, "--studio-accent");
   const slides = block.slides.map((slide, slideIndex) => {
     const caption = slide.caption?.trim() ?? "";
     const alt = slide.alt?.trim();
@@ -201,14 +198,14 @@ function renderGallery(block: InteractiveGalleryBlock, index: number): string {
       `<figure class="interactive-slide" data-slide="${slideIndex}" style="flex:0 0 100%;margin:0;scroll-snap-align:start;">`,
       `<img class="interactive-image" src="${escapeHtml(slide.src)}" alt="${escapeHtml(alt && alt.length > 0 ? alt : caption.length > 0 ? caption : "图 " + (slideIndex + 1))}" style="display:block;width:100%;height:auto;border-radius:${radius};" />`,
       caption.length > 0
-        ? `<figcaption style="margin-top:6px;font-size:13px;line-height:1.5;text-align:center;color:var(--studio-muted);">${escapeHtml(caption)}</figcaption>`
+        ? `<figcaption style="margin-top:6px;font-size:13px;line-height:1.5;text-align:center;color:${muted};">${escapeHtml(caption)}</figcaption>`
         : "",
       "</figure>",
     ].join("");
   });
   const dots = block.slides.map(
     (_slide, dotIndex) =>
-      `<span class="interactive-dot" data-index="${dotIndex}" style="width:6px;height:6px;border-radius:3px;background:var(--studio-accent);opacity:${dotIndex === 0 ? "1" : "0.35"};"></span>`,
+      `<span class="interactive-dot" data-index="${dotIndex}" style="width:6px;height:6px;border-radius:3px;background:${accent};opacity:${dotIndex === 0 ? "1" : "0.35"};"></span>`,
   );
   return [
     `<div class="interactive-block" data-interactive="slide-gallery" data-block="${index}" data-slides="${block.slides.length}" data-padding="${block.padding}" data-radius="${block.radius}" style="padding:${px(block.padding)};">`,
@@ -227,7 +224,14 @@ function renderSmil(
   index: number,
   dataKind: "click-reveal" | "tap-popup",
   hint: string,
+  tokens: TokenMap,
 ): string {
+  const fg = tokenValue(tokens, "--studio-fg");
+  const bg = tokenValue(tokens, "--studio-bg");
+  const rule = tokenValue(tokens, "--studio-rule");
+  const quote = tokenValue(tokens, "--studio-quote-bg");
+  const title = tokenValue(tokens, "--studio-title");
+  const accent = tokenValue(tokens, "--studio-accent");
   const lines = block.body
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -237,27 +241,27 @@ function renderSmil(
   const bodyText = lines
     .map(
       (line, lineIndex) =>
-        `<text x="32" y="${bodyTop + lineIndex * 24}" font-size="15" fill="var(--studio-fg)">${escapeHtml(line)}</text>`,
+        `<text x="32" y="${bodyTop + lineIndex * 24}" font-size="15" fill="${fg}">${escapeHtml(line)}</text>`,
     )
     .join("");
   const card =
     block.kind === "popup"
       ? [
-          `<rect x="20" y="64" width="560" height="${height - 84}" rx="8" fill="var(--studio-bg)" stroke="var(--studio-rule)" />`,
+          `<rect x="20" y="64" width="560" height="${height - 84}" rx="8" fill="${bg}" stroke="${rule}" />`,
         ]
       : [];
   return [
     `<div class="interactive-block" data-interactive="${dataKind}" data-block="${index}">`,
     `<svg xmlns="http://www.w3.org/2000/svg" class="interactive-svg" viewBox="0 0 600 ${height}" role="img" aria-label="${escapeHtml(block.title)}" style="display:block;width:100%;height:auto;">`,
-    `<rect x="0" y="0" width="600" height="${height}" rx="12" fill="var(--studio-quote-bg)" stroke="var(--studio-rule)" />`,
+    `<rect x="0" y="0" width="600" height="${height}" rx="12" fill="${quote}" stroke="${rule}" />`,
     ...card,
-    `<text x="24" y="40" font-size="20" font-weight="600" fill="var(--studio-title)">${escapeHtml(block.title)}</text>`,
-    `<rect x="24" y="56" width="552" height="1" fill="var(--studio-rule)" />`,
+    `<text x="24" y="40" font-size="20" font-weight="600" fill="${title}">${escapeHtml(block.title)}</text>`,
+    `<rect x="24" y="56" width="552" height="1" fill="${rule}" />`,
     `<g class="interactive-body" opacity="0">`,
     `<set attributeName="opacity" to="1" begin="click" dur="0.2s" fill="freeze" />`,
     bodyText,
     "</g>",
-    `<text class="interactive-hint" x="576" y="${height - 14}" text-anchor="end" font-size="13" fill="var(--studio-accent)">${hint}</text>`,
+    `<text class="interactive-hint" x="576" y="${height - 14}" text-anchor="end" font-size="13" fill="${accent}">${hint}</text>`,
     "</svg>",
     "</div>",
   ].join("\n");
@@ -276,16 +280,15 @@ export function renderInteractiveBlocks(
 ): string {
   if (!Array.isArray(blocks) || blocks.length === 0) return "";
   const parts: string[] = [
-    tokenStyle(options.tokens),
     `<section class="wechat-interactive studio-theme-${options.theme}" data-interactive-count="${blocks.length}">`,
   ];
   for (const [index, block] of blocks.entries()) {
     if (block.kind === "gallery") {
-      parts.push(renderGallery(block, index));
+      parts.push(renderGallery(block, index, options.tokens));
     } else if (block.kind === "reveal") {
-      parts.push(renderSmil(block, index, "click-reveal", "点击展开"));
+      parts.push(renderSmil(block, index, "click-reveal", "点击展开", options.tokens));
     } else {
-      parts.push(renderSmil(block, index, "tap-popup", "点击查看"));
+      parts.push(renderSmil(block, index, "tap-popup", "点击查看", options.tokens));
     }
   }
   parts.push("</section>");

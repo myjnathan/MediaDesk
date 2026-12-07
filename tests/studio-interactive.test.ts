@@ -28,10 +28,16 @@ const TOKENS: TokenMap = {
   "--studio-title": "#1d1d1f",
 };
 
-const HEX = /#(?:[0-9a-fA-F]{3,8})\b/;
+const TOKEN_VALUES = new Set(Object.values(TOKENS).map((value) => value.toLowerCase()));
 const RGB = /\b(?:rgb|rgba|hsl|hsla)\(/i;
 const EVENT_HANDLER = /\son[a-z]+\s*=/i;
 const PNG_BYTES = new Uint8Array(Buffer.from(PNG_DATA_URL.split(",")[1]!, "base64"));
+
+function rawHexOutsideTokens(html: string): string[] {
+  return (html.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).filter(
+    (hex) => !TOKEN_VALUES.has(hex.toLowerCase()),
+  );
+}
 
 function pngAt(width: number, height: number): Uint8Array {
   const bytes = new Uint8Array(PNG_BYTES);
@@ -52,10 +58,6 @@ async function assets(harness: StudioHarness, count: number): Promise<string[]> 
     ids.push(asset.id);
   }
   return ids;
-}
-
-function withoutTokenRoot(html: string): string {
-  return html.replace(/:root\s*\{[^}]*\}/gu, "");
 }
 
 function gallery(ids: string[]): WechatInteractiveBlock {
@@ -151,9 +153,12 @@ test("renderInteractiveBlocks is deterministic and emits a scroll-snap gallery w
     assert.ok(at > previous, `caption ${index} keeps its order`);
     previous = at;
   }
-  const stripped = withoutTokenRoot(first);
-  assert.equal(HEX.test(stripped), false);
-  assert.equal(RGB.test(stripped), false);
+  assert.ok(!/:root\s*\{/u.test(first), "no bare :root text node is emitted");
+  assert.ok(!first.includes("var(--"), "no unresolved CSS variables remain");
+  assert.ok(first.includes("color:#6e6e73;"), "captions inline the muted token");
+  assert.ok(first.includes("background:#007aff;"), "dots inline the accent token");
+  assert.deepEqual(rawHexOutsideTokens(first), [], "every hex is a resolved token value");
+  assert.equal(RGB.test(first), false);
 });
 
 test("click-reveal and tap-popup emit script-free SMIL SVG with token colours and escaped text", () => {
@@ -179,11 +184,15 @@ test("click-reveal and tap-popup emit script-free SMIL SVG with token colours an
   assert.ok(html.includes("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;"));
   assert.ok(html.includes("&lt;b&gt;加粗&lt;/b&gt;"));
 
-  const stripped = withoutTokenRoot(html);
-  assert.equal(HEX.test(stripped), false, "every colour is a token var");
-  assert.equal(RGB.test(stripped), false);
-  assert.ok(html.includes("var(--studio-accent)"));
-  assert.ok(html.includes("var(--studio-title)"));
+  assert.ok(!/:root\s*\{/u.test(html), "no bare :root text node is emitted");
+  assert.ok(!html.includes("var(--"), "no unresolved CSS variables remain");
+  assert.ok(html.includes('fill="#1d1d1f"'), "fg/title tokens inline as concrete hex");
+  assert.ok(html.includes('fill="#007aff"'), "accent token inlines as concrete hex");
+  assert.ok(html.includes('fill="#f5f5f7"'), "quote background token inlines as concrete hex");
+  assert.ok(html.includes('fill="#ffffff"'), "popup background token inlines as concrete hex");
+  assert.ok(html.includes('stroke="#d2d2d7"'), "rule token inlines as concrete hex");
+  assert.deepEqual(rawHexOutsideTokens(html), [], "every hex is a resolved token value");
+  assert.equal(RGB.test(html), false);
 });
 
 test("studio:wechat-interactive persists blocks per draft and loads them back", async () => {

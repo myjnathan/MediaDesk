@@ -222,6 +222,17 @@ export async function runInteractiveFlow({ page, app, problems }) {
   if ((copied.match(/<img\b/g) ?? []).length < 2) {
     problems.push("copied WeChat source is missing the gallery images");
   }
+  if (copied.includes(":root {")) {
+    problems.push("copied WeChat source leaks a bare :root block as visible text");
+  }
+  if (copied.includes("var(--studio-")) {
+    problems.push("copied WeChat source contains unresolved theme variables");
+  }
+  const interactiveStart = copied.indexOf('class="wechat-interactive');
+  const interactiveSection = interactiveStart >= 0 ? copied.slice(interactiveStart) : "";
+  if (!/fill="#[0-9a-fA-F]{3,8}"/.test(interactiveSection)) {
+    problems.push("copied WeChat interactive markup is missing concrete theme colors");
+  }
 
   const usedChannels = await app.evaluate(
     (_electron, offset) => (globalThis.__mediadeskIpcCalls ?? []).slice(offset),

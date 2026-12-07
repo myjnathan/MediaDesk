@@ -26,13 +26,18 @@ function interactiveStorageKey(draftId: string): string {
 
 type AssetIndex = Map<string, { id: string; fileUrl: string; alt: string; mime: string }>;
 
-async function assetIndex(context: StudioInputContext): Promise<AssetIndex | null> {
+/** `null` means no media library is wired; `"unavailable"` surfaces a
+ *  listAssets() failure so callers report INTERNAL_ERROR instead of silently
+ *  returning empty previews. */
+async function assetIndex(
+  context: StudioInputContext,
+): Promise<AssetIndex | null | "unavailable"> {
   if (!context.mediaLibrary) return null;
   try {
     const assets = await context.mediaLibrary.listAssets();
     return new Map(assets.map((asset) => [asset.id, asset]));
   } catch {
-    return null;
+    return "unavailable";
   }
 }
 
@@ -49,7 +54,9 @@ async function resolveDrafts(
   drafts: WechatInteractiveDraft[],
 ): Promise<InteractiveResolution> {
   const needsAssets = drafts.some((draft) => draft.kind === "gallery");
-  const index = needsAssets ? await assetIndex(context) : null;
+  const resolved = needsAssets ? await assetIndex(context) : null;
+  if (resolved === "unavailable") return { ok: false, code: "INTERNAL_ERROR" };
+  const index = resolved;
   if (needsAssets && index === null) return { ok: false, code: "INTERNAL_ERROR" };
   const blocks: WechatInteractiveBlock[] = [];
   for (const draft of drafts) {
@@ -140,6 +147,7 @@ export function createInteractiveHandlers(
     if (action !== "load" && action !== "save") return fail("INVALID_PAYLOAD");
     if (!context.storage) return fail("INTERNAL_ERROR");
     const index = await assetIndex(context);
+    if (index === "unavailable") return fail("INTERNAL_ERROR");
 
     if (action === "load") {
       let raw: unknown = null;
