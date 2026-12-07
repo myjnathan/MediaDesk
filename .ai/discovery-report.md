@@ -44,3 +44,12 @@
 - Duration: 1753s
 - Tests: 0
 - Summary: Every Draft-First push currently sends the same title and markdown to all targets (verified in studio-handlers-push.ts and MediaDeskRuntime.pushDraftToDrafts), so X truncates long prose, XHS needs a 20-character note title plus hashtags, and WeChat MP has its own title ceiling. Borrow Postiz's per-channel previews ("Each channel gets its own preview so you can tweak copy, media, or hashtags per platform"): let a draft hold editable per-platform variants (title, body, tags/X copy) shown in a new 平台版本 section of the Workshop export panel, with live remaining-character counters and CJK-weighted validation. Push and X-copy resolve the saved variant and fall back to the exact master draft when absent; it lives in a new packages/core/src/studio/channel-variants.ts domain (platform profiles, weighted counting, validation, StorageDriver-backed store) wired through variant IPC into studio:push-drafts/-batch and copyCompliantTweet, and only changes which local text is sent — the human still presses Draft-First push, with no auto-publish or network calls.
+
+## EXP-006 — Add local image material library with folders, tags, dedupe and click-to-insert
+- Date: 2026-12-07T07:00:52+00:00
+- Category: cn-creator
+- Competitor: 壹伴助手 (Yiban) (https://yiban.io/)
+- Commit: `32d4c5c`
+- Duration: 1135s
+- Tests: 0
+- Summary: Creators repeatedly dig through Finder for the same 关注图 / 二维码 / 产品图 and re-upload them for every article, while 壹伴's 素材库 lets WeChat operators import, batch-manage and reuse images in one click. Add a local MediaDesk image material library: import images from disk into the vault data dir (SHA-256 content-hash dedupe plus PNG/JPEG/GIF/WebP dimension and byte-size metadata), organize with folders and tags, search, edit alt text, and click-to-insert ![alt](asset://<id>) at the editor caret; pushing resolves asset IDs to local files for the existing MediaUploader. It lives in a new packages/core/src/media domain and a Workshop 素材库 drawer, persists through the existing StorageDriver, and never uploads or publishes on its own — the human still triggers the Draft-First push.
