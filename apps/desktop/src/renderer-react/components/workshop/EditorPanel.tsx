@@ -14,6 +14,7 @@ import { BacklinksPanel } from "./BacklinksPanel.tsx";
 import { QuoteCardPanel } from "./QuoteCardPanel.tsx";
 import { TitleScorePanel } from "./TitleScorePanel.tsx";
 import { GoalPacePanel } from "./GoalPacePanel.tsx";
+import { VersionHistoryPanel } from "./VersionHistoryPanel.tsx";
 
 export function EditorPanel() {
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
@@ -37,6 +38,8 @@ export function EditorPanel() {
   const titleScoreReport = useTitleScoreStore((state) => state.report);
   const titleScoreLoading = useTitleScoreStore((state) => state.loading);
   const toggleTitleScore = useTitleScoreStore((state) => state.toggle);
+  const historyOpen = useWorkshopStore((state) => state.historyOpen);
+  const toggleHistory = useWorkshopStore((state) => state.toggleHistory);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
 
@@ -149,6 +152,16 @@ export function EditorPanel() {
             封面
           </button>
           <button
+            id="btn-version-history"
+            type="button"
+            className="btn small"
+            aria-pressed={historyOpen}
+            disabled={!selected}
+            onClick={toggleHistory}
+          >
+            版本历史
+          </button>
+          <button
             id="btn-backlinks"
             type="button"
             className="btn small"
@@ -243,6 +256,7 @@ export function EditorPanel() {
         </>
       ) : null}
       {backlinksOpen ? <BacklinksPanel /> : null}
+      <VersionHistoryPanel />
       <QuoteCardPanel />
       <GoalPacePanel />
       <div className="row-between">

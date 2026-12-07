@@ -37,6 +37,7 @@ import {
   type LayoutPresetId,
   type LayoutSettings,
 } from "../../../../packages/core/src/studio/layout-presets.ts";
+import type { VersionHistoryStore } from "../../../../packages/core/src/history/index.ts";
 import type { IpcErrorCode, IpcResult } from "../shared/ipc-contract.ts";
 
 export const LLM_API_KEY_ID = "llm:apiKey";
@@ -147,6 +148,7 @@ export interface StudioIpcDependencies extends StudioFileDependencies {
   scheduleStore?: ScheduleLinkage;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
+  now?: () => Date;
 }
 
 export type StudioHandler = (payload: unknown) => Promise<IpcResult<unknown>>;
@@ -322,6 +324,8 @@ export interface StudioInputContext {
   scheduleStore?: ScheduleLinkage;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
+  now?: () => Date;
+  history?: VersionHistoryStore;
 }
 
 export function defaultRendererDir(): string {

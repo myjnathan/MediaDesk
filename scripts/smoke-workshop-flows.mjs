@@ -10,6 +10,7 @@ import { runNewsletterFlow } from "./smoke-newsletter-flow.mjs";
 import { runQuoteCardFlow } from "./smoke-quote-card-flow.mjs";
 import { runReviewFlow } from "./smoke-review-flow.mjs";
 import { runGoalsFlow } from "./smoke-goals-flow.mjs";
+import { runHistoryFlow } from "./smoke-history-flow.mjs";
 import { runStyleCheckFlow } from "./smoke-style-check-flow.mjs";
 import { runTitleScoreFlow } from "./smoke-title-score-flow.mjs";
 
@@ -25,5 +26,6 @@ export async function runWorkshopFlows({ page, app, problems, exportDir }) {
   const newsletter = await runNewsletterFlow({ page, app, problems, exportDir });
   const links = await runLinksFlow({ page, app, problems });
   const goals = await runGoalsFlow({ page, app, problems });
-  return { ...media, ...quote, ...cover, ...newsletter, ...links, ...goals };
+  const history = await runHistoryFlow({ page, app, problems });
+  return { ...media, ...quote, ...cover, ...newsletter, ...links, ...goals, ...history };
 }

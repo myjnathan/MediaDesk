@@ -48,6 +48,10 @@ export type IpcChannel =
   | "studio:newsletter-export"
   | "studio:cover-render"
   | "studio:cover-save"
+  | "studio:history-list"
+  | "studio:history-preview"
+  | "studio:history-snapshot"
+  | "studio:history-restore"
   | "x:copy-compliant-tweet"
   | "x:open-composer"
   | "drafts:create"
@@ -257,6 +261,10 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "studio:newsletter-export",
   "studio:cover-render",
   "studio:cover-save",
+  "studio:history-list",
+  "studio:history-preview",
+  "studio:history-snapshot",
+  "studio:history-restore",
   "x:copy-compliant-tweet",
   "x:open-composer",
   "drafts:create",

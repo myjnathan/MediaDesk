@@ -1,5 +1,7 @@
+import { VersionHistoryStore } from "../../../../packages/core/src/history/index.ts";
 import { createCoverHandlers } from "./studio-handlers-cover.ts";
 import { createEditHandlers } from "./studio-handlers-edit.ts";
+import { createHistoryHandlers } from "./studio-handlers-history.ts";
 import { createExportHandlers } from "./studio-handlers-export.ts";
 import { createNewsletterHandlers } from "./studio-handlers-newsletter.ts";
 import { createPushHandlers } from "./studio-handlers-push.ts";
@@ -46,10 +48,15 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     scheduleStore: deps.scheduleStore,
     sleep: deps.sleep,
     random: deps.random,
+    now: deps.now,
   };
+  if (deps.storage) {
+    context.history = new VersionHistoryStore({ storage: deps.storage, now: deps.now });
+  }
 
   return {
     ...createEditHandlers(context),
+    ...createHistoryHandlers(context),
     ...createPushHandlers(context),
     ...createExportHandlers(context),
     ...createVariantHandlers(context),

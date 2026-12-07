@@ -39,6 +39,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
         scheduleStore: deps.scheduleStore,
         sleep: deps.sleep,
         random: deps.random,
+        now: deps.now,
       })
     : null;
   const unavailable: IpcHandler = async () => fail("INTERNAL_ERROR");
@@ -78,6 +79,10 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "studio:newsletter-export": studioHandlers?.["studio:newsletter-export"] ?? unavailable,
     "studio:cover-render": studioHandlers?.["studio:cover-render"] ?? unavailable,
     "studio:cover-save": studioHandlers?.["studio:cover-save"] ?? unavailable,
+    "studio:history-list": studioHandlers?.["studio:history-list"] ?? unavailable,
+    "studio:history-preview": studioHandlers?.["studio:history-preview"] ?? unavailable,
+    "studio:history-snapshot": studioHandlers?.["studio:history-snapshot"] ?? unavailable,
+    "studio:history-restore": studioHandlers?.["studio:history-restore"] ?? unavailable,
 
     "links:backlinks": linkHandlers?.["links:backlinks"] ?? unavailable,
     "links:unlinked": linkHandlers?.["links:unlinked"] ?? unavailable,

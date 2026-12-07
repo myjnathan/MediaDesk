@@ -18,10 +18,15 @@ import {
   type DraftLike,
 } from "../domain/editor.ts";
 import { draftsOf, styleOf } from "../domain/snapshot.ts";
+import {
+  createHistoryActions,
+  type HistoryActions,
+  type HistoryState,
+} from "./workshop-history-slice.ts";
 import { useGoalsStore } from "./goals-store.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
 
-interface WorkshopState {
+interface WorkshopState extends HistoryState, HistoryActions {
   selectedDraftId: string | null;
   editorContent: string;
   editorTitle: string;
@@ -94,6 +99,11 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
   styleCheckOpen: false,
   styleFindings: [],
   styleStats: null,
+  historyOpen: false,
+  historyVersions: [],
+  historySelectedId: null,
+  historyPreview: null,
+  historyLoading: false,
 
   chooseDraft(draft) {
     const next = selectDraft(
@@ -117,6 +127,9 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       styleCheckOpen: false,
       styleFindings: [],
       styleStats: null,
+      historySelectedId: null,
+      historyPreview: null,
+      historyVersions: [],
     });
     setStatus("editor-status", "", "");
     setStatus("push-status", "", "");
@@ -156,6 +169,9 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       styleCheckOpen: false,
       styleFindings: [],
       styleStats: null,
+      historySelectedId: null,
+      historyPreview: null,
+      historyVersions: [],
     });
     setStatus("editor-status", "", "");
   },
@@ -369,4 +385,6 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       setStatus("status-line", errorText(error), "error");
     }
   },
+
+  ...createHistoryActions<WorkshopState>(set, get),
 }));

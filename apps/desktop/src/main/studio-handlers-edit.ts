@@ -145,6 +145,14 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
       const patch: { markdown: string; title?: string } = { markdown: nextStatus.content };
       if (typeof payload.title === "string") patch.title = payload.title;
       const saved = await context.runtime.saveDraft(draftId, patch);
+      if (context.history) {
+        await context.history.capture({
+          draftId,
+          title: saved.title,
+          markdown: saved.markdown,
+          source: "manual-save",
+        });
+      }
       return ok({
         draftId,
         content: nextStatus.content,
@@ -293,6 +301,14 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
       const nextStatus = sessions.status(draftId);
       const patch: { markdown: string; title?: string } = { markdown: nextStatus.content };
       if (typeof payload.title === "string") patch.title = payload.title;
+      if (context.history && next !== payload.baseContent) {
+        await context.history.capture({
+          draftId,
+          title: typeof payload.title === "string" ? payload.title : draft.title,
+          markdown: payload.baseContent,
+          source: "pre-ai-apply",
+        });
+      }
       const saved = await context.runtime.saveDraft(draftId, patch);
       return ok({
         draftId,
