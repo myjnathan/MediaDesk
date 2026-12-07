@@ -1064,8 +1064,8 @@
         "editor typing, card/ZIP export, diff apply, and account/MCP sync drive writing/syncing/celebrating; errors drive alert and dismissal restores the prior mood",
         "poke/pet and 60 s inactivity drive curious/celebrating then sleeping; store state is a pure projection of reduceMuseState"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (fresh post-edit log .verify-muse003-final.log; 8 gates; 856 tests pass = 847 baseline + 9 muse-store projection tests; build clean; React Electron E2E green incl. Muse workspace bridge: poke→curious, pet→celebrating, editor typing→writing, Studio ZIP export→celebrating, export error→alert then expiry restores writing, real Pi Agent thinking→abort→idle, 8 s inactivity→sleeping then poke wakes; 0 files > 400/500 LOC; contract 64 codes). Wired the reactive Zustand muse-store (dispatch/poke/pet/dismissAlert/tick projected strictly from reduceMuseState/stepMuseTimers) and muse-bridge (AGENT_PROGRESS_CHANNEL stream→writing, tool→thinking, 500 ms settling tick, muse-inactivity-ms override) into real workspace events: workshop-agent-slice agent:prompt→thinking / stopReason aborted→agent-abort / complete→celebrating / error→alert; workshop-store editor-typing + diff-applied; studio-store editor-export (card/zip) and workspace-store error-tone→alert; accounts-store + mcp-store sync-start/sync-complete; TodayPane drives MuseScene mood with onPoke/onPet tactile gestures; main handler emits stream/tool progress over agent:progress and electron-shell forwards MEDIADESK_MUSE_INACTIVITY_MS via loadFile query. De-exported dead readInactivityOverride/IPC_EVENT_CHANNELS for knip, added PiAgentProgressEvent text_delta formatting, and wired smoke-muse-bridge-flow into smoke-workshop-flows @ 2026-12-08"
     },
     {
       "id": "MUSE-004",

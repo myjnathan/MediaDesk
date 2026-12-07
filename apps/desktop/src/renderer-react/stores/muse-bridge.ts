@@ -22,7 +22,7 @@ export function museEventForAgentProgress(
   return null;
 }
 
-export function readInactivityOverride(search: string): number | null {
+function readInactivityOverride(search: string): number | null {
   const raw = new URLSearchParams(search).get("muse-inactivity-ms");
   if (raw === null) return null;
   const value = Number(raw);

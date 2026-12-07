@@ -39,6 +39,8 @@ export function formatPiProgress(event: PiAgentProgressEvent): string {
       return "Pi Agent 会话开始";
     case "turn_start":
       return "Pi Agent 回合开始";
+    case "text_delta":
+      return `Pi Agent 输出：${event.delta}`;
     case "tool_start":
       return `调用工具 ${event.toolName}`;
     case "tool_end":

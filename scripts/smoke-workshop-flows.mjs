@@ -24,6 +24,7 @@ import { runInteractiveFlow } from "./smoke-interactive-flow.mjs";
 import { runTemplatesFlow } from "./smoke-templates-flow.mjs";
 import { runPiAgentFlow } from "./smoke-pi-agent-flow.mjs";
 import { runMuseSceneFlow } from "./smoke-muse-scene-flow.mjs";
+import { runMuseBridgeFlow } from "./smoke-muse-bridge-flow.mjs";
 
 export async function runWorkshopFlows({ page, app, problems, exportDir, stub }) {
   await runLayoutPresetsFlow({ page, app, problems });
@@ -49,5 +50,6 @@ export async function runWorkshopFlows({ page, app, problems, exportDir, stub })
   await runTemplatesFlow({ page, app, problems });
   await runPiAgentFlow({ page, stub, goodKey: "sk-e2e-live", problems });
   const muse = await runMuseSceneFlow({ page, problems });
-  return { ...media, ...quote, ...code, ...thread, ...outline, ...cover, ...collage, ...mockup, ...bulk, ...newsletter, ...links, ...goals, ...history, ...interactive, ...muse };
+  const museBridge = await runMuseBridgeFlow({ page, problems });
+  return { ...media, ...quote, ...code, ...thread, ...outline, ...cover, ...collage, ...mockup, ...bulk, ...newsletter, ...links, ...goals, ...history, ...interactive, ...muse, ...museBridge };
 }

@@ -55,7 +55,7 @@ export interface AgentProgressEvent {
 
 export const AGENT_PROGRESS_CHANNEL = "agent:progress";
 
-export const IPC_EVENT_CHANNELS = [AGENT_PROGRESS_CHANNEL] as const;
+const IPC_EVENT_CHANNELS = [AGENT_PROGRESS_CHANNEL] as const;
 
 export type IpcEventChannel = (typeof IPC_EVENT_CHANNELS)[number];
 

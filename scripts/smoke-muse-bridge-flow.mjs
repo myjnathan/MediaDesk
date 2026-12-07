@@ -61,6 +61,7 @@ export async function runMuseBridgeFlow({ page, problems }) {
   await page.waitForTimeout(620);
   await page.mouse.up();
   await assertMood(page, "celebrating", problems, "pet");
+  await assertMood(page, "idle", problems, "pet settles");
 
   // 2. Editor typing drives writing; a ZIP export drives celebrating.
   await openWorkshop(page);
@@ -71,7 +72,11 @@ export async function runMuseBridgeFlow({ page, problems }) {
   await page.click("#btn-export-zip");
   await assertMood(page, "celebrating", problems, "ZIP export");
 
-  // 3. An error while writing alerts; the transient expires back to writing.
+  // 3. Let the celebration settle, re-enter writing, then an export error
+  //    alerts and the expired transient restores the interrupted writing mood.
+  await assertMood(page, "idle", problems, "celebration settles");
+  await page.fill("#draft-editor", "再次输入，进入写作状态。");
+  await assertMood(page, "writing", problems, "retype");
   await page.click("#btn-editor-close");
   await page.waitForFunction(
     () => document.getElementById("btn-editor-close")?.disabled === true,

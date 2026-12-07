@@ -143,7 +143,10 @@ test("agent progress maps streaming to writing and tool calls to thinking", () =
     museEventForAgentProgress({ sessionId: "s", kind: "tool", toolName: "search_drafts" }),
     { type: "tool-call", tool: "search_drafts" },
   );
-  assert.equal(museEventForAgentProgress({ sessionId: "s", kind: "tool" }).tool, "tool");
+  assert.deepEqual(
+    museEventForAgentProgress({ sessionId: "s", kind: "tool" }),
+    { type: "tool-call", tool: "tool" },
+  );
   assert.equal(museEventForAgentProgress({ sessionId: "s", kind: "nope" } as never), null);
 });
 
