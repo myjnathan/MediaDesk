@@ -14,6 +14,7 @@ import { createReviewHandlers } from "./handlers-review.ts";
 import { createScheduleHandlers } from "./handlers-schedule.ts";
 import { createTemplatesHandlers } from "./handlers-templates.ts";
 import { createWorkspaceHandlers } from "./handlers-workspace.ts";
+import { createAgentHandlers } from "./handlers-agent.ts";
 import { fail } from "./ipc-result.ts";
 import type {
   DesktopIpcDependencies,
@@ -61,6 +62,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     ...createTemplatesHandlers(deps),
     ...createCompanionHandlers(deps),
     ...createContentMixHandlers(deps),
+    ...createAgentHandlers(deps),
 
     "studio:edit": studioHandlers?.["studio:edit"] ?? unavailable,
     "studio:apply-diff": studioHandlers?.["studio:apply-diff"] ?? unavailable,

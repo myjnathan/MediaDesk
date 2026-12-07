@@ -75,6 +75,7 @@ export interface StudioDiffProposal {
   base: string;
   proposed: string;
   hunks: StudioDiffHunk[];
+  draftId?: string;
 }
 
 export interface StudioEditRequest {

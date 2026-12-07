@@ -75,3 +75,4 @@ export * from "./ipc-media-types.ts";
 export * from "./ipc-goals-types.ts";
 export * from "./ipc-analytics-types.ts";
 export * from "./ipc-templates-types.ts";
+export * from "./ipc-agent-types.ts";

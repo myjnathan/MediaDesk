@@ -23,10 +23,15 @@ import {
   type HistoryActions,
   type HistoryState,
 } from "./workshop-history-slice.ts";
+import {
+  createAgentActions,
+  type AgentChatActions,
+  type AgentChatState,
+} from "./workshop-agent-slice.ts";
 import { useGoalsStore } from "./goals-store.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
 
-interface WorkshopState extends HistoryState, HistoryActions {
+interface WorkshopState extends HistoryState, HistoryActions, AgentChatState, AgentChatActions {
   selectedDraftId: string | null;
   editorContent: string;
   editorTitle: string;
@@ -104,6 +109,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
   historySelectedId: null,
   historyPreview: null,
   historyLoading: false,
+  chatBusy: false,
 
   chooseDraft(draft) {
     const next = selectDraft(
@@ -294,12 +300,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       }
       return;
     }
-    try {
-      await call("subagents:start", { type: "chat-reply", input: { message: trimmed, history } });
-      await workspace.refreshSnapshot();
-    } catch (error) {
-      workspace.appendChat({ role: "assistant", text: errorText(error), tone: "error" });
-    }
+    await get().sendAgentChat(trimmed);
   },
 
   acceptHunk(id) {
@@ -312,7 +313,8 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
 
   async applyPendingDiff() {
     const { pendingDiff, acceptedHunks, selectedDraftId } = get();
-    if (!pendingDiff || !selectedDraftId) return;
+    const draftId = pendingDiff?.draftId ?? selectedDraftId;
+    if (!pendingDiff || !draftId) return;
     const acceptedHunkIds = pendingDiff.hunks
       .filter((hunk) => acceptedHunks[hunk.id])
       .map((hunk) => hunk.id);
@@ -322,13 +324,13 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
     }
     try {
       const payload: StudioApplyDiffRequest = {
-        draftId: selectedDraftId,
+        draftId,
         baseContent: pendingDiff.base,
         proposedContent: pendingDiff.proposed,
         acceptedHunkIds,
       };
       const result = await call<StudioEditResponse>("studio:apply-diff", payload);
-      applyEditResult(result);
+      if (draftId === get().selectedDraftId) applyEditResult(result);
       set({ pendingDiff: null, acceptedHunks: {} });
       const reply = result.reply ?? "已应用段落修改。";
       setStatus("editor-status", reply, "ok");
@@ -387,4 +389,5 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
   },
 
   ...createHistoryActions<WorkshopState>(set, get),
+  ...createAgentActions<WorkshopState>(set, get),
 }));

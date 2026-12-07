@@ -26,6 +26,7 @@ interface WorkspaceState {
   setStatus(key: string, text: string, tone?: string): void;
   setConnection(interrupted: boolean): void;
   appendChat(message: ChatMessage): void;
+  clearChat(): void;
   applySnapshot(snapshot: WorkspaceSnapshot, seedReplies?: boolean): void;
   loadSnapshot(): Promise<void>;
   refreshSnapshot(): Promise<void>;
@@ -70,6 +71,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   appendChat(message) {
     set((state) => ({ messages: appendChatMessage(state.messages, message) }));
+  },
+
+  clearChat() {
+    replied.clear();
+    set({ messages: [] });
   },
 
   applySnapshot(snapshot, seedReplies = false) {

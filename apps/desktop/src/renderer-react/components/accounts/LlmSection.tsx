@@ -18,6 +18,12 @@ export function LlmSection() {
         <button id="llm-preset-openai" type="button" className="btn small" onClick={() => applyLlmPreset("openai")}>
           OpenAI
         </button>
+        <button id="llm-preset-anthropic" type="button" className="btn small" onClick={() => applyLlmPreset("anthropic")}>
+          Anthropic Claude
+        </button>
+        <button id="llm-preset-google" type="button" className="btn small" onClick={() => applyLlmPreset("google")}>
+          Google Gemini
+        </button>
         <button id="llm-preset-ollama" type="button" className="btn small" onClick={() => applyLlmPreset("ollama")}>
           Ollama 本地
         </button>

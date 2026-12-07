@@ -3,6 +3,15 @@ import http from "node:http";
 export const GOOD_KEY = "sk-e2e-live";
 export const BAD_KEY = "sk-e2e-bad";
 export const REVISED_MARKDOWN = "# E2E 标题\n\n第一段已优化。\n\n---\n\n第二页已优化。";
+export const PI_REVISED_MARKDOWN = "# E2E 标题\n\n第一段 Pi 建议。\n\n---\n\n第二页 Pi 建议。";
+
+function textOf(content) {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((part) => (part && typeof part.text === "string" ? part.text : "")).join("\n");
+  }
+  return "";
+}
 
 export async function startLlmStub() {
   const requests = [];
@@ -25,7 +34,7 @@ export async function startLlmStub() {
       if (key === GOOD_KEY) {
         if (body && body.stream === true) {
           // pi-ai's OpenAI-completions transport streams via SSE; emit chunks the
-          // OpenAI SDK can accumulate back into the same REVISED_MARKDOWN body.
+          // OpenAI SDK can accumulate back into the same body.
           response.writeHead(200, {
             "content-type": "text/event-stream",
             "cache-control": "no-cache",
@@ -43,9 +52,50 @@ export async function startLlmStub() {
               ...envelope,
               choices: [{ index: 0, delta, finish_reason: finish }],
             })}\n\n`;
-          const midpoint = Math.max(1, Math.floor(REVISED_MARKDOWN.length / 2));
-          response.write(chunk({ role: "assistant", content: REVISED_MARKDOWN.slice(0, midpoint) }));
-          response.write(chunk({ content: REVISED_MARKDOWN.slice(midpoint) }));
+          const messages = Array.isArray(body.messages) ? body.messages : [];
+          const latestUser = [...messages].reverse().find((message) => message?.role === "user");
+          const latestText = latestUser ? textOf(latestUser.content) : "";
+          const hasToolResult = messages.some((message) => message?.role === "tool");
+
+          if (latestText.includes("PI_SLOW")) {
+            // Hold the agent turn open so the UI can abort it mid-stream.
+            const timer = setInterval(() => response.write(": ping\n\n"), 500);
+            const stop = () => clearInterval(timer);
+            response.on("close", stop);
+            response.on("error", stop);
+            return;
+          }
+
+          const edit = /PI_EDIT:([A-Za-z0-9._-]+)/.exec(latestText);
+          if (!hasToolResult && edit) {
+            const args = JSON.stringify({ draftId: edit[1], markdown: PI_REVISED_MARKDOWN });
+            response.write(
+              chunk(
+                {
+                  role: "assistant",
+                  tool_calls: [
+                    {
+                      index: 0,
+                      id: "call_pi_edit",
+                      type: "function",
+                      function: { name: "propose_draft_edit", arguments: args },
+                    },
+                  ],
+                },
+                "tool_calls",
+              ),
+            );
+            response.write("data: [DONE]\n\n");
+            response.end();
+            return;
+          }
+
+          const reply = hasToolResult
+            ? "已生成段落修改建议，请查看预览。"
+            : REVISED_MARKDOWN;
+          const midpoint = Math.max(1, Math.floor(reply.length / 2));
+          response.write(chunk({ role: "assistant", content: reply.slice(0, midpoint) }));
+          response.write(chunk({ content: reply.slice(midpoint) }));
           response.write(chunk({}, "stop"));
           response.write("data: [DONE]\n\n");
           response.end();

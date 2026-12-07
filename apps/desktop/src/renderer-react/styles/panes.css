@@ -535,6 +535,55 @@
   color: var(--status-danger);
 }
 
+.chat-trace {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-tool-chip {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  background: var(--surface-card);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.chat-tool-chip.is-error {
+  border-color: var(--status-danger);
+  color: var(--status-danger);
+}
+
+.chat-tool-name {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.chat-tool-summary {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.chat-status {
+  min-height: 16px;
+}
+
 .chat-diff {
   display: flex;
   flex-direction: column;

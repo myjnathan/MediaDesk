@@ -22,8 +22,9 @@ import { runBulkCreateFlow } from "./smoke-bulk-create-flow.mjs";
 import { runOutlineFlow } from "./smoke-outline-flow.mjs";
 import { runInteractiveFlow } from "./smoke-interactive-flow.mjs";
 import { runTemplatesFlow } from "./smoke-templates-flow.mjs";
+import { runPiAgentFlow } from "./smoke-pi-agent-flow.mjs";
 
-export async function runWorkshopFlows({ page, app, problems, exportDir }) {
+export async function runWorkshopFlows({ page, app, problems, exportDir, stub }) {
   await runLayoutPresetsFlow({ page, app, problems });
   await runWechatFootnotesFlow({ page, app, problems });
   await runStyleCheckFlow({ page, app, problems });
@@ -45,5 +46,6 @@ export async function runWorkshopFlows({ page, app, problems, exportDir }) {
   const history = await runHistoryFlow({ page, app, problems });
   const interactive = await runInteractiveFlow({ page, app, problems });
   await runTemplatesFlow({ page, app, problems });
+  await runPiAgentFlow({ page, stub, goodKey: "sk-e2e-live", problems });
   return { ...media, ...quote, ...code, ...thread, ...outline, ...cover, ...collage, ...mockup, ...bulk, ...newsletter, ...links, ...goals, ...history, ...interactive };
 }

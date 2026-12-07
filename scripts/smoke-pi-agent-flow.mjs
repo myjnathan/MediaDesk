@@ -1,0 +1,183 @@
+// Workshop Pi Agent smoke: a prompt with no selected draft must run through
+// PiAgentRuntime, render tool-trace chips, expose review-only paragraph hunks,
+// clear on reset and abort an in-flight turn without uncaught errors.
+
+async function waitForText(page, selector, needle, timeoutMs = 20_000) {
+  try {
+    await page.waitForFunction(
+      ({ selector: target, needle: text }) =>
+        (document.querySelector(target)?.textContent || "").includes(text),
+      { selector, needle },
+      { timeout: timeoutMs },
+    );
+  } catch {
+    const actual = await page.textContent(selector).catch(() => "<missing>");
+    throw new Error(`waitForText(${selector}, "${needle}") timed out; actual: "${actual}"`);
+  }
+}
+
+async function configureStubLlm(page, stub, goodKey) {
+  await page.click("#tab-accounts");
+  await page.waitForSelector("#panel-accounts:not([hidden])", { timeout: 10_000 });
+  const open = await page.evaluate(
+    () => document.getElementById("llm-form")?.closest("details")?.open === true,
+  );
+  if (!open) await page.locator("summary", { hasText: "BYOK LLM 配置" }).click();
+  await page.waitForFunction(
+    () => document.getElementById("llm-form")?.closest("details")?.open === true,
+    undefined,
+    { timeout: 10_000 },
+  );
+  await page.fill("#llm-base-url", stub.baseUrl);
+  await page.fill("#llm-model", "e2e-model");
+  await page.fill("#llm-api-key", goodKey);
+  await page.click("#llm-form button[type=submit]");
+  await page.waitForFunction(
+    () => document.getElementById("llm-api-key")?.value === "",
+    undefined,
+    { timeout: 10_000 },
+  );
+  await waitForText(page, "#llm-status", "已配置");
+  // Leave the BYOK section collapsed like the initial shell state so the later
+  // Accounts flow can open it with a plain summary click.
+  await page.evaluate(() => {
+    const details = document.getElementById("llm-form")?.closest("details");
+    if (details) details.open = false;
+  });
+  await page.click("#tab-workshop");
+  await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
+}
+
+async function findDraftId(page, title) {
+  return page.evaluate(async (needle) => {
+    const result = await window.creatorhub.invoke("workspace:snapshot", undefined);
+    const drafts = result?.ok && Array.isArray(result.data?.drafts) ? result.data.drafts : [];
+    const draft = drafts.find((item) => item?.title === needle);
+    return typeof draft?.id === "string" ? draft.id : "";
+  }, title);
+}
+
+const PRESETS = [
+  ["llm-preset-anthropic", "https://api.anthropic.com", "claude-sonnet-4-5"],
+  ["llm-preset-google", "https://generativelanguage.googleapis.com", "gemini-2.5-flash"],
+  ["llm-preset-openai", "https://api.openai.com/v1", "gpt-4o-mini"],
+  ["llm-preset-ollama", "http://127.0.0.1:11434/v1", "qwen2.5"],
+];
+
+async function verifyLlmPresets(page, problems) {
+  await page.click("#tab-accounts");
+  await page.waitForSelector("#panel-accounts:not([hidden])", { timeout: 10_000 });
+  const open = await page.evaluate(
+    () => document.getElementById("llm-form")?.closest("details")?.open === true,
+  );
+  if (!open) await page.locator("summary", { hasText: "BYOK LLM 配置" }).click();
+  await page.waitForFunction(
+    () => document.getElementById("llm-form")?.closest("details")?.open === true,
+    undefined,
+    { timeout: 10_000 },
+  );
+  for (const [id, baseUrl, model] of PRESETS) {
+    if ((await page.locator(`#${id}`).count()) === 0) {
+      problems.push(`Pi preset button #${id} is missing`);
+      continue;
+    }
+    await page.click(`#${id}`);
+    await page.waitForFunction(
+      ({ expected }) => document.getElementById("llm-model")?.value === expected,
+      { expected: model },
+      { timeout: 10_000 },
+    );
+    const actualUrl = await page.inputValue("#llm-base-url");
+    if (actualUrl !== baseUrl) {
+      problems.push(`Pi preset ${id} base URL ${actualUrl} !== ${baseUrl}`);
+    }
+  }
+}
+
+export async function runPiAgentFlow({ page, stub, goodKey, problems }) {
+  await page.click("#tab-workshop");
+  await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
+  await verifyLlmPresets(page, problems);
+  await configureStubLlm(page, stub, goodKey);
+
+  const draftId = await findDraftId(page, "E2E 卡片草稿");
+  if (!draftId) {
+    problems.push("Pi agent flow could not find the shared E2E draft");
+    return;
+  }
+
+  // The Pi loop only owns no-draft chat; close the editor so the prompt routes
+  // to agent:prompt instead of the selected-draft studio:edit rewrite.
+  const closable = await page.evaluate(
+    () => document.getElementById("btn-editor-close")?.disabled === false,
+  );
+  if (closable) await page.click("#btn-editor-close");
+  await page.waitForFunction(
+    () => document.getElementById("btn-editor-close")?.disabled === true,
+    undefined,
+    { timeout: 10_000 },
+  );
+
+  // 1. A tool call must render a compact trace chip and a review-only diff.
+  await page.fill("#chat-input", `PI_EDIT:${draftId}`);
+  await page.click("#btn-chat-send");
+  await page.waitForSelector("#chat-log .chat-tool-chip", { timeout: 20_000 });
+  const chips = await page.locator("#chat-log .chat-tool-chip").allTextContents();
+  if (!chips.some((text) => text.includes("propose_draft_edit"))) {
+    problems.push(`Pi tool trace chip missing propose_draft_edit: ${chips.join(" | ")}`);
+  }
+  await page.waitForSelector("#chat-diff .chat-diff-hunk", { timeout: 20_000 });
+  const hunkCount = await page.locator("#chat-diff .chat-diff-hunk").count();
+  if (hunkCount !== 2) problems.push(`Pi diff expected 2 hunks, found ${hunkCount}`);
+  await page
+    .locator('#chat-diff [data-hunk-id="hunk-1"] button', { hasText: "接受" })
+    .click();
+  await page
+    .locator('#chat-diff [data-hunk-id="hunk-2"] button', { hasText: "拒绝" })
+    .click();
+  const accepted = await page.getAttribute('#chat-diff [data-hunk-id="hunk-1"]', "data-accepted");
+  const rejected = await page.getAttribute('#chat-diff [data-hunk-id="hunk-2"]', "data-accepted");
+  if (accepted !== "true") problems.push("Pi diff hunk 1 was not accepted");
+  if (rejected !== "false") problems.push("Pi diff hunk 2 was not rejected");
+  // Discard so later flows still diff against the untouched draft base.
+  await page.click("#btn-discard-diff");
+  await page.waitForFunction(() => document.getElementById("chat-diff") === null, undefined, {
+    timeout: 10_000,
+  });
+
+  // 2. Reset Session clears the transcript and its persisted history.
+  await page.click("#btn-chat-reset");
+  await page.waitForFunction(
+    () => {
+      const log = document.getElementById("chat-log");
+      if (!log || !(log.textContent ?? "").includes("欢迎使用 MediaDesk")) return false;
+      return log.querySelectorAll(".chat-message.user").length === 0;
+    },
+    undefined,
+    { timeout: 10_000 },
+  );
+
+  // 3. Abort cancels an in-flight turn without an uncaught error.
+  await page.fill("#chat-input", "PI_SLOW 请慢慢生成一段很长的回答");
+  await page.click("#btn-chat-send");
+  await page.waitForFunction(
+    () => document.getElementById("btn-chat-stop")?.disabled === false,
+    undefined,
+    { timeout: 10_000 },
+  );
+  await page.click("#btn-chat-stop");
+  await page.waitForFunction(
+    () => document.getElementById("btn-chat-stop")?.disabled === true,
+    undefined,
+    { timeout: 15_000 },
+  );
+  await waitForText(page, "#chat-log", "已停止生成。");
+
+  // Restore the shared draft selection for the following Phase-2 push flow.
+  await page.locator("#draft-list .draft-select", { hasText: "E2E 卡片草稿" }).first().click();
+  await page.waitForFunction(
+    () => (document.getElementById("draft-editor")?.value ?? "").includes("第一段正文。"),
+    undefined,
+    { timeout: 10_000 },
+  );
+}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useWorkspaceStore } from "../../stores/workspace-store.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { chatContextLabel } from "../../domain/snapshot.ts";
+import { StatusLine } from "../StatusLine.tsx";
 
 export function ChatPanel() {
   const messages = useWorkspaceStore((state) => state.messages);
@@ -14,6 +15,9 @@ export function ChatPanel() {
   const rejectHunk = useWorkshopStore((state) => state.rejectHunk);
   const applyPendingDiff = useWorkshopStore((state) => state.applyPendingDiff);
   const discardPendingDiff = useWorkshopStore((state) => state.discardPendingDiff);
+  const chatBusy = useWorkshopStore((state) => state.chatBusy);
+  const stopChat = useWorkshopStore((state) => state.stopChat);
+  const resetChat = useWorkshopStore((state) => state.resetChat);
   const [value, setValue] = useState("");
   const logRef = useRef<HTMLDivElement | null>(null);
 
@@ -58,10 +62,46 @@ export function ChatPanel() {
               role={message.tone === "error" ? "alert" : undefined}
             >
               {message.text}
+              {message.trace && message.trace.length > 0 ? (
+                <ul className="chat-trace" aria-label="工具调用">
+                  {message.trace.map((tool) => (
+                    <li
+                      key={tool.toolCallId}
+                      className={`chat-tool-chip${tool.status === "error" ? " is-error" : ""}`}
+                      data-tool={tool.toolName}
+                    >
+                      <span className="chat-tool-name">{tool.toolName}</span>
+                      <span className="chat-tool-summary" title={tool.summary}>
+                        {tool.summary}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           ))
         )}
       </div>
+      <div className="chat-toolbar">
+        <button
+          id="btn-chat-reset"
+          type="button"
+          className="btn small ghost"
+          onClick={() => void resetChat()}
+        >
+          新会话
+        </button>
+        <button
+          id="btn-chat-stop"
+          type="button"
+          className="btn small ghost"
+          onClick={() => void stopChat()}
+          disabled={!chatBusy}
+        >
+          {chatBusy ? "停止中…" : "停止"}
+        </button>
+      </div>
+      <StatusLine id="chat-status" className="status-line chat-status" />
       {pendingDiff && pendingDiff.hunks.length > 0 ? (
         <div id="chat-diff" className="chat-diff" aria-label="段落修改建议">
           <div className="chat-diff-head">

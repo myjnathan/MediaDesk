@@ -1,7 +1,10 @@
+import type { AgentToolTrace } from "../../shared/ipc-agent-types.ts";
+
 export interface ChatMessage {
   role: "user" | "assistant";
   text: string;
   tone?: "error";
+  trace?: AgentToolTrace[];
 }
 
 export interface SubagentRecord {

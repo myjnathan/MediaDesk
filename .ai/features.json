@@ -1016,8 +1016,8 @@
         "Playwright E2E: in Accounts -> BYOK LLM select Anthropic Claude & Google Gemini presets, verify provider/model defaults populate cleanly without raw colors or nested cards.",
         "Full Gate: ./scripts/verify.sh exits 0 (all 8 gates green, 0 LOC debt, Craft Floor clean)."
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (fresh post-edit log .verify-pi003-final.log; 8 gates; 808 tests pass = 802 baseline + 6 new pi-agent-handler/preset tests; build clean; React Electron E2E green incl. Pi Agent chat: propose_draft_edit tool-trace chip, review-only paragraph hunks accept/reject, new-session reset, abort in-flight turn, plus DeepSeek/OpenAI/Anthropic Claude/Google Gemini/Ollama preset defaults; 0 files > 400/500 LOC; Craft Floor clean) @ 2026-12-07"
     }
   ]
 }

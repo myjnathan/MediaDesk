@@ -112,7 +112,10 @@ export type IpcChannel =
   | "companion:configure"
   | "companion:pairing-offer"
   | "companion:cancel-pairing"
-  | "companion:revoke-device";
+  | "companion:revoke-device"
+  | "agent:prompt"
+  | "agent:abort"
+  | "agent:reset";
 
 export type IpcErrorCode =
   | "UNKNOWN_CHANNEL"
@@ -369,6 +372,9 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "companion:pairing-offer",
   "companion:cancel-pairing",
   "companion:revoke-device",
+  "agent:prompt",
+  "agent:abort",
+  "agent:reset",
 ];
 
 const CHANNEL_SET: ReadonlySet<string> = new Set(IPC_CHANNELS);

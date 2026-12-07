@@ -65,6 +65,8 @@ export interface LlmPreset {
 const LLM_PRESETS: Record<string, LlmPreset> = {
   deepseek: { baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat" },
   openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+  anthropic: { baseUrl: "https://api.anthropic.com", model: "claude-sonnet-4-5" },
+  google: { baseUrl: "https://generativelanguage.googleapis.com", model: "gemini-2.5-flash" },
   ollama: { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5", apiKey: "ollama" },
 };
 

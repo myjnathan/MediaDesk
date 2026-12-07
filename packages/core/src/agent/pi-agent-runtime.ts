@@ -47,6 +47,7 @@ export type PiAgentProgressEvent =
       toolCallId: string;
       toolName: string;
       isError: boolean;
+      result: unknown;
     }
   | { type: "agent_end"; sessionId: string };
 
@@ -291,6 +292,7 @@ export class PiAgentRuntime {
           toolCallId: event.toolCallId,
           toolName: event.toolName,
           isError: event.isError,
+          result: event.result,
         };
       case "agent_end":
         return { type: "agent_end", sessionId };

@@ -110,7 +110,14 @@ export async function runAnalyticsFlow({ page, app, problems }) {
   await page.click("#tab-today");
   await page.waitForSelector("#panel-today:not([hidden])", { timeout: 10_000 });
   await page.waitForFunction(
-    () => (document.getElementById("takeaway-count")?.textContent || "").includes("3 条建议"),
+    () => {
+      const kinds = new Set(
+        [...document.querySelectorAll("#takeaway-list .takeaway-row")].map((row) =>
+          row.getAttribute("data-takeaway-kind"),
+        ),
+      );
+      return ["TOP_POST", "BEST_BUCKET", "PAUSED_DAY"].every((kind) => kinds.has(kind));
+    },
     undefined,
     { timeout: 10_000 },
   );
@@ -128,9 +135,16 @@ export async function runAnalyticsFlow({ page, app, problems }) {
       };
     }),
   );
-  const kinds = rows.map((row) => row.kind).sort();
-  if (JSON.stringify(kinds) !== JSON.stringify(["BEST_BUCKET", "PAUSED_DAY", "TOP_POST"])) {
-    problems.push(`unexpected takeaway kinds (fabricated rows?): ${JSON.stringify(kinds)}`);
+  const allowedKinds = new Set(["TOP_POST", "BEST_BUCKET", "PAUSED_DAY"]);
+  const unexpectedKinds = rows.map((row) => row.kind).filter((kind) => !allowedKinds.has(kind));
+  if (unexpectedKinds.length > 0) {
+    problems.push(`unexpected takeaway kinds (fabricated rows?): ${JSON.stringify(unexpectedKinds)}`);
+  }
+  // Time-of-day can push early-morning queue slots onto the next weekday, adding
+  // extra PAUSED_DAY rows for platforms seeded by the schedule/content-mix flows;
+  // require the three data-backed kinds rather than a fixed row count.
+  for (const kind of ["TOP_POST", "BEST_BUCKET", "PAUSED_DAY"]) {
+    if (!rows.some((row) => row.kind === kind)) problems.push(`weekly takeaways missing ${kind}`);
   }
   for (const row of rows) {
     if (!row.cls.split(/\s+/).includes(`takeaway-${String(row.kind).toLowerCase()}`)) {
