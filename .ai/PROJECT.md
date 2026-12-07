@@ -34,6 +34,7 @@
 | 微信公众号同步 & 多平台驱动 | `wechatsync/Wechatsync` (MIT) | `v2` `weixin.ts`、`sspai.ts`、`woshipm.ts` |
 | 小红书 / 抖音 / X 页内会话执行 | `jackwener/OpenCLI` (MIT) | `clis/{douyin,xiaohongshu,twitter}/*` |
 | 公众号内联排版 & 3:4 卡片分页 | `doocs/md`, `md2card` | CSS 内联编译、双 MIME 剪贴板、3:4 分页导出 |
+| Muse 程序化 PBR 3D 伴侣手办渲染（bundled into `renderer-react`） | `mrdoob/three.js` (MIT) | `three` + `RoomEnvironment` softbox 照明、程序化 PBR 材质、弹簧驱动的 3D 伴侣手办（Muse） |
 
 ## 4. Release Milestones & Hard Exit Gates
 - **`0.1.103`（架构 GC + Route-A React 底座 + 真实 E2E 门禁）**：存量超限文件归零，移除 `.ai/loc-baseline.json`；`electron-vite` + React/Zustand 完整承接现有 4 大面板并保持功能 100% 对等；`oxlint` + `knip` + Playwright Electron E2E 全绿。

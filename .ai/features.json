@@ -1018,6 +1018,103 @@
       ],
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (fresh post-edit log .verify-pi003-final.log; 8 gates; 808 tests pass = 802 baseline + 6 new pi-agent-handler/preset tests; build clean; React Electron E2E green incl. Pi Agent chat: propose_draft_edit tool-trace chip, review-only paragraph hunks accept/reject, new-session reset, abort in-flight turn, plus DeepSeek/OpenAI/Anthropic Claude/Google Gemini/Ollama preset defaults; 0 files > 400/500 LOC; Craft Floor clean) @ 2026-12-07"
+    },
+    {
+      "id": "MUSE-001",
+      "milestone": "0.1.1xx-muse",
+      "title": "Muse 3D interaction blueprint, pure core engine & autonomous 3D workflow",
+      "description": "Ship .ai/specs/04-muse-3d-interaction.md (9-state Mermaid stateDiagram-v2, cross-pane spatial morphing flowchart, choreography/spring table, material palette), the pure deterministic packages/core/src/muse-3d engine (types, state machine with priority/transient/inactivity rules, damped spring + gaze + orbit + pose kinematics, barrel export), and the continuous autonomous Muse workflow (scripts/muse-3d-{helpers,loop}.py, .ai/prompts/muse-{worker,reviewer}.md, tests/muse-3d-{engine,loop}.test.ts). No electron/window/document in the core; every export exercised so knip stays clean.",
+      "depends_on": [],
+      "e2e_checks": [
+        "stateDiagram-v2 covers all 9 moods with transitions and the alert > celebrating > active work > listening/curious > idle/sleeping priority rules",
+        "packages/core/src/muse-3d has zero electron/window/document imports and every exported symbol is exercised by tests",
+        "muse-3d-loop.py --dry-run exits 0 without mutation; .ai/STOP_MUSE_3D halts cleanly; a full fake-claude cycle merges ff-only, records ledger/report, and cleans up",
+        "./scripts/verify.sh exits 0 with oxlint, knip, tsc, node --test, electron-vite build, Playwright E2E, and secret/NUL scan green"
+      ],
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 837 tests pass = 810 baseline + 20 muse-3d-engine + 7 muse-3d-loop; build clean; React Electron E2E green; spec 04 ships Mermaid stateDiagram-v2 + cross-pane flowchart + choreography/spring table + token palette; pure packages/core/src/muse-3d engine has zero electron/window/document and every export is tested so knip stays clean; muse-3d loop dry-run/STOP/full fake-claude cycle verified; 0 files > 400/500 LOC) @ 2026-12-08"
+    },
+    {
+      "id": "MUSE-002",
+      "milestone": "0.1.1xx-muse",
+      "title": "Procedural PBR Three.js Muse figurine scene with Muse design tokens",
+      "description": "Install three + @types/three and extend design-tokens.css with Muse surface/material/pedestal tokens (Apple Blue, Soft Porcelain Ivory, Liquid Glass Cyan, Matte Graphite, Mint Green, Rose Blush/Alert; no orange). Build the procedural PBR Three.js figurine: RoomEnvironment softbox lighting, sculpted Porcelain vinyl doll silhouette, acoustic ear shells, expressive blinking luminous eyes, cheek blush, translucent chest energy core, articulated spring arms/head, glowing orbital pedestal ring, mood particles, cursor gaze tracking, 360 degree drag-orbit with spring return, and a Canvas2D fallback when WebGL is unavailable. All colors read from CSS custom properties.",
+      "depends_on": [
+        "MUSE-001"
+      ],
+      "e2e_checks": [
+        "three and @types/three install cleanly and electron-vite bundles the renderer without increasing source files over 400 lines",
+        "WebGL canvas renders non-blank figurine pixels with RoomEnvironment lighting and reads every color from design-tokens.css variables",
+        "gaze tracking, 360 degree drag-orbit, spring return, blinking eyes, chest core, and pedestal ring animate; Canvas2D fallback renders when WebGL is unavailable",
+        "design-tokens.css retains zero banned orange colors and renderer files contain no raw hex/rgb"
+      ],
+      "passes": false,
+      "verified_by": null
+    },
+    {
+      "id": "MUSE-003",
+      "milestone": "0.1.1xx-muse",
+      "title": "Reactive Zustand muse-store and real workspace event bridge",
+      "description": "Wire a reactive Zustand muse-store.ts and workspace event bridge to real Pi Agent turns (agent:prompt, tool calls, streaming, abort), editor typing/writing, Studio card/ZIP exports, diff apply celebrations, account/MCP sync, alert errors, tactile poke/pet reactions, and inactivity sleep. Every event reduces through packages/core/src/muse-3d into the 9 figurine animation states without fake or hardcoded state.",
+      "depends_on": [
+        "MUSE-002"
+      ],
+      "e2e_checks": [
+        "agent prompt/tool/stream/complete/abort events drive thinking, writing, celebrating, and idle transitions from the real Pi Agent runtime",
+        "editor typing, card/ZIP export, diff apply, and account/MCP sync drive writing/syncing/celebrating; errors drive alert and dismissal restores the prior mood",
+        "poke/pet and 60 s inactivity drive curious/celebrating then sleeping; store state is a pure projection of reduceMuseState"
+      ],
+      "passes": false,
+      "verified_by": null
+    },
+    {
+      "id": "MUSE-004",
+      "milestone": "0.1.1xx-muse",
+      "title": "Muse cross-pane gallery stage and contextual radial action ring",
+      "description": "Mount the Muse figurine across all four panes: a Today Hero Atelier 3D stage, a seamless spring-morphed floating/docked companion across Workshop/Schedule/Accounts, and a contextual radial action ring (switch mood preview, jump to Motion Studio, pet/poke, toggle dock/minimize) with fluid micro-interactions. Strictly obey Craft Floor: zero nested .liquid-surface/cards, zero inline color styles, zero raw hex/rgb, crisp Lucide icons.",
+      "depends_on": [
+        "MUSE-003"
+      ],
+      "e2e_checks": [
+        "the same figurine springs between Today hero, Workshop dock, and Schedule/Accounts corner stages without unmounting or losing mood",
+        "the radial action ring switches mood preview, jumps to Motion Studio, triggers pet/poke, and toggles dock/minimize",
+        "Craft Floor audit reports zero nested liquid-surface/cards, zero inline color styles, zero raw hex/rgb, and Lucide-only icons"
+      ],
+      "passes": false,
+      "verified_by": null
+    },
+    {
+      "id": "MUSE-005",
+      "milestone": "0.1.1xx-muse",
+      "title": "Interactive Muse Motion Studio with live SVG interaction state graph",
+      "description": "Ship the expanded 360 degree Motion Studio: an interactive SVG node/edge interaction state graph highlighting the current live mood and last transition, a clickable 9-state choreography trigger deck, a 3 material finish switcher (porcelain / liquid-glass / graphite), and orbit-lock plus reduced-motion toggles persisted cleanly through the muse store.",
+      "depends_on": [
+        "MUSE-004"
+      ],
+      "e2e_checks": [
+        "the SVG interaction graph highlights the live mood and last transition as real events fire",
+        "the 9-state trigger deck drives each mood and the three finish modes switch materials from design tokens",
+        "orbit-lock and reduced-motion toggles persist and measurably freeze orbit return and oscillation"
+      ],
+      "passes": false,
+      "verified_by": null
+    },
+    {
+      "id": "MUSE-006",
+      "milestone": "0.1.1xx-muse",
+      "title": "Full Playwright Muse 3D E2E suite and high-res multi-state capture",
+      "description": "Add scripts/smoke-muse-3d-flow.mjs (wired through scripts/smoke-workshop-flows.mjs, keeping smoke-react-e2e.mjs <= 400 lines) verifying non-blank WebGL/canvas pixels, gaze tracking, 360 degree drag-orbit, poke reaction, live Pi Agent thinking/celebrating transitions, finish switching, live SVG interaction graph highlighting, and Craft Floor compliance. Add scripts/capture-muse-3d.mjs for standalone high-res multi-state live screenshots.",
+      "depends_on": [
+        "MUSE-005"
+      ],
+      "e2e_checks": [
+        "Playwright asserts non-blank WebGL/canvas pixels, gaze tracking, 360 degree drag-orbit, and poke reactions in the launched Electron app",
+        "live Pi Agent turns visibly move the figurine through thinking and celebrating while the SVG graph highlights the transition",
+        "finish switching and Craft Floor compliance pass; smoke-react-e2e.mjs stays <= 400 lines",
+        "scripts/capture-muse-3d.mjs captures high-res screenshots of multiple live Muse states"
+      ],
+      "passes": false,
+      "verified_by": null
     }
   ]
 }
