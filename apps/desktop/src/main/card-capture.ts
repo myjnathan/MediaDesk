@@ -3,6 +3,10 @@ import {
   renderQuoteCardHtml,
   type QuoteCard,
 } from "../../../../packages/core/src/studio/quote-card.ts";
+import {
+  renderCodeCardHtml,
+  type CodeCard,
+} from "../../../../packages/core/src/studio/code-card.ts";
 import type { StudioTheme, TokenMap } from "../../../../packages/core/src/studio/tokens.ts";
 import type { CardCaptureFn } from "./studio.ts";
 
@@ -72,6 +76,17 @@ export async function captureQuoteCard(
   capture: CardCaptureFn,
 ): Promise<string> {
   const html = renderQuoteCardHtml(card, options);
+  return capture(html, { index: 0, width: card.width, height: card.height });
+}
+
+// A code card is also a single arbitrary-size page (auto width/height from the
+// content), so it reuses the same offscreen capture at native pixel size.
+export async function captureCodeCard(
+  card: CodeCard,
+  options: { theme: StudioTheme; tokens: TokenMap },
+  capture: CardCaptureFn,
+): Promise<string> {
+  const html = renderCodeCardHtml(card, options);
   return capture(html, { index: 0, width: card.width, height: card.height });
 }
 

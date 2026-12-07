@@ -708,7 +708,8 @@
         "packages/core/src/studio/code-card.ts + code-highlight.ts (tokenizer, wrapping, deterministic layout, token-only HTML) and apps/desktop/src/renderer-react/styles/panes.css"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 681 tests pass = 670 baseline + 11 new; build clean; React Electron E2E green incl. code card flow; 0 files > 400/500 LOC; contract 93 channels/54 codes)"
     }
   ]
 }

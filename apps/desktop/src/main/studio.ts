@@ -1,4 +1,5 @@
 import { VersionHistoryStore } from "../../../../packages/core/src/history/index.ts";
+import { createCodeCardHandlers } from "./studio-handlers-code-card.ts";
 import { createCoverHandlers } from "./studio-handlers-cover.ts";
 import { createEditHandlers } from "./studio-handlers-edit.ts";
 import { createHistoryHandlers } from "./studio-handlers-history.ts";
@@ -61,6 +62,7 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     ...createExportHandlers(context),
     ...createVariantHandlers(context),
     ...createQuoteCardHandlers(context),
+    ...createCodeCardHandlers(context),
     ...createCoverHandlers(context),
     ...createNewsletterHandlers(context),
     ...createTitleScoreHandlers(),

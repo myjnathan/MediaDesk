@@ -75,6 +75,8 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "studio:remove-variant": studioHandlers?.["studio:remove-variant"] ?? unavailable,
     "studio:quote-card-render": studioHandlers?.["studio:quote-card-render"] ?? unavailable,
     "studio:quote-card-save": studioHandlers?.["studio:quote-card-save"] ?? unavailable,
+    "studio:code-card-render": studioHandlers?.["studio:code-card-render"] ?? unavailable,
+    "studio:code-card-save": studioHandlers?.["studio:code-card-save"] ?? unavailable,
     "studio:newsletter-preview": studioHandlers?.["studio:newsletter-preview"] ?? unavailable,
     "studio:newsletter-export": studioHandlers?.["studio:newsletter-export"] ?? unavailable,
     "studio:cover-render": studioHandlers?.["studio:cover-render"] ?? unavailable,

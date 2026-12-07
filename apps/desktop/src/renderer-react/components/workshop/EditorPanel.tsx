@@ -5,6 +5,7 @@ import { useMediaStore } from "../../stores/media-store.ts";
 import { useReviewStore } from "../../stores/review-store.ts";
 import { useLinksStore } from "../../stores/links-store.ts";
 import { useQuoteCardStore } from "../../stores/quote-card-store.ts";
+import { useCodeCardStore } from "../../stores/code-card-store.ts";
 import { useCoverStore } from "../../stores/cover-store.ts";
 import { useTitleScoreStore } from "../../stores/title-score-store.ts";
 import { editorContextLabel } from "../../domain/snapshot.ts";
@@ -12,6 +13,7 @@ import { StatusLine } from "../StatusLine.tsx";
 import { StyleCheckPanel } from "./StyleCheckPanel.tsx";
 import { BacklinksPanel } from "./BacklinksPanel.tsx";
 import { QuoteCardPanel } from "./QuoteCardPanel.tsx";
+import { CodeCardPanel } from "./CodeCardPanel.tsx";
 import { TitleScorePanel } from "./TitleScorePanel.tsx";
 import { GoalPacePanel } from "./GoalPacePanel.tsx";
 import { VersionHistoryPanel } from "./VersionHistoryPanel.tsx";
@@ -85,6 +87,14 @@ export function EditorPanel() {
     useQuoteCardStore.getState().openFromSelection(text);
   };
 
+  const openCodeCard = (): void => {
+    const node = editorRef.current;
+    const text = node
+      ? editorContent.slice(node.selectionStart, node.selectionEnd)
+      : "";
+    useCodeCardStore.getState().openFromSelection(text, selectedDraftId);
+  };
+
   const openCover = (): void => {
     useCoverStore.getState().openPanel(editorTitle);
   };
@@ -141,6 +151,15 @@ export function EditorPanel() {
             onClick={openQuoteCard}
           >
             生成金句卡片
+          </button>
+          <button
+            id="btn-code-card"
+            type="button"
+            className="btn small"
+            disabled={!selected}
+            onClick={openCodeCard}
+          >
+            生成代码卡片
           </button>
           <button
             id="btn-open-cover"
@@ -258,6 +277,7 @@ export function EditorPanel() {
       {backlinksOpen ? <BacklinksPanel /> : null}
       <VersionHistoryPanel />
       <QuoteCardPanel />
+      <CodeCardPanel />
       <GoalPacePanel />
       <div className="row-between">
         <StatusLine id="editor-status" />

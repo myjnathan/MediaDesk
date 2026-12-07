@@ -44,6 +44,8 @@ export type IpcChannel =
   | "studio:remove-variant"
   | "studio:quote-card-render"
   | "studio:quote-card-save"
+  | "studio:code-card-render"
+  | "studio:code-card-save"
   | "studio:newsletter-preview"
   | "studio:newsletter-export"
   | "studio:cover-render"
@@ -257,6 +259,8 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "studio:remove-variant",
   "studio:quote-card-render",
   "studio:quote-card-save",
+  "studio:code-card-render",
+  "studio:code-card-save",
   "studio:newsletter-preview",
   "studio:newsletter-export",
   "studio:cover-render",
