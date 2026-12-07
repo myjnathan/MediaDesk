@@ -107,3 +107,12 @@
 - Duration: 1104s
 - Tests: 0
 - Summary: Creators who syndicate a MediaDesk draft to a newsletter have only the WeChat inline layout (EXP-002) and XHS/quote cards, none of which survive email clients; Ghost ships newsletters as "a beautiful HTML template that is standardised for most popular email clients" and Substack exposes custom email CSS/headers/footers. Add a local 邮件通讯 edition: a deterministic compiler that turns the draft into email-safe HTML (presentation tables, 600px max width, fully inline CSS derived from the active StudioTheme token map, hidden preheader, web-safe CJK font stack, dark-mode-safe colors), a plain-text alternative, a subject/preheader pair, and an RFC-822 .eml with multipart/alternative + multipart/related CID attachments resolved from the EXP-006 image library, previewed at 600px and 375px. It lives in packages/core/src/studio/newsletter.ts behind studio:newsletter-preview/export IPC and a Workshop 邮件通讯 panel; it only writes local .html/.eml files and never sends, pushes, or publishes, so Draft-First is preserved.
+
+## EXP-013 — Add local post performance log & weekly takeaways that tune queue slots
+- Date: 2026-12-07T09:13:20+00:00
+- Category: social-scheduling
+- Competitor: Buffer (Insights + Weekly Takeaways) (https://buffer.com/analytics)
+- Commit: `ba36a02`
+- Duration: 997s
+- Tests: 0
+- Summary: After a human completes a Draft-First push, MediaDesk records nothing about what worked, so queue slots and cadence never improve. Borrow Buffer Insights + Weekly Takeaways ("turn your results into clear suggestions you can act on in a click"): add a local 表现记录 that attaches views/likes/comments/saves to any completed scheduled item, then deterministic on-device rules compute engagement rate, best weekday×hour buckets with a minimum-sample guard, paused weekdays in the queue, and per-platform comparisons. It surfaces as a 本周复盘 section in Today and a 表现 heatmap plus quick-log on completed items in Schedule, and each takeaway's 采纳时段 merges the recommended slot into the existing EXP-001 queue config. All data stays local with no scraping or network calls; it only writes metrics and queue config and never pushes or publishes, so Draft-First is preserved.
