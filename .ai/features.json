@@ -407,6 +407,34 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "2026-12-07 ./scripts/verify.sh (8/8 gates, 582 unit tests, Electron E2E incl. channel-variants flow); weighting/validation/resolve/store/push-free checks in tests/studio-channel-variants.test.ts"
+    },
+    {
+      "id": "EXP-006",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add local image material library with folders, tags, dedupe and click-to-insert",
+      "description": "Creators repeatedly dig through Finder for the same 关注图 / 二维码 / 产品图 and re-upload them for every article, while 壹伴's 素材库 lets WeChat operators import, batch-manage and reuse images in one click. Add a local MediaDesk image material library: import images from disk into the vault data dir (SHA-256 content-hash dedupe plus PNG/JPEG/GIF/WebP dimension and byte-size metadata), organize with folders and tags, search, edit alt text, and click-to-insert ![alt](asset://<id>) at the editor caret; pushing resolves asset IDs to local files for the existing MediaUploader. It lives in a new packages/core/src/media domain and a Workshop 素材库 drawer, persists through the existing StorageDriver, and never uploads or publishes on its own — the human still triggers the Draft-First push.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: importImage copies bytes into the data-dir media store and computes SHA-256; importing identical bytes twice returns the same asset id and leaves exactly one file on disk (content-hash dedupe), while metadata parses correct width/height for PNG, JPEG, GIF and WebP fixtures and records byte size.",
+        "Unit: insertImageAt(markdown, {start,end}) inserts a markdown image ![alt](asset://<id>) at the integer caret offset with alt-text brackets escaped, and rejects non-integer or out-of-range offsets with a structured INVALID_PAYLOAD without mutating the draft or firing any push/schedule call.",
+        "Unit: searchAssets filters by folder and tag with a case-insensitive name substring and returns a deterministic order; deleteAsset removes metadata plus file but refuses with ASSET_IN_USE when any draft markdown references asset://<id>, leaving both the store and the file unchanged.",
+        "Unit: resolveAssetForUpload maps asset://<id> to an absolute local path and mime for the existing MediaUploader, and an unknown id surfaces MEDIA_ASSET_MISSING through rewriteMarkdownMedia while the markdown is returned byte-identical (composition with existing media-rewrite).",
+        "Playwright E2E: in Workshop open the 素材库 drawer, import a fixture image and assert a thumbnail tile shows its dimensions and size; add a tag and search to filter to it; clicking 插入 places ![alt](asset://<id>) at #draft-editor's caret; switching drafts and back keeps the library; deleting an in-use asset shows a token-styled error and no studio:push-drafts IPC fires."
+      ],
+      "category": "cn-creator",
+      "competitor_source": "壹伴助手 (Yiban)",
+      "source_url": "https://yiban.io/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/MediaLibraryDrawer.tsx (new 素材库 drawer: import, folder/tag filters, search, thumbnail grid, alt-text edit, 插入, delete)",
+        "apps/desktop/src/renderer-react/components/workshop/EditorPanel.tsx (插入素材 control that inserts at the textarea caret/selection)",
+        "apps/desktop/src/renderer-react/stores/media-store.ts (Zustand state for assets, filters, import/delete, insert IPC)",
+        "apps/desktop/src/shared/ipc-channels.ts + shared/ipc-media-types.ts + main/handlers-media.ts + desktop-services.ts (media:import/list/search/update-meta/delete channels wired to StorageDriver + fs)",
+        "packages/core/src/media/{types,image-meta,media-library}.ts + index.ts (asset model, content-hash dedupe, image header parsing, search, insert, in-use guard)",
+        "packages/core/src/studio/media-rewrite.ts + facade (resolve asset:// ids to local files for MediaUploader)",
+        "apps/desktop/src/renderer-react/styles/panes.css (thumbnail grid and states using design tokens, no nested cards)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
