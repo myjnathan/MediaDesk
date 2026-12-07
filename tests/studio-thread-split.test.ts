@@ -7,7 +7,6 @@ import {
   composeThreadPlan,
   joinThreadPosts,
   splitThreadPosts,
-  threadPlanTouchesStorage,
   xWeightedLength,
   type ThreadPlan,
 } from "../packages/core/src/studio/thread-split.ts";
@@ -175,9 +174,32 @@ test("composeThreadPlan derives positions, remaining and overflow", () => {
   assert.ok(plan.posts[1]!.remaining < 0);
 });
 
-test("threadPlanTouchesStorage documents the Draft-First no-op", () => {
-  assert.equal(threadPlanTouchesStorage(), false);
-  assert.equal(threadPlanTouchesStorage({} as never), false);
+test("splitThreadPosts breaks at the highest-level boundary that fits", () => {
+  // Two complete paragraphs whose combined weight exceeds the limit, but each
+  // fits on its own. The split must land on the paragraph break, not at the last
+  // word that happens to fit inside the first paragraph's overflow.
+  const source = [
+    "Alpha beta gamma delta epsilon zeta eta theta iota kappa.",
+    "",
+    "Lambda mu nu xi omicron pi rho sigma tau upsilon phi.",
+  ].join("\n");
+  const limit = 60;
+  const result = splitThreadPosts(source, { limit });
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+
+  assert.equal(bodiesOf(result.plan).join(""), source);
+  assert.ok(result.plan.postCount >= 2);
+  // The first post ends exactly at the paragraph break (the newline run that
+  // separates the two paragraphs lives between the posts, folded to the first).
+  assert.ok(
+    result.plan.posts[0]!.body.endsWith("\n\n"),
+    `expected a paragraph break, got ${JSON.stringify(result.plan.posts[0]!.body)}`,
+  );
+  assert.ok(
+    result.plan.posts[1]!.body.startsWith("Lambda"),
+    `expected the second paragraph to start the next post, got ${JSON.stringify(result.plan.posts[1]!.body)}`,
+  );
 });
 
 test("limit bounds and defaults are exported", () => {

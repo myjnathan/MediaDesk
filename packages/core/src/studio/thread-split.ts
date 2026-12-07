@@ -8,8 +8,6 @@
 // matches what the platform actually renders. Nothing here reads the clock,
 // the network or the DOM: identical input always yields byte-identical output
 // and the splitter never mutates a draft, a schedule or the clipboard.
-import type { StorageDriver } from "../storage/storage-driver.ts";
-
 export const X_THREAD_DEFAULT_LIMIT = 280;
 export const X_THREAD_LONG_FORM_LIMIT = 25_000;
 export const THREAD_LIMIT_BOUNDS = { min: 1, max: X_THREAD_LONG_FORM_LIMIT } as const;
@@ -178,9 +176,28 @@ function failure(offset: number, message: string): ThreadSplitFailure {
   return { ok: false, code: "SINGLE_TOKEN_TOO_LONG", message, offset };
 }
 
-// Greedily accumulate tokens up to the budget. When the next token would
-// overflow, the post is cut at that token boundary (the finest — word — boundary
-// is always one of paragraph/sentence/clause/word), so no protected span or
+// Rank a boundary that falls just before tokens[cut]: paragraph (3), sentence
+// (2), clause (1) or a plain word boundary (0). Every token boundary is at
+// least a word boundary, so a candidate is never rejected; the splitter simply
+// prefers the highest level available inside the fitting window.
+function boundaryLevel(tokens: readonly Token[], cut: number): number {
+  const previous = tokens[cut - 1];
+  if (!previous) return 0;
+  // A paragraph break is a newline run of at least two newlines.
+  if (previous.kind === "newline" && previous.text.length >= 2) return 3;
+  let k = cut - 1;
+  while (k >= 0 && isWhitespace(tokens[k]!)) k -= 1;
+  if (k >= 0) {
+    const text = tokens[k]!.text;
+    if (/[.!?。！？…]["'”』」）)\]]*$/u.test(text)) return 2;
+    if (/[,;:、，；：—–]["'”』」）)\]]*$/u.test(text)) return 1;
+  }
+  return 0;
+}
+
+// Accumulate tokens up to the budget, then break at the highest-level boundary
+// (paragraph > sentence > clause > word) that still fits, taking the latest one
+// at that level. Because every cut is a token boundary, no protected span or
 // word is ever split. Leading whitespace is folded into the previous post.
 function packBodies(source: string, budget: number): ThreadSplitFailure | { ok: true; bodies: string[] } {
   const tokens = tokenize(source);
@@ -213,8 +230,23 @@ function packBodies(source: string, budget: number): ThreadSplitFailure | { ok: 
         `single ${token.kind} of ${xWeightedLength(token.text)} exceeds the ${budget}-character budget`,
       );
     }
-    bodies.push(tokens.slice(start, i).map((token) => token.text).join(""));
-    start = i;
+    // The whole remainder fits, so this is the final post; a deliberate inner
+    // break would only add a post the limit does not require.
+    if (i === tokens.length) {
+      bodies.push(tokens.slice(start, i).map((token) => token.text).join(""));
+      break;
+    }
+    let cut = start + 1;
+    let best = -1;
+    for (let k = start + 1; k <= i; k += 1) {
+      const level = boundaryLevel(tokens, k);
+      if (level > best || (level === best && k > cut)) {
+        best = level;
+        cut = k;
+      }
+    }
+    bodies.push(tokens.slice(start, cut).map((token) => token.text).join(""));
+    start = cut;
   }
   return { ok: true, bodies };
 }
@@ -280,13 +312,4 @@ export function splitThreadPosts(source: string, options: ThreadSplitOptions = {
 // blank line.
 export function joinThreadPosts(plan: Pick<ThreadPlan, "posts">): string {
   return plan.posts.map((post) => post.text).join("\n\n");
-}
-
-type ThreadSplitStorage = Pick<StorageDriver, "readJson" | "writeJson">;
-
-// Thread plans are ephemeral renderer state; a draft id is only a provenance
-// tag. This helper documents that no storage is written and keeps the module's
-// Draft-First promise explicit for reviewers scanning for push/schedule calls.
-export function threadPlanTouchesStorage(_storage?: ThreadSplitStorage): false {
-  return false;
 }

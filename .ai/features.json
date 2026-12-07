@@ -735,7 +735,7 @@
       ],
       "origin": "continuous-discovery",
       "passes": true,
-      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 697 tests pass = 681 baseline + 16 new; build clean; React Electron E2E green incl. thread composer flow; 0 files > 400/500 LOC; contract 94 channels/55 codes)"
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 697 tests pass = 681 baseline + 16 new; build clean; React Electron E2E green incl. X thread composer flow; 0 files > 400/500 LOC; contract 94 channels/55 codes). Remediation: removed the tautological threadPlanTouchesStorage no-op export + its fake test + StorageDriver import; implemented the paragraph > sentence > clause > word boundary hierarchy (with a real preference test) replacing plain greedy packing; deleted the stale tracked .verify-baseline.log and gitignored .verify-*.log; added the thread composer to the E2E summary line."
     }
   ]
 }

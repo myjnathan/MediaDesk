@@ -15,3 +15,5 @@ release/
 .ai/runs/
 __pycache__/
 *.pyc
+.verify-baseline.log
+.verify-*.log
