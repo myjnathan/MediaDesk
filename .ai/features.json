@@ -302,6 +302,30 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (8 gates; 548 tests pass = 534 baseline + 14 new queue-slot domain/IPC/renderer tests; build clean; Electron Playwright E2E incl. configure slots -> 加入队列 -> week-view placement + 下一时段 advance + queue-full guardrail; 0 files > 400/500 LOC) @ 2026-12-07"
+    },
+    {
+      "id": "EXP-002",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add WeChat layout preset gallery with fine typography controls",
+      "description": "MediaDesk's WeChat export currently produces one fixed inline layout, while 135编辑器/壹伴 users expect a template center ('10W+样式/模版一键套用') plus fine typography controls ('字体/字间距/行间距/样式可调', '页边距、字间距'). Add a local layout-preset engine: five structural presets (周刊/极简/杂志/手记/清单) governing headings, quotes, list markers and dividers, with every color pulled from the active design-token theme, plus clamped fine controls (行距、字距、段距、首行缩进、两侧留白、两端对齐) persisted per draft. It lives in packages/core/src/studio/layout-presets.ts consumed by compileWechatHtml and surfaced in the Workshop WeChat panel; it only changes the previewed/copied HTML, never publishes.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: compileWechatHtml with presetId 'magazine' emits that preset's structural signature (accent-bar heading, numbered divider) and every color declaration resolves to a value from the active StudioTheme TokenMap, with no literal hex/rgb colors introduced outside token values.",
+        "Unit: layout settings {lineHeight:2.0, letterSpacing:'0.5px', firstLineIndent:'2em', sidePadding:20, justify:true} appear on every paragraph; out-of-range values clamp to documented bounds, and a non-numeric setting returns structured INVALID_LAYOUT_SETTINGS without throwing.",
+        "Unit: switching preset or settings leaves plainText() output and the runGuardrail report unchanged, and repeated compiles of identical input are byte-identical (deterministic, no timestamps/randomness).",
+        "Playwright E2E: in Workshop choose the 杂志 preset and adjust 行距/首行缩进, assert #wechat-output and the preview update with the preset signature and chosen values; Copy WeChat source yields matching HTML, and the selection persists after switching drafts and back."
+      ],
+      "category": "cn-creator",
+      "competitor_source": "135编辑器 (135editor)",
+      "source_url": "https://www.135editor.com/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/StudioPanel.tsx (layout preset chooser, fine-control sliders, live WeChat preview)",
+        "apps/desktop/src/renderer-react/stores/studio-store.ts (preset/layout state, IPC calls, per-draft persistence)",
+        "apps/desktop/src/shared/ipc-contract.ts + apps/desktop/src/main/studio-handlers-export.ts (extend studio:render-wechat/copy-wechat payload with presetId/layout and validate it)",
+        "packages/core/src/studio/layout-presets.ts + wechat-theme.ts (preset definitions, settings clamping, inline style composition)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
