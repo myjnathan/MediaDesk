@@ -3602,3 +3602,103 @@
   color: var(--status-danger);
   font-size: 12px;
 }
+
+/* CSV bulk card generation (spreadsheet row -> one card) */
+
+.bulk-create-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.bulk-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.bulk-map-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.bulk-map-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bulk-control-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.bulk-option-row {
+  display: flex;
+  gap: 6px;
+}
+
+.bulk-csv-input {
+  width: 100%;
+  min-height: 110px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.bulk-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.bulk-card-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 10px;
+  background: var(--surface-subtle);
+  border-radius: var(--radius-control);
+}
+
+.bulk-card-image,
+.bulk-card-placeholder {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  background: var(--studio-bg);
+  border-radius: var(--radius-control);
+}
+
+.bulk-card-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bulk-card-file {
+  color: var(--text-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bulk-export-path {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}

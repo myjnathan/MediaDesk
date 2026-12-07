@@ -61,6 +61,8 @@ export type IpcChannel =
   | "studio:thread-plan"
   | "studio:outline"
   | "studio:wechat-interactive"
+  | "studio:bulk-preview"
+  | "studio:bulk-export"
   | "x:copy-compliant-tweet"
   | "x:open-composer"
   | "drafts:create"
@@ -166,7 +168,10 @@ export type IpcErrorCode =
   | "MOCKUP_INVALID_OPTION"
   | "SINGLE_TOKEN_TOO_LONG"
   | "INTERACTIVE_INVALID_BLOCK"
-  | "INTERACTIVE_ASSET_MISSING";
+  | "INTERACTIVE_ASSET_MISSING"
+  | "INVALID_CSV"
+  | "BULK_MISSING_COLUMN"
+  | "BULK_ROW_LIMIT";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -228,6 +233,9 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "SINGLE_TOKEN_TOO_LONG",
   "INTERACTIVE_INVALID_BLOCK",
   "INTERACTIVE_ASSET_MISSING",
+  "INVALID_CSV",
+  "BULK_MISSING_COLUMN",
+  "BULK_ROW_LIMIT",
 ];
 
 export interface IpcError {
@@ -300,6 +308,8 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "studio:thread-plan",
   "studio:outline",
   "studio:wechat-interactive",
+  "studio:bulk-preview",
+  "studio:bulk-export",
   "x:copy-compliant-tweet",
   "x:open-composer",
   "drafts:create",

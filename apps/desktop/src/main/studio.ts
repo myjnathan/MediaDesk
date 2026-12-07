@@ -1,4 +1,5 @@
 import { VersionHistoryStore } from "../../../../packages/core/src/history/index.ts";
+import { createBulkHandlers } from "./studio-handlers-bulk.ts";
 import { createCodeCardHandlers } from "./studio-handlers-code-card.ts";
 import { createCollageHandlers } from "./studio-handlers-collage.ts";
 import { createCoverHandlers } from "./studio-handlers-cover.ts";
@@ -76,5 +77,6 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     ...createThreadHandlers(context),
     ...createOutlineHandlers(context),
     ...createInteractiveHandlers(context),
+    ...createBulkHandlers(context),
   };
 }

@@ -25,3 +25,4 @@ export * from "./collage.ts";
 export * from "./mockup.ts";
 export * from "./newsletter.ts";
 export * from "./thread-split.ts";
+export * from "./bulk-create.ts";

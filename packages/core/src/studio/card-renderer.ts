@@ -135,6 +135,10 @@ function renderBlock(block: MarkdownBlock): string {
   }
 }
 
+export function renderBlockListHtml(blocks: MarkdownBlock[]): string {
+  return blocks.map(renderBlock).join("\n");
+}
+
 const THEME_BADGES: Record<StudioTheme, string> = {
   apple: "Apple",
   paper: "Paper",

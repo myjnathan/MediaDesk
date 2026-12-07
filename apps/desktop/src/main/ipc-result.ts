@@ -63,6 +63,9 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   SINGLE_TOKEN_TOO_LONG: "A single token exceeds the thread budget",
   INTERACTIVE_INVALID_BLOCK: "Interactive block is not valid",
   INTERACTIVE_ASSET_MISSING: "Interactive block image asset is missing",
+  INVALID_CSV: "The CSV is not valid",
+  BULK_MISSING_COLUMN: "A mapped CSV column is missing",
+  BULK_ROW_LIMIT: "The bulk table has an unsupported row count",
 };
 
 export class MissingCookieError extends Error {
