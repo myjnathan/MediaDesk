@@ -7,6 +7,11 @@ import type {
   WeeklySlot,
 } from "../../../../packages/core/src/schedule/types.ts";
 import type { EvergreenEntry } from "../../../../packages/core/src/schedule/evergreen.ts";
+import type {
+  FeedPlan,
+  FeedReorderUpdate,
+  FeedTile,
+} from "../../../../packages/core/src/schedule/feed-plan.ts";
 
 export interface ScheduleListResponse {
   items: ScheduleItem[];
@@ -85,4 +90,40 @@ export interface ScheduleEvergreenRecycleResponse {
   queued: ScheduleItem[];
   unfilled: number;
   entries: EvergreenEntry[];
+}
+
+export interface FeedTileView extends FeedTile {
+  /** Resolved file URL for an asset cover, null when it cannot be displayed. */
+  coverUrl: string | null;
+}
+
+export interface FeedPlanView extends Omit<FeedPlan, "tiles"> {
+  tiles: FeedTileView[];
+}
+
+export interface ScheduleFeedPlanRequest {
+  platform: DraftTargetPlatform;
+}
+
+export interface ScheduleFeedPlanResponse {
+  plan: FeedPlanView;
+}
+
+export interface ScheduleFeedCoverRequest {
+  scheduleId: string;
+  assetId: string | null;
+}
+
+export interface ScheduleFeedCoverResponse {
+  overrides: Record<string, string>;
+}
+
+export interface ScheduleFeedReorderRequest {
+  platform: DraftTargetPlatform;
+  orderedIds: string[];
+}
+
+export interface ScheduleFeedReorderResponse {
+  plan: FeedPlanView;
+  updates: FeedReorderUpdate[];
 }

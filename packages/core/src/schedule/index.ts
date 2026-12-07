@@ -5,3 +5,5 @@ export * from "./queue-slots.ts";
 export * from "./queue-store.ts";
 export * from "./evergreen.ts";
 export * from "./evergreen-store.ts";
+export * from "./feed-plan.ts";
+export * from "./feed-plan-store.ts";

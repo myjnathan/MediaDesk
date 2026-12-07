@@ -75,6 +75,9 @@ export type IpcChannel =
   | "schedule:evergreen-save"
   | "schedule:evergreen-remove"
   | "schedule:evergreen-recycle"
+  | "schedule:feed-plan"
+  | "schedule:feed-cover"
+  | "schedule:feed-reorder"
   | "review:daily"
   | "review:save-passage"
   | "review:grade"
@@ -302,6 +305,9 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "schedule:evergreen-save",
   "schedule:evergreen-remove",
   "schedule:evergreen-recycle",
+  "schedule:feed-plan",
+  "schedule:feed-cover",
+  "schedule:feed-reorder",
   "review:daily",
   "review:save-passage",
   "review:grade",

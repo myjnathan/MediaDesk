@@ -838,7 +838,8 @@
         "packages/core/src/schedule/feed-plan.ts + feed-plan-store.ts + index.ts (layout profiles, cover resolution, reorder planning, StorageDriver-backed overrides)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (fresh post-edit log .verify-exp021.log; 8 gates; 736 tests pass = 729 baseline + 7 new; build clean; React Electron E2E green incl. home-feed planner 3-column grid + drag plannedAt swap + cover override persistence with no push IPC; 0 files > 400/500 LOC; contract 102 channels/57 codes)"
     }
   ]
 }

@@ -40,7 +40,7 @@ import {
 } from "./page-drivers.ts";
 import { phase2FixtureEvaluation } from "./phase2-e2e-fixture.ts";
 import { createScheduleServices } from "./schedule.ts";
-import { EvergreenStore } from "../../../../packages/core/src/schedule/index.ts";
+import { EvergreenStore, FeedPlanStore } from "../../../../packages/core/src/schedule/index.ts";
 import { verifyLicense } from "../../../license-server/src/server.ts";
 import type { ScheduleNotification } from "../../../../packages/core/src/schedule/scheduler.ts";
 import type { DraftPushTransport } from "../../../../packages/core/src/studio/draft-first.ts";
@@ -121,9 +121,7 @@ function hydrateVault(
 export function createDesktopServices(options: CreateDesktopServicesOptions = {}): DesktopServices {
   const now = options.now ?? (() => new Date());
   const dataDir = options.dataDir ?? resolveDataDir();
-  const passphrase =
-    options.vaultPassphrase ??
-    resolveVaultPassphrase({ dataDir, safeStorage: options.safeStorage }).passphrase;
+  const passphrase = options.vaultPassphrase ?? resolveVaultPassphrase({ dataDir, safeStorage: options.safeStorage }).passphrase;
   const storage = new SqliteStorageDriver({ rootDir: dataDir });
   const vault = new LocalCredentialVault(passphrase, { driver: storage });
   hydrateVault(vault, storage, dataDir);
@@ -364,6 +362,8 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
         throw error;
       }),
   });
+  dependencies.feedPlanStore = new FeedPlanStore({ storage, assetExists: async (assetId) =>
+    (await mediaLibrary.listAssets()).some((asset) => asset.id === assetId) });
   dependencies.reviewStore = new ReviewStore({ storage, now });
   dependencies.analyticsStore = new AnalyticsStore({ storage, schedule: schedule.store, queue: schedule.queue, now });
   const services: DesktopServices = { ...dependencies, storage, mcp, runtime, schedule };

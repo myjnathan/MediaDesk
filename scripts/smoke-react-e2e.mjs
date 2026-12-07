@@ -12,6 +12,7 @@ import { runScheduleFlow } from "./smoke-schedule-flow.mjs";
 import { runQueueFlow } from "./smoke-queue-flow.mjs";
 import { runEvergreenFlow } from "./smoke-evergreen-flow.mjs";
 import { runAnalyticsFlow } from "./smoke-analytics-flow.mjs";
+import { runFeedPlanFlow } from "./smoke-feed-plan-flow.mjs";
 import { runWorkshopFlows } from "./smoke-workshop-flows.mjs";
 import { runCompanionFlow, stopCompanion } from "./smoke-companion-flow.mjs";
 import { runPwaFlow } from "./smoke-pwa-flow.mjs";
@@ -22,14 +23,12 @@ import {
   seedLegacyDraft,
   verifyAppMigration,
 } from "./smoke-sqlite-runtime.mjs";
-
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const MAIN = path.join(ROOT, "dist/electron-vite/main/index.mjs");
 const TABS = ["today", "workshop", "schedule", "accounts"];
 const SHORTCUTS = ["1", "2", "3", "4"];
 const MODIFIER = process.platform === "darwin" ? "Meta" : "Control";
 const BANNED_ORANGE = /#(?:ff9500|ff9f0a|ff8c00|f97316|ea580c|d94e28)\b|rgba?\(\s*255\s*,\s*(?:149|159|140|115)\s*,/i;
-
 async function waitForFile(dir, pattern, timeoutMs = 15_000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
@@ -296,6 +295,7 @@ async function main() {
     const queueFlow = await runQueueFlow({ page, app, problems });
     await runEvergreenFlow({ page, app, problems });
     await runAnalyticsFlow({ page, app, problems });
+    await runFeedPlanFlow({ page, app, problems });
 
     // --- Accounts: platforms, live sessions, BYOK LLM config and local API keys
     await page.click("#tab-accounts");
@@ -390,7 +390,7 @@ async function main() {
     return;
   }
   console.log(
-    "React shell E2E passed: 4 panes, MCP drawer, live pull-only import (stdio FS + HTTP Notion), Studio card export, Phase-2 single + batch draft dispatch (sspai/woshipm/uisdc/wechat-channels), local image material library (import dedupe, tag/search filtering, caret insert, in-use delete guard), WeChat cover composer (2.35:1 + 1:1 focal crops, save-only media library), multi-image 图文拼版 (2–9 images, 九宫格 3×2 preview, gutter + PNG export + 拼版 save only), screenshot 截图样机 (browser/iPhone/MacBook/X/WeChat frames on square/XHS/story/link canvases, focal crop, PNG export + 截图样机 dedupe save only, no push IPC), X thread composer (smart split, edit + reorder, copy whole thread, no push IPC), document outline (indented heading tree, click-to-jump exact span, drag reorder, no push IPC), local draft version history (newest-first snapshots, paragraph diff preview, reversible restore with 恢复前 checkpoint, no push IPC), schedule wake catch-up + guardrail attention badge, per-platform queue slots (next-slot one-click + queue-full guardrail), local performance log + weekly takeaways (heatmap buckets, 采纳时段 queue merge, no push IPC), companion QR pairing + revocation, iPhone PWA (390x844 safe-area, pairing, live rewrite preview, offline degradation), tokens & Craft Floor clean.",
+    "React shell E2E passed: 4 panes, MCP drawer, live pull-only import (stdio FS + HTTP Notion), Studio card export, Phase-2 single + batch draft dispatch (sspai/woshipm/uisdc/wechat-channels), local image material library (import dedupe, tag/search filtering, caret insert, in-use delete guard), WeChat cover composer (2.35:1 + 1:1 focal crops, save-only media library), multi-image 图文拼版 (2–9 images, 九宫格 3×2 preview, gutter + PNG export + 拼版 save only), screenshot 截图样机 (browser/iPhone/MacBook/X/WeChat frames on square/XHS/story/link canvases, focal crop, PNG export + 截图样机 dedupe save only, no push IPC), X thread composer (smart split, edit + reorder, copy whole thread, no push IPC), document outline (indented heading tree, click-to-jump exact span, drag reorder, no push IPC), local draft version history (newest-first snapshots, paragraph diff preview, reversible restore with 恢复前 checkpoint, no push IPC), schedule wake catch-up + guardrail attention badge, per-platform queue slots (next-slot one-click + queue-full guardrail), local performance log + weekly takeaways (heatmap buckets, 采纳时段 queue merge, no push IPC), home-feed planner (profile 3-column grid, drag plannedAt swap, cover override persistence, no push IPC), companion QR pairing + revocation, iPhone PWA (390x844 safe-area, pairing, live rewrite preview, offline degradation), tokens & Craft Floor clean.",
   );
 }
 

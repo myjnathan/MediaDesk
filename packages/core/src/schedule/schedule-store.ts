@@ -209,6 +209,46 @@ export class ScheduleStore {
     });
   }
 
+  /** Swaps plannedAt instants across scheduled items without touching content or status. */
+  async applyPlannedAt(
+    updates: ReadonlyArray<{ id: string; plannedAt: string }>,
+  ): Promise<ScheduleItem[]> {
+    if (!Array.isArray(updates) || updates.length === 0) {
+      throw new ScheduleError("invalid_input", "updates must not be empty");
+    }
+    const seen = new Set<string>();
+    for (const update of updates) {
+      if (typeof update.id !== "string" || update.id.length === 0 || seen.has(update.id)) {
+        throw new ScheduleError("invalid_input", "update ids must be unique and non-empty");
+      }
+      seen.add(update.id);
+      if (!isValidDate(update.plannedAt)) {
+        throw new ScheduleError("invalid_input", "plannedAt must be a valid ISO date");
+      }
+    }
+    return this.#exclusive(async () => {
+      const items = await this.#readAll();
+      const index = new Map(items.map((item, position) => [item.id, position]));
+      for (const update of updates) {
+        const item = items[index.get(update.id) ?? -1];
+        if (!item) throw new ScheduleError("not_found", `unknown schedule item: ${update.id}`);
+        if (item.status !== "scheduled") {
+          throw new ScheduleError("invalid_transition", "item cannot be reordered");
+        }
+      }
+      const stamp = this.#now().toISOString();
+      const updated: ScheduleItem[] = [];
+      for (const update of updates) {
+        const position = index.get(update.id)!;
+        const changed: ScheduleItem = { ...items[position]!, plannedAt: update.plannedAt, updatedAt: stamp };
+        items[position] = changed;
+        updated.push(changed);
+      }
+      await this.#writeAll(items);
+      return updated;
+    });
+  }
+
   async scan(now: Date = this.#now()): Promise<ScheduleScanResult> {
     const items = await this.list();
     const due: ScheduleScanItem[] = [];

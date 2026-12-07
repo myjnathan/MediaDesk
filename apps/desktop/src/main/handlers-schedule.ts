@@ -1,10 +1,16 @@
 import { isDraftTarget } from "../../../../packages/core/src/studio/draft-first.ts";
+import type { DraftTargetPlatform } from "../../../../packages/core/src/studio/draft-first.ts";
 import {
   EvergreenError,
+  FeedPlanError,
+  applyFeedReorder,
+  buildFeedPlan,
+  planFeedReorder,
   ScheduleError,
   type UpcomingSlot,
   type WeeklySlot,
 } from "../../../../packages/core/src/schedule/index.ts";
+import type { FeedPlanView } from "../shared/ipc-schedule-types.ts";
 import type { DesktopIpcDependencies, IpcHandlers } from "./ipc-types.ts";
 import { fail, isRecord, nonEmptyString, ok } from "./ipc-result.ts";
 import { mapScheduleError } from "./ipc-session-helpers.ts";
@@ -18,6 +24,43 @@ function failEvergreen(error: unknown): ReturnType<typeof fail> {
   return error instanceof EvergreenError
     ? fail("EVERGREEN_INVALID", error.detail)
     : fail("INTERNAL_ERROR");
+}
+
+function failFeed(error: unknown): ReturnType<typeof fail> {
+  if (!(error instanceof FeedPlanError)) return fail("INTERNAL_ERROR");
+  if (error.code === "MEDIA_ASSET_MISSING") return fail("MEDIA_ASSET_MISSING", error.detail);
+  if (error.code === "INVALID_FEED_ORDER") return fail("SCHEDULE_INVALID", error.detail);
+  if (error.code === "INVALID_PAYLOAD" || error.code === "INVALID_FEED_PLATFORM") {
+    return fail("INVALID_PAYLOAD", error.detail);
+  }
+  return fail("INTERNAL_ERROR");
+}
+
+async function buildFeedPlanView(
+  deps: DesktopIpcDependencies,
+  platform: DraftTargetPlatform,
+): Promise<FeedPlanView> {
+  const items = await deps.scheduleStore!.list();
+  const drafts = (await deps.runtime!.listDrafts()).map((draft) => ({
+    id: draft.id,
+    title: draft.title,
+    markdown: draft.markdown,
+  }));
+  const overrides = await deps.feedPlanStore!.listOverrides();
+  const plan = buildFeedPlan({ platform, items, drafts, overrides });
+  const coverUrls = new Map<string, string>();
+  if (deps.mediaLibrary) {
+    for (const asset of await deps.mediaLibrary.listAssets()) {
+      coverUrls.set(asset.id, asset.fileUrl);
+    }
+  }
+  return {
+    ...plan,
+    tiles: plan.tiles.map((tile) => ({
+      ...tile,
+      coverUrl: tile.cover.kind === "asset" ? coverUrls.get(tile.cover.assetId) ?? null : null,
+    })),
+  };
 }
 
 export function createScheduleHandlers(
@@ -218,6 +261,68 @@ export function createScheduleHandlers(
         );
       } catch (error) {
         return failEvergreen(error);
+      }
+    },
+
+    "schedule:feed-plan": async (payload) => {
+      if (!isRecord(payload) || !isDraftTarget(payload.platform)) {
+        return fail("INVALID_PAYLOAD");
+      }
+      if (!deps.scheduleStore || !deps.runtime || !deps.feedPlanStore) {
+        return fail("INTERNAL_ERROR");
+      }
+      try {
+        return ok({ plan: await buildFeedPlanView(deps, payload.platform) });
+      } catch (error) {
+        return failFeed(error);
+      }
+    },
+
+    "schedule:feed-cover": async (payload) => {
+      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+      const scheduleId = nonEmptyString(payload.scheduleId);
+      if (!scheduleId) return fail("INVALID_PAYLOAD");
+      if (payload.assetId !== null && typeof payload.assetId !== "string") {
+        return fail("INVALID_PAYLOAD");
+      }
+      const assetId = payload.assetId === null ? null : nonEmptyString(payload.assetId);
+      if (payload.assetId !== null && !assetId) return fail("INVALID_PAYLOAD");
+      if (!deps.feedPlanStore) return fail("INTERNAL_ERROR");
+      try {
+        const overrides =
+          assetId === null
+            ? await deps.feedPlanStore.removeCover(scheduleId)
+            : await deps.feedPlanStore.setCover({ scheduleId, assetId });
+        return ok({ overrides });
+      } catch (error) {
+        return failFeed(error);
+      }
+    },
+
+    "schedule:feed-reorder": async (payload) => {
+      if (!isRecord(payload) || !isDraftTarget(payload.platform)) {
+        return fail("INVALID_PAYLOAD");
+      }
+      if (!Array.isArray(payload.orderedIds) || !payload.orderedIds.every((id) => typeof id === "string")) {
+        return fail("INVALID_PAYLOAD");
+      }
+      if (!deps.scheduleStore || !deps.runtime || !deps.feedPlanStore) {
+        return fail("INTERNAL_ERROR");
+      }
+      try {
+        const items = await deps.scheduleStore.list();
+        const plan = planFeedReorder({
+          platform: payload.platform,
+          items,
+          orderedIds: payload.orderedIds as string[],
+        });
+        await applyFeedReorder(plan, deps.scheduleStore);
+        return ok({
+          plan: await buildFeedPlanView(deps, payload.platform),
+          updates: plan.updates,
+        });
+      } catch (error) {
+        return failFeed(error);
       }
     },
   };

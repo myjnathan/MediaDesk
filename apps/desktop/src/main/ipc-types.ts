@@ -15,6 +15,7 @@ import type { MediaAsset } from "../adapters/media-upload.ts";
 import type { ScheduleStore } from "../../../../packages/core/src/schedule/schedule-store.ts";
 import type { ScheduleQueueStore } from "../../../../packages/core/src/schedule/queue-store.ts";
 import type { EvergreenStore } from "../../../../packages/core/src/schedule/evergreen-store.ts";
+import type { FeedPlanStore } from "../../../../packages/core/src/schedule/feed-plan-store.ts";
 import type { ReviewStore } from "../../../../packages/core/src/review/review-store.ts";
 import type { MediaLibrary } from "../../../../packages/core/src/media/media-library.ts";
 import type { WritingGoalsStore } from "../../../../packages/core/src/goals/goals-store.ts";
@@ -64,6 +65,7 @@ export interface DesktopIpcDependencies {
   scheduleStore?: ScheduleStore;
   scheduleQueue?: ScheduleQueueStore;
   evergreenStore?: EvergreenStore;
+  feedPlanStore?: FeedPlanStore;
   reviewStore?: ReviewStore;
   mediaLibrary?: MediaLibrary;
   writingGoals?: WritingGoalsStore;

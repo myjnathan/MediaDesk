@@ -101,7 +101,7 @@ import {
 } from "../apps/desktop/src/main/vault-bootstrap.ts";
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 99 documented channels", () => {
+test("IPC contract covers exactly the 102 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -179,6 +179,9 @@ test("IPC contract covers exactly the 99 documented channels", () => {
     "schedule:evergreen-save",
     "schedule:evergreen-remove",
     "schedule:evergreen-recycle",
+    "schedule:feed-plan",
+    "schedule:feed-cover",
+    "schedule:feed-reorder",
     "review:daily",
     "review:save-passage",
     "review:grade",
@@ -204,7 +207,7 @@ test("IPC contract covers exactly the 99 documented channels", () => {
     "analytics:apply-bucket",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 99);
+  assert.equal(IPC_CHANNELS.length, 102);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
