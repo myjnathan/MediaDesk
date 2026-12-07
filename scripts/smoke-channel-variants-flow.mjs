@@ -38,10 +38,35 @@ async function selectDraftByTitle(page, title) {
   }, title);
 }
 
+async function selectedDraftId(page) {
+  return page.evaluate(() => {
+    const button = document.querySelector("#draft-list .draft-item.selected .draft-select");
+    return button instanceof HTMLElement ? (button.dataset.draftId ?? null) : null;
+  });
+}
+
+async function selectDraftById(page, draftId) {
+  await page.evaluate((id) => {
+    const button = document.querySelector(`#draft-list .draft-select[data-draft-id="${CSS.escape(id)}"]`);
+    if (button instanceof HTMLElement) button.click();
+  }, draftId);
+  await page.waitForFunction(
+    (id) => {
+      const button = document.querySelector("#draft-list .draft-item.selected .draft-select");
+      return button instanceof HTMLElement && button.dataset.draftId === id;
+    },
+    draftId,
+    { timeout: 10_000 },
+  );
+}
+
 export async function runChannelVariantsFlow({ page, app, problems }) {
   await page.click("#tab-workshop");
   await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
   await page.waitForSelector("#draft-list .draft-select", { timeout: 10_000 });
+
+  // Later flows (chat diff) assume the previously selected draft is still active.
+  const priorDraftId = await selectedDraftId(page);
 
   // Seed a dedicated draft whose short master title still fits xiaohongshu.
   await page.click("#btn-new-draft");
@@ -132,7 +157,9 @@ export async function runChannelVariantsFlow({ page, app, problems }) {
     if (last.platform !== "wechat-channels") problems.push(`variant push platform mismatch: ${JSON.stringify(last.platform)}`);
   }
 
-  // Drop the saved variant so later flows push the master copy again.
+  // Drop the saved variant and hand the previously selected draft back to the
+  // flows that run after this one.
   await page.click("#btn-restore-master-variant");
   await waitForText(page, "#variant-status", "已恢复主稿");
+  if (priorDraftId) await selectDraftById(page, priorDraftId);
 }

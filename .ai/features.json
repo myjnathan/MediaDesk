@@ -405,7 +405,8 @@
         "apps/desktop/src/renderer-react/styles/panes.css (design-token counter and field states, no nested cards)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "2026-12-07 ./scripts/verify.sh (8/8 gates, 582 unit tests, Electron E2E incl. channel-variants flow); weighting/validation/resolve/store/push-free checks in tests/studio-channel-variants.test.ts"
     }
   ]
 }
