@@ -1,11 +1,13 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { StyleFinding } from "../../../shared/ipc-contract.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { useMediaStore } from "../../stores/media-store.ts";
 import { useReviewStore } from "../../stores/review-store.ts";
+import { useLinksStore } from "../../stores/links-store.ts";
 import { editorContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { StyleCheckPanel } from "./StyleCheckPanel.tsx";
+import { BacklinksPanel } from "./BacklinksPanel.tsx";
 
 export function EditorPanel() {
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
@@ -23,7 +25,13 @@ export function EditorPanel() {
   const savePassage = useReviewStore((state) => state.savePassage);
   const closeEditor = useWorkshopStore((state) => state.closeEditor);
   const openMediaLibrary = useMediaStore((state) => state.openDrawer);
+  const backlinksOpen = useLinksStore((state) => state.open);
+  const toggleBacklinks = useLinksStore((state) => state.toggle);
   const editorRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (useLinksStore.getState().open) void useLinksStore.getState().refresh();
+  }, [selectedDraftId]);
 
   const selected = selectedDraftId !== null;
 
@@ -72,6 +80,16 @@ export function EditorPanel() {
             onClick={() => void runStyleCheck()}
           >
             文风检查
+          </button>
+          <button
+            id="btn-backlinks"
+            type="button"
+            className="btn small"
+            aria-pressed={backlinksOpen}
+            disabled={!selected}
+            onClick={toggleBacklinks}
+          >
+            关联
           </button>
           <button
             id="btn-save-review"
@@ -146,6 +164,7 @@ export function EditorPanel() {
           <StatusLine id="style-check-status" />
         </>
       ) : null}
+      {backlinksOpen ? <BacklinksPanel /> : null}
       <div className="row-between">
         <StatusLine id="editor-status" />
         <span className="count">{dirty ? "未保存" : "已同步"}</span>

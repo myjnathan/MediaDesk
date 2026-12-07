@@ -60,6 +60,9 @@ export type IpcChannel =
   | "media:search"
   | "media:update-meta"
   | "media:delete"
+  | "links:backlinks"
+  | "links:unlinked"
+  | "links:convert"
   | "companion:status"
   | "companion:configure"
   | "companion:pairing-offer"
@@ -236,6 +239,9 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "media:search",
   "media:update-meta",
   "media:delete",
+  "links:backlinks",
+  "links:unlinked",
+  "links:convert",
   "companion:status",
   "companion:configure",
   "companion:pairing-offer",

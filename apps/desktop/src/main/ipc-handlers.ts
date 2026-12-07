@@ -5,6 +5,7 @@ import { createCompanionHandlers } from "./handlers-companion.ts";
 import { createLlmHandlers } from "./handlers-llm.ts";
 import { createMcpHandlers } from "./handlers-mcp.ts";
 import { createMediaHandlers } from "./handlers-media.ts";
+import { createLinksIpcHandlers } from "./studio-handlers-links.ts";
 import { createPlatformHandlers } from "./handlers-platforms.ts";
 import { createReviewHandlers } from "./handlers-review.ts";
 import { createScheduleHandlers } from "./handlers-schedule.ts";
@@ -38,6 +39,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
       })
     : null;
   const unavailable: IpcHandler = async () => fail("INTERNAL_ERROR");
+  const linkHandlers = deps.runtime ? createLinksIpcHandlers(deps.runtime) : null;
 
   const table: Partial<IpcHandlers> = {
     ...createPlatformHandlers(deps),
@@ -64,6 +66,10 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "studio:get-variant": studioHandlers?.["studio:get-variant"] ?? unavailable,
     "studio:save-variant": studioHandlers?.["studio:save-variant"] ?? unavailable,
     "studio:remove-variant": studioHandlers?.["studio:remove-variant"] ?? unavailable,
+
+    "links:backlinks": linkHandlers?.["links:backlinks"] ?? unavailable,
+    "links:unlinked": linkHandlers?.["links:unlinked"] ?? unavailable,
+    "links:convert": linkHandlers?.["links:convert"] ?? unavailable,
   };
 
   return new Proxy(table as Record<string, IpcHandler>, {

@@ -461,7 +461,8 @@
         "apps/desktop/src/renderer-react/styles/panes.css (design-token mention list and states, no nested cards)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "2026-12-07 ./scripts/verify.sh (8/8 gates, 593 unit tests = 587 baseline + 6 links tests, build clean, React Electron E2E incl. cross-draft links flow); deterministic offset/masking parser, backlink + unlinked scanners, span conversion with stale/overlap INVALID_PAYLOAD in tests/links-wiki.test.ts; contract 69 channels in tests/ipc-contract.test.ts; Draft-First: no push ipc during 转为链接"
     }
   ]
 }

@@ -13,7 +13,10 @@ import type { TweetWarning } from "../../../../packages/core/src/studio/tweet.ts
 import type { LayoutPresetId, LayoutSettings } from "../../../../packages/core/src/studio/layout-presets.ts";
 import type { MarkdownBlock } from "../../../../packages/core/src/studio/markdown.ts";
 import type { ChannelVariant } from "../../../../packages/core/src/studio/channel-variants.ts";
+import type { BacklinkMention, UnlinkedMention } from "../../../../packages/core/src/links/index.ts";
 import type { IpcErrorCode } from "./ipc-channels.ts";
+
+export type { BacklinkMention, UnlinkedMention } from "../../../../packages/core/src/links/index.ts";
 
 export type StudioAction = "save" | "rewrite" | "undo" | "redo";
 
@@ -256,4 +259,39 @@ export interface StudioVariantSaveResponse {
 
 export interface StudioVariantRemoveResponse {
   removed: boolean;
+}
+
+export interface LinksBacklinksRequest {
+  draftId: string;
+}
+
+export interface LinksBacklinksResponse {
+  draftId: string;
+  draftTitle: string;
+  backlinks: BacklinkMention[];
+}
+
+export interface LinksUnlinkedRequest {
+  draftId: string;
+}
+
+export interface LinksUnlinkedResponse {
+  draftId: string;
+  mentions: UnlinkedMention[];
+}
+
+export interface LinksConvertRequest {
+  draftId: string;
+  targetId: string;
+  start: number;
+  end: number;
+  expectedText: string;
+}
+
+export interface LinksConvertResponse {
+  draftId: string;
+  markdown: string;
+  start: number;
+  end: number;
+  inserted: string;
 }

@@ -3,6 +3,7 @@
 // the main orchestrator past its file-size budget.
 import { runChannelVariantsFlow } from "./smoke-channel-variants-flow.mjs";
 import { runLayoutPresetsFlow } from "./smoke-layout-presets-flow.mjs";
+import { runLinksFlow } from "./smoke-links-flow.mjs";
 import { runMediaLibraryFlow } from "./smoke-media-library-flow.mjs";
 import { runReviewFlow } from "./smoke-review-flow.mjs";
 import { runStyleCheckFlow } from "./smoke-style-check-flow.mjs";
@@ -12,5 +13,7 @@ export async function runWorkshopFlows({ page, app, problems }) {
   await runStyleCheckFlow({ page, app, problems });
   await runReviewFlow({ page, app, problems });
   await runChannelVariantsFlow({ page, app, problems });
-  return runMediaLibraryFlow({ page, app, problems });
+  const media = await runMediaLibraryFlow({ page, app, problems });
+  const links = await runLinksFlow({ page, app, problems });
+  return { ...media, ...links };
 }
