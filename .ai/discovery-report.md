@@ -161,3 +161,12 @@
 - Duration: 1413s
 - Tests: 0
 - Summary: 公众号/XHS creators constantly need multi-image layouts — 九宫格图文, 2×2 对比图, 竖排长图 — but MediaDesk can only produce single quote/code cards and covers, so creators assemble grids by hand in 秀米/135编辑器's 图片拼图. Add a local 图文拼版 composer: pick 2–9 images from the EXP-006 素材库 and a layout (九宫格 3×3, 四宫格 2×2, 双列/三列, 横排, 竖排长图); a deterministic grid engine computes non-overlapping cell rectangles honoring canvas ratio (XHS 3:4 1080×1440, square 1080×1080, or auto-height), clamped gutter/padding, per-cell cover/contain fit with focal-point anchoring (reusing cover.ts crop logic), optional captions and token-derived rounded corners/background. It renders through the existing offscreen card-capture BrowserWindow and saves PNGs into the EXP-006 library (folder 拼版), previewed in a new Workshop 拼版 panel; it only writes local images — never uploads, pushes, or publishes, so Draft-First is preserved.
+
+## EXP-019 — Add document outline with section navigation, word counts and drag reorder
+- Date: 2026-12-07T11:07:27+00:00
+- Category: editorial-pkm
+- Competitor: Obsidian (Outline core plugin) (https://obsidian.md/help/plugins/outline)
+- Commit: `14d5eae`
+- Duration: 573s
+- Tests: 0
+- Summary: Long-form WeChat/XHS drafts in MediaDesk run thousands of characters, but the Workshop editor offers no structural map, so creators scroll blindly to revise or reorder sections. Borrow Obsidian's Outline core plugin, which "lists the headings in the active note," jumps to a heading on click, and rearranges sections by dragging headings: add a deterministic 大纲 panel that parses ATX headings (skipping fenced code and frontmatter), shows indented heading levels with per-section CJK-aware word/character counts, scrolls and selects the exact heading span on click, and reorders whole heading blocks (heading plus body up to the next same-or-higher heading) via drag. It lives in a new packages/core/src/studio/outline.ts domain behind studio:outline IPC and a new Workshop OutlinePanel beside EditorPanel; it only reads and rewrites local draft markdown, with no LLM, network, schedule, push, or publish call, so Draft-First is preserved.
