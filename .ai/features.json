@@ -762,6 +762,31 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 on HEAD f8d5dae (fresh post-edit log .verify-exp018-final.log; 8 gates; 710 tests pass = 697 baseline + 13 new; build clean; React Electron E2E green incl. multi-image 图文拼版 3×2 preview+gutter+PNG export+拼版 save; 0 files > 400/500 LOC; contract 96 channels/56 codes). Engine split into packages/core/src/studio/collage-core.ts (validated deterministic grid + cover/contain focal crops reusing cover.ts computeCrop) and collage-build.ts (source validation + token-only HTML) behind a collage.ts barrel; studio:collage-render/save resolve EXP-006 assets, capture one PNG at the exact canvas size through card-capture, and save under 拼版 with content-hash dedupe and zero push/schedule writes; CollagePanel + collage-store drive the 2–9 image picker, presets, clamped gutter/padding, per-cell fit/focus/caption, live 3×2 preview, 导出 PNG and 保存到素材库; the smoke flow asserts five seeded images -> 3×2 at gutter 32, a 1080×1440 exported PNG and 拼版 folder storage with no Draft-First IPC."
+    },
+    {
+      "id": "EXP-019",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add document outline with section navigation, word counts and drag reorder",
+      "description": "Long-form WeChat/XHS drafts in MediaDesk run thousands of characters, but the Workshop editor offers no structural map, so creators scroll blindly to revise or reorder sections. Borrow Obsidian's Outline core plugin, which \"lists the headings in the active note,\" jumps to a heading on click, and rearranges sections by dragging headings: add a deterministic 大纲 panel that parses ATX headings (skipping fenced code and frontmatter), shows indented heading levels with per-section CJK-aware word/character counts, scrolls and selects the exact heading span on click, and reorders whole heading blocks (heading plus body up to the next same-or-higher heading) via drag. It lives in a new packages/core/src/studio/outline.ts domain behind studio:outline IPC and a new Workshop OutlinePanel beside EditorPanel; it only reads and rewrites local draft markdown, with no LLM, network, schedule, push, or publish call, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: parseOutline(markdown) returns headings in document order with level, text, start/end offsets, and each heading's section range ending at the next heading of equal or higher level (or EOF); it ignores '#' inside fenced code blocks, inline code and frontmatter, and computes CJK-aware word counts (each CJK character = 1, each Latin word = 1) and character counts per section.",
+        "Unit: moveSection(markdown, fromIndex, toIndex) deterministically reorders heading blocks, preserving the moved block's full body and leaving unrelated text byte-identical, so re-parsing yields the new order; out-of-range indices return a structured OUTLINE_INVALID_INDEX without mutating the draft.",
+        "Unit: the studio:outline handler accepts either {draftId} or {markdown} and returns headings plus stats, and rejects malformed payloads (neither source, both sources, non-string markdown) with INVALID_PAYLOAD without mutating draft or schedule state and firing no push/publish call.",
+        "Playwright E2E: open a seeded draft in Workshop, toggle 大纲, assert the panel lists headings with indentation and per-section word counts; clicking a heading sets #draft-editor selectionStart/selectionEnd to that heading's exact span; reordering a section updates the editor markdown and the outline order, and no draft-push IPC is invoked."
+      ],
+      "category": "editorial-pkm",
+      "competitor_source": "Obsidian (Outline core plugin)",
+      "source_url": "https://obsidian.md/help/plugins/outline",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/OutlinePanel.tsx (new 大纲 panel: heading tree, per-section word counts, click-to-jump, drag reorder)",
+        "apps/desktop/src/renderer-react/components/workshop/EditorPanel.tsx (大纲 toggle and selection sync with the textarea)",
+        "apps/desktop/src/renderer-react/stores/workshop-store.ts (outline state, studio:outline IPC call, reorder action)",
+        "apps/desktop/src/shared/ipc-contract.ts + apps/desktop/src/main studio handler (outline channel and payload validation)",
+        "packages/core/src/studio/outline.ts (heading parser, section ranges, CJK-aware word counts, deterministic moveSection)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
