@@ -519,6 +519,32 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (8 gates; 610 node tests pass = 605 baseline + 5 evergreen; build clean; React Electron E2E green incl. evergreen recycle flow; 0 files > 400/500 LOC; contract 75 channels/49 codes; gate 8 now also rejects NUL bytes in tracked text sources) @ 2026-12-07 (re-verified after replacing the raw NUL separator in evergreen-store.ts entryKey with a printable U+0000 escape, so git diff/blame treat the file as text)"
+    },
+    {
+      "id": "EXP-010",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add on-device headline score & clickbait-safe rewrite hints",
+      "description": "公众号 creators live and die by 打开率, yet MediaDesk only checks body prose (文风检查, EXP-003) and per-platform copy length (平台版本, EXP-005); the draft title itself gets no quality feedback, while 壹伴's \"AI标题评分\" sets the expectation of a score plus concrete rewrite advice. Add a deterministic, on-device 标题评分 engine in packages/core/src/studio/title-score.ts that scores a title 0–100 across CJK-aware length, presence of concrete numbers, curiosity/question hooks, keyword front-loading, punctuation abuse, and 标题党/诱导性词, returning a dimension breakdown plus ordered, actionable rewrite hints (e.g. 加入具体数字, 缩短到 20 字内, 去掉诱导词) with exact source spans for any flagged phrase. It surfaces as a live 标题评分 panel beside the Workshop editor that re-scores as the title changes, with every color resolved from design-tokens and no LLM or network calls; it only reads and optionally edits local draft title text, so Draft-First push stays untouched.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: analyzeTitle is deterministic and discriminative — a concrete, curiosity-driven title like '3个习惯，让你每天多睡1小时？' scores strictly higher than a bland '关于睡眠'; repeated runs return deeply equal output with stable suggestion ordering; the score clamps to 0..100 and reads no wall clock, randomness, or network.",
+        "Unit: each rule emits a finding with the exact [start,end) source span — 诱导/标题党 words ('震惊','速看') yield TITLE_CLICKBAIT, '!!!'/'？？' yield TITLE_PUNCT_ABUSE, an over-limit CJK-weighted length yields TITLE_TOO_LONG, and a title with no digits yields a '加入具体数字' hint; findings are sorted ascending by start offset and all offsets slice back to the matched term.",
+        "Unit: malformed input (non-string, whitespace-only, or >200 chars) returns a structured TITLE_INVALID_PAYLOAD without mutating the draft or invoking any push/schedule/transport call (Draft-First preserved).",
+        "Playwright E2E: open a seeded draft in Workshop, the 标题评分 panel shows a token-styled score and dimension bars; editing the title to add a number and a question mark raises the score and removes the matching hint; typing a 标题党 word shows an error-toned warning that clears when removed; no studio:push-drafts IPC fires."
+      ],
+      "category": "cn-creator",
+      "competitor_source": "壹伴助手 (Yiban)",
+      "source_url": "https://yiban.io/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/TitleScorePanel.tsx (new 标题评分 panel: score gauge, dimension breakdown, findings, click-to-highlight suggestions)",
+        "apps/desktop/src/renderer-react/components/workshop/EditorPanel.tsx (draft title input + 标题评分 toggle, live re-score on title change)",
+        "apps/desktop/src/renderer-react/stores/title-score-store.ts (Zustand state for score, findings, and studio:title-score IPC)",
+        "apps/desktop/src/shared/ipc-channels.ts + apps/desktop/src/shared/ipc-studio-types.ts + apps/desktop/src/main/studio-handlers-title.ts (studio:title-score channel with payload validation)",
+        "packages/core/src/studio/title-score.ts + index.ts (CJK-aware character counting, scoring dimensions, clickbait/punctuation rule tables, ordered suggestions)",
+        "apps/desktop/src/renderer-react/styles/panes.css (design-token score gauge and severity states, no nested cards)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
