@@ -197,3 +197,12 @@
 - Duration: 1417s
 - Tests: 0
 - Summary: WeChat creators expect the "SVG动效" that 135编辑器 sells ("滑动、弹窗、点击展开等炫酷交互效果"), but MediaDesk's WeChat export (compileWechatHtml) emits only static inline styles, so articles feel flat next to competitors'. Add a local 互动组件 composer in the Workshop WeChat panel: creators assemble deterministic interactive blocks — a 2–9 image 滑动图集 (scroll-snap strip with captions and dots drawn from the EXP-006 素材库), a 点击展开 reveal (headline bar plus hidden body), and a 点击弹窗 note card — generated as script-free inline SVG/SMIL and scroll-snap HTML whose colors resolve only from StudioTheme tokens and whose text/attributes are escaped. Blocks are persisted per draft through StorageDriver and appended by compileWechatHtml (new packages/core/src/studio/wechat-interactive.ts behind a studio:wechat-interactive IPC), so copying/pasting into WeChat keeps working while Draft-First is preserved — no push, publish, network, or LLM call.
+
+## EXP-023 — Add reusable draft template library with variable auto-expansion
+- Date: 2026-12-07T12:22:28+00:00
+- Category: editorial-pkm
+- Competitor: Obsidian (Templates core plugin) (https://obsidian.md/help/plugins/templates)
+- Commit: `b97c954`
+- Duration: 1321s
+- Tests: 0
+- Summary: Creators who publish recurring formats (weekly roundups, product reviews, tutorials, 书单) retype the same headings, intro, CTA and 关注引导 for every draft, and MediaDesk has no reusable structures. Borrow Obsidian's Templates core plugin, which inserts predefined snippets and expands {{title}}, {{date}} and {{time}} with optional custom formats at the cursor: add a local 模板库 where creators save any draft as a template or author one, supporting {{title}}, {{date}}, {{time}}, {{date:YYYY年MM月DD日}} (a small local Moment-style token subset, no new dependency), {{weekday}}, {{platform}}, {{cursor}} and {{selection}} for wrapping the current selection. A deterministic resolver expands variables in a fixed IANA timezone, leaves unknown tokens untouched while reporting them, and previews the result; templates persist through StorageDriver behind new templates IPC and surface as a 模板库 panel plus 从模板新建 / 插入模板 actions in Workshop. It only creates or edits local draft markdown (reusing drafts:create) and never schedules, pushes or publishes, so Draft-First and the offline guarantee hold.
