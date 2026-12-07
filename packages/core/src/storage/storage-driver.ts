@@ -79,6 +79,8 @@ function normalizeKey(key: string): string {
   return normalized;
 }
 
+export const normalizeStorageKey = normalizeKey;
+
 export interface FileStorageDriverOptions {
   rootDir: string;
 }

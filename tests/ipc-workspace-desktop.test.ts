@@ -13,7 +13,11 @@ import type { BriefingByokConfig, LlmClient } from "../apps/desktop/src/core/bri
 import { BriefingEngine } from "../apps/desktop/src/core/briefing-engine.ts";
 import { SnapshotStore } from "../apps/desktop/src/core/snapshot-store.ts";
 import type { LicenseClaims } from "../apps/license-server/src/server.ts";
-import { LocalCredentialVault } from "../apps/desktop/src/vault/credential-vault.ts";
+import {
+  LocalCredentialVault,
+  VAULT_STORAGE_KEY,
+} from "../apps/desktop/src/vault/credential-vault.ts";
+import { SqliteStorageDriver } from "../packages/core/src/storage/sqlite-storage-driver.ts";
 import type {
   DesktopIpcDependencies,
   IpcHandlers,
@@ -390,9 +394,11 @@ test("LocalCredentialVault secrets persist across desktop service restarts", asy
   await first.vault.flush();
   await first.runtime.close();
 
-  const vaultFile = path.join(dir, "vault", "credentials.json");
-  const ciphertext = await fsp.readFile(vaultFile, "utf8");
-  assert.ok(!ciphertext.includes(secret), "vault file must never store plaintext");
+  const vaultReader = new SqliteStorageDriver({ rootDir: dir });
+  const snapshot = vaultReader.readTextSync(VAULT_STORAGE_KEY);
+  vaultReader.close();
+  assert.ok(snapshot !== null, "vault snapshot must be persisted in SQLite");
+  assert.ok(!snapshot.includes(secret), "vault snapshot must never store plaintext");
 
   const second = createDesktopServices({
     dataDir: dir,

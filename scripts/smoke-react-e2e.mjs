@@ -9,6 +9,11 @@ import { BAD_KEY, GOOD_KEY, startLlmStub } from "./smoke-llm-stub.mjs";
 import { runChatFlow } from "./smoke-chat-flow.mjs";
 import { runMcpPullOnlyFlow } from "./smoke-mcp-flow.mjs";
 import { runScheduleFlow } from "./smoke-schedule-flow.mjs";
+import {
+  runSqliteRuntimeCheck,
+  seedLegacyDraft,
+  verifyAppMigration,
+} from "./smoke-sqlite-runtime.mjs";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const MAIN = path.join(ROOT, "dist/electron-vite/main/index.mjs");
@@ -60,6 +65,8 @@ async function main() {
   let stub;
 
   try {
+    problems.push(...(await runSqliteRuntimeCheck()).problems);
+    const legacyDraftId = await seedLegacyDraft(dataDir);
     stub = await startLlmStub();
     app = await electron.launch({
       executablePath,
@@ -83,6 +90,7 @@ async function main() {
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector("#workspace-tabs .liquid-glass-tab", { timeout: 20_000 });
+    problems.push(...verifyAppMigration(dataDir, legacyDraftId));
 
     const bridge = await page.evaluate(() => typeof window.creatorhub?.invoke);
     if (bridge !== "function") problems.push("preload bridge window.creatorhub.invoke is unavailable");

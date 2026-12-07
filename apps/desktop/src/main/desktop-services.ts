@@ -17,7 +17,8 @@ import {
   buildChatPrompt,
   type ChatHistoryTurn,
 } from "../core/chat-prompt.ts";
-import { FileStorageDriver, resolveDataDir } from "../../../../packages/core/src/storage/storage-driver.ts";
+import { resolveDataDir } from "../../../../packages/core/src/storage/storage-driver.ts";
+import { SqliteStorageDriver } from "../../../../packages/core/src/storage/sqlite-storage-driver.ts";
 import { McpClientManager } from "../../../../packages/core/src/mcp-client/manager.ts";
 import { MCP_SERVERS_FILE, protectConfigSecrets } from "../../../../packages/core/src/mcp-client/config.ts";
 import { MediaDeskRuntime } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
@@ -77,16 +78,32 @@ function hydrateVaultFromDisk(vault: LocalCredentialVault, dataDir: string): voi
   }
 }
 
+function hydrateVault(
+  vault: LocalCredentialVault,
+  storage: SqliteStorageDriver,
+  dataDir: string,
+): void {
+  try {
+    const snapshot = storage.readJsonSync(VAULT_STORAGE_KEY);
+    if (snapshot !== null) {
+      vault.loadFromSnapshot(snapshot);
+      return;
+    }
+  } catch (error) {
+    console.warn("Credential vault could not be loaded from SQLite; trying legacy file.", error);
+  }
+  hydrateVaultFromDisk(vault, dataDir);
+}
+
 export function createDesktopServices(options: CreateDesktopServicesOptions = {}): DesktopServices {
   const now = options.now ?? (() => new Date());
   const dataDir = options.dataDir ?? resolveDataDir();
   const passphrase =
     options.vaultPassphrase ??
     resolveVaultPassphrase({ dataDir, safeStorage: options.safeStorage }).passphrase;
-  const vault = new LocalCredentialVault(passphrase, {
-    driver: new FileStorageDriver({ rootDir: dataDir }),
-  });
-  hydrateVaultFromDisk(vault, dataDir);
+  const storage = new SqliteStorageDriver({ rootDir: dataDir });
+  const vault = new LocalCredentialVault(passphrase, { driver: storage });
+  hydrateVault(vault, storage, dataDir);
   const snapshotStore = new SnapshotStore({
     filePath: options.snapshotFilePath ?? path.join(process.cwd(), ".creatorhub", "snapshots.json"),
   });
@@ -95,7 +112,6 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
   const ledger = new QuotaLedger(options.initialTier ?? "free", options.initialQuota ?? 3);
   const apiKeyStore = new ApiKeyStore();
 
-  const storage = new FileStorageDriver({ rootDir: dataDir });
   const mcp = new McpClientManager({ vault, requestTimeoutMs: 30_000 });
   let migratedSecrets = false;
   for (const rawConfig of readMcpServerConfigs(path.join(dataDir, MCP_SERVERS_FILE))) {

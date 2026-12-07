@@ -183,8 +183,8 @@
         "Zero native C++ npm dependencies added; migration preserves all existing vault & draft records",
         "FTS query over 1000+ drafts returns < 50ms in packaged desktop run"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 455 tests pass = 450 baseline + 5 sqlite; build clean; node:sqlite DatabaseSync driver with one-shot legacy JSON migration preserving encrypted vault records + drafts, FTS5 trigram search over drafts & chat history (CJK/English + short-query LIKE fallback); Electron-runtime smoke migrates 1200 legacy drafts and queries FTS < 50ms, and the launched Electron app migrates a seeded legacy draft into SQLite and indexes it; zero native npm sqlite dependencies; 0 files > 400/500 LOC) @ 2026-12-07"
     },
     {
       "id": "REL-001",
