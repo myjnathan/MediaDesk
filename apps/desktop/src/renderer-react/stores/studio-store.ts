@@ -1,5 +1,12 @@
 import { create } from "zustand";
-import type { DraftTargetPlatform, StudioTheme } from "../../shared/ipc-contract.ts";
+import type {
+  DraftTargetPlatform,
+  LayoutPresetId,
+  LayoutSettings,
+  MarkdownBlock,
+  StudioTheme,
+} from "../../shared/ipc-contract.ts";
+import { DEFAULT_LAYOUT_SETTINGS, DEFAULT_PRESET_ID } from "../../shared/ipc-contract.ts";
 import type {
   DraftBatchStatus,
   StudioCardPageView,
@@ -33,16 +40,28 @@ export interface BatchResultView {
   warningCount: number;
 }
 
+export interface DraftLayoutSelection {
+  presetId: LayoutPresetId;
+  layout: LayoutSettings;
+}
+
 interface StudioState {
   theme: StudioTheme;
   scale: 1 | 2;
   cardPages: StudioCardPageView[];
   wechatHtml: string;
+  wechatBlocks: MarkdownBlock[];
+  presetId: LayoutPresetId;
+  layout: LayoutSettings;
+  layoutByDraft: Record<string, DraftLayoutSelection>;
   guardrail: StudioGuardrailResponse | null;
   batchResults: BatchResultView[];
   exportPath: string | null;
   setTheme(theme: StudioTheme): void;
   setScale(scale: 1 | 2): void;
+  setPreset(presetId: LayoutPresetId): void;
+  setLayout(patch: Partial<LayoutSettings>): void;
+  syncLayoutForDraft(draftId: string | null): void;
   renderCard(): Promise<void>;
   renderWechat(): Promise<void>;
   copyWechatSource(): Promise<void>;
@@ -73,11 +92,28 @@ function resultView(result: StudioPushBatchResult): BatchResultView {
   };
 }
 
+let wechatRenderSeq = 0;
+
+function persistDraftLayout(
+  set: (partial: Partial<StudioState>) => void,
+  presetId: LayoutPresetId,
+  layout: LayoutSettings,
+): void {
+  const draftId = useWorkshopStore.getState().selectedDraftId;
+  if (!draftId) return;
+  const current = useStudioStore.getState().layoutByDraft;
+  set({ layoutByDraft: { ...current, [draftId]: { presetId, layout } } });
+}
+
 export const useStudioStore = create<StudioState>((set, get) => ({
   theme: "apple",
   scale: 1,
   cardPages: [],
   wechatHtml: "",
+  wechatBlocks: [],
+  presetId: DEFAULT_PRESET_ID,
+  layout: { ...DEFAULT_LAYOUT_SETTINGS },
+  layoutByDraft: {},
   guardrail: null,
   batchResults: [],
   exportPath: null,
@@ -87,6 +123,24 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   },
   setScale(scale) {
     set({ scale });
+  },
+  setPreset(presetId) {
+    set({ presetId });
+    persistDraftLayout(set, presetId, get().layout);
+    void get().renderWechat();
+  },
+  setLayout(patch) {
+    const current = get().layout;
+    const layout = { ...current, ...patch };
+    set({ layout });
+    persistDraftLayout(set, get().presetId, layout);
+    void get().renderWechat();
+  },
+  syncLayoutForDraft(draftId) {
+    const saved = draftId === null ? undefined : get().layoutByDraft[draftId];
+    const presetId = saved?.presetId ?? DEFAULT_PRESET_ID;
+    const layout = saved === undefined ? { ...DEFAULT_LAYOUT_SETTINGS } : { ...saved.layout };
+    set({ presetId, layout });
   },
 
   async renderCard() {
@@ -115,16 +169,26 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       setStatus("wechat-status", "请先选择草稿或输入正文。", "error");
       return;
     }
+    const seq = ++wechatRenderSeq;
     try {
       const result = await call<StudioWechatRenderResponse>("studio:wechat-theme", {
         markdown: values.markdown,
         title: values.title,
         theme: get().theme,
+        presetId: get().presetId,
+        layout: get().layout,
       });
+      if (seq !== wechatRenderSeq) return;
       const status = wechatSourceStatus(result);
-      set({ wechatHtml: result.html });
+      set({
+        wechatHtml: result.html,
+        wechatBlocks: result.blocks,
+        presetId: result.presetId,
+        layout: result.layout,
+      });
       setStatus("wechat-status", status.text, status.tone);
     } catch (error) {
+      if (seq !== wechatRenderSeq) return;
       setStatus("wechat-status", errorText(error), "error");
     }
   },
@@ -153,6 +217,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         markdown: values.markdown,
         title: values.title,
         theme: get().theme,
+        presetId: get().presetId,
+        layout: get().layout,
       });
       const status = wechatCopyStatus(result.warnings);
       setStatus("wechat-status", status.text, status.tone);

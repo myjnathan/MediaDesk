@@ -10,6 +10,7 @@ import { runChatFlow } from "./smoke-chat-flow.mjs";
 import { runMcpPullOnlyFlow } from "./smoke-mcp-flow.mjs";
 import { runScheduleFlow } from "./smoke-schedule-flow.mjs";
 import { runQueueFlow } from "./smoke-queue-flow.mjs";
+import { runLayoutPresetsFlow } from "./smoke-layout-presets-flow.mjs";
 import { runCompanionFlow, stopCompanion } from "./smoke-companion-flow.mjs";
 import { runPwaFlow } from "./smoke-pwa-flow.mjs";
 import { runPhase2Flow } from "./smoke-phase2-flow.mjs";
@@ -269,6 +270,7 @@ async function main() {
     }
     const zipFile = await waitForFile(exportDir, /-cards\.zip$/);
     if (!zipFile) problems.push(`ZIP export was not written under ${exportDir}`);
+    await runLayoutPresetsFlow({ page, app, problems });
 
     // --- Phase-2 creators: single + batch draft dispatch through the page drivers
     await runPhase2Flow({ page, problems });

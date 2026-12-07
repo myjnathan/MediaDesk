@@ -340,3 +340,73 @@ test("studio:reveal-export only reveals directories registered by a successful e
   );
 });
 
+test("studio:wechat-theme applies preset layout and rejects invalid selections", async () => {
+  const harness = await makeStudioHarness();
+  const result = expectOk<StudioWechatRenderResponse>(
+    await harness.handlers["studio:wechat-theme"]({
+      markdown: "# 标题\n\n段落\n\n---\n\n## 第二节",
+      theme: "apple",
+      presetId: "magazine",
+      layout: {
+        lineHeight: 2,
+        letterSpacing: "0.5px",
+        firstLineIndent: "2em",
+        sidePadding: 20,
+        justify: true,
+      },
+    }),
+  );
+  assert.equal(result.presetId, "magazine");
+  assert.equal(result.layout.lineHeight, 2);
+  assert.equal(result.layout.firstLineIndent, 2);
+  assert.ok(result.blocks.length > 0);
+  assert.ok(result.html.includes('data-divider="numbered"'));
+  assert.ok(result.html.includes("border-left:4px solid"));
+  assert.ok(result.html.includes("text-align:justify;"));
+  assert.ok(result.html.includes("text-indent:2em;"));
+
+  assert.equal(
+    expectError(
+      await harness.handlers["studio:wechat-theme"]({
+        markdown: "正文",
+        theme: "apple",
+        presetId: "nope",
+      }),
+    ).code,
+    "INVALID_PAYLOAD",
+  );
+  assert.equal(
+    expectError(
+      await harness.handlers["studio:wechat-theme"]({
+        markdown: "正文",
+        theme: "apple",
+        layout: { lineHeight: "tall" },
+      }),
+    ).code,
+    "INVALID_LAYOUT_SETTINGS",
+  );
+});
+
+test("studio:copy-wechat writes the preset-styled html to the clipboard", async () => {
+  const calls: Array<{ text: string; html?: string }> = [];
+  const harness = await makeStudioHarness({
+    clipboard: {
+      write: (data) => {
+        calls.push(data);
+      },
+    },
+  });
+  const result = expectOk<StudioCopyWechatResponse>(
+    await harness.handlers["studio:copy-wechat"]({
+      markdown: "# 标题\n\n段落\n\n---",
+      theme: "apple",
+      presetId: "magazine",
+      layout: { lineHeight: 2, firstLineIndent: "2em" },
+    }),
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(result.html, calls[0]!.html);
+  assert.ok(result.html.includes('data-divider="numbered"'));
+  assert.ok(result.html.includes("line-height:2;"));
+});
+

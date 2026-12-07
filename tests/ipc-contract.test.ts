@@ -212,8 +212,9 @@ test("IPC error codes cover exactly the 38 documented codes", () => {
     "COMPANION_BIND_FAILED",
     "COMPANION_NOT_RUNNING",
     "COMPANION_DEVICE_NOT_FOUND",
+    "INVALID_LAYOUT_SETTINGS",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 43);
+  assert.equal(IPC_ERROR_CODES.length, 44);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });
@@ -231,7 +232,20 @@ test("studio request/response shapes are declared for all five channels", () => 
     captured: false,
     pages: [{ index: 0, width: 1080, height: 1440, html: "<html></html>" }],
   };
-  const wechat: StudioWechatRenderResponse = { theme: "paper", html: "<h1>x</h1>" };
+  const wechat: StudioWechatRenderResponse = {
+    theme: "paper",
+    html: "<h1>x</h1>",
+    presetId: "minimal",
+    layout: {
+      lineHeight: 1.75,
+      letterSpacing: 0,
+      paragraphSpacing: 16,
+      firstLineIndent: 0,
+      sidePadding: 0,
+      justify: false,
+    },
+    blocks: [{ type: "heading", level: 1, text: "x" }],
+  };
   const guardrail: StudioGuardrailResponse = {
     platform: "douyin",
     ok: true,

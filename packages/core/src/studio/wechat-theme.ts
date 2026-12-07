@@ -1,5 +1,12 @@
 import type { GuardrailFinding } from "./guardrail.ts";
 import { scanMarkdownImages } from "./images.ts";
+import {
+  DEFAULT_LAYOUT_SETTINGS,
+  resolveLayoutPreset,
+  type LayoutPreset,
+  type LayoutPresetId,
+  type LayoutSettings,
+} from "./layout-presets.ts";
 import { escapeHtml, parseMarkdown, plainText, renderInlineHtml, type MarkdownBlock } from "./markdown.ts";
 import type { StudioTheme, TokenMap } from "./tokens.ts";
 
@@ -11,12 +18,17 @@ export interface WechatRenderOptions {
 
 export interface WechatCompileOptions extends WechatRenderOptions {
   markdown: string;
+  presetId?: LayoutPresetId;
+  layout?: LayoutSettings;
 }
 
 export interface WechatCompiledDocument {
   html: string;
   text: string;
   warnings: GuardrailFinding[];
+  blocks: MarkdownBlock[];
+  presetId: LayoutPresetId;
+  layout: LayoutSettings;
 }
 
 const FONT_STACK =
@@ -120,40 +132,81 @@ function renderCompiledInline(text: string, tokens: TokenMap): string {
     .join("");
 }
 
-function compileBlock(block: MarkdownBlock, tokens: TokenMap): string {
+function formatNumber(value: number): string {
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 1000) / 1000);
+}
+
+function paragraphLayoutDeclarations(layout: LayoutSettings): string {
+  let declarations = `line-height:${formatNumber(layout.lineHeight)};margin:0 0 ${formatNumber(layout.paragraphSpacing)}px;`;
+  if (layout.letterSpacing > 0) {
+    declarations += `letter-spacing:${formatNumber(layout.letterSpacing)}px;`;
+  }
+  if (layout.firstLineIndent > 0) {
+    declarations += `text-indent:${formatNumber(layout.firstLineIndent)}em;`;
+  }
+  if (layout.sidePadding > 0) {
+    declarations += `padding-left:${formatNumber(layout.sidePadding)}px;padding-right:${formatNumber(layout.sidePadding)}px;`;
+  }
+  if (layout.justify) {
+    declarations += "text-align:justify;";
+  }
+  return declarations;
+}
+
+function numberedDivider(index: number, tokens: TokenMap): string {
+  const label = String(index).padStart(2, "0");
+  return `<div data-divider="numbered" style="${style(tokens, "display:flex;align-items:center;gap:10px;margin:26px 0;")}"><span style="${style(tokens, "color:@accent;font-size:12px;font-weight:700;letter-spacing:0.12em;")}">${label}</span><span style="${style(tokens, "flex:1;height:1px;background:@rule;")}"></span></div>`;
+}
+
+function compileBlock(
+  block: MarkdownBlock,
+  tokens: TokenMap,
+  preset: LayoutPreset,
+  layout: LayoutSettings,
+  dividerIndex: number,
+): string {
   switch (block.type) {
     case "heading":
-      return `<h${block.level} style="${style(tokens, "color:@accent;font-size:19px;line-height:1.4;margin:26px 0 12px;font-weight:600;")}">${renderCompiledInline(block.text, tokens)}</h${block.level}>`;
+      return `<h${block.level} style="${style(tokens, preset.heading)}">${renderCompiledInline(block.text, tokens)}</h${block.level}>`;
     case "paragraph":
-      return `<p style="${style(tokens, "color:@fg;font-size:16px;line-height:1.75;margin:0 0 16px;")}">${withLineBreaks(renderCompiledInline(block.text, tokens))}</p>`;
+      return `<p style="${style(tokens, `${preset.paragraph}${paragraphLayoutDeclarations(layout)}`)}">${withLineBreaks(renderCompiledInline(block.text, tokens))}</p>`;
     case "quote":
-      return `<blockquote style="${style(tokens, "margin:18px 0;padding:12px 16px;border-left:3px solid @accent;background:@quote;color:@muted;font-size:15px;line-height:1.7;")}">${withLineBreaks(renderCompiledInline(block.text, tokens))}</blockquote>`;
+      return `<blockquote style="${style(tokens, preset.quote)}">${withLineBreaks(renderCompiledInline(block.text, tokens))}</blockquote>`;
     case "list": {
       const tag = block.ordered ? "ol" : "ul";
       const items = block.items
         .map(
           (item) =>
-            `<li style="${style(tokens, "color:@fg;font-size:16px;line-height:1.7;margin:4px 0;")}">${renderCompiledInline(item, tokens)}</li>`,
+            `<li style="${style(tokens, preset.listItem)}">${renderCompiledInline(item, tokens)}</li>`,
         )
         .join("");
-      return `<${tag} style="${style(tokens, "margin:0 0 16px;padding-left:24px;")}">${items}</${tag}>`;
+      const listStyle = block.ordered ? preset.orderedList : preset.unorderedList;
+      return `<${tag} style="${style(tokens, listStyle)}">${items}</${tag}>`;
     }
     case "code":
-      return `<pre style="${style(tokens, "margin:16px 0;padding:14px 16px;background:@code;color:@fg;font-size:13px;line-height:1.5;overflow-x:auto;")}"><code style="${style(tokens, "font-size:13px;line-height:1.5;")}">${escapeHtml(block.text)}</code></pre>`;
+      return `<pre style="${style(tokens, preset.code)}"><code style="${style(tokens, "font-size:13px;line-height:1.5;")}">${escapeHtml(block.text)}</code></pre>`;
     case "divider":
-      return `<hr style="${style(tokens, "border:none;border-top:1px solid @rule;margin:22px 0;")}" />`;
+      return preset.dividerKind === "numbered"
+        ? numberedDivider(dividerIndex, tokens)
+        : `<hr style="${style(tokens, preset.divider)}" />`;
   }
 }
 
 export function compileWechatHtml(options: WechatCompileOptions): WechatCompiledDocument {
   const blocks = parseMarkdown(options.markdown);
+  const preset = resolveLayoutPreset(options.presetId);
+  const layout = options.layout ?? DEFAULT_LAYOUT_SETTINGS;
   const parts: string[] = [];
   if (options.title !== undefined) {
     parts.push(
-      `<h1 style="${style(options.tokens, "color:@title;font-size:24px;line-height:1.35;margin:0 0 20px;font-weight:700;")}">${renderCompiledInline(options.title, options.tokens)}</h1>`,
+      `<h1 style="${style(options.tokens, preset.title)}">${renderCompiledInline(options.title, options.tokens)}</h1>`,
     );
   }
-  for (const block of blocks) parts.push(compileBlock(block, options.tokens));
+  let dividerIndex = 0;
+  for (const block of blocks) {
+    if (block.type === "divider") dividerIndex += 1;
+    parts.push(compileBlock(block, options.tokens, preset, layout, dividerIndex));
+  }
 
   const warnings: GuardrailFinding[] = scanMarkdownImages(options.markdown)
     .filter((image) => !image.resolved)
@@ -168,5 +221,8 @@ export function compileWechatHtml(options: WechatCompileOptions): WechatCompiled
     html: parts.join("\n"),
     text: plainText(blocks),
     warnings,
+    blocks,
+    presetId: preset.id,
+    layout,
   };
 }

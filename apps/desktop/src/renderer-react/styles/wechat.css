@@ -1,0 +1,196 @@
+.wechat-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wechat-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.wechat-preset {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wechat-preset.is-selected {
+  border-color: var(--brand-blue);
+  box-shadow: 0 0 0 1px var(--brand-blue-soft);
+}
+
+.wechat-preset-label {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.wechat-preset-desc {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.wechat-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+}
+
+.wechat-control-input {
+  width: 72px;
+}
+
+.wechat-control-unit {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.wechat-preview {
+  --wechat-line-height: 1.75;
+  --wechat-letter-spacing: 0px;
+  --wechat-paragraph-spacing: 16px;
+  --wechat-first-line-indent: 0em;
+  --wechat-side-padding: 0px;
+  --wechat-text-align: left;
+  background: var(--studio-bg);
+  color: var(--studio-fg);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  padding: 18px;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.wechat-preview-empty {
+  color: var(--studio-muted);
+  font-size: 13px;
+}
+
+.wechat-preview-heading {
+  color: var(--studio-accent);
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 18px 0 10px;
+}
+
+.wechat-preview-heading[data-level="1"] {
+  color: var(--studio-title);
+  font-size: 22px;
+  margin-top: 0;
+}
+
+.wechat-preview-paragraph {
+  color: var(--studio-fg);
+  font-size: 15px;
+  line-height: var(--wechat-line-height);
+  letter-spacing: var(--wechat-letter-spacing);
+  text-indent: var(--wechat-first-line-indent);
+  text-align: var(--wechat-text-align);
+  padding-left: var(--wechat-side-padding);
+  padding-right: var(--wechat-side-padding);
+  margin: 0 0 var(--wechat-paragraph-spacing);
+}
+
+.wechat-preview-quote {
+  margin: 14px 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--studio-accent);
+  background: var(--studio-quote-bg);
+  color: var(--studio-muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.wechat-preview-list {
+  margin: 0 0 14px;
+  padding-left: 24px;
+  color: var(--studio-fg);
+}
+
+.wechat-preview-list-item {
+  line-height: 1.7;
+  margin: 3px 0;
+}
+
+.wechat-preview-code {
+  margin: 14px 0;
+  padding: 12px 14px;
+  background: var(--studio-code-bg);
+  color: var(--studio-fg);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-x: auto;
+}
+
+.wechat-preview-divider {
+  border: none;
+  border-top: 1px solid var(--studio-rule);
+  margin: 20px 0;
+}
+
+.wechat-preview-divider--numbered {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 20px 0;
+}
+
+.wechat-preview-divider-number {
+  color: var(--studio-accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.wechat-preview-divider-line {
+  flex: 1;
+  height: 1px;
+  background: var(--studio-rule);
+}
+
+#wechat-preview[data-preset="weekly"] .wechat-preview-heading {
+  border-bottom: 2px solid var(--studio-accent);
+  padding-bottom: 5px;
+}
+
+#wechat-preview[data-preset="weekly"] .wechat-preview-divider {
+  border-top: 2px solid var(--studio-accent);
+}
+
+#wechat-preview[data-preset="magazine"] .wechat-preview-heading {
+  color: var(--studio-accent);
+  border-left: 4px solid var(--studio-accent);
+  padding-left: 10px;
+}
+
+#wechat-preview[data-preset="magazine"] .wechat-preview-list {
+  list-style-type: square;
+}
+
+#wechat-preview[data-preset="journal"] .wechat-preview-heading {
+  color: var(--studio-title);
+  border-bottom: 1px dashed var(--studio-rule);
+  padding-bottom: 4px;
+}
+
+#wechat-preview[data-preset="journal"] .wechat-preview-quote {
+  font-style: italic;
+}
+
+#wechat-preview[data-preset="checklist"] .wechat-preview-heading {
+  letter-spacing: 0.04em;
+}
+
+#wechat-preview[data-preset="checklist"] .wechat-preview-divider {
+  border-top: 3px double var(--studio-rule);
+}

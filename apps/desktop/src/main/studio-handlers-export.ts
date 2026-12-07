@@ -23,6 +23,7 @@ import {
   loadThemeTokens,
   nonEmptyString,
   ok,
+  readLayoutSelection,
   rememberExportDirectory,
   type StudioHandler,
   type StudioInputContext,
@@ -34,6 +35,8 @@ export function createExportHandlers(context: StudioInputContext): Record<string
     if (payload.title !== undefined && typeof payload.title !== "string") {
       return fail("INVALID_PAYLOAD");
     }
+    const selection = readLayoutSelection(payload);
+    if (!selection.ok) return fail(selection.code);
     try {
       const source = await resolveDraftSource(context.runtime, payload);
       const theme = payload.theme;
@@ -43,6 +46,8 @@ export function createExportHandlers(context: StudioInputContext): Record<string
         title: source.title,
         theme,
         tokens,
+        presetId: selection.presetId,
+        layout: selection.layout,
       });
       if (!context.clipboard) return fail("CLIPBOARD_UNAVAILABLE");
       context.clipboard.write({ text: compiled.text, html: compiled.html });

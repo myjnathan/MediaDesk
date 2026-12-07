@@ -3,6 +3,8 @@ import type { StudioTheme } from "../../../../packages/core/src/studio/tokens.ts
 import type { GuardrailCardPage, GuardrailFinding } from "../../../../packages/core/src/studio/guardrail.ts";
 import type { MediaWarning } from "../../../../packages/core/src/studio/media-rewrite.ts";
 import type { TweetWarning } from "../../../../packages/core/src/studio/tweet.ts";
+import type { LayoutPresetId, LayoutSettings } from "../../../../packages/core/src/studio/layout-presets.ts";
+import type { MarkdownBlock } from "../../../../packages/core/src/studio/markdown.ts";
 import type { IpcErrorCode } from "./ipc-channels.ts";
 
 export type StudioAction = "save" | "rewrite" | "undo" | "redo";
@@ -84,11 +86,16 @@ export interface StudioWechatRenderRequest {
   markdown: string;
   title?: string;
   theme: StudioTheme;
+  presetId?: LayoutPresetId;
+  layout?: unknown;
 }
 
 export interface StudioWechatRenderResponse {
   theme: StudioTheme;
   html: string;
+  presetId: LayoutPresetId;
+  layout: LayoutSettings;
+  blocks: MarkdownBlock[];
 }
 
 export interface StudioGuardrailRequest {
@@ -126,6 +133,8 @@ export interface StudioCopyWechatRequest {
   markdown?: string;
   title?: string;
   theme: StudioTheme;
+  presetId?: LayoutPresetId;
+  layout?: unknown;
 }
 
 export interface StudioCopyWechatResponse {

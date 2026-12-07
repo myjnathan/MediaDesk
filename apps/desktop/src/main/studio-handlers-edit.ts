@@ -14,8 +14,7 @@ import {
   applyParagraphHunks,
   diffParagraphs,
 } from "../../../../packages/core/src/studio/diff.ts";
-import { parseMarkdown } from "../../../../packages/core/src/studio/markdown.ts";
-import { renderWechatHtml } from "../../../../packages/core/src/studio/wechat-theme.ts";
+import { compileWechatHtml } from "../../../../packages/core/src/studio/wechat-theme.ts";
 import {
   resolveDraftSource,
   resolveGuardrailPayload,
@@ -32,6 +31,7 @@ import {
   mapLlmError,
   nonEmptyString,
   ok,
+  readLayoutSelection,
   readLlmSettings,
   type StudioHandler,
   type StudioInputContext,
@@ -207,15 +207,26 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
     if (payload.title !== undefined && typeof payload.title !== "string") {
       return fail("INVALID_PAYLOAD");
     }
+    const selection = readLayoutSelection(payload);
+    if (!selection.ok) return fail(selection.code);
     try {
       const theme = payload.theme;
       const tokens = loadThemeTokens(context.rendererDir, theme);
-      const html = renderWechatHtml(parseMarkdown(payload.markdown), {
+      const compiled = compileWechatHtml({
+        markdown: payload.markdown,
         title: typeof payload.title === "string" ? payload.title : undefined,
         theme,
         tokens,
+        presetId: selection.presetId,
+        layout: selection.layout,
       });
-      return ok({ theme, html });
+      return ok({
+        theme,
+        html: compiled.html,
+        presetId: compiled.presetId,
+        layout: compiled.layout,
+        blocks: compiled.blocks,
+      });
     } catch {
       return fail("RENDER_FAILED");
     }

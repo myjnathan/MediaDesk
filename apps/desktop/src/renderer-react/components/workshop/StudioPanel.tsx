@@ -9,6 +9,7 @@ import {
 } from "../../domain/schedule.ts";
 import { guardrailTone } from "../../domain/studio.ts";
 import { StatusLine } from "../StatusLine.tsx";
+import { WechatLayoutSection } from "./WechatLayoutSection.tsx";
 
 const PLATFORM_OPTIONS: DraftTargetPlatform[] = [
   "wechat-mp",
@@ -25,16 +26,12 @@ export function StudioPanel() {
   const theme = useStudioStore((state) => state.theme);
   const scale = useStudioStore((state) => state.scale);
   const cardPages = useStudioStore((state) => state.cardPages);
-  const wechatHtml = useStudioStore((state) => state.wechatHtml);
   const guardrail = useStudioStore((state) => state.guardrail);
   const batchResults = useStudioStore((state) => state.batchResults);
   const exportPath = useStudioStore((state) => state.exportPath);
   const setTheme = useStudioStore((state) => state.setTheme);
   const setScale = useStudioStore((state) => state.setScale);
   const renderCard = useStudioStore((state) => state.renderCard);
-  const renderWechat = useStudioStore((state) => state.renderWechat);
-  const copyWechatSource = useStudioStore((state) => state.copyWechatSource);
-  const copyWechatRich = useStudioStore((state) => state.copyWechatRich);
   const exportCards = useStudioStore((state) => state.exportCards);
   const revealExport = useStudioStore((state) => state.revealExport);
   const runGuardrail = useStudioStore((state) => state.runGuardrail);
@@ -117,33 +114,7 @@ export function StudioPanel() {
         )}
       </div>
 
-      <div className="studio-subhead">
-        <h4>公众号排版</h4>
-        <div className="button-row wrap">
-          <button id="btn-render-wechat" type="button" className="btn small" onClick={() => void renderWechat()}>
-            生成 HTML
-          </button>
-          <button id="btn-copy-wechat" type="button" className="btn small" onClick={() => void copyWechatSource()}>
-            复制源码
-          </button>
-          <button
-            id="btn-copy-wechat-rich"
-            type="button"
-            className="btn small"
-            onClick={() => void copyWechatRich()}
-          >
-            复制排版
-          </button>
-        </div>
-      </div>
-      <textarea
-        id="wechat-output"
-        className="text-area code-area"
-        readOnly
-        value={wechatHtml}
-        placeholder="生成后可复制带内联样式的公众号 HTML。"
-      />
-      <StatusLine id="wechat-status" />
+      <WechatLayoutSection />
 
       <div className="studio-subhead">
         <h4>合规预检</h4>

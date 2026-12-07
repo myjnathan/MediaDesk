@@ -30,6 +30,12 @@ import type {
 } from "../adapters/media-upload.ts";
 import type { SessionContext } from "../adapters/session-protocol.ts";
 import type { GuardrailCardPage } from "../../../../packages/core/src/studio/guardrail.ts";
+import {
+  isLayoutPresetId,
+  normalizeLayoutSettings,
+  type LayoutPresetId,
+  type LayoutSettings,
+} from "../../../../packages/core/src/studio/layout-presets.ts";
 import type { IpcErrorCode, IpcResult } from "../shared/ipc-contract.ts";
 
 export const LLM_API_KEY_ID = "llm:apiKey";
@@ -167,6 +173,7 @@ const STUDIO_ERROR_MESSAGES: Partial<Record<IpcErrorCode, string>> = {
   CLIPBOARD_UNAVAILABLE: "Clipboard is not available",
   EXPORT_FAILED: "Card export failed",
   PATH_NOT_ALLOWED: "Path is not part of this export",
+  INVALID_LAYOUT_SETTINGS: "Invalid layout settings",
 };
 
 export class StudioRequestError extends Error {
@@ -241,6 +248,21 @@ export function nonEmptyString(value: unknown): string | null {
 
 export function isTheme(value: unknown): value is StudioTheme {
   return typeof value === "string" && (STUDIO_THEMES as readonly string[]).includes(value);
+}
+
+export type LayoutSelectionResult =
+  | { ok: true; presetId?: LayoutPresetId; layout: LayoutSettings }
+  | { ok: false; code: "INVALID_PAYLOAD" | "INVALID_LAYOUT_SETTINGS" };
+
+export function readLayoutSelection(payload: Record<string, unknown>): LayoutSelectionResult {
+  let presetId: LayoutPresetId | undefined;
+  if (payload.presetId !== undefined) {
+    if (!isLayoutPresetId(payload.presetId)) return { ok: false, code: "INVALID_PAYLOAD" };
+    presetId = payload.presetId;
+  }
+  const normalized = normalizeLayoutSettings(payload.layout);
+  if (!normalized.ok) return { ok: false, code: "INVALID_LAYOUT_SETTINGS" };
+  return { ok: true, presetId, layout: normalized.settings };
 }
 
 export function isPlatform(value: unknown): value is DraftTargetPlatform {

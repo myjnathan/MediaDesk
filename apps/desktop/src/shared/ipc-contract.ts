@@ -27,6 +27,14 @@ export type {
 } from "../../../../packages/core/src/mcp-client/types.ts";
 export type { McpServerPresetView } from "../../../../packages/core/src/mcp-client/server-presets.ts";
 export type { StudioTheme } from "../../../../packages/core/src/studio/tokens.ts";
+export type { MarkdownBlock } from "../../../../packages/core/src/studio/markdown.ts";
+export type { LayoutPreset, LayoutPresetId, LayoutSettings } from "../../../../packages/core/src/studio/layout-presets.ts";
+export {
+  LAYOUT_PRESETS,
+  LAYOUT_BOUNDS,
+  DEFAULT_PRESET_ID,
+  DEFAULT_LAYOUT_SETTINGS,
+} from "../../../../packages/core/src/studio/layout-presets.ts";
 export type { DraftTargetPlatform } from "../../../../packages/core/src/studio/draft-first.ts";
 export type { GuardrailCardPage, GuardrailFinding } from "../../../../packages/core/src/studio/guardrail.ts";
 export type { MediaWarning } from "../../../../packages/core/src/studio/media-rewrite.ts";

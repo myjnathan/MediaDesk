@@ -97,7 +97,8 @@ export type IpcErrorCode =
   | "COMPANION_INVALID_MODE"
   | "COMPANION_BIND_FAILED"
   | "COMPANION_NOT_RUNNING"
-  | "COMPANION_DEVICE_NOT_FOUND";
+  | "COMPANION_DEVICE_NOT_FOUND"
+  | "INVALID_LAYOUT_SETTINGS";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -143,6 +144,7 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "COMPANION_BIND_FAILED",
   "COMPANION_NOT_RUNNING",
   "COMPANION_DEVICE_NOT_FOUND",
+  "INVALID_LAYOUT_SETTINGS",
 ];
 
 export interface IpcError {

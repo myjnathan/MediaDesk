@@ -325,7 +325,8 @@
         "packages/core/src/studio/layout-presets.ts + wechat-theme.ts (preset definitions, settings clamping, inline style composition)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 560 tests pass; build clean; React Electron E2E incl. layout-presets flow; 0 files > 400/500 LOC)"
     }
   ]
 }

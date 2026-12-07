@@ -333,7 +333,8 @@ test("studio:wechat-theme renders semantic HTML with token colors", async () => 
   );
   assert.equal(result.theme, "paper");
   assert.ok(result.html.includes("<h1"));
-  assert.ok(result.html.includes("<strong>粗体</strong>"));
+  assert.ok(result.html.includes("<strong style="));
+  assert.ok(result.html.includes(">粗体</strong>"));
   assert.ok(result.html.includes("style="));
   assert.ok(!result.html.includes("<script"));
   assert.equal(
