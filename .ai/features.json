@@ -944,6 +944,31 @@
       "origin": "continuous-discovery",
       "verified_by": "Fresh post-edit ./scripts/verify.sh exit 0 (log .verify-exp025-final.log; ALL VERIFY CHECKS PASSED; 8 gates; 771 tests pass = 764 baseline + 7 new; build clean; React Electron E2E green incl. 内容配比 flow: targets 40/30/20/10 saved, tag drafts, over/under share bars, 补充建议 under-represented category, fill open slot creates scheduled item, zero push IPC; 0 files > 400/500 LOC; contract 114 channels/64 codes). Reviewer remediation: ContentMixSaveRequest/ContentMixAssignRequest now carry windowDays and saveTargets/assignCategory forward it so schedule:content-mix-assign's view() honors the selected window instead of defaulting to 7; added test 'save and assign responses preserve the selected 30-day report window' (30-day save/assign keep report.windowDays === 30, omitted defaults to 7). @ 2026-12-07",
       "passes": true
+    },
+    {
+      "id": "EXP-026",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add WeChat link footnotes with numbered citation list",
+      "description": "微信公众号不会把正文中的外部链接渲染成可点击跳转，读者看到的只是死链；MediaDesk 的 compileWechatHtml 目前按原样输出 <a href>（wechat-theme.ts），复制进公众号后引用来源就失效了。借鉴 Doocs MD 的脚注支持（上标引用 + 文末编号列表，并以微信可渲染的内联样式输出），为公众号导出增加确定性的「链接转脚注」：把正文中的外部 http(s) 链接替换为上标 [n] 引用并在文末生成「引用链接」编号列表，同一 URL 复用编号，mp.weixin.qq.com 站内链接保持可点击，代码块/图片/行内代码不处理，标签与 URL 做 HTML 转义。它作为 packages/core/src/studio/wechat-footnotes.ts 新域接入 compileWechatHtml 与复制/预览链路（studio:wechat-theme、studio:copy-wechat），在 Workshop 公众号面板提供开关与脚注列表预览，按草稿持久化；所有颜色取自 TokenMap，只改本地 HTML/剪贴板文本，绝不推送或发布。",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: for markdown containing three external links (two of them the same URL) and one mp.weixin.qq.com link, the footnote compiler emits superscript refs [1][2] in first-appearance order, reuses [1] for the duplicate URL, preserves the WeChat article link as a clickable <a href>, and appends a 引用链接 list with exactly two numbered entries.",
+        "Unit: links inside fenced code, inline code, image syntax and bare-text URLs are handled safely — code and images untouched, bare URLs converted, labels/URLs HTML-escaped so a malicious label cannot inject tags — and turning the toggle off reproduces the pre-change compileWechatHtml output byte-for-byte; repeated compiles are byte-identical.",
+        "Unit + IPC: compile result guardrail findings are unchanged, the clipboard plain-text alternative ends with the same numbered 引用链接 list, and the per-draft toggle survives a render round-trip through studio:wechat-theme.",
+        "Playwright E2E: in the Workshop 公众号 panel enable 链接转脚注 and assert the live preview and #wechat-output contain superscript markers plus a 引用链接 footer; 复制公众号源码 yields matching HTML, and the toggle persists after switching drafts and back."
+      ],
+      "category": "cn-creator",
+      "competitor_source": "Doocs MD (doocs/md footnote support)",
+      "source_url": "https://github.com/doocs/md/pull/1442",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/WechatLayoutSection.tsx (链接转脚注 toggle, footnote count, 引用链接 preview)",
+        "apps/desktop/src/renderer-react/stores/studio-store.ts (WeChat render options and per-draft toggle state)",
+        "packages/core/src/studio/wechat-footnotes.ts (new link classification/numbering/footer renderer) consumed by wechat-theme.ts compile options",
+        "apps/desktop/src/shared/ipc-studio-types.ts + apps/desktop/src/main/studio-handlers-export.ts (studio:wechat-theme / studio:copy-wechat footnote option)",
+        "packages/core/src/studio/index.ts (export the new domain)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
