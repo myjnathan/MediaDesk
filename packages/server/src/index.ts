@@ -1,7 +1,19 @@
-import crypto from "node:crypto";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
-import { assertCompanionHostAllowed, isLoopbackHost } from "./bind.ts";
-import type { PairingService } from "./pairing.ts";
+import {
+  PAIR_TOKEN_HEADER,
+  assertSafeBinding,
+  bearerToken,
+  expectedTokenHash,
+  handlePairingExchange,
+  headerValue,
+  isRecord,
+  parsePlatforms,
+  readJsonBody,
+  sendJson,
+  sendUnauthorized,
+  tokenMatches,
+} from "./http.ts";
+import type { PairingOptions } from "./http.ts";
 import {
   defaultPwaDir,
   resolveStaticFile,
@@ -44,15 +56,8 @@ export type {
 } from "./pairing.ts";
 export { QrCapacityError, encodeQr } from "./qr.ts";
 export type { QrMatrix } from "./qr.ts";
-
-export const PAIR_TOKEN_HEADER = "X-MediaDesk-Pair-Token";
-
-export interface PairingOptions {
-  enabled?: boolean;
-  token?: string;
-  tokenSha256?: string;
-  service?: PairingService;
-}
+export { PAIR_TOKEN_HEADER, assertSafeBinding, hashPairToken } from "./http.ts";
+export type { PairingOptions } from "./http.ts";
 
 export interface RemoteDraftRewrite {
   item: RemoteDraft;
@@ -68,6 +73,8 @@ export interface MediaDeskServerRuntime {
   listSubagents(): Promise<RemoteSubagent[]>;
   startSubagent(type: string, input: unknown): Promise<RemoteSubagent>;
   syncPlatforms(platforms?: string[]): Promise<Array<{ platform: string }>>;
+  importMcpDraft?(input: { serverId: string; documentId: string }): Promise<RemoteDraft>;
+  generateBriefing?(): Promise<RemoteBriefing>;
 }
 
 export interface MediaDeskServerOptions {
@@ -75,153 +82,6 @@ export interface MediaDeskServerOptions {
   host?: string;
   pairing?: PairingOptions;
   pwaDir?: string | null;
-}
-
-function errorCode(error: unknown): string | undefined {
-  if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
-  const code = (error as { code: unknown }).code;
-  return typeof code === "string" ? code : undefined;
-}
-
-export function hashPairToken(token: string): string {
-  return crypto.createHash("sha256").update(token).digest("hex");
-}
-
-function pairingEnabled(pairing: PairingOptions): boolean {
-  return pairing.enabled === true || pairing.service !== undefined;
-}
-
-function hasPairingSecret(pairing: PairingOptions): boolean {
-  return (
-    (typeof pairing.token === "string" && pairing.token.length > 0) ||
-    (typeof pairing.tokenSha256 === "string" && pairing.tokenSha256.length > 0)
-  );
-}
-
-export function assertSafeBinding(host: string, pairing: PairingOptions = {}): void {
-  assertCompanionHostAllowed(host);
-  const enabled = pairingEnabled(pairing);
-  if (enabled && !hasPairingSecret(pairing) && pairing.service === undefined) {
-    throw new Error("pairing mode requires a token, token hash, or pairing service");
-  }
-  if (!isLoopbackHost(host) && !enabled) {
-    throw new Error("binding a non-loopback host requires pairing mode");
-  }
-}
-
-function expectedTokenHash(pairing: PairingOptions): string | null {
-  if (!pairingEnabled(pairing)) return null;
-  if (typeof pairing.tokenSha256 === "string" && pairing.tokenSha256.length > 0) {
-    return pairing.tokenSha256.toLowerCase();
-  }
-  if (typeof pairing.token === "string" && pairing.token.length > 0) {
-    return hashPairToken(pairing.token);
-  }
-  return null;
-}
-
-function tokenMatches(provided: string | undefined, expectedHex: string): boolean {
-  if (typeof provided !== "string" || provided.length === 0) return false;
-  const digest = crypto.createHash("sha256").update(provided).digest();
-  const expected = Buffer.from(expectedHex, "hex");
-  if (expected.length !== digest.length) return false;
-  return crypto.timingSafeEqual(digest, expected);
-}
-
-function headerValue(value: string | string[] | undefined): string | undefined {
-  if (Array.isArray(value)) return value[0];
-  return value;
-}
-
-function bearerToken(req: IncomingMessage): string | undefined {
-  const header = headerValue(req.headers.authorization);
-  if (typeof header !== "string") return undefined;
-  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
-  return match?.[1];
-}
-
-function sendJson(
-  res: ServerResponse,
-  status: number,
-  body: unknown,
-  headers: Record<string, string> = {},
-): void {
-  res.writeHead(status, { "Content-Type": "application/json", ...headers });
-  res.end(JSON.stringify(body));
-}
-
-function sendUnauthorized(res: ServerResponse): void {
-  sendJson(res, 401, { error: "unauthorized" }, { "WWW-Authenticate": "Bearer" });
-}
-
-async function readJsonBody(req: IncomingMessage): Promise<unknown> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  }
-  const text = Buffer.concat(chunks).toString("utf8");
-  if (text.trim().length === 0) return {};
-  return JSON.parse(text);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function parsePlatforms(value: unknown): string[] | undefined {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value)) {
-    throw new Error("platforms must be an array of strings");
-  }
-  const platforms: string[] = [];
-  for (const item of value) {
-    if (typeof item !== "string" || item.trim().length === 0) {
-      throw new Error("platforms must be an array of strings");
-    }
-    platforms.push(item);
-  }
-  return platforms;
-}
-
-function handlePairingExchange(
-  req: IncomingMessage,
-  res: ServerResponse,
-  service: PairingService,
-): Promise<void> {
-  return (async () => {
-    let body: unknown;
-    try {
-      body = await readJsonBody(req);
-    } catch {
-      sendJson(res, 400, { error: "invalid_json" });
-      return;
-    }
-    if (
-      !isRecord(body) ||
-      typeof body.token !== "string" ||
-      body.token.length === 0 ||
-      typeof body.code !== "string" ||
-      body.code.length === 0 ||
-      (body.deviceName !== undefined && typeof body.deviceName !== "string")
-    ) {
-      sendJson(res, 400, { error: "invalid_request" });
-      return;
-    }
-    try {
-      const issued = service.exchange({
-        token: body.token,
-        code: body.code,
-        deviceName: typeof body.deviceName === "string" ? body.deviceName : undefined,
-      });
-      sendJson(res, 201, {
-        device: issued.device,
-        token: issued.token,
-        expiresAt: issued.expiresAt,
-      });
-    } catch {
-      sendUnauthorized(res);
-    }
-  })();
 }
 
 export function createMediaDeskServer(options: MediaDeskServerOptions): http.Server {
@@ -305,7 +165,7 @@ export function createMediaDeskServer(options: MediaDeskServerOptions): http.Ser
         const result = await runtime.rewriteDraft(draftId, instruction);
         sendJson(res, 200, result);
       } catch (error) {
-        const code = errorCode(error);
+        const code = (error as { code?: unknown }).code;
         if (code === "draft_not_found") {
           sendJson(res, 404, { error: code });
         } else if (code === "rewrite_not_configured") {
@@ -332,6 +192,44 @@ export function createMediaDeskServer(options: MediaDeskServerOptions): http.Ser
     }
     if (path === "/v1/briefings/latest" && method === "GET") {
       sendJson(res, 200, { item: await runtime.latestBriefing() });
+      return;
+    }
+    if (path === "/v1/briefings/generate" && method === "POST") {
+      if (!runtime.generateBriefing) {
+        sendJson(res, 501, { error: "briefing_not_configured" });
+        return;
+      }
+      sendJson(res, 200, { item: await runtime.generateBriefing() });
+      return;
+    }
+    if (path === "/v1/mcp/import" && method === "POST") {
+      if (!runtime.importMcpDraft) {
+        sendJson(res, 501, { error: "import_not_configured" });
+        return;
+      }
+      let body: unknown;
+      try {
+        body = await readJsonBody(req);
+      } catch {
+        sendJson(res, 400, { error: "invalid_json" });
+        return;
+      }
+      if (
+        !isRecord(body) ||
+        typeof body.serverId !== "string" ||
+        body.serverId.trim().length === 0 ||
+        typeof body.documentId !== "string" ||
+        body.documentId.trim().length === 0
+      ) {
+        sendJson(res, 400, { error: "invalid_request" });
+        return;
+      }
+      sendJson(res, 200, {
+        item: await runtime.importMcpDraft({
+          serverId: body.serverId,
+          documentId: body.documentId,
+        }),
+      });
       return;
     }
     if (path === "/v1/drafts" && method === "GET") {

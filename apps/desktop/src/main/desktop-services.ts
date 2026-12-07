@@ -329,6 +329,7 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     typeof rawCompanionPort === "string" && /^\d{1,5}$/.test(rawCompanionPort)
       ? Number(rawCompanionPort)
       : undefined;
+  const localApiKey = process.env.MEDIADESK_LOCAL_API_KEY;
   services.companion = new CompanionService({
     runtime,
     now,
@@ -339,6 +340,9 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     persistDevices: (devices) => storage.writeJson(COMPANION_DEVICES_KEY, devices),
     ...(companionPort !== undefined && companionPort <= 65_535
       ? { defaultPort: companionPort }
+      : {}),
+    ...(typeof localApiKey === "string" && localApiKey.length > 0
+      ? { localApiKey }
       : {}),
   });
 

@@ -42,6 +42,7 @@ export interface CompanionServiceOptions {
   persistDevices?: (devices: PairingDeviceRecord[]) => void | Promise<void>;
   defaultPort?: number;
   pwaDir?: string | null;
+  localApiKey?: string;
 }
 
 function serverRuntime(runtime: MediaDeskRuntime): MediaDeskServerRuntime {
@@ -54,6 +55,8 @@ function serverRuntime(runtime: MediaDeskRuntime): MediaDeskServerRuntime {
     listSubagents: () => runtime.listSubagents(),
     startSubagent: (type, input) => runtime.startSubagent(type, input),
     syncPlatforms: (platforms) => runtime.syncPlatforms(platforms),
+    importMcpDraft: (input) => runtime.importMcpDraft(input),
+    generateBriefing: () => runtime.generateBriefing(),
   };
 }
 
@@ -71,6 +74,7 @@ export class CompanionService {
   readonly #interfaces: NetworkInterfaceMap | undefined;
   readonly #defaultPort: number;
   readonly #pwaDir: string | null | undefined;
+  readonly #localApiKey: string | undefined;
   #mode: CompanionMode = "disabled";
   #host: string | null = null;
   #server: http.Server | null = null;
@@ -80,6 +84,7 @@ export class CompanionService {
     this.#interfaces = options.interfaces;
     this.#defaultPort = isPort(options.defaultPort) ? options.defaultPort : DEFAULT_COMPANION_PORT;
     this.#pwaDir = options.pwaDir;
+    this.#localApiKey = options.localApiKey;
     this.#pairing = new PairingService({
       now: options.now,
       initialDevices: options.initialDevices,
@@ -144,7 +149,12 @@ export class CompanionService {
     const server = createMediaDeskServer({
       runtime: serverRuntime(this.#runtime),
       host,
-      pairing: { service: this.#pairing },
+      pairing: {
+        service: this.#pairing,
+        ...(this.#localApiKey !== undefined && this.#localApiKey.length > 0
+          ? { token: this.#localApiKey }
+          : {}),
+      },
       ...(this.#pwaDir !== undefined ? { pwaDir: this.#pwaDir } : {}),
     });
     try {

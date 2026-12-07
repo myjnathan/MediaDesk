@@ -247,8 +247,8 @@
         "npx mediadesk-dsh-install configures valid manifest + localhost API key without manual edits",
         "All 4 DSH tools execute real MediaDeskCore actions end-to-end"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 503 tests pass = 492 baseline + 11 new dsh-install/dsh-companion-e2e; build clean; 0 files > 400/500 LOC). Added packages/dsh-plugin $DSH_HOME discovery + atomic config merge, ACP launch spec, one-command mediadesk-dsh-install CLI (writes manifest + loopback-only localhost API key without manual edits) and HTTP companion runtime port; companion server gained POST /v1/mcp/import + /v1/briefings/generate (helpers split to http.ts) and CompanionService accepts MEDIADESK_LOCAL_API_KEY static token; E2E drives all 4 DSH tools through CompanionService + real MediaDeskRuntime over localhost HTTP and a wrong key returns 401 @ 2026-12-07"
     },
     {
       "id": "PUB-001",
