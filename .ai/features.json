@@ -655,6 +655,33 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (8 gates; 658 tests pass = 644 baseline + 14 new; build clean; React Electron E2E green incl. cover composer flow; 0 files > 400/500 LOC; contract 87 channels/54 codes)"
+    },
+    {
+      "id": "EXP-015",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add local draft version history with snapshots, diff preview and restore",
+      "description": "MediaDesk persists only the latest draft content, so a bad AI rewrite, an accidental save, or a slash-and-rewrite session permanently destroys earlier prose; the existing undo stack is in-memory and dies with the session. Borrow Notion's Version history (with Obsidian File recovery as an adjacent benchmark): persist per-draft snapshots automatically on every explicit save and immediately before AI hunks are applied, deduped by content hash and pruned under a clamped retention policy, then expose a 版本历史 panel in the Workshop editor that lists versions newest-first with word deltas and source badges, previews any version against the current draft using the existing diffParagraphs hunks, and offers 恢复此版本 which first snapshots the current state (reversible restore) before writing the older markdown back. It lives in a new packages/core/src/history domain behind studio:history-* IPC, reuses the existing StorageDriver and design tokens, and only reads/writes local draft content — no push, publish, or network calls, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: captureSnapshot with an injected clock dedupes identical markdown within a draft (no duplicate entry), appends a SHA-256 content hash plus a source label ('manual-save' | 'pre-ai-apply' | 'restore-checkpoint' | 'manual-checkpoint'), returns entries newest-first, and prunes to the configured count/age cap without ever deleting the newest snapshot.",
+        "Unit: planRestore first writes a 'restore-checkpoint' snapshot of the current markdown, then invokes the injected save function with the selected version's exact title/markdown; restoring content identical to the current draft returns a structured NO_CHANGE without writing storage, and no draft push/publish function is invoked.",
+        "Unit: previewVersion returns diffParagraphs hunks between the current draft and the selected snapshot (selected version's unique paragraphs in oldLines, current draft's in newLines), and a missing/cross-draft snapshot id returns a structured NOT_FOUND or INVALID_PAYLOAD error without mutating drafts.",
+        "Playwright E2E: edit a seeded draft and save twice, open 版本历史, and assert version rows render newest-first with token-based source badges and word deltas; selecting an older version shows a diff view that marks added/removed paragraphs, and the panel introduces no literal hex/rgb colors or nested cards.",
+        "Playwright E2E: click 恢复此版本 and assert #draft-editor and #draft-title equal the restored version, a new 恢复前 snapshot appears at the top of the list, and the page records zero draft-push IPC calls."
+      ],
+      "category": "editorial-pkm",
+      "competitor_source": "Notion (page version history), with Obsidian File recovery as an adjacent benchmark",
+      "source_url": "https://www.notion.com/help/duplicate-delete-and-restore-content",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/EditorPanel.tsx + new VersionHistoryPanel.tsx (版本历史 toggle, newest-first list, diff preview, 恢复/复制 actions)",
+        "apps/desktop/src/renderer-react/stores/workshop-store.ts (history list/preview/restore state and studio:history-* IPC calls)",
+        "apps/desktop/src/shared/ipc-channels.ts + ipc-studio-types.ts (studio:history-list, studio:history-preview, studio:history-snapshot, studio:history-restore)",
+        "apps/desktop/src/main/studio-handlers-history.ts plus capture hooks in studio-handlers-edit.ts save and apply-diff paths (payload validation)",
+        "packages/core/src/history/version-history.ts + version-store.ts (snapshot model, hash dedupe, retention, diff/rester plan) persisted through StorageDriver",
+        "apps/desktop/src/renderer-react/styles/panes.css (design-token version and diff styling, no nested cards)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
