@@ -683,6 +683,32 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (8 gates; 670 tests pass = 658 baseline + 12 new; build clean; React Electron E2E green incl. version history flow; 0 files > 400/500 LOC; contract 91 channels/54 codes)"
+    },
+    {
+      "id": "EXP-016",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add Ray.so-style code snippet cards with local syntax highlighting",
+      "description": "Technical creators publishing to WeChat/XHS constantly need polished screenshots of code, but MediaDesk has no way to produce one: the 金句卡片 only renders prose, WeChat inline HTML strips code styling, and creators currently copy drafts out to ray.so. Borrow Ray.so's \"Create beautiful images of your code\": a new selection action 生成代码卡片 in the Workshop editor turns the selected fenced block (or selection) into a deterministic code card with a dependency-free local tokenizer (JS/TS/JSON/CSS/HTML/Shell/Python/Go/plain), optional line numbers, macOS window chrome, filename label, padding presets, and light/dark themes drawn exclusively from STUDIO_THEMES tokens — long lines wrap only at token boundaries and never mid-token. It lives in packages/core/src/studio/code-card.ts + code-highlight.ts behind studio:code-card-render/save IPC (contract 91→93 channels), previewed at exact pixel size in a CodeCardPanel, with 导出 PNG and 保存到素材库 reusing the offscreen card-capture and the EXP-006 content-hash media library (folder 代码卡片). Render and save only write local PNGs; no push, publish, schedule, or network call is ever made, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: tokenizeCode('const x = \"hi\" // note', 'ts') returns keyword/operator/string/comment spans whose [start,end) slices equal the matched source; a payload containing <script> and & is escaped in renderCodeCardHtml; an unknown language falls back to a single plain token; running twice returns deeply equal output.",
+        "Unit: buildCodeCard rejects an invalid ratio or out-of-bounds padding with code CODE_CARD_INVALID_OPTION and whitespace-only code with CODE_CARD_EMPTY_CODE without throwing; a single 300-character code line is never split inside a token, and width/height/fontSize/lineCount are byte-for-byte deterministic; every color used by the rendered HTML resolves to a value from the active STUDIO_THEMES TokenMap with zero literal hex/rgb outside the :root token block.",
+        "IPC/unit: studio:code-card-render accepts a payload with code + options (and an optional draftId for provenance) and rejects malformed payloads (non-string code, unknown ratio/theme/language, invalid padding) with INVALID_PAYLOAD without mutating draft or schedule state; the handler invokes no push/publish/network path, and studio:code-card-save is rejected unless the render payload was valid.",
+        "Playwright Electron E2E: open a seeded draft containing a ```ts fenced block in Workshop, select it, click 生成代码卡片, choose TS + line numbers + filename app.ts, and assert the preview shows highlighted spans with token-based classes at the exact expected pixel dimensions; clicking 保存到素材库 produces a PNG in 素材库 under folder 代码卡片; the IPC audit shows zero studio:push-drafts calls and a repeated render is byte-identical."
+      ],
+      "category": "visual-automation",
+      "competitor_source": "Ray.so",
+      "source_url": "https://ray.so/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/CodeCardPanel.tsx (new: language/theme/line-numbers/filename/padding controls, live exact-size preview, 导出 PNG, 保存到素材库)",
+        "apps/desktop/src/renderer-react/components/workshop/EditorPanel.tsx (生成代码卡片 selection action prefill from the selected fenced block or selection)",
+        "apps/desktop/src/renderer-react/stores/code-card-store.ts (options state, render/save IPC calls, request-sequence guard)",
+        "apps/desktop/src/shared/ipc-channels.ts + ipc-studio-code-card-types.ts (studio:code-card-render / studio:code-card-save with payload validation)",
+        "apps/desktop/src/main/studio-handlers-code-card.ts (render via card-capture, save PNG through the EXP-006 media library with content-hash dedupe)",
+        "packages/core/src/studio/code-card.ts + code-highlight.ts (tokenizer, wrapping, deterministic layout, token-only HTML) and apps/desktop/src/renderer-react/styles/panes.css"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
