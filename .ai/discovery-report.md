@@ -71,3 +71,12 @@
 - Duration: 1046s
 - Tests: 0
 - Summary: Creators want to turn a single punchy sentence from a draft into a polished, shareable image for 朋友圈/微博/小红书 covers, but MediaDesk only exports the whole article as 3:4 carousel pages — there is no single highlight card, no aspect-ratio choice, no author attribution, and no auto-fit typography. Borrow Ray.so's "Create beautiful images of your code" treatment: add a selection-based 金句卡片 generator that takes the editor selection (or a quoted passage) plus optional author/source and renders one deterministic card in square (1080×1080), 4:5 (1080×1350), 9:16 (1080×1920) or link (1200×630) ratios with clamped padding presets, alignment, a quote mark, and CJK-aware auto-fit line breaking that shrinks to fit and ellipsizes overflow. It lives in a new packages/core/src/studio/quote-card.ts domain rendered through the existing card-capture.ts BrowserWindow capturePage pipeline; every color resolves from design-tokens via resolveStudioTheme (no literal hex/rgb), and 保存到素材库 stores the PNG in the EXP-006 image library — it only writes local images and never pushes or publishes, so Draft-First is preserved.
+
+## EXP-009 — Add evergreen recycling library that refills open queue slots
+- Date: 2026-12-07T07:55:59+00:00
+- Category: social-scheduling
+- Competitor: MeetEdgar (with Hypefury Autoplug and SocialBee recycling as adjacent benchmarks) (https://meetedgar.com/)
+- Commit: `0bee76a`
+- Duration: 1198s
+- Tests: 0
+- Summary: Creators accumulate proven drafts that deserve to resurface, but MediaDesk's queue (EXP-001) only places new drafts and nothing helps re-promote past winners like MeetEdgar's "Limitless content library" / Hypefury "Autoplug" / SocialBee recycling. Add a local 常青库: mark drafts as evergreen per platform with a clamped cooldown interval (e.g. 7–365 days), then a 回收补位 action deterministically selects the least-recently-recycled eligible drafts and fills open weekly queue slots with normal scheduled items via the existing listOpenSlots/queue config, recording lastQueuedAt and recycleCount. It lives in a new packages/core/src/schedule/{evergreen,evergreen-store}.ts domain persisted through StorageDriver and surfaces in the SchedulePane; it only creates Draft-First schedule items and never pushes or publishes, so a human still triggers every push.
