@@ -53,3 +53,12 @@
 - Duration: 1135s
 - Tests: 0
 - Summary: Creators repeatedly dig through Finder for the same 关注图 / 二维码 / 产品图 and re-upload them for every article, while 壹伴's 素材库 lets WeChat operators import, batch-manage and reuse images in one click. Add a local MediaDesk image material library: import images from disk into the vault data dir (SHA-256 content-hash dedupe plus PNG/JPEG/GIF/WebP dimension and byte-size metadata), organize with folders and tags, search, edit alt text, and click-to-insert ![alt](asset://<id>) at the editor caret; pushing resolves asset IDs to local files for the existing MediaUploader. It lives in a new packages/core/src/media domain and a Workshop 素材库 drawer, persists through the existing StorageDriver, and never uploads or publishes on its own — the human still triggers the Draft-First push.
+
+## EXP-007 — Add cross-draft wiki-links with backlinks and unlinked mentions
+- Date: 2026-12-07T07:18:23+00:00
+- Category: editorial-pkm
+- Competitor: Obsidian (https://obsidian.md/help/plugins/backlinks)
+- Commit: `b42eaa3`
+- Duration: 1046s
+- Tests: 0
+- Summary: Creators who write series, follow-ups, or recurring columns have no way to see how their drafts reference each other, so related pieces drift apart. Borrow Obsidian's Backlinks panel: parse [[Draft Title]] and [[draftId|label]] wiki-links from draft markdown into a deterministic local link index, and add a 关联 panel beside the Workshop editor listing 链接提及 (drafts linking here) and 未链接提及 (plain-text occurrences of this draft's title), each with a context snippet and click-to-jump to the mentioning draft; a 转为链接 action rewrites a selected plain mention into a wiki-link. It lives in a new packages/core/src/links domain (no LLM or network) served through new links IPC and computed on demand by scanning existing StorageDriver drafts, and it only edits local draft markdown — never schedule, push, or publish.
