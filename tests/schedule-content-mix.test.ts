@@ -299,3 +299,41 @@ test("content-mix IPC handlers expose structured errors and fill open slots with
   assert.equal(filled.report.total, 1);
   assert.equal(harness.pushes.length, 0);
 });
+
+test("save and assign responses preserve the selected 30-day report window", async () => {
+  const harness = await makeStudioHarness();
+  const scheduleStore = new ScheduleStore(harness.storage, { now: () => NOW });
+  const handlers = createIpcHandlers({
+    ...harness.deps,
+    scheduleStore,
+    now: () => NOW,
+  });
+
+  const saved = expectOk<{ report: { windowDays: number } }>(
+    await handlers["schedule:content-mix-save"]({
+      platform: PLATFORM,
+      targets: TARGETS,
+      windowDays: 30,
+    }),
+  );
+  assert.equal(saved.report.windowDays, 30);
+
+  const assigned = expectOk<{ report: { windowDays: number } }>(
+    await handlers["schedule:content-mix-assign"]({
+      platform: PLATFORM,
+      draftId: harness.draftId,
+      categoryId: "howto",
+      windowDays: 30,
+    }),
+  );
+  assert.equal(assigned.report.windowDays, 30);
+
+  const defaulted = expectOk<{ report: { windowDays: number } }>(
+    await handlers["schedule:content-mix-assign"]({
+      platform: PLATFORM,
+      draftId: harness.draftId,
+      categoryId: "product",
+    }),
+  );
+  assert.equal(defaulted.report.windowDays, 7);
+});

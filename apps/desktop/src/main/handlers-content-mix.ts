@@ -100,10 +100,12 @@ export function createContentMixHandlers(deps: DesktopIpcDependencies): Partial<
       }
       const categoryId = payload.categoryId === null ? null : nonEmptyString(payload.categoryId);
       if (payload.categoryId !== null && !categoryId) return fail("INVALID_PAYLOAD");
+      const windowDays = windowDaysOf(payload.windowDays);
+      if (windowDays === null) return fail("INVALID_PAYLOAD");
       if (!store) return fail("INTERNAL_ERROR");
       try {
         await store.assign({ platform: payload.platform, draftId, categoryId });
-        return ok(await view(payload.platform, undefined));
+        return ok(await view(payload.platform, windowDays));
       } catch (error) {
         return failMix(error);
       }

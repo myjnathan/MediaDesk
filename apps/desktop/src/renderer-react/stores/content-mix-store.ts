@@ -80,9 +80,9 @@ export const useContentMixStore = create<ContentMixState>((set, get) => ({
   },
 
   async saveTargets(targets) {
-    const { platform } = get();
+    const { platform, windowDays } = get();
     try {
-      const data = await call<ContentMixResponse>("schedule:content-mix-save", { platform, targets });
+      const data = await call<ContentMixResponse>("schedule:content-mix-save", { platform, targets, windowDays });
       set({ plan: data.state.categories, assignments: data.state.assignments, report: data.report });
       setStatus("已保存内容配比目标。", "ok");
       return true;
@@ -93,12 +93,13 @@ export const useContentMixStore = create<ContentMixState>((set, get) => ({
   },
 
   async assignCategory(draftId, categoryId) {
-    const { platform } = get();
+    const { platform, windowDays } = get();
     try {
       const data = await call<ContentMixResponse>("schedule:content-mix-assign", {
         platform,
         draftId,
         categoryId,
+        windowDays,
       });
       set({ plan: data.state.categories, assignments: data.state.assignments, report: data.report });
       setStatus(categoryId ? "已标记草稿分类。" : "已清除草稿分类。", "ok");

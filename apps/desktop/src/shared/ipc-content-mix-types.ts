@@ -20,12 +20,14 @@ export interface ContentMixResponse {
 export interface ContentMixSaveRequest {
   platform: DraftTargetPlatform;
   targets: MixTarget[];
+  windowDays?: number;
 }
 
 export interface ContentMixAssignRequest {
   platform: DraftTargetPlatform;
   draftId: string;
   categoryId: string | null;
+  windowDays?: number;
 }
 
 export interface ContentMixSuggestRequest {
