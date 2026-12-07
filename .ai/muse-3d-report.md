@@ -28,3 +28,11 @@
 - Duration: 1795s
 - Tests: 0
 - Summary: Mount the Muse figurine across all four panes: a Today Hero Atelier 3D stage, a seamless spring-morphed floating/docked companion across Workshop/Schedule/Accounts, and a contextual radial action ring (switch mood preview, jump to Motion Studio, pet/poke, toggle dock/minimize) with fluid micro-interactions. Strictly obey Craft Floor: zero nested .liquid-surface/cards, zero inline color styles, zero raw hex/rgb, crisp Lucide icons.
+
+## MUSE-005 — Interactive Muse Motion Studio with live SVG interaction state graph
+- Date: 2026-12-07T17:42:42+00:00
+- Milestone: 0.1.1xx-muse
+- Commit: `fc2921c`
+- Duration: 701s
+- Tests: 0
+- Summary: Ship the expanded 360 degree Motion Studio: an interactive SVG node/edge interaction state graph highlighting the current live mood and last transition, a clickable 9-state choreography trigger deck, a 3 material finish switcher (porcelain / liquid-glass / graphite), and orbit-lock plus reduced-motion toggles persisted cleanly through the muse store.
