@@ -46,9 +46,14 @@ import {
 } from "../adapters/douyin-driver.ts";
 import {
   PHASE2_DRIVER_DEFINITIONS,
+  buildPhase2DraftDiscoveryScript,
+  buildPhase2DraftFillScript,
   buildPhase2SnapshotScript,
   isPhase2DriverPlatform,
+  parsePhase2DraftDiscovery,
+  parsePhase2DraftFill,
   parsePhase2Snapshot,
+  type Phase2DriverPlatform,
 } from "../adapters/phase2-drivers.ts";
 
 const PAGE_DRIVER_PLATFORMS = [
@@ -164,6 +169,50 @@ function mapDraftError(error: unknown): never {
   throw error;
 }
 
+// Phase-2 creators have no public draft API. The driver discovers the editor
+// entry from the authenticated creator console, fills it, and clicks a
+// draft-save control (publish controls are excluded). This is the production
+// dispatch path, so selecting a Phase-2 platform never stalls on a missing
+// pre-configured endpoint.
+async function pushPhase2Draft(
+  deps: PageDriverDeps,
+  platform: Phase2DriverPlatform,
+  input: DraftPushInput,
+): Promise<DraftPushResult> {
+  const definition = PHASE2_DRIVER_DEFINITIONS[platform];
+  const origin = new URL(definition.url).origin;
+  const discovery = parsePhase2DraftDiscovery(
+    await deps.evaluateInPage(
+      platform,
+      definition.draft.consoleUrl,
+      buildPhase2DraftDiscoveryScript(platform),
+      { keepOpen: true },
+    ),
+    origin,
+  );
+  if (!discovery.editorUrl) {
+    throw new DraftUnsupportedError(
+      platform,
+      "draft editor link not found in the authenticated creator console",
+    );
+  }
+  const fill = parsePhase2DraftFill(
+    await deps.evaluateInPage(
+      platform,
+      discovery.editorUrl,
+      buildPhase2DraftFillScript({ title: input.title, body: input.markdown }),
+    ),
+    discovery.editorUrl,
+  );
+  if (!fill.filledTitle || !fill.filledBody) {
+    throw new HumanActionRequiredError(platform);
+  }
+  if (!fill.clickedSave || !fill.savedAsDraft) {
+    throw new HumanActionRequiredError(platform);
+  }
+  return { remoteDraftId: fill.remoteDraftId, url: fill.editorUrl };
+}
+
 export function createPageContextDraftTransport(
   deps: PageDriverDeps,
   fallback?: DraftPushTransport,
@@ -219,6 +268,9 @@ export function createPageContextDraftTransport(
             };
           }
           default:
+            if (isPhase2DriverPlatform(input.platform)) {
+              return await pushPhase2Draft(deps, input.platform, input);
+            }
             if (fallback) return await fallback.pushToDraftBox(input);
             throw new DraftUnsupportedError(String(input.platform), "unsupported platform");
         }

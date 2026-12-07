@@ -12,11 +12,13 @@ import {
 } from "../apps/desktop/src/adapters/live-metrics.ts";
 import {
   LIVE_DRAFT_PLATFORMS,
+  DraftUnsupportedError,
   buildDraftRequest,
   createLiveDraftTransport,
 } from "../apps/desktop/src/adapters/draft-push.ts";
 import {
   SESSION_COOKIE_DOMAINS,
+  HumanActionRequiredError,
   SessionExpiredError,
   isSessionCookie,
   type SessionContext,
@@ -29,11 +31,15 @@ import {
 import {
   PHASE2_DRIVER_DEFINITIONS,
   PHASE2_DRIVER_PLATFORMS,
+  buildPhase2DraftDiscoveryScript,
+  buildPhase2DraftFillScript,
   buildPhase2SnapshotScript,
   isPhase2DriverPlatform,
+  parsePhase2DraftDiscovery,
   parsePhase2Snapshot,
 } from "../apps/desktop/src/adapters/phase2-drivers.ts";
 import {
+  createPageContextDraftTransport,
   fetchPageContextSnapshot,
   isPageDriverPlatform,
 } from "../apps/desktop/src/main/page-drivers.ts";
@@ -240,5 +246,85 @@ test("fetchPageContextSnapshot reads phase-2 metrics inside the authenticated pa
       "woshipm",
     ),
     (error: unknown) => error instanceof SessionExpiredError,
+  );
+});
+
+test("phase-2 draft discovery only accepts same-origin https editor links", () => {
+  const origin = new URL(PHASE2_DRIVER_DEFINITIONS.sspai.url).origin;
+  for (const platform of PHASE2) {
+    assert.match(buildPhase2DraftDiscoveryScript(platform), /MEDIADESK_PHASE2_DISCOVERY/);
+  }
+  assert.equal(
+    parsePhase2DraftDiscovery({ editorUrl: `${origin}/write/1`, editorHint: "写文章" }, origin).editorUrl,
+    `${origin}/write/1`,
+  );
+  assert.equal(parsePhase2DraftDiscovery({ editorUrl: "https://evil.example/editor" }, origin).editorUrl, null);
+  assert.equal(parsePhase2DraftDiscovery({ editorUrl: "http://sspai.com/editor" }, origin).editorUrl, null);
+  assert.equal(parsePhase2DraftDiscovery(null, origin).editorUrl, null);
+});
+
+test("phase-2 fill script clicks a draft-save control and never a publish control", () => {
+  const script = buildPhase2DraftFillScript({ title: "标题", body: "正文" });
+  assert.match(script, /MEDIADESK_PHASE2_FILL/);
+  assert.match(script, /publishWords/);
+  assert.match(script, /clickedSave/);
+  assert.equal(script.includes("autoPublish"), false);
+});
+
+test("createPageContextDraftTransport discovers and fills phase-2 editor pages", async () => {
+  const origin = new URL(PHASE2_DRIVER_DEFINITIONS.woshipm.url).origin;
+  const calls: Array<{ url: string; script: string }> = [];
+  const transport = createPageContextDraftTransport({
+    evaluateInPage: async (_platform, url, script) => {
+      calls.push({ url, script });
+      if (script.includes("MEDIADESK_PHASE2_DISCOVERY")) {
+        return { editorUrl: `${origin}/creator/editor/42`, editorHint: "写文章" };
+      }
+      return {
+        filledTitle: true,
+        filledBody: true,
+        clickedSave: true,
+        savedAsDraft: true,
+        remoteDraftId: "42",
+        editorUrl: `${origin}/creator/editor/42`,
+      };
+    },
+  });
+  const result = await transport.pushToDraftBox({
+    platform: "woshipm",
+    draftId: "d1",
+    title: "标题",
+    markdown: "# 正文",
+  });
+  assert.equal(result.remoteDraftId, "42");
+  assert.equal(result.url, `${origin}/creator/editor/42`);
+  assert.equal(calls[0]!.url, PHASE2_DRIVER_DEFINITIONS.woshipm.draft.consoleUrl);
+  assert.match(calls[1]!.script, /MEDIADESK_PHASE2_FILL/);
+});
+
+test("createPageContextDraftTransport fails loudly when no phase-2 editor is found", async () => {
+  const transport = createPageContextDraftTransport({
+    evaluateInPage: async () => ({ editorUrl: null }),
+  });
+  await assert.rejects(
+    transport.pushToDraftBox({ platform: "sspai", draftId: "d1", title: "t", markdown: "m" }),
+    (error: unknown) =>
+      error instanceof DraftUnsupportedError &&
+      error.reason.includes("draft editor link not found") &&
+      !error.reason.includes("missing verified draft endpoint"),
+  );
+});
+
+test("createPageContextDraftTransport requires a draft-save control for phase-2", async () => {
+  const origin = new URL(PHASE2_DRIVER_DEFINITIONS.uisdc.url).origin;
+  const transport = createPageContextDraftTransport({
+    evaluateInPage: async (_platform, _url, script) =>
+      script.includes("MEDIADESK_PHASE2_DISCOVERY")
+        ? { editorUrl: `${origin}/editor/9` }
+        : { filledTitle: true, filledBody: true, clickedSave: false, savedAsDraft: false },
+  });
+  await assert.rejects(
+    transport.pushToDraftBox({ platform: "uisdc", draftId: "d1", title: "t", markdown: "m" }),
+    (error: unknown) => error instanceof HumanActionRequiredError,
   );
 });

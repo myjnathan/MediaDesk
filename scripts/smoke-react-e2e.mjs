@@ -11,6 +11,7 @@ import { runMcpPullOnlyFlow } from "./smoke-mcp-flow.mjs";
 import { runScheduleFlow } from "./smoke-schedule-flow.mjs";
 import { runCompanionFlow, stopCompanion } from "./smoke-companion-flow.mjs";
 import { runPwaFlow } from "./smoke-pwa-flow.mjs";
+import { runPhase2Flow } from "./smoke-phase2-flow.mjs";
 import {
   runSqliteRuntimeCheck,
   seedLegacyDraft,
@@ -77,6 +78,7 @@ async function main() {
       env: {
         ...process.env,
         MEDIADESK_E2E: "1",
+        MEDIADESK_E2E_PHASE2_FIXTURE: "1",
         MEDIADESK_DATA_DIR: dataDir,
         MEDIADESK_E2E_EXPORT_DIR: exportDir,
         MEDIADESK_COMPANION_PORT: "0",
@@ -267,6 +269,9 @@ async function main() {
     const zipFile = await waitForFile(exportDir, /-cards\.zip$/);
     if (!zipFile) problems.push(`ZIP export was not written under ${exportDir}`);
 
+    // --- Phase-2 creators: single + batch draft dispatch through the page drivers
+    await runPhase2Flow({ page, problems });
+
     // --- Schedule: save a draft-only item and switch week/list views
     await page.click("#tab-schedule");
     await page.waitForSelector("#panel-schedule:not([hidden])", { timeout: 10_000 });
@@ -372,7 +377,7 @@ async function main() {
     return;
   }
   console.log(
-    "React shell E2E passed: 4 panes, MCP drawer, live pull-only import (stdio FS + HTTP Notion), Studio card export, schedule wake catch-up + guardrail attention badge, companion QR pairing + revocation, iPhone PWA (390x844 safe-area, pairing, live rewrite preview, offline degradation), tokens & Craft Floor clean.",
+    "React shell E2E passed: 4 panes, MCP drawer, live pull-only import (stdio FS + HTTP Notion), Studio card export, Phase-2 single + batch draft dispatch (sspai/woshipm/uisdc/wechat-channels), schedule wake catch-up + guardrail attention badge, companion QR pairing + revocation, iPhone PWA (390x844 safe-area, pairing, live rewrite preview, offline degradation), tokens & Craft Floor clean.",
   );
 }
 

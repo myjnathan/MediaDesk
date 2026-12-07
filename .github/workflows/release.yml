@@ -33,7 +33,11 @@ jobs:
       - name: Run full verification gate
         run: |
           chmod +x scripts/verify.sh
-          ./scripts/verify.sh
+          if command -v xvfb-run >/dev/null 2>&1; then
+            xvfb-run -a ./scripts/verify.sh
+          else
+            ./scripts/verify.sh
+          fi
 
       - name: Build desktop and companion bundles
         run: npm run build

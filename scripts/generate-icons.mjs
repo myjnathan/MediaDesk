@@ -196,8 +196,8 @@ function buildIco(pngBySize) {
     directory[entry + 3] = 0; // reserved
     directory.writeUInt16LE(1, entry + 4); // planes
     directory.writeUInt16LE(32, entry + 6); // bits per pixel
-    directory.writeUInt32BE(data.length, entry + 8);
-    directory.writeUInt32BE(offset, entry + 12);
+    directory.writeUInt32LE(data.length, entry + 8);
+    directory.writeUInt32LE(offset, entry + 12);
     offset += data.length;
     payloads.push(data);
   });

@@ -36,6 +36,7 @@ import {
   createPageContextDraftTransport,
   createPageContextMediaUploader,
 } from "./page-drivers.ts";
+import { phase2FixtureEvaluation } from "./phase2-e2e-fixture.ts";
 import { createScheduleServices } from "./schedule.ts";
 import { verifyLicense } from "../../../license-server/src/server.ts";
 import type { ScheduleNotification } from "../../../../packages/core/src/schedule/scheduler.ts";
@@ -160,6 +161,7 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     dataDir,
   };
   if (options.sessions) dependencies.sessions = options.sessions;
+  const phase2Fixture = process.env.MEDIADESK_E2E_PHASE2_FIXTURE === "1";
   const pageDeps = options.sessions
     ? {
         evaluateInPage: (
@@ -167,7 +169,13 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
           url: string,
           script: string,
           evaluateOptions?: { keepOpen?: boolean; timeoutMs?: number },
-        ) => options.sessions!.evaluateInPage(platform, url, script, evaluateOptions),
+        ) => {
+          if (phase2Fixture) {
+            const fixture = phase2FixtureEvaluation(platform, url, script);
+            if (fixture.handled) return Promise.resolve(fixture.value);
+          }
+          return options.sessions!.evaluateInPage(platform, url, script, evaluateOptions);
+        },
         readAsset: readLocalMediaAsset,
       }
     : null;

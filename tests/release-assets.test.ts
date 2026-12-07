@@ -67,8 +67,8 @@ test("ICO has six PNG entries at the expected sizes with in-range offsets", () =
     assert.equal(height, expectedSizes[index]);
     assert.equal(ico.readUInt16LE(entry + 4), 1, "planes");
     assert.equal(ico.readUInt16LE(entry + 6), 32, "bits per pixel");
-    const bytes = ico.readUInt32BE(entry + 8);
-    const offset = ico.readUInt32BE(entry + 12);
+    const bytes = ico.readUInt32LE(entry + 8);
+    const offset = ico.readUInt32LE(entry + 12);
     assert.ok(offset + bytes <= ico.length, "entry payload stays inside file");
     assert.deepEqual(
       [...ico.subarray(offset, offset + 8)],

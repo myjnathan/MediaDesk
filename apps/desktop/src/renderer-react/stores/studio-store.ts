@@ -24,6 +24,7 @@ import {
 } from "../domain/studio.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
 import { useWorkshopStore } from "./workshop-store.ts";
+import { platformLabel } from "../domain/labels.ts";
 
 export interface BatchResultView {
   platform: DraftTargetPlatform;
@@ -220,7 +221,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }
     try {
       await call<StudioPushResponse>("studio:push-drafts", { draftId: selectedDraftId, platform });
-      setStatus("push-status", "已推入草稿箱（未发布）。", "ok");
+      setStatus("push-status", `已推入草稿箱（未发布）：${platformLabel(platform)}。`, "ok");
       await useWorkspaceStore.getState().refreshSnapshot();
     } catch (error) {
       setStatus("push-status", errorText(error), "error");
