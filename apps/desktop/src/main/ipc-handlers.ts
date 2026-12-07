@@ -88,6 +88,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "studio:history-snapshot": studioHandlers?.["studio:history-snapshot"] ?? unavailable,
     "studio:history-restore": studioHandlers?.["studio:history-restore"] ?? unavailable,
     "studio:thread-plan": studioHandlers?.["studio:thread-plan"] ?? unavailable,
+    "studio:outline": studioHandlers?.["studio:outline"] ?? unavailable,
 
     "links:backlinks": linkHandlers?.["links:backlinks"] ?? unavailable,
     "links:unlinked": linkHandlers?.["links:unlinked"] ?? unavailable,

@@ -10,6 +10,7 @@ import { useCoverStore } from "../../stores/cover-store.ts";
 import { useCollageStore } from "../../stores/collage-store.ts";
 import { useTitleScoreStore } from "../../stores/title-score-store.ts";
 import { useThreadStore } from "../../stores/thread-store.ts";
+import { useOutlineStore } from "../../stores/outline-store.ts";
 import { editorContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { StyleCheckPanel } from "./StyleCheckPanel.tsx";
@@ -20,6 +21,7 @@ import { ThreadComposerPanel } from "./ThreadComposerPanel.tsx";
 import { TitleScorePanel } from "./TitleScorePanel.tsx";
 import { GoalPacePanel } from "./GoalPacePanel.tsx";
 import { VersionHistoryPanel } from "./VersionHistoryPanel.tsx";
+import { OutlinePanel } from "./OutlinePanel.tsx";
 
 export function EditorPanel() {
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
@@ -45,6 +47,8 @@ export function EditorPanel() {
   const toggleTitleScore = useTitleScoreStore((state) => state.toggle);
   const historyOpen = useWorkshopStore((state) => state.historyOpen);
   const toggleHistory = useWorkshopStore((state) => state.toggleHistory);
+  const outlineOpen = useOutlineStore((state) => state.open);
+  const toggleOutline = useOutlineStore((state) => state.toggle);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
 
@@ -60,6 +64,11 @@ export function EditorPanel() {
     }
     void useTitleScoreStore.getState().analyze(editorTitle);
   }, [titleScoreOpen, editorTitle, selectedDraftId]);
+
+  useEffect(() => {
+    if (!outlineOpen) return;
+    void useOutlineStore.getState().refresh(editorContent);
+  }, [outlineOpen, editorContent, selectedDraftId]);
 
   const selected = selectedDraftId !== null;
 
@@ -117,6 +126,13 @@ export function EditorPanel() {
 
   const selectTitleSpan = (start: number, end: number): void => {
     const node = titleRef.current;
+    if (!node) return;
+    node.focus();
+    node.setSelectionRange(start, end);
+  };
+
+  const selectOutlineHeading = (start: number, end: number): void => {
+    const node = editorRef.current;
     if (!node) return;
     node.focus();
     node.setSelectionRange(start, end);
@@ -224,6 +240,16 @@ export function EditorPanel() {
             关联
           </button>
           <button
+            id="btn-outline"
+            type="button"
+            className="btn small"
+            aria-pressed={outlineOpen}
+            disabled={!selected}
+            onClick={toggleOutline}
+          >
+            大纲
+          </button>
+          <button
             id="btn-save-review"
             type="button"
             className="btn small"
@@ -308,6 +334,7 @@ export function EditorPanel() {
         </>
       ) : null}
       {backlinksOpen ? <BacklinksPanel /> : null}
+      <OutlinePanel onSelect={selectOutlineHeading} />
       <VersionHistoryPanel />
       <QuoteCardPanel />
       <CodeCardPanel />

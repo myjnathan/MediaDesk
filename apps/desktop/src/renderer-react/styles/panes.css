@@ -2994,3 +2994,86 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Document outline (EXP-019). Token-only Craft Floor: no literal colors. */
+.outline-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--studio-rule);
+  border-radius: var(--radius-card);
+  background: var(--studio-bg);
+}
+
+.outline-hint {
+  font-size: 11px;
+  color: var(--studio-muted);
+}
+
+.outline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.outline-level-2 {
+  padding-left: 18px;
+}
+
+.outline-level-3 {
+  padding-left: 36px;
+}
+
+.outline-level-4 {
+  padding-left: 54px;
+}
+
+.outline-level-5 {
+  padding-left: 72px;
+}
+
+.outline-level-6 {
+  padding-left: 90px;
+}
+
+.outline-jump {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--studio-fg);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.outline-jump:hover {
+  border-color: var(--studio-rule);
+}
+
+.outline-level-1 .outline-jump {
+  font-weight: 600;
+  color: var(--studio-title);
+}
+
+.outline-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outline-count {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--studio-muted);
+}

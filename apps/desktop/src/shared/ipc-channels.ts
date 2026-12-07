@@ -57,6 +57,7 @@ export type IpcChannel =
   | "studio:history-snapshot"
   | "studio:history-restore"
   | "studio:thread-plan"
+  | "studio:outline"
   | "x:copy-compliant-tweet"
   | "x:open-composer"
   | "drafts:create"
@@ -279,6 +280,7 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "studio:history-snapshot",
   "studio:history-restore",
   "studio:thread-plan",
+  "studio:outline",
   "x:copy-compliant-tweet",
   "x:open-composer",
   "drafts:create",

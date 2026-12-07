@@ -16,6 +16,7 @@ import { runHistoryFlow } from "./smoke-history-flow.mjs";
 import { runStyleCheckFlow } from "./smoke-style-check-flow.mjs";
 import { runTitleScoreFlow } from "./smoke-title-score-flow.mjs";
 import { runThreadComposerFlow } from "./smoke-thread-composer-flow.mjs";
+import { runOutlineFlow } from "./smoke-outline-flow.mjs";
 
 export async function runWorkshopFlows({ page, app, problems, exportDir }) {
   await runLayoutPresetsFlow({ page, app, problems });
@@ -27,11 +28,12 @@ export async function runWorkshopFlows({ page, app, problems, exportDir }) {
   const quote = await runQuoteCardFlow({ page, app, problems });
   const code = await runCodeCardFlow({ page, app, problems });
   const thread = await runThreadComposerFlow({ page, app, problems });
+  const outline = await runOutlineFlow({ page, app, problems });
   const cover = await runCoverFlow({ page, app, problems });
   const collage = await runCollageFlow({ page, app, problems });
   const newsletter = await runNewsletterFlow({ page, app, problems, exportDir });
   const links = await runLinksFlow({ page, app, problems });
   const goals = await runGoalsFlow({ page, app, problems });
   const history = await runHistoryFlow({ page, app, problems });
-  return { ...media, ...quote, ...code, ...thread, ...cover, ...collage, ...newsletter, ...links, ...goals, ...history };
+  return { ...media, ...quote, ...code, ...thread, ...outline, ...cover, ...collage, ...newsletter, ...links, ...goals, ...history };
 }

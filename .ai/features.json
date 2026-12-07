@@ -781,12 +781,13 @@
       "ui_touchpoints": [
         "apps/desktop/src/renderer-react/components/workshop/OutlinePanel.tsx (new 大纲 panel: heading tree, per-section word counts, click-to-jump, drag reorder)",
         "apps/desktop/src/renderer-react/components/workshop/EditorPanel.tsx (大纲 toggle and selection sync with the textarea)",
-        "apps/desktop/src/renderer-react/stores/workshop-store.ts (outline state, studio:outline IPC call, reorder action)",
+        "apps/desktop/src/renderer-react/stores/outline-store.ts (outline state, studio:outline IPC call, reorder action)",
         "apps/desktop/src/shared/ipc-contract.ts + apps/desktop/src/main studio handler (outline channel and payload validation)",
         "packages/core/src/studio/outline.ts (heading parser, section ranges, CJK-aware word counts, deterministic moveSection)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (fresh post-edit log .verify-exp019-final.log; 8 gates; 718 tests pass = 710 baseline + 8 new; build clean; React Electron E2E green incl. document outline heading tree + click-to-jump exact span + drag reorder with no push IPC; 0 files > 400/500 LOC; contract 97 channels/56 codes). Added packages/core/src/studio/outline.ts (ATX heading parser that skips frontmatter, fenced and inline code, with exact heading spans and same-or-higher section ranges, CJK-aware countWords reuse plus non-whitespace character counts, and deterministic array-move moveSection with structured OUTLINE_INVALID_INDEX); studio:outline IPC accepting exactly one of {draftId} / {markdown} with INVALID_PAYLOAD on neither, both or non-string markdown; outline-store + token-only OutlinePanel toggle in EditorPanel with click-to-span selection and drag reorder rewriting the editor markdown; tests/studio-outline.test.ts (8) + scripts/smoke-outline-flow.mjs wired through smoke-workshop-flows."
     }
   ]
 }
