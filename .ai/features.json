@@ -1113,8 +1113,8 @@
         "finish switching and Craft Floor compliance pass; smoke-react-e2e.mjs stays <= 400 lines",
         "scripts/capture-muse-3d.mjs captures high-res screenshots of multiple live Muse states"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "Playwright Electron E2E scripts/smoke-muse-3d-flow.mjs wired through scripts/smoke-workshop-flows.mjs (WebGL 6.0% non-blank + shading, gaze left/right tracking, 360° drag-orbit 2.20→0.01 with spring return, poke→curious / pet→celebrating, live Pi Agent alert→thinking→writing→celebrating with SVG edge writing->celebrating active, 9/9 graph nodes + 36/36 edges, three finish fingerprints, .muse-* stylesheet token/no-orange audit; smoke-react-e2e.mjs stays 400 lines) + scripts/capture-muse-3d.mjs standalone capture of 12 live states at 2880x1920 (webgl, devicePixelRatio 2) with manifest.json; ./scripts/verify.sh exit 0 (.verify-muse006-final.log: 8 gates, 874 tests pass)"
     }
   ]
 }
