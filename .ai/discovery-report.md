@@ -35,3 +35,12 @@
 - Duration: 666s
 - Tests: 0
 - Summary: Creators accumulate dozens of drafts, so their strongest paragraphs get buried and are rarely reused. Borrow Readwise's Daily Review: let a creator save any selected passage from the Workshop editor as a review highlight, then surface a small, deterministic spaced-repetition queue (up to 10 due passages, no LLM or network) in the Today pane with 保留 / 已掌握 / 丢开 actions, plus 接着写 which seeds a Draft-First local draft for repurposing. It lives in a new packages/core/src/review domain (SM-2-lite scheduler + storage-backed store) and the TodayPane/EditorPanel, persists to the existing local storage driver, and never pushes or publishes to any platform.
+
+## EXP-005 — Add per-platform copy variants with live limit checks before Draft-First push
+- Date: 2026-12-07T06:41:51+00:00
+- Category: social-scheduling
+- Competitor: Postiz (https://postiz.com/)
+- Commit: `56c66ea`
+- Duration: 1753s
+- Tests: 0
+- Summary: Every Draft-First push currently sends the same title and markdown to all targets (verified in studio-handlers-push.ts and MediaDeskRuntime.pushDraftToDrafts), so X truncates long prose, XHS needs a 20-character note title plus hashtags, and WeChat MP has its own title ceiling. Borrow Postiz's per-channel previews ("Each channel gets its own preview so you can tweak copy, media, or hashtags per platform"): let a draft hold editable per-platform variants (title, body, tags/X copy) shown in a new 平台版本 section of the Workshop export panel, with live remaining-character counters and CJK-weighted validation. Push and X-copy resolve the saved variant and fall back to the exact master draft when absent; it lives in a new packages/core/src/studio/channel-variants.ts domain (platform profiles, weighted counting, validation, StorageDriver-backed store) wired through variant IPC into studio:push-drafts/-batch and copyCompliantTweet, and only changes which local text is sent — the human still presses Draft-First push, with no auto-publish or network calls.
