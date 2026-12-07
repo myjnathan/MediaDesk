@@ -19,6 +19,7 @@ import { runTitleScoreFlow } from "./smoke-title-score-flow.mjs";
 import { runThreadComposerFlow } from "./smoke-thread-composer-flow.mjs";
 import { runOutlineFlow } from "./smoke-outline-flow.mjs";
 import { runInteractiveFlow } from "./smoke-interactive-flow.mjs";
+import { runTemplatesFlow } from "./smoke-templates-flow.mjs";
 
 export async function runWorkshopFlows({ page, app, problems, exportDir }) {
   await runLayoutPresetsFlow({ page, app, problems });
@@ -39,5 +40,6 @@ export async function runWorkshopFlows({ page, app, problems, exportDir }) {
   const goals = await runGoalsFlow({ page, app, problems });
   const history = await runHistoryFlow({ page, app, problems });
   const interactive = await runInteractiveFlow({ page, app, problems });
+  await runTemplatesFlow({ page, app, problems });
   return { ...media, ...quote, ...code, ...thread, ...outline, ...cover, ...collage, ...mockup, ...newsletter, ...links, ...goals, ...history, ...interactive };
 }

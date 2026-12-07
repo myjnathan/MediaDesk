@@ -12,6 +12,7 @@ import { useMockupStore } from "../../stores/mockup-store.ts";
 import { useTitleScoreStore } from "../../stores/title-score-store.ts";
 import { useThreadStore } from "../../stores/thread-store.ts";
 import { useOutlineStore } from "../../stores/outline-store.ts";
+import { useTemplatesStore } from "../../stores/templates-store.ts";
 import { editorContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { StyleCheckPanel } from "./StyleCheckPanel.tsx";
@@ -23,6 +24,7 @@ import { TitleScorePanel } from "./TitleScorePanel.tsx";
 import { GoalPacePanel } from "./GoalPacePanel.tsx";
 import { VersionHistoryPanel } from "./VersionHistoryPanel.tsx";
 import { OutlinePanel } from "./OutlinePanel.tsx";
+import { TemplatePanel } from "./TemplatePanel.tsx";
 
 export function EditorPanel() {
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
@@ -50,8 +52,19 @@ export function EditorPanel() {
   const toggleHistory = useWorkshopStore((state) => state.toggleHistory);
   const outlineOpen = useOutlineStore((state) => state.open);
   const toggleOutline = useOutlineStore((state) => state.toggle);
+  const templateCaret = useTemplatesStore((state) => state.caretRequest);
+  const clearTemplateCaret = useTemplatesStore((state) => state.clearCaret);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!templateCaret) return;
+    const node = editorRef.current;
+    if (!node) return;
+    node.focus();
+    node.setSelectionRange(templateCaret.start, templateCaret.end);
+    clearTemplateCaret();
+  }, [templateCaret, editorContent, clearTemplateCaret]);
 
   useEffect(() => {
     if (useLinksStore.getState().open) void useLinksStore.getState().refresh();
@@ -272,6 +285,29 @@ export function EditorPanel() {
             存为回顾素材
           </button>
           <button
+            id="btn-save-template"
+            type="button"
+            className="btn small"
+            disabled={!selected}
+            onClick={() => void useTemplatesStore.getState().saveFromEditor()}
+          >
+            保存为模板
+          </button>
+          <button
+            id="btn-insert-template"
+            type="button"
+            className="btn small"
+            disabled={!selected}
+            onClick={() => {
+              const node = editorRef.current;
+              const start = node ? node.selectionStart : editorContent.length;
+              const end = node ? node.selectionEnd : editorContent.length;
+              useTemplatesStore.getState().openInsert(start, end);
+            }}
+          >
+            插入模板
+          </button>
+          <button
             id="btn-editor-save"
             type="button"
             className="btn small primary"
@@ -348,6 +384,7 @@ export function EditorPanel() {
       ) : null}
       {backlinksOpen ? <BacklinksPanel /> : null}
       <OutlinePanel onSelect={selectOutlineHeading} />
+      <TemplatePanel />
       <VersionHistoryPanel />
       <QuoteCardPanel />
       <CodeCardPanel />

@@ -1,5 +1,6 @@
 import { useWorkspaceStore } from "../../stores/workspace-store.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
+import { useTemplatesStore } from "../../stores/templates-store.ts";
 import { draftMeta, draftTitle, draftsOf } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
 
@@ -14,9 +15,19 @@ export function DraftPanel() {
     <div className="side-block">
       <div className="section-head">
         <h3>草稿</h3>
-        <button id="btn-new-draft" type="button" className="btn small" onClick={() => void createDraft()}>
-          新建草稿
-        </button>
+        <div className="button-row">
+          <button
+            id="btn-new-from-template"
+            type="button"
+            className="btn small"
+            onClick={() => void useTemplatesStore.getState().createDraftFromTemplate()}
+          >
+            从模板新建
+          </button>
+          <button id="btn-new-draft" type="button" className="btn small" onClick={() => void createDraft()}>
+            新建草稿
+          </button>
+        </div>
       </div>
       <ul id="draft-list" className="draft-list">
         {drafts.length === 0 ? (

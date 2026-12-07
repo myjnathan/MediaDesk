@@ -22,6 +22,7 @@ import {
 } from "../studio/draft-first.ts";
 import type { ChannelVariantStore } from "../studio/channel-variants.ts";
 import { countWords, type WritingGoalsStore } from "../goals/index.ts";
+import { TemplateStore } from "../templates/index.ts";
 import {
   rewriteDraftRecord,
   type DraftRewriteFn,
@@ -90,6 +91,7 @@ export class MediaDeskRuntime {
   readonly #draftTransport: DraftPushTransport | undefined;
   readonly #rewriteDraft: DraftRewriteFn | undefined;
   readonly variantStore: ChannelVariantStore | undefined;
+  readonly templatesStore: TemplateStore;
   readonly #writingGoals: WritingGoalsStore | undefined;
   readonly #writes = new Set<Promise<void>>();
 
@@ -103,6 +105,7 @@ export class MediaDeskRuntime {
     this.#draftTransport = options.draftTransport;
     this.#rewriteDraft = options.rewriteDraft;
     this.variantStore = options.variantStore;
+    this.templatesStore = new TemplateStore({ storage: this.#storage, now: this.#now });
     this.#writingGoals = options.writingGoals;
     this.subagents = new SubagentCoordinator({ now: this.#now });
   }
@@ -116,12 +119,7 @@ export class MediaDeskRuntime {
   }
 
   async generateBriefing(): Promise<BriefingRecord> {
-    if (!this.#generateBriefing) {
-      throw new MediaDeskRuntimeError(
-        "briefing_not_configured",
-        "no briefing generator is configured",
-      );
-    }
+    if (!this.#generateBriefing) throw new MediaDeskRuntimeError("briefing_not_configured", "no briefing generator is configured");
     const generated = await this.#generateBriefing();
     const record: BriefingRecord = { ...generated, id: `brief_${randomUUID()}` };
     await this.#append(BRIEFINGS_KEY, record);

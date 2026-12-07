@@ -64,6 +64,10 @@ export type IpcChannel =
   | "x:copy-compliant-tweet"
   | "x:open-composer"
   | "drafts:create"
+  | "templates:list"
+  | "templates:save"
+  | "templates:delete"
+  | "templates:resolve"
   | "llm:test-connection"
   | "schedule:list"
   | "schedule:create"
@@ -299,6 +303,10 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "x:copy-compliant-tweet",
   "x:open-composer",
   "drafts:create",
+  "templates:list",
+  "templates:save",
+  "templates:delete",
+  "templates:resolve",
   "llm:test-connection",
   "schedule:list",
   "schedule:create",

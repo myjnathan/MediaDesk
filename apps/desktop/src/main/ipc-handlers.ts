@@ -11,6 +11,7 @@ import { createLinksIpcHandlers } from "./studio-handlers-links.ts";
 import { createPlatformHandlers } from "./handlers-platforms.ts";
 import { createReviewHandlers } from "./handlers-review.ts";
 import { createScheduleHandlers } from "./handlers-schedule.ts";
+import { createTemplatesHandlers } from "./handlers-templates.ts";
 import { createWorkspaceHandlers } from "./handlers-workspace.ts";
 import { fail } from "./ipc-result.ts";
 import type {
@@ -56,6 +57,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     ...createMediaHandlers(deps),
     ...createGoalsHandlers(deps),
     ...createAnalyticsHandlers(deps),
+    ...createTemplatesHandlers(deps),
     ...createCompanionHandlers(deps),
 
     "studio:edit": studioHandlers?.["studio:edit"] ?? unavailable,
