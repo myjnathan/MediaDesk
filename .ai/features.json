@@ -840,6 +840,32 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (fresh post-edit log .verify-exp021.log; 8 gates; 736 tests pass = 729 baseline + 7 new; build clean; React Electron E2E green incl. home-feed planner 3-column grid + drag plannedAt swap + cover override persistence with no push IPC; 0 files > 400/500 LOC; contract 102 channels/57 codes)"
+    },
+    {
+      "id": "EXP-022",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add WeChat interactive SVG blocks: slide gallery, click-to-reveal, tap popup",
+      "description": "WeChat creators expect the \"SVG动效\" that 135编辑器 sells (\"滑动、弹窗、点击展开等炫酷交互效果\"), but MediaDesk's WeChat export (compileWechatHtml) emits only static inline styles, so articles feel flat next to competitors'. Add a local 互动组件 composer in the Workshop WeChat panel: creators assemble deterministic interactive blocks — a 2–9 image 滑动图集 (scroll-snap strip with captions and dots drawn from the EXP-006 素材库), a 点击展开 reveal (headline bar plus hidden body), and a 点击弹窗 note card — generated as script-free inline SVG/SMIL and scroll-snap HTML whose colors resolve only from StudioTheme tokens and whose text/attributes are escaped. Blocks are persisted per draft through StorageDriver and appended by compileWechatHtml (new packages/core/src/studio/wechat-interactive.ts behind a studio:wechat-interactive IPC), so copying/pasting into WeChat keeps working while Draft-First is preserved — no push, publish, network, or LLM call.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: buildInteractiveBlock for type 'slide-gallery' with 4 素材库 images returns deterministic HTML containing a horizontal scroll-snap container and exactly 4 <img> entries in the given order with escaped captions; identical input compiles byte-identically twice, image count outside 2–9 or padding/radius outside documented bounds is clamped (or rejected with INTERACTIVE_INVALID_BLOCK), and an unknown media asset id returns INTERACTIVE_ASSET_MISSING without writing state.",
+        "Unit: the 'click-reveal' and 'tap-popup' builders emit inline <svg xmlns=\"http://www.w3.org/2000/svg\"> markup driven by <animate>/<set> with begin=\"click\", containing no <script> tag, no on*= event attributes, and no javascript: URLs; every color declaration comes from resolveStudioTheme TokenMap values (a raw-hex/rgb scan must find none), and user-supplied title/body text is HTML-escaped so a <script> payload round-trips as text.",
+        "Unit/IPC: studio:wechat-interactive accepts {draftId, blocks[]}, validates types/shape, persists them via StorageDriver keyed by draft, and compileWechatHtml({markdown, presetId, interactive: savedBlocks}) appends the interactive sections after the body in order; the draft markdown is byte-identical before/after and the handler invokes no schedule, studio:push-drafts or publish path.",
+        "Playwright E2E: seed two 素材库 images, open Workshop -> WeChat -> 互动组件, add a 滑动图集 (2 slides) and a 点击展开 block; assert the preview shows a [data-interactive=slide-gallery] scroller with 2 slide elements, the reveal body starts hidden, clicking the reveal header sets aria-expanded=true and shows the body, switching panes and back keeps both blocks, and Copy WeChat source output contains 'begin=\"click\"' with zero '<script' occurrences while no studio:push-drafts IPC is sent."
+      ],
+      "category": "cn-creator",
+      "competitor_source": "135编辑器 (135editor)",
+      "source_url": "https://www.135editor.com/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/InteractiveBlocksPanel.tsx (new 互动组件 panel: block list, type picker, 素材库 image picker, live reveal/gallery preview)",
+        "apps/desktop/src/renderer-react/components/workshop/WechatLayoutSection.tsx + StudioPanel.tsx (mount the panel and feed copied HTML through the existing WeChat compile/copy path)",
+        "apps/desktop/src/renderer-react/stores/wechat-interactive-store.ts (block state, studio:wechat-interactive IPC, per-draft persistence)",
+        "apps/desktop/src/shared/ipc-channels.ts + ipc-studio-types.ts (studio:wechat-interactive channel, block payload schema and error codes)",
+        "apps/desktop/src/main/studio-handlers-export.ts (handler validation, StorageDriver persistence, compileWechatHtml wiring)",
+        "packages/core/src/studio/wechat-interactive.ts + wechat-theme.ts + index.ts (deterministic token-only SVG/SMIL gallery, click-reveal and popup builders, appended by compileWechatHtml)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
