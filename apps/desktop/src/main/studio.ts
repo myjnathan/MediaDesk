@@ -5,6 +5,7 @@ import { createCoverHandlers } from "./studio-handlers-cover.ts";
 import { createEditHandlers } from "./studio-handlers-edit.ts";
 import { createHistoryHandlers } from "./studio-handlers-history.ts";
 import { createExportHandlers } from "./studio-handlers-export.ts";
+import { createInteractiveHandlers } from "./studio-handlers-interactive.ts";
 import { createMockupHandlers } from "./studio-handlers-mockup.ts";
 import { createNewsletterHandlers } from "./studio-handlers-newsletter.ts";
 import { createOutlineHandlers } from "./studio-handlers-outline.ts";
@@ -74,5 +75,6 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     ...createTitleScoreHandlers(),
     ...createThreadHandlers(context),
     ...createOutlineHandlers(context),
+    ...createInteractiveHandlers(context),
   };
 }

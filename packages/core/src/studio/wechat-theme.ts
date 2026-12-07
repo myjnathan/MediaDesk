@@ -9,6 +9,10 @@ import {
 } from "./layout-presets.ts";
 import { escapeHtml, parseMarkdown, plainText, renderInlineHtml, type MarkdownBlock } from "./markdown.ts";
 import type { StudioTheme, TokenMap } from "./tokens.ts";
+import {
+  renderInteractiveBlocks,
+  type WechatInteractiveBlock,
+} from "./wechat-interactive.ts";
 
 export interface WechatRenderOptions {
   title?: string;
@@ -20,6 +24,7 @@ export interface WechatCompileOptions extends WechatRenderOptions {
   markdown: string;
   presetId?: LayoutPresetId;
   layout?: LayoutSettings;
+  interactive?: WechatInteractiveBlock[];
 }
 
 export interface WechatCompiledDocument {
@@ -206,6 +211,14 @@ export function compileWechatHtml(options: WechatCompileOptions): WechatCompiled
   for (const block of blocks) {
     if (block.type === "divider") dividerIndex += 1;
     parts.push(compileBlock(block, options.tokens, preset, layout, dividerIndex));
+  }
+  if (options.interactive !== undefined && options.interactive.length > 0) {
+    parts.push(
+      renderInteractiveBlocks(options.interactive, {
+        theme: options.theme,
+        tokens: options.tokens,
+      }),
+    );
   }
 
   const warnings: GuardrailFinding[] = scanMarkdownImages(options.markdown)

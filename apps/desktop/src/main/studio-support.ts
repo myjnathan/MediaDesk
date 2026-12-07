@@ -185,6 +185,8 @@ const STUDIO_ERROR_MESSAGES: Partial<Record<IpcErrorCode, string>> = {
   COVER_IMAGE_NOT_FOUND: "Cover base image was not found",
   COLLAGE_INVALID_OPTION: "Collage options are not valid",
   MOCKUP_INVALID_OPTION: "Mockup options are not valid",
+  INTERACTIVE_INVALID_BLOCK: "Interactive block is not valid",
+  INTERACTIVE_ASSET_MISSING: "Interactive block image asset is missing",
 };
 
 export class StudioRequestError extends Error {

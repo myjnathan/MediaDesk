@@ -865,7 +865,8 @@
         "packages/core/src/studio/wechat-interactive.ts + wechat-theme.ts + index.ts (deterministic token-only SVG/SMIL gallery, click-reveal and popup builders, appended by compileWechatHtml)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 742 tests pass; build clean; React Electron E2E green incl. 互动组件 2-slide scroll-snap gallery + click-to-reveal begin=click SMIL + per-draft persistence, no push IPC; 0 files > 400/500 LOC; contract 103 channels/59 codes) @ 2026-12-07"
     }
   ]
 }

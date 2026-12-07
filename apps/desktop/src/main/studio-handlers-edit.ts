@@ -15,6 +15,7 @@ import {
   diffParagraphs,
 } from "../../../../packages/core/src/studio/diff.ts";
 import { compileWechatHtml } from "../../../../packages/core/src/studio/wechat-theme.ts";
+import { resolveInteractiveBlocks } from "./studio-handlers-interactive.ts";
 import { runStyleCheck } from "../../../../packages/core/src/studio/style-check.ts";
 import {
   resolveDraftSource,
@@ -218,6 +219,11 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
     }
     const selection = readLayoutSelection(payload);
     if (!selection.ok) return fail(selection.code);
+    const interactive =
+      payload.interactive === undefined
+        ? { ok: true as const, blocks: [] }
+        : await resolveInteractiveBlocks(context, payload.interactive);
+    if (!interactive.ok) return fail(interactive.code, interactive.message);
     try {
       const theme = payload.theme;
       const tokens = loadThemeTokens(context.rendererDir, theme);
@@ -228,6 +234,7 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
         tokens,
         presetId: selection.presetId,
         layout: selection.layout,
+        interactive: interactive.blocks,
       });
       return ok({
         theme,

@@ -91,6 +91,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "studio:history-restore": studioHandlers?.["studio:history-restore"] ?? unavailable,
     "studio:thread-plan": studioHandlers?.["studio:thread-plan"] ?? unavailable,
     "studio:outline": studioHandlers?.["studio:outline"] ?? unavailable,
+    "studio:wechat-interactive": studioHandlers?.["studio:wechat-interactive"] ?? unavailable,
 
     "links:backlinks": linkHandlers?.["links:backlinks"] ?? unavailable,
     "links:unlinked": linkHandlers?.["links:unlinked"] ?? unavailable,

@@ -61,6 +61,8 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   COLLAGE_INVALID_OPTION: "Collage options are not valid",
   MOCKUP_INVALID_OPTION: "Mockup options are not valid",
   SINGLE_TOKEN_TOO_LONG: "A single token exceeds the thread budget",
+  INTERACTIVE_INVALID_BLOCK: "Interactive block is not valid",
+  INTERACTIVE_ASSET_MISSING: "Interactive block image asset is missing",
 };
 
 export class MissingCookieError extends Error {

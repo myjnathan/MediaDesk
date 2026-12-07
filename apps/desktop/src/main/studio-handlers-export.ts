@@ -12,6 +12,7 @@ import {
 } from "../../../../packages/core/src/studio/export.ts";
 import { createZipArchive } from "../../../../packages/core/src/studio/zip.ts";
 import { compileWechatHtml } from "../../../../packages/core/src/studio/wechat-theme.ts";
+import { resolveInteractiveBlocks } from "./studio-handlers-interactive.ts";
 import { resolveDraftSource } from "./studio-guardrail.ts";
 import {
   MAX_EXPORT_PAGES,
@@ -37,6 +38,11 @@ export function createExportHandlers(context: StudioInputContext): Record<string
     }
     const selection = readLayoutSelection(payload);
     if (!selection.ok) return fail(selection.code);
+    const interactive =
+      payload.interactive === undefined
+        ? { ok: true as const, blocks: [] }
+        : await resolveInteractiveBlocks(context, payload.interactive);
+    if (!interactive.ok) return fail(interactive.code, interactive.message);
     try {
       const source = await resolveDraftSource(context.runtime, payload);
       const theme = payload.theme;
@@ -48,6 +54,7 @@ export function createExportHandlers(context: StudioInputContext): Record<string
         tokens,
         presetId: selection.presetId,
         layout: selection.layout,
+        interactive: interactive.blocks,
       });
       if (!context.clipboard) return fail("CLIPBOARD_UNAVAILABLE");
       context.clipboard.write({ text: compiled.text, html: compiled.html });

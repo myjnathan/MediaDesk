@@ -60,6 +60,7 @@ export type IpcChannel =
   | "studio:history-restore"
   | "studio:thread-plan"
   | "studio:outline"
+  | "studio:wechat-interactive"
   | "x:copy-compliant-tweet"
   | "x:open-composer"
   | "drafts:create"
@@ -159,7 +160,9 @@ export type IpcErrorCode =
   | "COVER_IMAGE_NOT_FOUND"
   | "COLLAGE_INVALID_OPTION"
   | "MOCKUP_INVALID_OPTION"
-  | "SINGLE_TOKEN_TOO_LONG";
+  | "SINGLE_TOKEN_TOO_LONG"
+  | "INTERACTIVE_INVALID_BLOCK"
+  | "INTERACTIVE_ASSET_MISSING";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -219,6 +222,8 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "COLLAGE_INVALID_OPTION",
   "MOCKUP_INVALID_OPTION",
   "SINGLE_TOKEN_TOO_LONG",
+  "INTERACTIVE_INVALID_BLOCK",
+  "INTERACTIVE_ASSET_MISSING",
 ];
 
 export interface IpcError {
@@ -290,6 +295,7 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "studio:history-restore",
   "studio:thread-plan",
   "studio:outline",
+  "studio:wechat-interactive",
   "x:copy-compliant-tweet",
   "x:open-composer",
   "drafts:create",

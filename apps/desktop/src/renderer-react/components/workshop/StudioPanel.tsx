@@ -12,6 +12,7 @@ import { guardrailTone } from "../../domain/studio.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { ChannelVariantsSection } from "./ChannelVariantsSection.tsx";
 import { WechatLayoutSection } from "./WechatLayoutSection.tsx";
+import { InteractiveBlocksPanel } from "./InteractiveBlocksPanel.tsx";
 import { NewsletterPanel } from "./NewsletterPanel.tsx";
 import { useNewsletterStore } from "../../stores/newsletter-store.ts";
 
@@ -131,6 +132,8 @@ export function StudioPanel() {
       </div>
 
       <WechatLayoutSection />
+
+      <InteractiveBlocksPanel />
 
       <NewsletterPanel />
 

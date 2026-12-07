@@ -48,6 +48,7 @@ export * from "./ipc-studio-code-card-types.ts";
 export * from "./ipc-studio-thread-types.ts";
 export * from "./ipc-studio-outline-types.ts";
 export * from "./ipc-studio-mockup-types.ts";
+export * from "./ipc-studio-interactive-types.ts";
 
 export type StudioAction = "save" | "rewrite" | "undo" | "redo";
 
@@ -130,6 +131,7 @@ export interface StudioWechatRenderRequest {
   theme: StudioTheme;
   presetId?: LayoutPresetId;
   layout?: unknown;
+  interactive?: unknown;
 }
 
 export interface StudioWechatRenderResponse {
@@ -194,6 +196,7 @@ export interface StudioCopyWechatRequest {
   theme: StudioTheme;
   presetId?: LayoutPresetId;
   layout?: unknown;
+  interactive?: unknown;
 }
 
 export interface StudioCopyWechatResponse {

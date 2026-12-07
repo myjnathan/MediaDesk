@@ -101,7 +101,7 @@ import {
 } from "../apps/desktop/src/main/vault-bootstrap.ts";
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 102 documented channels", () => {
+test("IPC contract covers exactly the 103 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -164,6 +164,7 @@ test("IPC contract covers exactly the 102 documented channels", () => {
     "studio:history-restore",
     "studio:thread-plan",
     "studio:outline",
+    "studio:wechat-interactive",
     "x:copy-compliant-tweet",
     "x:open-composer",
     "drafts:create",
@@ -207,7 +208,7 @@ test("IPC contract covers exactly the 102 documented channels", () => {
     "analytics:apply-bucket",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 102);
+  assert.equal(IPC_CHANNELS.length, 103);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -215,7 +216,7 @@ test("IPC contract covers exactly the 102 documented channels", () => {
   }
 });
 
-test("IPC error codes cover exactly the 57 documented codes", () => {
+test("IPC error codes cover exactly the 59 documented codes", () => {
   const expected = [
     "UNKNOWN_CHANNEL",
     "INVALID_PAYLOAD",
@@ -274,8 +275,10 @@ test("IPC error codes cover exactly the 57 documented codes", () => {
     "COLLAGE_INVALID_OPTION",
     "MOCKUP_INVALID_OPTION",
     "SINGLE_TOKEN_TOO_LONG",
+    "INTERACTIVE_INVALID_BLOCK",
+    "INTERACTIVE_ASSET_MISSING",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 57);
+  assert.equal(IPC_ERROR_CODES.length, 59);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });
