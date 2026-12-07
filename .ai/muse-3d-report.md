@@ -12,3 +12,11 @@
 - Date: 2026-12-07T16:37:05+00:00
 - Duration: 779s
 - Reason: MUSE-003 has not flipped passes:true in .ai/features.json
+
+## MUSE-003 — Reactive Zustand muse-store and real workspace event bridge
+- Date: 2026-12-07T17:00:59+00:00
+- Milestone: 0.1.1xx-muse
+- Commit: `1354a33`
+- Duration: 1431s
+- Tests: 0
+- Summary: Wire a reactive Zustand muse-store.ts and workspace event bridge to real Pi Agent turns (agent:prompt, tool calls, streaming, abort), editor typing/writing, Studio card/ZIP exports, diff apply celebrations, account/MCP sync, alert errors, tactile poke/pet reactions, and inactivity sleep. Every event reduces through packages/core/src/muse-3d into the 9 figurine animation states without fake or hardcoded state.
