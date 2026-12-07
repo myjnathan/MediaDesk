@@ -8,11 +8,9 @@ import type { PlanTier } from "../billing/quota-ledger.ts";
 import { ApiKeyStore } from "../api-server/api-key-store.ts";
 import { LocalCredentialVault, VAULT_STORAGE_KEY } from "../vault/credential-vault.ts";
 import { SnapshotStore } from "../core/snapshot-store.ts";
-import {
-  BriefingEngine,
-  createOpenAiCompatibleClient,
-} from "../core/briefing-engine.ts";
+import { BriefingEngine } from "../core/briefing-engine.ts";
 import type { LlmClient } from "../core/briefing-engine.ts";
+import { createLlmWiring } from "./llm-wiring.ts";
 import { buildChatMessages, buildChatPrompt, type ChatHistoryTurn } from "../core/chat-prompt.ts";
 import {
   buildEditMessages,
@@ -128,7 +126,7 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
   const snapshotStore = new SnapshotStore({
     filePath: options.snapshotFilePath ?? path.join(process.cwd(), ".creatorhub", "snapshots.json"),
   });
-  const llmClient = options.llmClient ?? createOpenAiCompatibleClient();
+  const { llmClient, probeLlm } = createLlmWiring(options.llmClient);
   const briefingEngine = new BriefingEngine(llmClient, now);
   const ledger = new QuotaLedger(options.initialTier ?? "free", options.initialQuota ?? 3);
   const apiKeyStore = new ApiKeyStore();
@@ -161,6 +159,7 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     apiKeyStore,
     now,
     llmClient,
+    probeLlm,
     dataDir,
     mediaLibrary,
     writingGoals,

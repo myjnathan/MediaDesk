@@ -1,24 +1,25 @@
 import type { AccountMetricSnapshot, PlatformId } from "../adapters/platforms.ts";
 import { SUPPORTED_PLATFORMS } from "../adapters/platforms.ts";
 
-export interface BriefingByokConfig {
-  apiKey: string;
-  model: string;
-  baseUrl?: string;
-  temperature?: number;
-  maxTokens?: number;
-  timeoutMs?: number;
-}
+import {
+  BriefingConfigError,
+  BriefingUpstreamError,
+  MissingApiKeyError,
+  type BriefingByokConfig,
+  type BriefingUpstreamDetail,
+  type BriefingUpstreamReason,
+  type LlmChatMessage,
+  type LlmClient,
+} from "../../../../packages/core/src/agent/llm-contract.ts";
 
-export interface LlmChatMessage {
-  role: "system" | "user" | "assistant";
-  content: string;
-}
-
-export interface LlmClient {
-  complete(prompt: string, config: BriefingByokConfig): Promise<string>;
-  completeChat?(messages: LlmChatMessage[], config: BriefingByokConfig): Promise<string>;
-}
+export { BriefingConfigError, BriefingUpstreamError, MissingApiKeyError };
+export type {
+  BriefingByokConfig,
+  BriefingUpstreamDetail,
+  BriefingUpstreamReason,
+  LlmChatMessage,
+  LlmClient,
+};
 
 export type DailyBriefing = {
   status: "generated" | "no_data";
@@ -27,48 +28,6 @@ export type DailyBriefing = {
   summary: string;
   sourceCount: number;
 };
-
-export class MissingApiKeyError extends Error {
-  constructor() {
-    super("MissingApiKeyError: apiKey is required for BYOK briefings");
-    this.name = "MissingApiKeyError";
-  }
-}
-
-export class BriefingConfigError extends Error {
-  constructor(message = "model is required for BYOK briefings") {
-    super(`BriefingConfigError: ${message}`);
-    this.name = "BriefingConfigError";
-  }
-}
-
-export type BriefingUpstreamReason = "network" | "timeout" | "http" | "malformed" | "empty";
-
-export interface BriefingUpstreamDetail {
-  provider?: string;
-  providerMessage?: string;
-  providerCode?: string;
-}
-
-export class BriefingUpstreamError extends Error {
-  readonly status: number;
-  readonly reason: BriefingUpstreamReason;
-  readonly provider: string;
-  readonly providerMessage?: string;
-  readonly providerCode?: string;
-
-  constructor(reason: BriefingUpstreamReason, status = 0, detail: BriefingUpstreamDetail = {}) {
-    const suffix = status ? ` status=${status}` : "";
-    const provider = detail.provider ?? "LLM";
-    super(`BriefingUpstreamError: ${provider} ${reason}${suffix}`);
-    this.name = "BriefingUpstreamError";
-    this.status = status;
-    this.reason = reason;
-    this.provider = provider;
-    this.providerMessage = detail.providerMessage;
-    this.providerCode = detail.providerCode;
-  }
-}
 
 export function detectLlmProvider(
   baseUrl: string | undefined,

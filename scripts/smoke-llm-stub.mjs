@@ -23,6 +23,34 @@ export async function startLlmStub() {
       const key = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
       requests.push({ url: request.url, body });
       if (key === GOOD_KEY) {
+        if (body && body.stream === true) {
+          // pi-ai's OpenAI-completions transport streams via SSE; emit chunks the
+          // OpenAI SDK can accumulate back into the same REVISED_MARKDOWN body.
+          response.writeHead(200, {
+            "content-type": "text/event-stream",
+            "cache-control": "no-cache",
+            connection: "keep-alive",
+          });
+          const created = Math.floor(Date.now() / 1000);
+          const envelope = {
+            id: "chatcmpl-e2e",
+            object: "chat.completion.chunk",
+            created,
+            model: typeof body.model === "string" ? body.model : "e2e-model",
+          };
+          const chunk = (delta, finish = null) =>
+            `data: ${JSON.stringify({
+              ...envelope,
+              choices: [{ index: 0, delta, finish_reason: finish }],
+            })}\n\n`;
+          const midpoint = Math.max(1, Math.floor(REVISED_MARKDOWN.length / 2));
+          response.write(chunk({ role: "assistant", content: REVISED_MARKDOWN.slice(0, midpoint) }));
+          response.write(chunk({ content: REVISED_MARKDOWN.slice(midpoint) }));
+          response.write(chunk({}, "stop"));
+          response.write("data: [DONE]\n\n");
+          response.end();
+          return;
+        }
         response.writeHead(200, { "content-type": "application/json" });
         response.end(
           JSON.stringify({ choices: [{ message: { content: REVISED_MARKDOWN } }] }),

@@ -984,8 +984,8 @@
         "Unit: PiLlmClient satisfies LlmClient (complete + completeChat) via injected pi-ai runner and maps HTTP 401/429/5xx, timeout, and empty responses to BriefingUpstreamError cleanly.",
         "Build & E2E: electron-vite + esbuild bundle @mariozechner/pi-ai cleanly and ./scripts/verify.sh exits 0 with all existing Playwright E2E flows passing."
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (fresh post-edit log; 8 gates; 791 tests pass = 781 baseline + 10 new pi-llm tests; build clean; React Electron E2E green incl. live OpenAI-compatible chat rewrite through Pi transport; 0 files > 400/500 LOC; contract 114 channels/64 codes) @ 2026-12-07"
     },
     {
       "id": "PI-002",
