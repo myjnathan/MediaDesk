@@ -1048,8 +1048,8 @@
         "gaze tracking, 360 degree drag-orbit, spring return, blinking eyes, chest core, and pedestal ring animate; Canvas2D fallback renders when WebGL is unavailable",
         "design-tokens.css retains zero banned orange colors and renderer files contain no raw hex/rgb"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (fresh post-edit log .verify-muse002-final.log; 8 gates; 847 tests pass = 837 baseline + 10 muse-scene; build clean; React Electron E2E green incl. Muse 3D scene: webgl backend, non-blank 5.9% figurine pixels, pointer gaze tracking, 360° drag-orbit 2.20→0.01 spring return, animated chest core + pedestal ring; Canvas2D fallback unit-verified; design-tokens.css --muse-* aliases with zero banned orange; renderer muse sources contain zero raw hex/rgb; 0 files > 400/500 LOC; smoke-react-e2e.mjs stays 400) @ 2026-12-08"
     },
     {
       "id": "MUSE-003",

@@ -16,6 +16,7 @@ import { subagentLabel } from "../domain/chat.ts";
 import { StatusLine } from "../components/StatusLine.tsx";
 import { WritingGoalsPanel } from "../components/today/WritingGoalsPanel.tsx";
 import { WeeklyTakeawaysPanel } from "../components/today/WeeklyTakeawaysPanel.tsx";
+import { MuseScene } from "../muse/MuseScene.tsx";
 
 const MAX_STYLE_LENGTH = 20000;
 
@@ -49,6 +50,10 @@ export function TodayPane() {
 
   return (
     <div className="pane-grid today-pane">
+      <section className="pane-section muse-hero" aria-label="Muse 3D 伙伴">
+        <MuseScene />
+      </section>
+
       <WritingGoalsPanel />
 
       <WeeklyTakeawaysPanel />

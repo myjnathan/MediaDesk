@@ -64,6 +64,22 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI",
     "Microsoft YaHei", "Helvetica Neue", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+
+  /* Muse 3D companion — every alias derives from a core token; never orange. */
+  --muse-porcelain: var(--graphite-50);
+  --muse-porcelain-shade: var(--surface-card);
+  --muse-blush: var(--status-danger);
+  --muse-glass-cyan: var(--brand-blue);
+  --muse-glass-rim: var(--brand-blue-strong);
+  --muse-graphite: var(--graphite-900);
+  --muse-graphite-edge: var(--graphite-700);
+  --muse-graphite-highlight: var(--graphite-300);
+  --muse-mint: var(--status-green);
+  --muse-rose: var(--status-danger);
+  --muse-pedestal: var(--surface-subtle);
+  --muse-core: var(--brand-blue);
+  --muse-core-strong: var(--brand-blue-strong);
+  --muse-text: var(--graphite-900);
 }
 
 /* Studio themes are the single color source for card and WeChat rendering. */

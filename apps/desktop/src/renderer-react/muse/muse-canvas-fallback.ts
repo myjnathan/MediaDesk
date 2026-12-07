@@ -1,0 +1,131 @@
+/**
+ * Canvas2D fallback for machines without WebGL. It paints the same porcelain
+ * silhouette, glowing blue core, mood-tinted pedestal ring and blinking eyes,
+ * using only resolved Muse palette colours.
+ */
+import type { MusePoseFrame } from "../../../../../packages/core/src/muse-3d/types.ts";
+import { moodAccentColor } from "./muse-accent.ts";
+import type { MusePalette } from "./muse-tokens.ts";
+
+const PARTICLE_COUNT = 8;
+
+function clamp(value: number, min: number, max: number): number {
+  return value < min ? min : value > max ? max : value;
+}
+
+function ellipse(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+): void {
+  ctx.beginPath();
+  if (typeof ctx.ellipse === "function") ctx.ellipse(x, y, Math.abs(rx), Math.abs(ry), 0, 0, Math.PI * 2);
+  else ctx.arc(x, y, Math.max(Math.abs(rx), Math.abs(ry)), 0, Math.PI * 2);
+}
+
+/** Paint one deterministic frame of the figurine onto a 2D canvas context. */
+export function drawMuseFallback(
+  ctx: CanvasRenderingContext2D,
+  palette: MusePalette,
+  frame: MusePoseFrame,
+): void {
+  const width = ctx.canvas.width;
+  const height = ctx.canvas.height;
+  const unit = Math.min(width, height) / 2.2;
+  const cx = width / 2 + frame.gaze.x * unit * 0.12;
+  const cy = height * 0.55;
+  const accent = moodAccentColor(frame.state, palette);
+
+  ctx.clearRect(0, 0, width, height);
+  ctx.save();
+  ctx.lineCap = "round";
+
+  const ringScale = frame.pedestal.ringScale;
+  ctx.strokeStyle = accent;
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = unit * 0.28 * frame.pedestal.ringGlow;
+  ctx.lineWidth = unit * 0.045;
+  ellipse(ctx, cx, cy + unit * 0.92, unit * 0.78 * ringScale, unit * 0.2 * ringScale);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  const bob = cy - frame.body.bob * unit * 0.3;
+  const tilt = frame.body.tilt * 0.18;
+  ctx.save();
+  ctx.translate(cx, bob);
+  ctx.rotate(tilt);
+
+  ctx.lineWidth = unit * 0.16;
+  ctx.strokeStyle = palette.porcelain;
+  const armSwing = frame.arms.leftPitch * 0.7;
+  ctx.beginPath();
+  ctx.moveTo(-unit * 0.42, -unit * 0.05);
+  ctx.lineTo(-unit * 0.52 - armSwing * unit * 0.2, unit * 0.5 - armSwing * unit * 0.6);
+  ctx.moveTo(unit * 0.42, -unit * 0.05);
+  ctx.lineTo(unit * 0.52 + frame.arms.rightPitch * unit * 0.14, unit * 0.5 - frame.arms.rightPitch * unit * 0.6);
+  ctx.stroke();
+
+  ctx.fillStyle = palette.porcelain;
+  ellipse(ctx, 0, unit * 0.18, unit * 0.44, unit * 0.58);
+  ctx.fill();
+
+  ctx.save();
+  ctx.rotate(frame.head.roll * 0.35);
+  ctx.translate(frame.head.yaw * unit * 0.12, -unit * 0.5 + frame.head.pitch * unit * 0.16);
+
+  ctx.fillStyle = palette.porcelain;
+  ellipse(ctx, -unit * 0.42, unit * 0.02, unit * 0.14, unit * 0.2);
+  ctx.fill();
+  ellipse(ctx, unit * 0.42, unit * 0.02, unit * 0.14, unit * 0.2);
+  ctx.fill();
+
+  ellipse(ctx, 0, 0, unit * 0.36, unit * 0.34);
+  ctx.fill();
+
+  ctx.fillStyle = palette.blush;
+  ctx.globalAlpha = 0.55;
+  ellipse(ctx, -unit * 0.22, unit * 0.12, unit * 0.09, unit * 0.06);
+  ctx.fill();
+  ellipse(ctx, unit * 0.22, unit * 0.12, unit * 0.09, unit * 0.06);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  const openness = clamp(frame.eyes.openness, 0.06, 1.15);
+  ctx.fillStyle = accent;
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = unit * 0.18;
+  ellipse(ctx, -unit * 0.13, unit * 0.02, unit * 0.065, unit * 0.065 * openness);
+  ctx.fill();
+  ellipse(ctx, unit * 0.13, unit * 0.02, unit * 0.065, unit * 0.065 * openness);
+  ctx.fill();
+  ctx.restore();
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = accent;
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = unit * 0.4 * frame.chestCore.glow;
+  ellipse(ctx, 0, unit * 0.38, unit * 0.12 * (0.8 + frame.chestCore.pulse * 0.4), unit * 0.12);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = accent;
+  ctx.globalAlpha = clamp(frame.particles.opacity, 0, 1);
+  for (let index = 0; index < PARTICLE_COUNT; index += 1) {
+    const angle = (index / PARTICLE_COUNT) * Math.PI * 2 + frame.particles.phase * Math.PI * 2;
+    const radius = unit * (0.92 + 0.18 * Math.sin(index * 1.7));
+    ellipse(
+      ctx,
+      Math.cos(angle) * radius,
+      unit * 0.2 + Math.sin(angle) * radius * 0.5,
+      unit * 0.03,
+      unit * 0.03,
+    );
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+  ctx.restore();
+}

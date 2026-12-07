@@ -1,0 +1,174 @@
+import { useEffect, useRef } from "react";
+import {
+  solveMusePose,
+  stepOrbitAngle,
+} from "../../../../../packages/core/src/muse-3d/kinematics.ts";
+import type {
+  MuseCursor,
+  MuseDragState,
+  MuseMaterialFinish,
+  MuseMoodState,
+  MuseSpringState,
+} from "../../../../../packages/core/src/muse-3d/types.ts";
+import { createMuseRenderer, type MuseRenderer } from "./muse-renderer.ts";
+import { readDocumentMusePalette } from "./muse-tokens.ts";
+
+export interface MuseSceneProps {
+  finish?: MuseMaterialFinish;
+  mood?: MuseMoodState;
+  reducedMotion?: boolean;
+  orbitLocked?: boolean;
+  className?: string;
+}
+
+const TAU = Math.PI * 2;
+
+export function MuseScene({
+  finish = "porcelain",
+  mood = "idle",
+  reducedMotion,
+  orbitLocked = false,
+  className,
+}: MuseSceneProps) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const moodRef = useRef<MuseMoodState>(mood);
+  const lockRef = useRef<boolean>(orbitLocked);
+  const reducedRef = useRef<boolean>(false);
+  const cursorRef = useRef<MuseCursor>({ x: 0, y: 0 });
+  const dragRef = useRef<MuseDragState>({ active: false, deltaX: 0, velocity: 0 });
+  const orbitRef = useRef<MuseSpringState>({ position: 0, velocity: 0 });
+
+  moodRef.current = mood;
+  lockRef.current = orbitLocked;
+
+  useEffect(() => {
+    if (reducedMotion !== undefined) {
+      reducedRef.current = reducedMotion;
+      return;
+    }
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    reducedRef.current = query.matches;
+    const onChange = (event: MediaQueryListEvent) => {
+      reducedRef.current = event.matches;
+    };
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    const canvas = canvasRef.current;
+    if (!host || !canvas) return;
+
+    const palette = readDocumentMusePalette(canvas.ownerDocument);
+    const renderer: MuseRenderer = createMuseRenderer(canvas, palette, finish);
+    canvas.dataset.museBackend = renderer.backend;
+    host.dataset.museFinish = finish;
+
+    let width = 1;
+    let height = 1;
+    const resize = () => {
+      const rect = host.getBoundingClientRect();
+      width = Math.max(1, rect.width);
+      height = Math.max(1, rect.height);
+      renderer.resize(width, height, window.devicePixelRatio || 1);
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(host);
+    resize();
+
+    const toCursor = (event: PointerEvent): MuseCursor => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return { x: 0, y: 0 };
+      return {
+        x: Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1)),
+        y: Math.max(-1, Math.min(1, 1 - ((event.clientY - rect.top) / rect.height) * 2)),
+      };
+    };
+
+    let lastPointerX = 0;
+    const onPointerMove = (event: PointerEvent) => {
+      cursorRef.current = toCursor(event);
+      if (!dragRef.current.active) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0) return;
+      dragRef.current.deltaX += ((event.clientX - lastPointerX) / rect.width) * TAU;
+      lastPointerX = event.clientX;
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      dragRef.current.active = true;
+      lastPointerX = event.clientX;
+      canvas.setPointerCapture?.(event.pointerId);
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      dragRef.current.active = false;
+      canvas.releasePointerCapture?.(event.pointerId);
+    };
+    const onPointerLeave = () => {
+      cursorRef.current = { x: 0, y: 0 };
+    };
+
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointerleave", onPointerLeave);
+
+    let elapsedMs = 0;
+    let last = performance.now();
+    let raf = 0;
+    const loop = (now: number) => {
+      const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+      last = now;
+      elapsedMs += dt * 1000;
+
+      const drag = dragRef.current;
+      orbitRef.current = stepOrbitAngle(orbitRef.current, drag.deltaX, drag.active, {
+        locked: lockRef.current,
+        reducedMotion: reducedRef.current,
+        dtSeconds: dt,
+      });
+      drag.deltaX = 0;
+
+      const frame = solveMusePose({
+        state: moodRef.current,
+        elapsedMs,
+        cursor: cursorRef.current,
+        drag: { active: drag.active, deltaX: 0, velocity: orbitRef.current.velocity },
+        reducedMotion: reducedRef.current,
+        orbitAngle: orbitRef.current.position,
+      });
+      renderer.draw(frame);
+
+      host.dataset.museMood = frame.state;
+      host.dataset.museGazeX = frame.gaze.x.toFixed(2);
+      host.dataset.museOrbit = frame.orbitAngle.toFixed(3);
+      host.dataset.museCore = frame.chestCore.glow.toFixed(2);
+      host.dataset.museRing = frame.pedestal.ringScale.toFixed(2);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("pointerleave", onPointerLeave);
+      renderer.dispose();
+    };
+  }, [finish]);
+
+  return (
+    <div ref={hostRef} className={`muse-stage${className ? ` ${className}` : ""}`} data-muse-stage>
+      <canvas
+        ref={canvasRef}
+        className="muse-canvas"
+        role="img"
+        aria-label="Muse 3D 伙伴"
+        data-muse-canvas
+      />
+    </div>
+  );
+}
