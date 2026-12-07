@@ -1,4 +1,4 @@
-import type { IpcChannel, IpcErrorCode } from "../shared/ipc-contract.ts";
+import type { IpcChannel, IpcErrorCode, IpcEventChannel } from "../shared/ipc-contract.ts";
 import { ERROR_TEXT, FALLBACK_TEXT } from "./domain/labels.ts";
 
 export interface IpcFailure {
@@ -33,8 +33,7 @@ export function errorText(error: unknown): string {
   return FALLBACK_TEXT;
 }
 
-export async function call<T>(channel: IpcChannel, payload?: unknown): Promise<T> {
-  const bridge = typeof window !== "undefined" ? window.creatorhub : undefined;
+export async function call<T>(channel: IpcChannel, payload?: unknown): Promise<T> {  const bridge = typeof window !== "undefined" ? window.creatorhub : undefined;
   if (!bridge) throw new IpcCallError("UNKNOWN_CHANNEL", FALLBACK_TEXT);
   const result = await bridge.invoke(channel, payload);
   if (!result || typeof result !== "object" || (result as IpcFailure).ok !== true) {
@@ -46,4 +45,10 @@ export async function call<T>(channel: IpcChannel, payload?: unknown): Promise<T
     );
   }
   return (result as { data: T }).data;
+}
+
+export function subscribe<T>(channel: IpcEventChannel, listener: (payload: T) => void): () => void {
+  const bridge = typeof window !== "undefined" ? window.creatorhub : undefined;
+  if (!bridge || typeof bridge.on !== "function") return () => undefined;
+  return bridge.on(channel, (payload) => listener(payload as T));
 }

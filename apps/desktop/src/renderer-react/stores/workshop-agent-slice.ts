@@ -8,6 +8,7 @@ import type { StudioDiffProposal } from "../../shared/ipc-studio-types.ts";
 import { call, errorText } from "../ipc.ts";
 import type { ChatMessage } from "../domain/chat.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
+import { useMuseStore } from "./muse-store.ts";
 
 export interface AgentChatState {
   chatBusy: boolean;
@@ -45,14 +46,18 @@ export function createAgentActions<S extends AgentHostState>(
       const trimmed = text.trim();
       if (trimmed.length === 0 || get().chatBusy) return;
       const workspace = useWorkspaceStore.getState();
+      const muse = useMuseStore.getState();
       const epoch = chatEpoch;
       set({ chatBusy: true });
+      muse.dispatch({ type: "agent-prompt" });
       try {
         const response = await call<AgentPromptResponse>("agent:prompt", {
           sessionId: PI_AGENT_UI_SESSION_ID,
           message: trimmed,
         });
         if (epoch !== chatEpoch) return;
+        if (response.stopReason === "aborted") muse.dispatch({ type: "agent-abort" });
+        else muse.dispatch({ type: "agent-complete" });
         const reply = response.reply.trim();
         const message: ChatMessage = {
           role: "assistant",
@@ -74,6 +79,7 @@ export function createAgentActions<S extends AgentHostState>(
       } catch (error) {
         if (epoch === chatEpoch) {
           workspace.appendChat({ role: "assistant", text: errorText(error), tone: "error" });
+          muse.dispatch({ type: "alert", reason: errorText(error) });
         }
       } finally {
         if (epoch === chatEpoch) set({ chatBusy: false });

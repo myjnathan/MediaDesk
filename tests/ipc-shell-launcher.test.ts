@@ -271,10 +271,18 @@ test("renderCardPagesToPng captures every page in order", async () => {
 
 test("preload bridge forwards allowlisted channels and rejects unknown ones", async () => {
   const calls: Array<[string, unknown]> = [];
+  const listeners: Array<[string, (event: unknown, payload: unknown) => void]> = [];
   const fakeIpc = {
     invoke: async (channel: string, payload?: unknown) => {
       calls.push([channel, payload]);
       return `forwarded:${channel}`;
+    },
+    on: (channel: string, listener: (event: unknown, payload: unknown) => void) => {
+      listeners.push([channel, listener]);
+    },
+    removeListener: (channel: string, listener: (event: unknown, payload: unknown) => void) => {
+      const index = listeners.findIndex(([name, fn]) => name === channel && fn === listener);
+      if (index >= 0) listeners.splice(index, 1);
     },
   };
   const bridge = createPreloadApi(fakeIpc);
@@ -293,7 +301,20 @@ test("preload bridge forwards allowlisted channels and rejects unknown ones", as
   assert.equal(calls.length, 1);
 
   assert.equal(Object.isFrozen(bridge), true);
-  assert.deepEqual(Object.keys(bridge), ["invoke"]);
+  assert.deepEqual(Object.keys(bridge), ["invoke", "on"]);
+
+  const received: unknown[] = [];
+  const off = bridge.on("agent:progress", (payload) => received.push(payload));
+  assert.equal(listeners.length, 1);
+  assert.equal(listeners[0]![0], "agent:progress");
+  listeners[0]![1]({}, { sessionId: "s", kind: "stream" });
+  assert.deepEqual(received, [{ sessionId: "s", kind: "stream" }]);
+  off();
+  assert.equal(listeners.length, 0);
+
+  bridge.on("evil:event", () => undefined);
+  assert.equal(listeners.length, 0, "unknown event channels must not be forwarded");
+
   assert.equal("ipcRenderer" in bridge, false);
   assert.equal("require" in bridge, false);
   assert.equal("process" in bridge, false);

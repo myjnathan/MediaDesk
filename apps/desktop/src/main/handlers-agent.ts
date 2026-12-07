@@ -169,10 +169,24 @@ export function createAgentHandlers(deps: DesktopIpcDependencies): Partial<IpcHa
       const controller = new AbortController();
       inFlight.set(sessionId, controller);
       const events: PiAgentProgressEvent[] = [];
+      let streamSignalled = false;
       try {
         const result = await runtime.prompt(sessionId, message, {
           signal: controller.signal,
-          onProgress: (event) => events.push(event),
+          onProgress: (event) => {
+            events.push(event);
+            if (event.type === "turn_start") streamSignalled = false;
+            if (event.type === "text_delta" && !streamSignalled) {
+              streamSignalled = true;
+              deps.emitAgentProgress?.({ sessionId, kind: "stream" });
+            } else if (event.type === "tool_start") {
+              deps.emitAgentProgress?.({
+                sessionId,
+                kind: "tool",
+                toolName: event.toolName,
+              });
+            }
+          },
         });
         const response: AgentPromptResponse = {
           sessionId: result.sessionId,

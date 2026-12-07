@@ -12,6 +12,7 @@ import {
   type Poller,
 } from "../domain/chat.ts";
 import { INTERRUPTED_TEXT } from "../domain/labels.ts";
+import { useMuseStore } from "./muse-store.ts";
 
 export interface StatusEntry {
   text: string;
@@ -54,6 +55,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   setStatus(key, text, tone = "") {
     set((state) => ({ statuses: { ...state.statuses, [key]: { text, tone } } }));
+    if (tone === "error") {
+      useMuseStore.getState().dispatch({ type: "alert", reason: text });
+    }
   },
 
   setConnection(interrupted) {

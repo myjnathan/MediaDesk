@@ -30,6 +30,7 @@ import {
 } from "./workshop-agent-slice.ts";
 import { useGoalsStore } from "./goals-store.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
+import { useMuseStore } from "./muse-store.ts";
 
 interface WorkshopState extends HistoryState, HistoryActions, AgentChatState, AgentChatActions {
   selectedDraftId: string | null;
@@ -154,6 +155,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
     );
     set({ editorContent: next.editorContent, editorTitle: next.editorTitle, editorDirty: next.editorDirty });
     setStatus("editor-status", "未保存", "warn");
+    useMuseStore.getState().dispatch({ type: "editor-typing" });
   },
 
   closeEditor() {
@@ -334,6 +336,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       set({ pendingDiff: null, acceptedHunks: {} });
       const reply = result.reply ?? "已应用段落修改。";
       setStatus("editor-status", reply, "ok");
+      useMuseStore.getState().dispatch({ type: "diff-applied" });
       useWorkspaceStore.getState().appendChat({ role: "assistant", text: reply });
       await useWorkspaceStore.getState().refreshSnapshot();
     } catch (error) {

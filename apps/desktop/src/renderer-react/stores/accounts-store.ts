@@ -18,6 +18,7 @@ import { call, errorText } from "../ipc.ts";
 import { INTERRUPTED_TEXT, llmPreset } from "../domain/labels.ts";
 import { createPoller, type Poller } from "../domain/chat.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
+import { useMuseStore } from "./muse-store.ts";
 
 export interface AccountSessionView extends SessionStatusView {
   displayName: string;
@@ -163,10 +164,13 @@ export const useAccountsStore = create<AccountsState>((set, get) => ({
 
   async syncAll() {
     setStatus("status-line", "正在同步全部平台…");
+    const muse = useMuseStore.getState();
+    muse.dispatch({ type: "sync-start" });
     try {
       const data = await call<PlatformsSyncResponse>("platforms:sync", {});
       const count = data && Array.isArray(data.snapshots) ? data.snapshots.length : 0;
       setStatus("status-line", `已同步 ${count} 个平台，剩余额度 ${data.remainingQuota}。`, "ok");
+      muse.dispatch({ type: "sync-complete" });
       await Promise.all([get().loadBilling(), useWorkspaceStore.getState().refreshSnapshot()]);
     } catch (error) {
       setStatus("status-line", errorText(error), "error");

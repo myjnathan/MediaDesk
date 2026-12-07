@@ -32,6 +32,7 @@ import {
 } from "../domain/studio.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
 import { useWorkshopStore } from "./workshop-store.ts";
+import { useMuseStore } from "./muse-store.ts";
 import { useWechatInteractiveStore } from "./wechat-interactive-store.ts";
 import { platformLabel } from "../domain/labels.ts";
 
@@ -274,6 +275,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       const status = exportStatus(result);
       set({ exportPath: status.path });
       setStatus("export-status", status.text, status.tone);
+      useMuseStore.getState().dispatch({
+        type: "editor-export",
+        kind: format === "zip" ? "zip" : "card",
+      });
     } catch (error) {
       setStatus("export-status", errorText(error), "error");
     }

@@ -25,6 +25,7 @@ import type { CompanionService } from "./companion-service.ts";
 import type { CardCaptureFn } from "./studio-support.ts";
 import type { ScheduleServices } from "./schedule.ts";
 import type { IpcChannel, IpcResult } from "../shared/ipc-contract.ts";
+import type { AgentProgressEvent } from "../shared/ipc-contract.ts";
 
 export interface DesktopIpcDependencies {
   vault: LocalCredentialVault;
@@ -71,6 +72,7 @@ export interface DesktopIpcDependencies {
   writingGoals?: WritingGoalsStore;
   analyticsStore?: AnalyticsStore;
   companion?: CompanionService;
+  emitAgentProgress?: (event: AgentProgressEvent) => void;
 }
 
 export interface DesktopServices extends DesktopIpcDependencies {

@@ -15,7 +15,7 @@ import type { DesktopIpcDependencies, DesktopServices } from "./ipc-types.ts";
 import { resolveVaultPassphraseAsync, type SafeStorageLike } from "./vault-bootstrap.ts";
 import { resolveDataDir } from "../../../../packages/core/src/storage/storage-driver.ts";
 import type { ScheduleNotification } from "../../../../packages/core/src/schedule/scheduler.ts";
-import { IPC_CHANNELS } from "../shared/ipc-contract.ts";
+import { IPC_CHANNELS, AGENT_PROGRESS_CHANNEL } from "../shared/ipc-contract.ts";
 
 export const SECURE_WEB_PREFERENCES = Object.freeze({
   contextIsolation: true as const,
@@ -70,7 +70,11 @@ interface ElectronModuleLike {
     on(event: string, listener: () => void | Promise<void>): void;
   };
   BrowserWindow: new (options: Record<string, unknown>) => {
-    loadFile(filePath: string): Promise<void>;
+    loadFile(filePath: string, options?: { query?: Record<string, string> }): Promise<void>;
+    webContents?: {
+      send(channel: string, payload?: unknown): void;
+      isDestroyed?(): boolean;
+    };
   };
   ipcMain: {
     handle(
@@ -221,6 +225,14 @@ export async function launchDesktopApp(
     webPreferences: secureWebPreferences(preloadPath),
   });
 
+  const contents = window.webContents;
+  if (contents && typeof contents.send === "function") {
+    deps.emitAgentProgress = (event) => {
+      if (contents.isDestroyed?.() === true) return;
+      contents.send(AGENT_PROGRESS_CHANNEL, event);
+    };
+  }
+
   for (const channel of IPC_CHANNELS) {
     electron.ipcMain.handle(channel, async (_event: unknown, payload: unknown) => {
       if (e2eMode) ipcCalls.push(channel);
@@ -238,7 +250,12 @@ export async function launchDesktopApp(
     });
   }
 
-  await window.loadFile(rendererPath);
+  const museInactivityMs = process.env.MEDIADESK_MUSE_INACTIVITY_MS;
+  const query =
+    museInactivityMs && /^\d+$/.test(museInactivityMs)
+      ? { "muse-inactivity-ms": museInactivityMs }
+      : undefined;
+  await window.loadFile(rendererPath, query ? { query } : undefined);
 
   electron.app.on("window-all-closed", () => {
     (deps as DesktopServices).schedule?.dispose();

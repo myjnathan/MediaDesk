@@ -14,6 +14,7 @@ import { useWorkspaceStore } from "./stores/workspace-store.ts";
 import { useAccountsStore } from "./stores/accounts-store.ts";
 import { useScheduleStore } from "./stores/schedule-store.ts";
 import { useReviewStore } from "./stores/review-store.ts";
+import { startMuseBridge } from "./stores/muse-bridge.ts";
 
 function Pane({ id }: { id: TabId }) {
   if (id === "today") return <TodayPane />;
@@ -28,6 +29,7 @@ export function App() {
   useTabShortcuts(setActiveTab);
 
   useEffect(() => {
+    const stopMuse = startMuseBridge();
     const workspace = useWorkspaceStore.getState();
     void workspace.loadSnapshot();
     workspace.startPolling();
@@ -43,6 +45,7 @@ export function App() {
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => {
+      stopMuse();
       window.removeEventListener("beforeunload", onBeforeUnload);
       useWorkspaceStore.getState().stopPolling();
       useAccountsStore.getState().stopSessionPolling();

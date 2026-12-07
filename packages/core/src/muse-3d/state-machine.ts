@@ -153,8 +153,18 @@ function isActiveWork(mood: MuseMoodState): boolean {
   return mood === "thinking" || mood === "writing" || mood === "syncing";
 }
 
-function restingMood(snapshot: MuseStateSnapshot, now: number): MuseMoodState {
-  if (now - snapshot.lastEventAt >= MUSE_INACTIVITY_TIMEOUT_MS) return "sleeping";
+function effectiveInactivity(inactivityMs: number): number {
+  return Number.isFinite(inactivityMs) && inactivityMs > 0
+    ? inactivityMs
+    : MUSE_INACTIVITY_TIMEOUT_MS;
+}
+
+function restingMood(
+  snapshot: MuseStateSnapshot,
+  now: number,
+  inactivityMs: number,
+): MuseMoodState {
+  if (now - snapshot.lastEventAt >= effectiveInactivity(inactivityMs)) return "sleeping";
   // An alert interrupted active work: hand the mood back once the alert clears.
   if (snapshot.mood === "alert" && isActiveWork(snapshot.previousMood)) {
     return snapshot.previousMood;
@@ -174,10 +184,14 @@ export function createInitialMuseState(now = 0): MuseStateSnapshot {
   };
 }
 
-export function stepMuseTimers(snapshot: MuseStateSnapshot, now: number): MuseStateSnapshot {
+export function stepMuseTimers(
+  snapshot: MuseStateSnapshot,
+  now: number,
+  inactivityMs: number = MUSE_INACTIVITY_TIMEOUT_MS,
+): MuseStateSnapshot {
   if (snapshot.transientUntil > 0 && now >= snapshot.transientUntil) {
     return {
-      mood: restingMood(snapshot, now),
+      mood: restingMood(snapshot, now, inactivityMs),
       previousMood: snapshot.mood,
       enteredAt: now,
       lastEventAt: snapshot.lastEventAt,
@@ -190,7 +204,7 @@ export function stepMuseTimers(snapshot: MuseStateSnapshot, now: number): MuseSt
   if (
     passive &&
     snapshot.transientUntil === 0 &&
-    now - snapshot.lastEventAt >= MUSE_INACTIVITY_TIMEOUT_MS
+    now - snapshot.lastEventAt >= effectiveInactivity(inactivityMs)
   ) {
     return {
       ...snapshot,
@@ -208,8 +222,9 @@ export function reduceMuseState(
   snapshot: MuseStateSnapshot,
   event: MuseInteractionEvent,
   now: number,
+  inactivityMs: number = MUSE_INACTIVITY_TIMEOUT_MS,
 ): MuseStateSnapshot {
-  const settled = stepMuseTimers(snapshot, now);
+  const settled = stepMuseTimers(snapshot, now, inactivityMs);
   const wanted = eventOutcome(event);
   const interactionCount = settled.interactionCount + 1;
   const wins =

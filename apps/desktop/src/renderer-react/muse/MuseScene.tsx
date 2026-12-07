@@ -19,9 +19,14 @@ export interface MuseSceneProps {
   reducedMotion?: boolean;
   orbitLocked?: boolean;
   className?: string;
+  onPoke?: () => void;
+  onPet?: () => void;
 }
 
 const TAU = Math.PI * 2;
+const TAP_MOVE_PX = 6;
+const TAP_MS = 400;
+const PET_HOLD_MS = 450;
 
 export function MuseScene({
   finish = "porcelain",
@@ -29,6 +34,8 @@ export function MuseScene({
   reducedMotion,
   orbitLocked = false,
   className,
+  onPoke,
+  onPet,
 }: MuseSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -38,9 +45,13 @@ export function MuseScene({
   const cursorRef = useRef<MuseCursor>({ x: 0, y: 0 });
   const dragRef = useRef<MuseDragState>({ active: false, deltaX: 0, velocity: 0 });
   const orbitRef = useRef<MuseSpringState>({ position: 0, velocity: 0 });
+  const pokeRef = useRef<(() => void) | undefined>(onPoke);
+  const petRef = useRef<(() => void) | undefined>(onPet);
 
   moodRef.current = mood;
   lockRef.current = orbitLocked;
+  pokeRef.current = onPoke;
+  petRef.current = onPet;
 
   useEffect(() => {
     if (reducedMotion !== undefined) {
@@ -88,24 +99,54 @@ export function MuseScene({
     };
 
     let lastPointerX = 0;
+    let pressTimer = 0;
+    interface PressState { x: number; y: number; at: number; moved: boolean; petted: boolean }
+    let press: PressState | null = null;
+    const clearPressTimer = () => {
+      if (pressTimer) window.clearTimeout(pressTimer);
+      pressTimer = 0;
+    };
     const onPointerMove = (event: PointerEvent) => {
       cursorRef.current = toCursor(event);
       if (!dragRef.current.active) return;
       const rect = canvas.getBoundingClientRect();
       if (rect.width === 0) return;
+      if (press && !press.moved) {
+        const dx = event.clientX - press.x;
+        const dy = event.clientY - press.y;
+        if (Math.hypot(dx, dy) > TAP_MOVE_PX) {
+          press.moved = true;
+          clearPressTimer();
+        }
+      }
       dragRef.current.deltaX += ((event.clientX - lastPointerX) / rect.width) * TAU;
       lastPointerX = event.clientX;
     };
     const onPointerDown = (event: PointerEvent) => {
       dragRef.current.active = true;
       lastPointerX = event.clientX;
+      press = { x: event.clientX, y: event.clientY, at: performance.now(), moved: false, petted: false };
+      clearPressTimer();
+      pressTimer = window.setTimeout(() => {
+        if (press && !press.moved && !press.petted) {
+          press.petted = true;
+          petRef.current?.();
+        }
+      }, PET_HOLD_MS);
       canvas.setPointerCapture?.(event.pointerId);
     };
     const onPointerUp = (event: PointerEvent) => {
+      clearPressTimer();
+      if (press && !press.moved && !press.petted && performance.now() - press.at < TAP_MS) {
+        pokeRef.current?.();
+      }
+      press = null;
       dragRef.current.active = false;
       canvas.releasePointerCapture?.(event.pointerId);
     };
     const onPointerLeave = () => {
+      clearPressTimer();
+      press = null;
       cursorRef.current = { x: 0, y: 0 };
     };
 
@@ -151,6 +192,7 @@ export function MuseScene({
 
     return () => {
       cancelAnimationFrame(raf);
+      clearPressTimer();
       observer.disconnect();
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerdown", onPointerDown);

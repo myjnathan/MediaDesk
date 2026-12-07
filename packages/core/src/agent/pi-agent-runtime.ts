@@ -28,6 +28,7 @@ export class PiAgentError extends Error {
 export type PiAgentProgressEvent =
   | { type: "agent_start"; sessionId: string }
   | { type: "turn_start"; sessionId: string }
+  | { type: "text_delta"; sessionId: string; delta: string }
   | {
       type: "turn_end";
       sessionId: string;
@@ -270,6 +271,10 @@ export class PiAgentRuntime {
         return { type: "agent_start", sessionId };
       case "turn_start":
         return { type: "turn_start", sessionId };
+      case "message_update":
+        return event.assistantMessageEvent.type === "text_delta"
+          ? { type: "text_delta", sessionId, delta: event.assistantMessageEvent.delta }
+          : null;
       case "turn_end":
         return {
           type: "turn_end",

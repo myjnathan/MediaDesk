@@ -1,12 +1,15 @@
-import { isIpcChannel } from "../shared/ipc-contract.ts";
+import { isIpcChannel, isIpcEventChannel } from "../shared/ipc-contract.ts";
 import type { IpcResult } from "../shared/ipc-contract.ts";
 
 export interface CreatorHubBridge {
   readonly invoke: (channel: string, payload?: unknown) => Promise<unknown>;
+  readonly on: (channel: string, listener: (payload: unknown) => void) => () => void;
 }
 
 export interface PreloadIpc {
   invoke(channel: string, payload?: unknown): Promise<unknown>;
+  on?(channel: string, listener: (event: unknown, payload: unknown) => void): void;
+  removeListener?(channel: string, listener: (event: unknown, payload: unknown) => void): void;
 }
 
 interface ElectronPreloadModule {
@@ -27,6 +30,14 @@ export function createPreloadApi(ipc: PreloadIpc): CreatorHubBridge {
         return Promise.resolve(unknownChannelResult());
       }
       return ipc.invoke(channel, payload);
+    },
+    on(channel: string, listener: (payload: unknown) => void): () => void {
+      if (!isIpcEventChannel(channel) || typeof ipc.on !== "function") {
+        return () => undefined;
+      }
+      const wrapped = (_event: unknown, payload: unknown) => listener(payload);
+      ipc.on(channel, wrapped);
+      return () => ipc.removeListener?.(channel, wrapped);
     },
   });
   return api;

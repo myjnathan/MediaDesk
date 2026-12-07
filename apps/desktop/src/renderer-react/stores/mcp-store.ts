@@ -14,6 +14,7 @@ import { call, errorText } from "../ipc.ts";
 import { buildPresetConfig, missingPresetField } from "../domain/mcp.ts";
 import { mcpConnectionResultText } from "../domain/studio.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
+import { useMuseStore } from "./muse-store.ts";
 
 interface McpState {
   drawerOpen: boolean;
@@ -95,8 +96,10 @@ export const useMcpStore = create<McpState>((set, get) => ({
     const payload: Record<string, string> = { serverId, documentId };
     if (title.length > 0) payload.title = title;
     try {
+      useMuseStore.getState().dispatch({ type: "sync-start" });
       await call("mcp:import-draft", payload);
       setStatus("mcp-status", "已导入为草稿。", "ok");
+      useMuseStore.getState().dispatch({ type: "sync-complete" });
       await useWorkspaceStore.getState().refreshSnapshot();
       return true;
     } catch (error) {
