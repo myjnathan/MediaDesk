@@ -177,8 +177,7 @@
       "title": "Migrate JSON storage driver to Node 24 built-in node:sqlite (DatabaseSync)",
       "description": "Implement SqliteStorageDriver using Node 24 built-in node:sqlite with automatic one-shot migration from legacy encrypted JSON snapshots and FTS search for drafts & chat history.",
       "depends_on": [
-        "LIVE-001",
-        "LIVE-003"
+        "LIVE-001"
       ],
       "e2e_checks": [
         "Zero native C++ npm dependencies added; migration preserves all existing vault & draft records",
@@ -195,6 +194,7 @@
       "depends_on": [
         "DATA-001",
         "LIVE-002",
+        "LIVE-003",
         "LIVE-004"
       ],
       "e2e_checks": [
@@ -210,7 +210,8 @@
       "title": "Companion Server Tailscale-first bind + Orca QR 5-min pairing & device revocation",
       "description": "Port stablyai/orca pairing/server security into packages/server and Accounts/Companion React controls: disabled/localhost/Tailscale-or-LAN modes (never 0.0.0.0), 5-min one-time QR + 6-digit code exchange, 30d hashed Bearer tokens, and per-device revocation.",
       "depends_on": [
-        "REL-001"
+        "FE-002",
+        "DATA-001"
       ],
       "e2e_checks": [
         "One-time token rejects replay after exchange or 5-min TTL",
