@@ -12,6 +12,7 @@ permissions:
 jobs:
   verify-ubuntu:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,7 +30,7 @@ jobs:
         run: |
           chmod +x scripts/verify.sh
           if command -v xvfb-run >/dev/null 2>&1; then
-            xvfb-run -a --server-args="-screen 0 1440x900x24" ./scripts/verify.sh
+            xvfb-run -a ./scripts/verify.sh
           else
             ./scripts/verify.sh
           fi
@@ -42,6 +43,7 @@ jobs:
 
   desktop-macos-smoke:
     runs-on: macos-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -68,6 +70,7 @@ jobs:
 
   verify-windows:
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -81,8 +84,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run lint, typecheck, and tests on Windows
-        run: |
-          npm run lint
-          npm run typecheck
-          npm test
+      - name: Run lint on Windows
+        run: npm run lint
+
+      - name: Run typecheck on Windows
+        run: npm run typecheck
+
+      - name: Run tests on Windows
+        run: npm test

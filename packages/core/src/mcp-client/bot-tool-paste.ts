@@ -150,7 +150,7 @@ function tokenize(input: string): string[] {
         quote = null;
         continue;
       }
-      if (char === "\\" && quote === '"' && input[index + 1] !== undefined) {
+      if (char === "\\" && quote === '"' && input[index + 1] !== undefined && (input[index + 1] === '"' || input[index + 1] === "\\")) {
         current += input[index + 1];
         index += 1;
         continue;
@@ -163,7 +163,7 @@ function tokenize(input: string): string[] {
       started = true;
       continue;
     }
-    if (char === "\\" && input[index + 1] !== undefined) {
+    if (char === "\\" && input[index + 1] !== undefined && (input[index + 1] === '"' || input[index + 1] === "'" || input[index + 1] === "\\" || /\s/.test(input[index + 1]!))) {
       current += input[index + 1];
       started = true;
       index += 1;
@@ -201,7 +201,7 @@ function idFromCommand(tokens: string[]): string {
       .find((token) => /\.(?:mjs|cjs|js|ts)$/i.test(token));
     if (script) candidate = script;
   }
-  const base = candidate.split("/").filter((part) => part.length > 0).pop() ?? candidate;
+  const base = candidate.split(/[\\/]/).filter((part) => part.length > 0).pop() ?? candidate;
   return slugify(base.replace(/\.(?:mjs|cjs|js|ts)$/i, ""));
 }
 

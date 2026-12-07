@@ -130,7 +130,8 @@ test("4-in-1 paste formats produce pull-capable configs for the live servers", (
   assert.equal(urlPaste.format, "url");
   assert.equal(urlPaste.configs[0]?.transport, "streamableHttp");
 
-  const commandPaste = parseMcpPaste(`${process.execPath} ${FS_SERVER} /tmp`);
+  const q = (p: string) => (/\s/.test(p) ? `"${p}"` : p);
+  const commandPaste = parseMcpPaste(`${q(process.execPath)} ${q(FS_SERVER)} /tmp`);
   assert.equal(commandPaste.format, "command");
   assert.equal(commandPaste.configs[0]?.transport, "stdio");
   assert.equal(commandPaste.configs[0]?.command, process.execPath);

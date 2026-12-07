@@ -60,6 +60,30 @@ test("an npx command paste becomes a stdio server named after the package", () =
   ]);
 });
 
+test("Windows backslash command pastes keep full paths and derive the server id", () => {
+  const unquoted = parseMcpPaste(
+    "C:\\hostedtoolcache\\windows\\node\\24.1.0\\x64\\node.exe D:\\a\\MediaDesk\\tests\\fixtures\\mcp\\filesystem-mcp-server.mjs /tmp",
+  );
+  assert.equal(unquoted.format, "command");
+  const unquotedConfig = unquoted.configs[0];
+  assert.ok(unquotedConfig);
+  assert.equal(unquotedConfig.command, "C:\\hostedtoolcache\\windows\\node\\24.1.0\\x64\\node.exe");
+  assert.deepEqual(unquotedConfig.args, [
+    "D:\\a\\MediaDesk\\tests\\fixtures\\mcp\\filesystem-mcp-server.mjs",
+    "/tmp",
+  ]);
+  assert.equal(unquotedConfig.id, "filesystem-mcp-server");
+
+  const quoted = parseMcpPaste(
+    '"C:\\Program Files\\nodejs\\node.exe" "D:\\My Projects\\filesystem-mcp-server.mjs" /tmp',
+  );
+  const quotedConfig = quoted.configs[0];
+  assert.ok(quotedConfig);
+  assert.equal(quotedConfig.command, "C:\\Program Files\\nodejs\\node.exe");
+  assert.deepEqual(quotedConfig.args, ["D:\\My Projects\\filesystem-mcp-server.mjs", "/tmp"]);
+  assert.equal(quotedConfig.id, "filesystem-mcp-server");
+});
+
 test("a JSONC paste tolerates comments, trailing commas and embedded URLs", () => {
   const document = `{
     // Pull-only Notion server

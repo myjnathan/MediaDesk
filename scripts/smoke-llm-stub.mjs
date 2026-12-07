@@ -5,6 +5,23 @@ export const BAD_KEY = "sk-e2e-bad";
 export const REVISED_MARKDOWN = "# E2E 标题\n\n第一段已优化。\n\n---\n\n第二页已优化。";
 export const PI_REVISED_MARKDOWN = "# E2E 标题\n\n第一段 Pi 建议。\n\n---\n\n第二页 Pi 建议。";
 
+const activeStreams = new Set();
+
+export async function closeElectronApp(app, timeoutMs = 10_000) {
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => {
+      app.process()?.kill("SIGKILL");
+      resolve();
+    }, timeoutMs);
+  });
+  try {
+    await Promise.race([app.close().catch(() => undefined), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function textOf(content) {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
@@ -59,10 +76,20 @@ export async function startLlmStub() {
 
           if (latestText.includes("PI_SLOW")) {
             // Hold the agent turn open so the UI can abort it mid-stream.
-            const timer = setInterval(() => response.write(": ping\n\n"), 500);
+            const timer = setInterval(() => {
+              if (response.writableEnded || response.destroyed) return;
+              response.write(": ping\n\n");
+            }, 500);
             const stop = () => clearInterval(timer);
+            request.on("close", stop);
             response.on("close", stop);
             response.on("error", stop);
+            const cleanup = () => {
+              stop();
+              if (!response.writableEnded) response.end();
+              activeStreams.delete(cleanup);
+            };
+            activeStreams.add(cleanup);
             return;
           }
 
@@ -126,6 +153,11 @@ export async function startLlmStub() {
   return {
     baseUrl: `http://127.0.0.1:${port}/v1`,
     requests,
-    close: () => new Promise((resolve) => server.close(resolve)),
+    close: () =>
+      new Promise((resolve) => {
+        for (const cleanup of activeStreams) cleanup();
+        server.closeAllConnections?.();
+        server.close(() => resolve());
+      }),
   };
 }

@@ -146,99 +146,103 @@ export async function runPwaFlow({ app, page, baseUrl, problems }) {
   }
 
   const pwa = await revealPhonePage(app, baseUrl);
-  const pageErrors = [];
-  pwa.on("pageerror", (error) => pageErrors.push(error.message));
-  await pwa.waitForSelector("#pwa-pair-view", { timeout: 20_000 });
+  try {
+    const pageErrors = [];
+    pwa.on("pageerror", (error) => pageErrors.push(error.message));
+    await pwa.waitForSelector("#pwa-pair-view", { timeout: 20_000 });
 
-  await pwa.fill("#pwa-pair-token", offer.token);
-  await pwa.fill("#pwa-pair-code", offer.code);
-  await pwa.click("#pwa-pair-submit");
-  await pwa.waitForSelector("#pwa-today-pane", { timeout: 20_000 });
-  await assertMobileShell(pwa, problems);
+    await pwa.fill("#pwa-pair-token", offer.token);
+    await pwa.fill("#pwa-pair-code", offer.code);
+    await pwa.click("#pwa-pair-submit");
+    await pwa.waitForSelector("#pwa-today-pane", { timeout: 20_000 });
+    await assertMobileShell(pwa, problems);
 
-  if (!(await readStoredToken(pwa))) {
-    problems.push("the pairing token was not persisted in IndexedDB");
-  }
+    if (!(await readStoredToken(pwa))) {
+      problems.push("the pairing token was not persisted in IndexedDB");
+    }
 
-  await waitForText(pwa, "#pwa-briefing-summary", E2E_BRIEFING_SUMMARY);
-  const connection = (await pwa.textContent("#pwa-connection"))?.trim();
-  if (connection !== "已连接") problems.push(`PWA shows "${connection}" after pairing, expected 已连接`);
-  if ((await pwa.getAttribute("#pwa-offline-banner", "hidden")) === null) {
-    problems.push("offline banner is visible while connected");
-  }
+    await waitForText(pwa, "#pwa-briefing-summary", E2E_BRIEFING_SUMMARY);
+    const connection = (await pwa.textContent("#pwa-connection"))?.trim();
+    if (connection !== "已连接") problems.push(`PWA shows "${connection}" after pairing, expected 已连接`);
+    if ((await pwa.getAttribute("#pwa-offline-banner", "hidden")) === null) {
+      problems.push("offline banner is visible while connected");
+    }
 
-  await pwa.click("#pwa-tab-studio");
-  await pwa.waitForSelector("#pwa-studio-pane", { timeout: 10_000 });
-  const legacyRow = pwa.locator("#pwa-draft-list .pwa-draft", { hasText: "迁移草稿 E2E" });
-  await legacyRow.click();
-  await pwa.waitForFunction(
-    () => document.getElementById("pwa-draft-title")?.textContent === "迁移草稿 E2E",
-    undefined,
-    { timeout: 10_000 },
-  );
-  await waitForText(pwa, "#pwa-draft-markdown", LEGACY_TOKEN);
-
-  const pageCount = await pwa.locator("#pwa-card-preview .pwa-card-page").count();
-  if (pageCount === 0) problems.push("3:4 card preview rendered no pages");
-  const firstPage = await pwa.locator("#pwa-card-preview .pwa-card-page").first().boundingBox();
-  if (!firstPage) {
-    problems.push("3:4 card preview has no measurable layout");
-  } else if (Math.abs(firstPage.width / firstPage.height - 3 / 4) > 0.02) {
-    problems.push(
-      `card preview is ${firstPage.width.toFixed(1)}x${firstPage.height.toFixed(1)}, expected a 3:4 ratio`,
+    await pwa.click("#pwa-tab-studio");
+    await pwa.waitForSelector("#pwa-studio-pane", { timeout: 10_000 });
+    const legacyRow = pwa.locator("#pwa-draft-list .pwa-draft", { hasText: "迁移草稿 E2E" });
+    await legacyRow.click();
+    await pwa.waitForFunction(
+      () => document.getElementById("pwa-draft-title")?.textContent === "迁移草稿 E2E",
+      undefined,
+      { timeout: 10_000 },
     );
-  }
+    await waitForText(pwa, "#pwa-draft-markdown", LEGACY_TOKEN);
 
-  await pwa.fill("#pwa-rewrite-input", "更口语化");
-  await pwa.click("#pwa-rewrite-submit");
-  await waitForText(pwa, "#pwa-rewrite-status", "已远程改写", 30_000);
-  await waitForText(pwa, "#pwa-draft-markdown", "第一段已优化");
-  await waitForText(pwa, "#pwa-card-preview", "第一段已优化");
+    const pageCount = await pwa.locator("#pwa-card-preview .pwa-card-page").count();
+    if (pageCount === 0) problems.push("3:4 card preview rendered no pages");
+    const firstPage = await pwa.locator("#pwa-card-preview .pwa-card-page").first().boundingBox();
+    if (!firstPage) {
+      problems.push("3:4 card preview has no measurable layout");
+    } else if (Math.abs(firstPage.width / firstPage.height - 3 / 4) > 0.02) {
+      problems.push(
+        `card preview is ${firstPage.width.toFixed(1)}x${firstPage.height.toFixed(1)}, expected a 3:4 ratio`,
+      );
+    }
 
-  await pwa.click("#pwa-push-draft");
-  await waitForText(pwa, "#pwa-push-status", "已推送", 20_000);
-  await pwa.waitForFunction(
-    () =>
-      [...document.querySelectorAll("#pwa-draft-list .pwa-draft")].some(
-        (row) => row.textContent?.includes("迁移草稿 E2E") && row.textContent?.includes("已推送"),
-      ),
-    undefined,
-    { timeout: 10_000 },
-  );
+    await pwa.fill("#pwa-rewrite-input", "更口语化");
+    await pwa.click("#pwa-rewrite-submit");
+    await waitForText(pwa, "#pwa-rewrite-status", "已远程改写", 30_000);
+    await waitForText(pwa, "#pwa-draft-markdown", "第一段已优化");
+    await waitForText(pwa, "#pwa-card-preview", "第一段已优化");
 
-  await pwa.click("#pwa-tab-today");
-  await pwa.waitForSelector("#pwa-today-pane", { timeout: 10_000 });
-  await pwa.evaluate(() => {
-    window.__pwaRealFetch = window.fetch;
-    window.fetch = () => Promise.reject(new TypeError("simulated offline"));
-  });
-  await pwa.click("#pwa-refresh");
-  await pwa.waitForFunction(
-    () => document.getElementById("pwa-offline-banner")?.hidden === false,
-    undefined,
-    { timeout: 10_000 },
-  );
-  await waitForText(pwa, "#pwa-briefing-summary", E2E_BRIEFING_SUMMARY);
-  if ((await pwa.textContent("#pwa-connection"))?.trim() !== "离线") {
-    problems.push("PWA did not report the offline connection state");
-  }
+    await pwa.click("#pwa-push-draft");
+    await waitForText(pwa, "#pwa-push-status", "已推送", 20_000);
+    await pwa.waitForFunction(
+      () =>
+        [...document.querySelectorAll("#pwa-draft-list .pwa-draft")].some(
+          (row) => row.textContent?.includes("迁移草稿 E2E") && row.textContent?.includes("已推送"),
+        ),
+      undefined,
+      { timeout: 10_000 },
+    );
 
-  await pwa.evaluate(() => {
-    window.fetch = window.__pwaRealFetch;
-    window.dispatchEvent(new Event("online"));
-  });
-  await pwa.waitForFunction(
-    () => document.getElementById("pwa-offline-banner")?.hidden === true,
-    undefined,
-    { timeout: 10_000 },
-  );
+    await pwa.click("#pwa-tab-today");
+    await pwa.waitForSelector("#pwa-today-pane", { timeout: 10_000 });
+    await pwa.evaluate(() => {
+      window.__pwaRealFetch = window.fetch;
+      window.fetch = () => Promise.reject(new TypeError("simulated offline"));
+    });
+    await pwa.click("#pwa-refresh");
+    await pwa.waitForFunction(
+      () => document.getElementById("pwa-offline-banner")?.hidden === false,
+      undefined,
+      { timeout: 10_000 },
+    );
+    await waitForText(pwa, "#pwa-briefing-summary", E2E_BRIEFING_SUMMARY);
+    if ((await pwa.textContent("#pwa-connection"))?.trim() !== "离线") {
+      problems.push("PWA did not report the offline connection state");
+    }
 
-  await pwa.reload({ waitUntil: "domcontentloaded" });
-  await pwa.waitForSelector("#pwa-today-pane", { timeout: 20_000 });
-  await waitForText(pwa, "#pwa-briefing-summary", E2E_BRIEFING_SUMMARY);
-  await waitForText(pwa, "#pwa-session-name", "iPhone 伴侣");
+    await pwa.evaluate(() => {
+      window.fetch = window.__pwaRealFetch;
+      window.dispatchEvent(new Event("online"));
+    });
+    await pwa.waitForFunction(
+      () => document.getElementById("pwa-offline-banner")?.hidden === true,
+      undefined,
+      { timeout: 10_000 },
+    );
 
-  if (pageErrors.length > 0) {
-    problems.push(`PWA raised ${pageErrors.length} unhandled page error(s): ${pageErrors.join(" | ")}`);
+    await pwa.reload({ waitUntil: "domcontentloaded" });
+    await pwa.waitForSelector("#pwa-today-pane", { timeout: 20_000 });
+    await waitForText(pwa, "#pwa-briefing-summary", E2E_BRIEFING_SUMMARY);
+    await waitForText(pwa, "#pwa-session-name", "iPhone 伴侣");
+
+    if (pageErrors.length > 0) {
+      problems.push(`PWA raised ${pageErrors.length} unhandled page error(s): ${pageErrors.join(" | ")}`);
+    }
+  } finally {
+    await pwa.close().catch(() => undefined);
   }
 }

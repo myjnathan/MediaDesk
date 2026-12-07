@@ -5,7 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright-core";
-import { BAD_KEY, GOOD_KEY, startLlmStub } from "./smoke-llm-stub.mjs";
+import { BAD_KEY, closeElectronApp, GOOD_KEY, startLlmStub } from "./smoke-llm-stub.mjs";
 import { runChatFlow } from "./smoke-chat-flow.mjs";
 import { runMcpPullOnlyFlow } from "./smoke-mcp-flow.mjs";
 import { runScheduleFlow } from "./smoke-schedule-flow.mjs";
@@ -76,7 +76,7 @@ async function main() {
     stub = await startLlmStub();
     app = await electron.launch({
       executablePath,
-      args: process.platform === "linux" ? ["--no-sandbox", "--disable-gpu", MAIN] : [MAIN],
+      args: process.platform === "linux" ? ["--no-sandbox", MAIN] : [MAIN],
       cwd: workDir,
       env: {
         ...process.env,
@@ -377,7 +377,7 @@ async function main() {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`${message}${detail}`);
   } finally {
-    if (app) await app.close().catch(() => undefined);
+    if (app) await closeElectronApp(app);
     if (stub) await stub.close().catch(() => undefined);
     await fs.rm(dataDir, { recursive: true, force: true });
     await fs.rm(workDir, { recursive: true, force: true });
