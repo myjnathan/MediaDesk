@@ -170,3 +170,12 @@
 - Duration: 573s
 - Tests: 0
 - Summary: Long-form WeChat/XHS drafts in MediaDesk run thousands of characters, but the Workshop editor offers no structural map, so creators scroll blindly to revise or reorder sections. Borrow Obsidian's Outline core plugin, which "lists the headings in the active note," jumps to a heading on click, and rearranges sections by dragging headings: add a deterministic 大纲 panel that parses ATX headings (skipping fenced code and frontmatter), shows indented heading levels with per-section CJK-aware word/character counts, scrolls and selects the exact heading span on click, and reorders whole heading blocks (heading plus body up to the next same-or-higher heading) via drag. It lives in a new packages/core/src/studio/outline.ts domain behind studio:outline IPC and a new Workshop OutlinePanel beside EditorPanel; it only reads and rewrites local draft markdown, with no LLM, network, schedule, push, or publish call, so Draft-First is preserved.
+
+## EXP-020 — Add screenshot mockup composer with device frames and platform canvases
+- Date: 2026-12-07T11:21:38+00:00
+- Category: visual-automation
+- Competitor: Shots.so (https://shots.so/)
+- Commit: `c727d0b`
+- Duration: 847s
+- Tests: 0
+- Summary: Creators showcasing apps, charts, or product shots for WeChat/XHS/X must currently copy images into Shots.so-style device mockups by hand, because MediaDesk can render text/code cards, collages, and covers but cannot frame an arbitrary screenshot. Add a local 截图样机 composer: pick one image from the EXP-006 素材库, then place it inside a deterministic browser-window, iPhone, MacBook, X-post, or WeChat article frame on a token-derived gradient/solid background with clamped padding, corner radius, shadow, optional focal-point crop, URL/caption text, and square / XHS 3:4 / story 9:16 / link 1.91:1 canvases. It lives in a new packages/core/src/studio/mockup.ts domain rendered through the existing offscreen card-capture pipeline behind studio:mockup-render/save IPC, previewed in a Workshop 样机 panel, and saved as a PNG into the 素材库 folder 截图样机 (content-hash dedupe). It only reads local assets and writes local PNGs — no upload, push, schedule, or publish, so Draft-First is preserved.
