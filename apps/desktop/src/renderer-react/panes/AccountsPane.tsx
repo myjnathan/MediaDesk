@@ -6,6 +6,7 @@ import { PlatformGrid, SessionGrid } from "../components/accounts/PlatformGrid.t
 import { LicenseSection } from "../components/accounts/LicenseSection.tsx";
 import { LlmSection } from "../components/accounts/LlmSection.tsx";
 import { ApiKeySection } from "../components/accounts/ApiKeySection.tsx";
+import { CompanionSection } from "../components/accounts/CompanionSection.tsx";
 import { StatusLine } from "../components/StatusLine.tsx";
 
 export function AccountsPane() {
@@ -45,6 +46,7 @@ export function AccountsPane() {
         </button>
       </div>
 
+      <CompanionSection />
       <LicenseSection />
       <LlmSection />
       <ApiKeySection />

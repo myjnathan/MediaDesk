@@ -39,6 +39,7 @@ export type {
 } from "../../../../packages/core/src/schedule/types.ts";
 
 export * from "./ipc-channels.ts";
+export * from "./ipc-companion-types.ts";
 export * from "./ipc-platform-types.ts";
 export * from "./ipc-workspace-types.ts";
 export * from "./ipc-studio-types.ts";

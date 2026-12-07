@@ -42,6 +42,11 @@ export const ERROR_TEXT: Partial<Record<IpcErrorCode, string>> = {
   SCHEDULE_INVALID: "排期参数不合法，请检查后重试。",
   TWEET_EMPTY: "推文清洗后为空，无法复制。",
   COMPOSER_UNAVAILABLE: "当前环境无法打开 X 发帖页。",
+  COMPANION_UNAVAILABLE: "伴侣服务不可用。",
+  COMPANION_INVALID_MODE: "伴侣绑定模式不合法。",
+  COMPANION_BIND_FAILED: "伴侣服务无法绑定该地址或端口。",
+  COMPANION_NOT_RUNNING: "请先启动伴侣服务再生成配对码。",
+  COMPANION_DEVICE_NOT_FOUND: "未找到该已配对设备。",
 };
 
 export interface LlmPreset {

@@ -186,13 +186,21 @@ test("local mode works without a pairing token but never binds LAN interfaces wi
   const local = await fetch(`${baseUrl}/v1/briefings`);
   assert.equal(local.status, 200);
 
-  assert.throws(() => assertSafeBinding("0.0.0.0", { enabled: false }), /pairing/i);
+  assert.throws(() => assertSafeBinding("0.0.0.0", { enabled: false }), /wildcard|0\.0\.0\.0/i);
   assert.throws(
     () => createMediaDeskServer({ runtime: fakeRuntime(), host: "0.0.0.0" }),
-    /pairing/i,
+    /wildcard|0\.0\.0\.0/i,
   );
-  assert.doesNotThrow(() => assertSafeBinding("0.0.0.0", { enabled: true, token: PAIR_TOKEN }));
-  assert.throws(() => createMediaDeskServer({ runtime: fakeRuntime(), pairing: { enabled: true } }));
+  // Pairing never relaxes the wildcard refusal: a paired companion still must not bind 0.0.0.0.
+  assert.throws(
+    () => assertSafeBinding("0.0.0.0", { enabled: true, token: PAIR_TOKEN }),
+    /wildcard|0\.0\.0\.0/i,
+  );
+  assert.throws(
+    () => createMediaDeskServer({ runtime: fakeRuntime(), host: "0.0.0.0", pairing: { enabled: true, token: PAIR_TOKEN } }),
+    /wildcard|0\.0\.0\.0/i,
+  );
+  assert.throws(() => createMediaDeskServer({ runtime: fakeRuntime(), pairing: { enabled: true } }), /token/i);
 });
 
 test("server validates JSON bodies and unknown routes without leaking internals", async (t) => {

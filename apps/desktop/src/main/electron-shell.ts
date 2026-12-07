@@ -239,6 +239,7 @@ export async function launchDesktopApp(
 
   electron.app.on("window-all-closed", () => {
     (deps as DesktopServices).schedule?.dispose();
+    void (deps as DesktopServices).companion?.dispose();
     if (process.platform !== "darwin") electron.app.quit();
   });
 

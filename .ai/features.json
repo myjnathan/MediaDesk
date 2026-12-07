@@ -217,8 +217,8 @@
         "One-time token rejects replay after exchange or 5-min TTL",
         "Revoked mobile device immediately receives 401 on subsequent API calls"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 479 tests pass = 457 baseline + 22 companion tests; build clean; React Electron E2E exercises localhost-only bind, 6-digit QR exchange, replay 401, and revoke-401; 0 files > 400/500 LOC) @ 2026-12-07"
     },
     {
       "id": "PWA-001",

@@ -44,7 +44,12 @@ export type IpcChannel =
   | "schedule:list"
   | "schedule:create"
   | "schedule:reschedule"
-  | "schedule:complete";
+  | "schedule:complete"
+  | "companion:status"
+  | "companion:configure"
+  | "companion:pairing-offer"
+  | "companion:cancel-pairing"
+  | "companion:revoke-device";
 
 export type IpcErrorCode =
   | "UNKNOWN_CHANNEL"
@@ -84,7 +89,12 @@ export type IpcErrorCode =
   | "SCHEDULE_NOT_FOUND"
   | "SCHEDULE_INVALID"
   | "TWEET_EMPTY"
-  | "COMPOSER_UNAVAILABLE";
+  | "COMPOSER_UNAVAILABLE"
+  | "COMPANION_UNAVAILABLE"
+  | "COMPANION_INVALID_MODE"
+  | "COMPANION_BIND_FAILED"
+  | "COMPANION_NOT_RUNNING"
+  | "COMPANION_DEVICE_NOT_FOUND";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -125,6 +135,11 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "SCHEDULE_INVALID",
   "TWEET_EMPTY",
   "COMPOSER_UNAVAILABLE",
+  "COMPANION_UNAVAILABLE",
+  "COMPANION_INVALID_MODE",
+  "COMPANION_BIND_FAILED",
+  "COMPANION_NOT_RUNNING",
+  "COMPANION_DEVICE_NOT_FOUND",
 ];
 
 export interface IpcError {
@@ -181,6 +196,11 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "schedule:create",
   "schedule:reschedule",
   "schedule:complete",
+  "companion:status",
+  "companion:configure",
+  "companion:pairing-offer",
+  "companion:cancel-pairing",
+  "companion:revoke-device",
 ];
 
 const CHANNEL_SET: ReadonlySet<string> = new Set(IPC_CHANNELS);

@@ -42,6 +42,11 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   SCHEDULE_INVALID: "Schedule request is not valid",
   TWEET_EMPTY: "There is no tweet text to copy",
   COMPOSER_UNAVAILABLE: "The X composer is not available",
+  COMPANION_UNAVAILABLE: "Companion service is not available",
+  COMPANION_INVALID_MODE: "Companion mode is not valid",
+  COMPANION_BIND_FAILED: "Companion server could not bind",
+  COMPANION_NOT_RUNNING: "Companion server is not running",
+  COMPANION_DEVICE_NOT_FOUND: "Companion device not found",
 };
 
 export class MissingCookieError extends Error {

@@ -1,10 +1,44 @@
 import crypto from "node:crypto";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
+import { assertCompanionHostAllowed, isLoopbackHost } from "./bind.ts";
+import type { PairingService } from "./pairing.ts";
 import type {
   RemoteBriefing,
   RemoteDraft,
   RemoteSubagent,
 } from "../../core/src/contracts/remote-api.ts";
+
+export {
+  COMPANION_MODES,
+  CompanionBindError,
+  assertCompanionHostAllowed,
+  detectLanHost,
+  detectTailscaleHost,
+  isCompanionMode,
+  isLoopbackHost,
+  isPrivateLanHost,
+  isTailscaleHost,
+  resolveCompanionHost,
+} from "./bind.ts";
+export type { CompanionMode, NetworkAddressInfo, NetworkInterfaceMap } from "./bind.ts";
+export {
+  DEVICE_TOKEN_TTL_MS,
+  PAIRING_CODE_LENGTH,
+  PAIRING_TTL_MS,
+  PairingServiceError,
+  PairingService,
+} from "./pairing.ts";
+export type {
+  CompanionDeviceView,
+  PairingDeviceRecord,
+  PairingExchangeInput,
+  PairingExchangeResult,
+  PairingOfferView,
+  PairingServiceErrorCode,
+  PairingServiceOptions,
+} from "./pairing.ts";
+export { QrCapacityError, encodeQr } from "./qr.ts";
+export type { QrMatrix } from "./qr.ts";
 
 export const PAIR_TOKEN_HEADER = "X-MediaDesk-Pair-Token";
 
@@ -12,6 +46,7 @@ export interface PairingOptions {
   enabled?: boolean;
   token?: string;
   tokenSha256?: string;
+  service?: PairingService;
 }
 
 export interface MediaDeskServerRuntime {
@@ -34,14 +69,8 @@ export function hashPairToken(token: string): string {
   return crypto.createHash("sha256").update(token).digest("hex");
 }
 
-function isLoopbackHost(host: string): boolean {
-  return (
-    host === "localhost" ||
-    host === "::1" ||
-    host === "[::1]" ||
-    host === "127.0.0.1" ||
-    host.startsWith("127.")
-  );
+function pairingEnabled(pairing: PairingOptions): boolean {
+  return pairing.enabled === true || pairing.service !== undefined;
 }
 
 function hasPairingSecret(pairing: PairingOptions): boolean {
@@ -52,9 +81,10 @@ function hasPairingSecret(pairing: PairingOptions): boolean {
 }
 
 export function assertSafeBinding(host: string, pairing: PairingOptions = {}): void {
-  const enabled = pairing.enabled === true;
-  if (enabled && !hasPairingSecret(pairing)) {
-    throw new Error("pairing mode requires a token or token hash");
+  assertCompanionHostAllowed(host);
+  const enabled = pairingEnabled(pairing);
+  if (enabled && !hasPairingSecret(pairing) && pairing.service === undefined) {
+    throw new Error("pairing mode requires a token, token hash, or pairing service");
   }
   if (!isLoopbackHost(host) && !enabled) {
     throw new Error("binding a non-loopback host requires pairing mode");
@@ -62,7 +92,7 @@ export function assertSafeBinding(host: string, pairing: PairingOptions = {}): v
 }
 
 function expectedTokenHash(pairing: PairingOptions): string | null {
-  if (pairing.enabled !== true) return null;
+  if (!pairingEnabled(pairing)) return null;
   if (typeof pairing.tokenSha256 === "string" && pairing.tokenSha256.length > 0) {
     return pairing.tokenSha256.toLowerCase();
   }
@@ -85,9 +115,25 @@ function headerValue(value: string | string[] | undefined): string | undefined {
   return value;
 }
 
-function sendJson(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { "Content-Type": "application/json" });
+function bearerToken(req: IncomingMessage): string | undefined {
+  const header = headerValue(req.headers.authorization);
+  if (typeof header !== "string") return undefined;
+  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
+  return match?.[1];
+}
+
+function sendJson(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+): void {
+  res.writeHead(status, { "Content-Type": "application/json", ...headers });
   res.end(JSON.stringify(body));
+}
+
+function sendUnauthorized(res: ServerResponse): void {
+  sendJson(res, 401, { error: "unauthorized" }, { "WWW-Authenticate": "Bearer" });
 }
 
 async function readJsonBody(req: IncomingMessage): Promise<unknown> {
@@ -119,17 +165,66 @@ function parsePlatforms(value: unknown): string[] | undefined {
   return platforms;
 }
 
+function handlePairingExchange(
+  req: IncomingMessage,
+  res: ServerResponse,
+  service: PairingService,
+): Promise<void> {
+  return (async () => {
+    let body: unknown;
+    try {
+      body = await readJsonBody(req);
+    } catch {
+      sendJson(res, 400, { error: "invalid_json" });
+      return;
+    }
+    if (
+      !isRecord(body) ||
+      typeof body.token !== "string" ||
+      body.token.length === 0 ||
+      typeof body.code !== "string" ||
+      body.code.length === 0 ||
+      (body.deviceName !== undefined && typeof body.deviceName !== "string")
+    ) {
+      sendJson(res, 400, { error: "invalid_request" });
+      return;
+    }
+    try {
+      const issued = service.exchange({
+        token: body.token,
+        code: body.code,
+        deviceName: typeof body.deviceName === "string" ? body.deviceName : undefined,
+      });
+      sendJson(res, 201, {
+        device: issued.device,
+        token: issued.token,
+        expiresAt: issued.expiresAt,
+      });
+    } catch {
+      sendUnauthorized(res);
+    }
+  })();
+}
+
 export function createMediaDeskServer(options: MediaDeskServerOptions): http.Server {
   const host = options.host ?? "127.0.0.1";
   const pairing = options.pairing ?? {};
   assertSafeBinding(host, pairing);
   const expectedHash = expectedTokenHash(pairing);
+  const service = pairing.service;
+  const requireAuth = expectedHash !== null || service !== undefined;
   const runtime = options.runtime;
 
   const authorized = (req: IncomingMessage): boolean => {
-    if (expectedHash === null) return true;
-    const provided = headerValue(req.headers[PAIR_TOKEN_HEADER.toLowerCase()]);
-    return tokenMatches(provided, expectedHash);
+    if (!requireAuth) return true;
+    const bearer = bearerToken(req);
+    if (service && service.authenticate(bearer)) return true;
+    if (expectedHash !== null) {
+      const provided =
+        headerValue(req.headers[PAIR_TOKEN_HEADER.toLowerCase()]) ?? bearer;
+      if (tokenMatches(provided, expectedHash)) return true;
+    }
+    return false;
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -138,12 +233,25 @@ export function createMediaDeskServer(options: MediaDeskServerOptions): http.Ser
     const method = req.method ?? "GET";
 
     if (path === "/health" && method === "GET") {
-      sendJson(res, 200, { ok: true, mode: expectedHash === null ? "local" : "paired" });
+      sendJson(res, 200, { ok: true, mode: requireAuth ? "paired" : "local" });
+      return;
+    }
+
+    if (path === "/v1/pairing/exchange") {
+      if (!service) {
+        sendJson(res, 404, { error: "not_found" });
+        return;
+      }
+      if (method !== "POST") {
+        sendJson(res, 405, { error: "method_not_allowed" });
+        return;
+      }
+      await handlePairingExchange(req, res, service);
       return;
     }
 
     if (!authorized(req)) {
-      sendJson(res, 401, { error: "unauthorized" });
+      sendUnauthorized(res);
       return;
     }
 

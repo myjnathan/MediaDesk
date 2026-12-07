@@ -21,6 +21,10 @@
   --surface-subtle: var(--graphite-50);
   --surface-pill: rgba(255, 255, 255, 0.72);
 
+  /* QR codes must stay pure high-contrast black-on-white in every scheme. */
+  --qr-light: #ffffff;
+  --qr-dark: #111111;
+
   --bg-chat-pane: var(--surface-canvas);
   --bg-ambient-canvas: var(--surface-canvas);
   --bg-card: var(--surface-card);

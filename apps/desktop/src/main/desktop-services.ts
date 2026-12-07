@@ -42,6 +42,8 @@ import type { DesktopIpcDependencies, DesktopServices } from "./ipc-types.ts";
 import { persistMcpConfigs, readMcpServerConfigs } from "./mcp-config-file.ts";
 import { isRecord } from "./ipc-result.ts";
 import { runDefaultSync } from "./sync-service.ts";
+import { COMPANION_DEVICES_KEY, CompanionService } from "./companion-service.ts";
+import type { PairingDeviceRecord } from "../../../../packages/server/src/index.ts";
 
 export interface CreateDesktopServicesOptions {
   vaultPassphrase?: string;
@@ -60,6 +62,16 @@ export interface CreateDesktopServicesOptions {
   scheduleNotify?: (notification: ScheduleNotification) => void | Promise<void>;
   scheduleIntervalMs?: number;
   scheduleOnError?: (error: unknown) => void;
+}
+
+function readCompanionDevices(storage: SqliteStorageDriver): PairingDeviceRecord[] {
+  try {
+    const stored = storage.readJsonSync<unknown>(COMPANION_DEVICES_KEY);
+    return Array.isArray(stored) ? (stored as PairingDeviceRecord[]) : [];
+  } catch (error) {
+    console.warn("Companion device registry could not be loaded.", error);
+    return [];
+  }
 }
 
 function hydrateVaultFromDisk(vault: LocalCredentialVault, dataDir: string): void {
@@ -278,6 +290,21 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
   const services: DesktopServices = { ...dependencies, storage, mcp, runtime, schedule };
   if (options.captureCardHtml) services.captureCardHtml = options.captureCardHtml;
   if (options.rendererDir) services.rendererDir = options.rendererDir;
+
+  const rawCompanionPort = process.env.MEDIADESK_COMPANION_PORT;
+  const companionPort =
+    typeof rawCompanionPort === "string" && /^\d{1,5}$/.test(rawCompanionPort)
+      ? Number(rawCompanionPort)
+      : undefined;
+  services.companion = new CompanionService({
+    runtime,
+    now,
+    initialDevices: readCompanionDevices(storage),
+    persistDevices: (devices) => storage.writeJson(COMPANION_DEVICES_KEY, devices),
+    ...(companionPort !== undefined && companionPort <= 65_535
+      ? { defaultPort: companionPort }
+      : {}),
+  });
 
   const licenseSecret = options.licenseSecret ?? process.env.CREATORHUB_LICENSE_SECRET;
   if (typeof licenseSecret === "string" && licenseSecret.length > 0) {

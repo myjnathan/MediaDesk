@@ -149,9 +149,14 @@ test("IPC contract covers exactly the 46 documented channels", () => {
     "schedule:create",
     "schedule:reschedule",
     "schedule:complete",
+    "companion:status",
+    "companion:configure",
+    "companion:pairing-offer",
+    "companion:cancel-pairing",
+    "companion:revoke-device",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 46);
+  assert.equal(IPC_CHANNELS.length, 51);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -199,8 +204,13 @@ test("IPC error codes cover exactly the 38 documented codes", () => {
     "SCHEDULE_INVALID",
     "TWEET_EMPTY",
     "COMPOSER_UNAVAILABLE",
+    "COMPANION_UNAVAILABLE",
+    "COMPANION_INVALID_MODE",
+    "COMPANION_BIND_FAILED",
+    "COMPANION_NOT_RUNNING",
+    "COMPANION_DEVICE_NOT_FOUND",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 38);
+  assert.equal(IPC_ERROR_CODES.length, 43);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });
