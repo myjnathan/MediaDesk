@@ -1,15 +1,84 @@
-/* Muse 3D hero stage — token colours only, no literals. */
-.muse-hero .muse-stage {
-  position: relative;
+/* Muse persistent companion stage — token colours only, no literals. */
+
+.muse-slot {
+  align-self: flex-end;
+  flex-shrink: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  background: radial-gradient(
+    circle at 50% 34%,
+    var(--surface-card) 0%,
+    var(--surface-subtle) 72%
+  );
+}
+
+.muse-slot--hero {
   width: 100%;
   height: 256px;
-  border-radius: var(--radius-control);
+  align-self: stretch;
+}
+
+.muse-slot--dock {
+  width: min(320px, 100%);
+  height: 200px;
+}
+
+.muse-slot--corner {
+  width: 180px;
+  height: 156px;
+}
+
+/* One figurine, four stages: a spring-style rect morph, never a remount. */
+
+.muse-companion {
+  --muse-ring-radius: 72px;
+  position: fixed;
+  left: var(--muse-stage-x, 0px);
+  top: var(--muse-stage-y, 0px);
+  width: var(--muse-stage-w, 320px);
+  height: var(--muse-stage-h, 240px);
+  z-index: 30;
+  border-radius: var(--radius-card);
+  transition:
+    left 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    top 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms ease;
+}
+
+.muse-companion--dock {
+  --muse-ring-radius: 64px;
+  box-shadow: var(--shadow-pill);
+}
+
+.muse-companion--corner {
+  --muse-ring-radius: 48px;
+  box-shadow: var(--shadow-card);
+}
+
+.muse-companion--studio {
+  --muse-ring-radius: 96px;
+  z-index: 46;
+  box-shadow: var(--glass-pill-active-shadow);
+}
+
+.muse-companion .muse-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-card);
   overflow: hidden;
   background: radial-gradient(
     circle at 50% 34%,
     var(--surface-card) 0%,
     var(--surface-subtle) 72%
   );
+}
+
+.muse-companion--dock .muse-stage,
+.muse-companion--corner .muse-stage {
+  border: 1px solid var(--border-soft);
 }
 
 .muse-canvas {
@@ -24,7 +93,210 @@
   cursor: grabbing;
 }
 
+/* Motion Studio backdrop + shell */
+
+.muse-studio-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--glass-card-bg);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  cursor: default;
+}
+
+.muse-studio-shell {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.muse-studio-head {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--glass-card-border);
+  border-radius: var(--radius-control);
+  background: var(--glass-card-bg);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  pointer-events: auto;
+}
+
+.muse-studio-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control);
+  background: var(--brand-blue-soft);
+  color: var(--brand-blue-strong);
+}
+
+.muse-studio-head h3 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+}
+
+.muse-studio-head p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.muse-studio-head .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* Contextual radial action ring */
+
+.muse-ring-toggle {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--glass-pill-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-pill-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0.72;
+  transition:
+    opacity 160ms ease,
+    scale 160ms ease,
+    background 160ms ease,
+    color 160ms ease;
+}
+
+.muse-ring-toggle:hover,
+.muse-ring-toggle:focus-visible,
+.muse-ring-toggle[aria-expanded="true"] {
+  opacity: 1;
+  scale: 1.06;
+  background: var(--glass-pill-active);
+  color: var(--brand-blue-strong);
+}
+
+.muse-radial-ring {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.muse-companion:hover .muse-radial-ring,
+.muse-companion:focus-within .muse-radial-ring,
+.muse-radial-ring[data-ring-open="true"] {
+  opacity: 1;
+}
+
+.muse-ring-item {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  padding: 0;
+  border: 1px solid var(--glass-pill-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-pill-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+  pointer-events: auto;
+  transform: rotate(var(--muse-ring-angle))
+    translateY(calc(-1 * var(--muse-ring-radius)))
+    rotate(calc(-1 * var(--muse-ring-angle)));
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease,
+    scale 140ms ease;
+}
+
+.muse-ring-item:hover,
+.muse-ring-item:focus-visible {
+  scale: 1.12;
+  background: var(--glass-pill-active);
+  color: var(--brand-blue-strong);
+}
+
+.muse-ring-item[aria-pressed="true"] {
+  border-color: var(--brand-blue-strong);
+  background: var(--brand-blue-soft);
+  color: var(--brand-blue-strong);
+}
+
+.muse-radial-ring .muse-ring-item:nth-child(1) {
+  --muse-ring-angle: -160deg;
+}
+
+.muse-radial-ring .muse-ring-item:nth-child(2) {
+  --muse-ring-angle: -120deg;
+}
+
+.muse-radial-ring .muse-ring-item:nth-child(3) {
+  --muse-ring-angle: -80deg;
+}
+
+.muse-radial-ring .muse-ring-item:nth-child(4) {
+  --muse-ring-angle: -40deg;
+}
+
+.muse-radial-ring .muse-ring-item:nth-child(5) {
+  --muse-ring-angle: 0deg;
+}
+
+.muse-radial-ring .muse-ring-item:nth-child(6) {
+  --muse-ring-angle: 40deg;
+}
+
+.muse-radial-ring .muse-ring-item:nth-child(7) {
+  --muse-ring-angle: 80deg;
+}
+
+.muse-radial-ring .muse-ring-item:nth-child(8) {
+  --muse-ring-angle: 120deg;
+}
+
+.muse-radial-ring .muse-ring-item:nth-child(9) {
+  --muse-ring-angle: 160deg;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .muse-companion,
+  .muse-radial-ring,
+  .muse-ring-item,
+  .muse-ring-toggle {
+    transition: none;
+  }
+
   .muse-canvas {
     cursor: default;
   }

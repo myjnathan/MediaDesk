@@ -42,6 +42,12 @@ export function WorkshopPane() {
 
   return (
     <div className="pane-stack workshop-pane">
+      <div
+        className="muse-slot muse-slot--dock"
+        data-muse-slot
+        data-muse-slot-id="workshop"
+        aria-hidden="true"
+      />
       <McpImportForm />
       <McpDrawer />
       <MediaLibraryDrawer />

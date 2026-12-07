@@ -15,6 +15,7 @@ import { useAccountsStore } from "./stores/accounts-store.ts";
 import { useScheduleStore } from "./stores/schedule-store.ts";
 import { useReviewStore } from "./stores/review-store.ts";
 import { startMuseBridge } from "./stores/muse-bridge.ts";
+import { MuseCompanionStage } from "./muse/MuseCompanionStage.tsx";
 
 function Pane({ id }: { id: TabId }) {
   if (id === "today") return <TodayPane />;
@@ -74,6 +75,7 @@ export function App() {
             </Panel>
           ))}
         </div>
+        <MuseCompanionStage />
       </main>
     </div>
   );

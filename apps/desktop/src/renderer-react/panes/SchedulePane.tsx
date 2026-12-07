@@ -164,6 +164,12 @@ export function SchedulePane() {
 
   return (
     <div className="pane-stack schedule-pane">
+      <div
+        className="muse-slot muse-slot--corner"
+        data-muse-slot
+        data-muse-slot-id="schedule"
+        aria-hidden="true"
+      />
       <div className="section-head">
         <h3>排期</h3>
         <div className="schedule-view-toggle" role="group" aria-label="排期视图">

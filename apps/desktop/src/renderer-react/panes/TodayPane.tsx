@@ -16,8 +16,6 @@ import { subagentLabel } from "../domain/chat.ts";
 import { StatusLine } from "../components/StatusLine.tsx";
 import { WritingGoalsPanel } from "../components/today/WritingGoalsPanel.tsx";
 import { WeeklyTakeawaysPanel } from "../components/today/WeeklyTakeawaysPanel.tsx";
-import { MuseScene } from "../muse/MuseScene.tsx";
-import { useMuseStore } from "../stores/muse-store.ts";
 
 const MAX_STYLE_LENGTH = 20000;
 
@@ -41,9 +39,6 @@ export function TodayPane() {
   const loadDaily = useReviewStore((state) => state.loadDaily);
   const gradeReview = useReviewStore((state) => state.grade);
   const repurposeReview = useReviewStore((state) => state.repurpose);
-  const museMood = useMuseStore((state) => state.mood);
-  const pokeMuse = useMuseStore((state) => state.poke);
-  const petMuse = useMuseStore((state) => state.pet);
 
   useEffect(() => {
     void loadDaily();
@@ -54,9 +49,12 @@ export function TodayPane() {
 
   return (
     <div className="pane-grid today-pane">
-      <section className="pane-section muse-hero" aria-label="Muse 3D 伙伴">
-        <MuseScene mood={museMood} onPoke={pokeMuse} onPet={petMuse} />
-      </section>
+      <section
+        className="pane-section muse-hero muse-slot muse-slot--hero"
+        data-muse-slot
+        data-muse-slot-id="today"
+        aria-hidden="true"
+      />
 
       <WritingGoalsPanel />
 

@@ -1,8 +1,8 @@
 // Muse 3D hero scene E2E: real WebGL/canvas pixels, gaze tracking, drag-orbit
 // with spring return, and live core/ring animation in the launched app.
 
-const STAGE = "#panel-today .muse-stage";
-const CANVAS = "#panel-today .muse-hero canvas[data-muse-canvas]";
+const STAGE = "[data-muse-stage]";
+const CANVAS = "[data-muse-stage] canvas[data-muse-canvas]";
 
 async function pixelStats(page) {
   return page.evaluate((selector) => {

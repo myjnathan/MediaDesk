@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   solveMusePose,
   stepOrbitAngle,
@@ -21,6 +21,7 @@ export interface MuseSceneProps {
   className?: string;
   onPoke?: () => void;
   onPet?: () => void;
+  children?: ReactNode;
 }
 
 const TAU = Math.PI * 2;
@@ -36,6 +37,7 @@ export function MuseScene({
   className,
   onPoke,
   onPet,
+  children,
 }: MuseSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -77,17 +79,22 @@ export function MuseScene({
     canvas.dataset.museBackend = renderer.backend;
     host.dataset.museFinish = finish;
 
-    let width = 1;
-    let height = 1;
-    const resize = () => {
+    // Applied at the top of the next frame, never straight from the observer:
+    // resizing reallocates (and clears) the drawing buffer, and ResizeObserver
+    // callbacks run after the frame was already drawn, which would leave the
+    // canvas blank for every frame of a CSS geometry transition.
+    let pendingWidth = 1;
+    let pendingHeight = 1;
+    let resizePending = true;
+    const measure = () => {
       const rect = host.getBoundingClientRect();
-      width = Math.max(1, rect.width);
-      height = Math.max(1, rect.height);
-      renderer.resize(width, height, window.devicePixelRatio || 1);
+      pendingWidth = Math.max(1, rect.width);
+      pendingHeight = Math.max(1, rect.height);
+      resizePending = true;
     };
-    const observer = new ResizeObserver(resize);
+    const observer = new ResizeObserver(measure);
     observer.observe(host);
-    resize();
+    measure();
 
     const toCursor = (event: PointerEvent): MuseCursor => {
       const rect = canvas.getBoundingClientRect();
@@ -163,6 +170,11 @@ export function MuseScene({
       last = now;
       elapsedMs += dt * 1000;
 
+      if (resizePending) {
+        resizePending = false;
+        renderer.resize(pendingWidth, pendingHeight, window.devicePixelRatio || 1);
+      }
+
       const drag = dragRef.current;
       orbitRef.current = stepOrbitAngle(orbitRef.current, drag.deltaX, drag.active, {
         locked: lockRef.current,
@@ -211,6 +223,7 @@ export function MuseScene({
         aria-label="Muse 3D 伙伴"
         data-muse-canvas
       />
+      {children}
     </div>
   );
 }

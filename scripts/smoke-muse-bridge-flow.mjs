@@ -3,7 +3,7 @@
 // poke/pet gestures and inactivity sleep. MEDIADESK_MUSE_INACTIVITY_MS shortens
 // the documented 60 s threshold so the suite fits its time budget.
 
-const STAGE = "#panel-today .muse-stage";
+const STAGE = "[data-muse-stage]";
 
 async function mood(page) {
   return page.getAttribute(STAGE, "data-muse-mood");
@@ -45,7 +45,7 @@ async function openWorkshop(page) {
 export async function runMuseBridgeFlow({ page, problems }) {
   // 1. Tactile gestures on the real canvas.
   await openToday(page);
-  const canvas = page.locator("#panel-today .muse-hero canvas[data-muse-canvas]");
+  const canvas = page.locator("[data-muse-stage] canvas[data-muse-canvas]");
   const box = await canvas.boundingBox();
   if (!box) {
     problems.push("Muse bridge flow could not measure the hero canvas");

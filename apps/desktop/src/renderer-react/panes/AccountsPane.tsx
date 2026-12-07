@@ -21,6 +21,12 @@ export function AccountsPane() {
 
   return (
     <div className="pane-stack accounts-pane">
+      <div
+        className="muse-slot muse-slot--corner"
+        data-muse-slot
+        data-muse-slot-id="accounts"
+        aria-hidden="true"
+      />
       <div className="section-head">
         <h3>平台账号</h3>
         <button id="btn-sync-all" type="button" className="btn primary" onClick={() => void syncAll()}>
