@@ -36,3 +36,11 @@
 - Duration: 701s
 - Tests: 0
 - Summary: Ship the expanded 360 degree Motion Studio: an interactive SVG node/edge interaction state graph highlighting the current live mood and last transition, a clickable 9-state choreography trigger deck, a 3 material finish switcher (porcelain / liquid-glass / graphite), and orbit-lock plus reduced-motion toggles persisted cleanly through the muse store.
+
+## MUSE-006 — Full Playwright Muse 3D E2E suite and high-res multi-state capture
+- Date: 2026-12-07T17:54:14+00:00
+- Milestone: 0.1.1xx-muse
+- Commit: `d09ada5`
+- Duration: 689s
+- Tests: 0
+- Summary: Add scripts/smoke-muse-3d-flow.mjs (wired through scripts/smoke-workshop-flows.mjs, keeping smoke-react-e2e.mjs <= 400 lines) verifying non-blank WebGL/canvas pixels, gaze tracking, 360 degree drag-orbit, poke reaction, live Pi Agent thinking/celebrating transitions, finish switching, live SVG interaction graph highlighting, and Craft Floor compliance. Add scripts/capture-muse-3d.mjs for standalone high-res multi-state live screenshots.
