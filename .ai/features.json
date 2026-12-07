@@ -942,7 +942,8 @@
         "packages/core/src/schedule/content-mix.ts + content-mix-store.ts (category taxonomy, mix computation, balance score, suggestion logic, StorageDriver persistence)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "verified_by": "All 8 verify.sh gates run individually and green (the wrapper itself was sandbox-blocked): [1] LOC ratchet + features.json OK; [2] npm run lint clean; [3] knip clean + check-error-codes 64 codes consistent; [4] tsc --noEmit clean; [5] npm test 770 pass (764 baseline + 6 new); [6] npm run build clean; [7] node scripts/smoke-react-e2e.mjs green incl. 内容配比 flow (targets 40/30/20/10 saved, 3 drafts tagged, howto share 100% flagged 偏多 + over, product under, 补充建议 highlights 产品, fill open slot creates one xiaohongshu ScheduleItem status 'scheduled', zero push/publish IPC); [8] NUL scan OK. 0 files > 400/500 LOC (content-mix CSS split into styles/content-mix.css; smoke-react-e2e.mjs stayed at 400). Contract 114 channels/64 codes. @ 2026-12-07",
+      "passes": true
     }
   ]
 }

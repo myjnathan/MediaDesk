@@ -101,7 +101,7 @@ import {
 } from "../apps/desktop/src/main/vault-bootstrap.ts";
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 109 documented channels", () => {
+test("IPC contract covers exactly the 114 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -189,6 +189,11 @@ test("IPC contract covers exactly the 109 documented channels", () => {
     "schedule:feed-plan",
     "schedule:feed-cover",
     "schedule:feed-reorder",
+    "schedule:content-mix-get",
+    "schedule:content-mix-save",
+    "schedule:content-mix-assign",
+    "schedule:content-mix-suggest",
+    "schedule:content-mix-fill",
     "review:daily",
     "review:save-passage",
     "review:grade",
@@ -214,7 +219,7 @@ test("IPC contract covers exactly the 109 documented channels", () => {
     "analytics:apply-bucket",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 109);
+  assert.equal(IPC_CHANNELS.length, 114);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -222,7 +227,7 @@ test("IPC contract covers exactly the 109 documented channels", () => {
   }
 });
 
-test("IPC error codes cover exactly the 62 documented codes", () => {
+test("IPC error codes cover exactly the 64 documented codes", () => {
   const expected = [
     "UNKNOWN_CHANNEL",
     "INVALID_PAYLOAD",
@@ -286,8 +291,10 @@ test("IPC error codes cover exactly the 62 documented codes", () => {
     "INVALID_CSV",
     "BULK_MISSING_COLUMN",
     "BULK_ROW_LIMIT",
+    "INVALID_MIX_TARGETS",
+    "UNKNOWN_CATEGORY",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 62);
+  assert.equal(IPC_ERROR_CODES.length, 64);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });

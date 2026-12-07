@@ -19,6 +19,7 @@ import { platformLabel } from "../domain/labels.ts";
 import { StatusLine } from "../components/StatusLine.tsx";
 import { QueuePanel } from "../components/schedule/QueuePanel.tsx";
 import { EvergreenPanel } from "../components/schedule/EvergreenPanel.tsx";
+import { ContentMixPanel } from "../components/schedule/ContentMixPanel.tsx";
 import { PerformanceHeatmap } from "../components/schedule/PerformanceHeatmap.tsx";
 import { QuickLogForm } from "../components/schedule/QuickLogForm.tsx";
 import { FeedPreviewPanel } from "../components/schedule/FeedPreviewPanel.tsx";
@@ -290,6 +291,8 @@ export function SchedulePane() {
       <FeedPreviewPanel />
 
       <EvergreenPanel drafts={drafts} />
+
+      <ContentMixPanel drafts={drafts} />
 
       <section id="schedule-week-view" className="schedule-week-view" hidden={view !== "week"}>
         <div className="schedule-week-head">

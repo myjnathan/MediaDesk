@@ -55,6 +55,13 @@ export type {
   WeeklySlot,
 } from "../../../../packages/core/src/schedule/types.ts";
 export type { EvergreenEntry } from "../../../../packages/core/src/schedule/evergreen.ts";
+export type {
+  ContentMixReport,
+  MixCategoryReport,
+  MixSuggestion,
+  MixTarget,
+} from "../../../../packages/core/src/schedule/content-mix.ts";
+export type { ContentMixState } from "../../../../packages/core/src/schedule/content-mix-store.ts";
 
 export * from "./ipc-channels.ts";
 export * from "./ipc-companion-types.ts";
@@ -62,6 +69,7 @@ export * from "./ipc-platform-types.ts";
 export * from "./ipc-workspace-types.ts";
 export * from "./ipc-studio-types.ts";
 export * from "./ipc-schedule-types.ts";
+export * from "./ipc-content-mix-types.ts";
 export * from "./ipc-review-types.ts";
 export * from "./ipc-media-types.ts";
 export * from "./ipc-goals-types.ts";

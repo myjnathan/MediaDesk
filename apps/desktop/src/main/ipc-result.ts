@@ -66,6 +66,8 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   INVALID_CSV: "The CSV is not valid",
   BULK_MISSING_COLUMN: "A mapped CSV column is missing",
   BULK_ROW_LIMIT: "The bulk table has an unsupported row count",
+  INVALID_MIX_TARGETS: "Content mix target shares are not valid",
+  UNKNOWN_CATEGORY: "Unknown content category",
 };
 
 export class MissingCookieError extends Error {

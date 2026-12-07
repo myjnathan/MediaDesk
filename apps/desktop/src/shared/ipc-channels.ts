@@ -85,6 +85,11 @@ export type IpcChannel =
   | "schedule:feed-plan"
   | "schedule:feed-cover"
   | "schedule:feed-reorder"
+  | "schedule:content-mix-get"
+  | "schedule:content-mix-save"
+  | "schedule:content-mix-assign"
+  | "schedule:content-mix-suggest"
+  | "schedule:content-mix-fill"
   | "review:daily"
   | "review:save-passage"
   | "review:grade"
@@ -171,7 +176,9 @@ export type IpcErrorCode =
   | "INTERACTIVE_ASSET_MISSING"
   | "INVALID_CSV"
   | "BULK_MISSING_COLUMN"
-  | "BULK_ROW_LIMIT";
+  | "BULK_ROW_LIMIT"
+  | "INVALID_MIX_TARGETS"
+  | "UNKNOWN_CATEGORY";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -236,6 +243,8 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "INVALID_CSV",
   "BULK_MISSING_COLUMN",
   "BULK_ROW_LIMIT",
+  "INVALID_MIX_TARGETS",
+  "UNKNOWN_CATEGORY",
 ];
 
 export interface IpcError {
@@ -332,6 +341,11 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "schedule:feed-plan",
   "schedule:feed-cover",
   "schedule:feed-reorder",
+  "schedule:content-mix-get",
+  "schedule:content-mix-save",
+  "schedule:content-mix-assign",
+  "schedule:content-mix-suggest",
+  "schedule:content-mix-fill",
   "review:daily",
   "review:save-passage",
   "review:grade",

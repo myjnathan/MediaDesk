@@ -3,6 +3,7 @@ import { createStudioIpcHandlers } from "./studio.ts";
 import { createBillingHandlers } from "./handlers-billing.ts";
 import { createAnalyticsHandlers } from "./handlers-analytics.ts";
 import { createCompanionHandlers } from "./handlers-companion.ts";
+import { createContentMixHandlers } from "./handlers-content-mix.ts";
 import { createGoalsHandlers } from "./handlers-goals.ts";
 import { createLlmHandlers } from "./handlers-llm.ts";
 import { createMcpHandlers } from "./handlers-mcp.ts";
@@ -59,6 +60,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     ...createAnalyticsHandlers(deps),
     ...createTemplatesHandlers(deps),
     ...createCompanionHandlers(deps),
+    ...createContentMixHandlers(deps),
 
     "studio:edit": studioHandlers?.["studio:edit"] ?? unavailable,
     "studio:apply-diff": studioHandlers?.["studio:apply-diff"] ?? unavailable,
