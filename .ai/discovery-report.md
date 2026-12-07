@@ -224,3 +224,12 @@
 - Duration: 1649s
 - Tests: 0
 - Summary: Creators rely on MediaDesk's queue slots (EXP-001) to keep a cadence, but they have no way to see whether the upcoming week is editorially balanced — a run of product promos with no 干货/tutorial, or a category that never gets scheduled. SocialBee's content-category model ("Categorize your posts into folders based on topics"; "category-based SocialBee calendar") makes each post carry a topic and drives a category-based posting plan. Add a local 内容配比 planner: define per-platform categories with target shares (e.g., 干货 40% / 产品 30% / 日常 20% / 互动 10%), tag drafts and scheduled items with a category, and compute a deterministic next-7/30-day report of actual vs target mix with per-category counts, deltas, over/under-represented flags and a balance score; a 补充建议 action names the most under-represented category and, where open queue slots exist, offers to fill them with eligible drafts of that category. It lives in a new packages/core/src/schedule/content-mix{,-store}.ts domain persisted through StorageDriver behind schedule:content-mix-* IPC and a 内容配比 section in the Schedule pane, and it only writes Draft-First ScheduleItems — the human still triggers every push, with no auto-publish or network calls.
+
+## EXP-026 — Add WeChat link footnotes with numbered citation list
+- Date: 2026-12-07T13:19:29+00:00
+- Category: cn-creator
+- Competitor: Doocs MD (doocs/md footnote support) (https://github.com/doocs/md/pull/1442)
+- Commit: `10a0040`
+- Duration: 937s
+- Tests: 0
+- Summary: 微信公众号不会把正文中的外部链接渲染成可点击跳转，读者看到的只是死链；MediaDesk 的 compileWechatHtml 目前按原样输出 <a href>（wechat-theme.ts），复制进公众号后引用来源就失效了。借鉴 Doocs MD 的脚注支持（上标引用 + 文末编号列表，并以微信可渲染的内联样式输出），为公众号导出增加确定性的「链接转脚注」：把正文中的外部 http(s) 链接替换为上标 [n] 引用并在文末生成「引用链接」编号列表，同一 URL 复用编号，mp.weixin.qq.com 站内链接保持可点击，代码块/图片/行内代码不处理，标签与 URL 做 HTML 转义。它作为 packages/core/src/studio/wechat-footnotes.ts 新域接入 compileWechatHtml 与复制/预览链路（studio:wechat-theme、studio:copy-wechat），在 Workshop 公众号面板提供开关与脚注列表预览，按草稿持久化；所有颜色取自 TokenMap，只改本地 HTML/剪贴板文本，绝不推送或发布。
