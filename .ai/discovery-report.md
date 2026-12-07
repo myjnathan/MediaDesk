@@ -143,3 +143,12 @@
 - Duration: 769s
 - Tests: 0
 - Summary: Technical creators publishing to WeChat/XHS constantly need polished screenshots of code, but MediaDesk has no way to produce one: the 金句卡片 only renders prose, WeChat inline HTML strips code styling, and creators currently copy drafts out to ray.so. Borrow Ray.so's "Create beautiful images of your code": a new selection action 生成代码卡片 in the Workshop editor turns the selected fenced block (or selection) into a deterministic code card with a dependency-free local tokenizer (JS/TS/JSON/CSS/HTML/Shell/Python/Go/plain), optional line numbers, macOS window chrome, filename label, padding presets, and light/dark themes drawn exclusively from STUDIO_THEMES tokens — long lines wrap only at token boundaries and never mid-token. It lives in packages/core/src/studio/code-card.ts + code-highlight.ts behind studio:code-card-render/save IPC (contract 91→93 channels), previewed at exact pixel size in a CodeCardPanel, with 导出 PNG and 保存到素材库 reusing the offscreen card-capture and the EXP-006 content-hash media library (folder 代码卡片). Render and save only write local PNGs; no push, publish, schedule, or network call is ever made, so Draft-First is preserved.
+
+## EXP-017 — Add local X thread composer with smart splitting and per-post preview
+- Date: 2026-12-07T10:34:10+00:00
+- Category: social-scheduling
+- Competitor: Typefully (https://support.typefully.com/en/articles/8717699-twitter-x-posting-limitations)
+- Commit: `39629d6`
+- Duration: 2158s
+- Tests: 0
+- Summary: Creators with long-form drafts must hand-cut text into a chain of X posts, while MediaDesk's X flow (EXP-005 variants plus copyCompliantTweet) only validates and copies one post. Borrow Typefully's thread-composing model, whose docs confirm threads of up to 50 posts with per-post character limits enforced before scheduling: add a deterministic on-device thread splitter that turns the current draft (or selected range / saved X variant) into ordered thread posts, splitting only at paragraph -> sentence -> clause -> word boundaries with X-weighted counting (CJK = 2, URL = 23), a configurable limit (default 280, optional 25,000 long-form), an optional counted '1/7' numbering prefix, and per-post edit/merge/split/reorder plus copy-whole-thread. It lives in packages/core/src/studio/thread-split.ts behind a studio:thread-plan IPC channel and a Workshop ThreadComposerPanel, and only writes local plan state / clipboard text, never pushing, scheduling, or publishing, so Draft-First is preserved.
