@@ -215,3 +215,12 @@
 - Duration: 820s
 - Tests: 0
 - Summary: Creators who publish listicles, 书单, 榜单, speaker cards, or product comparisons currently hand-produce each XHS 3:4 card one at a time even though the content is a simple table. Borrow Canva Bulk Create's spreadsheet-to-design model: import a CSV (or paste a Markdown table), map columns such as 标题/正文/署名 to the card template, preview the generated cards in a grid, and deterministically render one card per row with CJK auto-fit, de-duplicated filenames, and a manifest, then export a ZIP or save the PNGs into the EXP-006 素材库. It lives in a new packages/core/src/studio/bulk-create.ts domain behind studio:bulk-* IPC and a Workshop 批量卡片 panel, reusing the offscreen card-capture and ZIP pipeline; it only writes local images and never uploads, pushes, schedules, or publishes, so Draft-First is preserved.
+
+## EXP-025 — Add content category mix planner with balance targets and gap suggestions
+- Date: 2026-12-07T13:03:47+00:00
+- Category: social-scheduling
+- Competitor: SocialBee (Content Categories + category-based posting plans) (https://socialbee.com/features/)
+- Commit: `ab8d190`
+- Duration: 1649s
+- Tests: 0
+- Summary: Creators rely on MediaDesk's queue slots (EXP-001) to keep a cadence, but they have no way to see whether the upcoming week is editorially balanced — a run of product promos with no 干货/tutorial, or a category that never gets scheduled. SocialBee's content-category model ("Categorize your posts into folders based on topics"; "category-based SocialBee calendar") makes each post carry a topic and drives a category-based posting plan. Add a local 内容配比 planner: define per-platform categories with target shares (e.g., 干货 40% / 产品 30% / 日常 20% / 互动 10%), tag drafts and scheduled items with a category, and compute a deterministic next-7/30-day report of actual vs target mix with per-category counts, deltas, over/under-represented flags and a balance score; a 补充建议 action names the most under-represented category and, where open queue slots exist, offers to fill them with eligible drafts of that category. It lives in a new packages/core/src/schedule/content-mix{,-store}.ts domain persisted through StorageDriver behind schedule:content-mix-* IPC and a 内容配比 section in the Schedule pane, and it only writes Draft-First ScheduleItems — the human still triggers every push, with no auto-publish or network calls.
