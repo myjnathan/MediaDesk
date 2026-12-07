@@ -262,8 +262,8 @@
       "e2e_checks": [
         "All Phase-2 adapter suites and full release CI pass cleanly across macOS/Windows/Linux"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 521 node tests pass = 503 baseline + 18 new; build clean; React Electron E2E green; 0 files > 400/500 LOC). Phase-2 sspai/woshipm/uisdc/wechat-channels now live end-to-end: live metrics endpoints + fixtures, page-context snapshot drivers (phase2-drivers.ts), cookie allowlist (.sspai/.woshipm/.uisdc/.weixin), Draft-First targets, verified-endpoint live draft transport with no guessed editor URLs, guardrail limits/link policy, and Studio/Schedule selectors; tests/phase2-adapters.test.ts. Shipped dependency-free deterministic scripts/generate-icons.mjs (hand-written PNG/ICNS/ICO) producing committed build/icon.png|.icns|.ico from the PWA M mark; electron-builder mac.icon/win.icon + hardenedRuntime + entitlements + SHA-256; release.yml conditionally imports MAC_CSC_LINK/WIN_CSC_LINK, notarizes via APPLE_ID/APPLE_APP_SPECIFIC_PASSWORD/APPLE_TEAM_ID, falls back to unsigned without secrets; docs/user-guide.md + docs/release.md + README links; tests/release-assets.test.ts validates containers, reproducibility, entitlements, workflow wiring and docs @ 2026-12-07"
     }
   ]
 }

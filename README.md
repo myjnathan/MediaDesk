@@ -13,9 +13,16 @@
 - `.github/workflows/ci.yml`：GitHub Actions CI（1:1 镜像本地 `./scripts/verify.sh`）
 - `scripts/ai-loop.py`：多角色 Claude Code 编排器
 
+## 文档
+
+- 用户指南：[`docs/user-guide.md`](docs/user-guide.md)（安装、BYOK、平台登录、MCP 只读拉稿、工坊 Diff、Draft-First、排期、伴侣 PWA、DSH、Phase-2 平台、故障排查）
+- 发布与签名：[`docs/release.md`](docs/release.md)（品牌图标生成、Apple 公证、Windows 签名、发布门禁）
+
 ## 快速验证
 
 ```bash
+npm ci
 npm test
 ./scripts/verify.sh
 ```
+

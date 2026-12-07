@@ -6,7 +6,15 @@ import {
 } from "./base-adapter.ts";
 import type { SessionContext } from "./session-protocol.ts";
 
-export type LiveMetricsPlatform = "x" | "douyin" | "xiaohongshu" | "wechat-mp";
+export type LiveMetricsPlatform =
+  | "x"
+  | "douyin"
+  | "xiaohongshu"
+  | "wechat-mp"
+  | "wechat-channels"
+  | "woshipm"
+  | "sspai"
+  | "uisdc";
 
 export interface MetricsRequest {
   url: string;
@@ -49,6 +57,38 @@ export const LIVE_ENDPOINTS: Readonly<Record<LiveMetricsPlatform, LiveEndpoint>>
       accountName: "account.nick_name",
       followers: "stat.total_followers",
       viewsLast7d: "stat.weekly_reads",
+    },
+  },
+  "wechat-channels": {
+    url: "https://channels.weixin.qq.com/platform/data/overview",
+    mapping: {
+      accountName: "finder.nickname",
+      followers: "stat.followers",
+      viewsLast7d: "stat.plays_7d",
+    },
+  },
+  woshipm: {
+    url: "https://www.woshipm.com/api/creator/profile",
+    mapping: {
+      accountName: "author.name",
+      followers: "fans",
+      viewsLast7d: "article_views_7d",
+    },
+  },
+  sspai: {
+    url: "https://sspai.com/api/v1/user/me",
+    mapping: {
+      accountName: "user.nickname",
+      followers: "followers",
+      viewsLast7d: "matrix.views_7d",
+    },
+  },
+  uisdc: {
+    url: "https://www.uisdc.com/api/creator/member",
+    mapping: {
+      accountName: "member.name",
+      followers: "followers",
+      viewsLast7d: "works.views_7d",
     },
   },
 };

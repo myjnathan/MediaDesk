@@ -72,6 +72,10 @@ export const PLATFORM_LIMITS: Record<DraftTargetPlatform, { title: number; body:
   "wechat-mp": { title: 64, body: 20000 },
   xiaohongshu: { title: 20, body: 1000 },
   douyin: { title: 55, body: 1000 },
+  "wechat-channels": { title: 30, body: 1000 },
+  sspai: { title: 40, body: 20000 },
+  woshipm: { title: 40, body: 20000 },
+  uisdc: { title: 60, body: 20000 },
   x: { title: 280, body: 25000 },
 };
 
@@ -79,6 +83,10 @@ export const LINK_POLICY: Record<DraftTargetPlatform, { allow: readonly string[]
   "wechat-mp": { allow: ["mp.weixin.qq.com"] },
   xiaohongshu: { allow: [] },
   douyin: { allow: [] },
+  "wechat-channels": { allow: ["channels.weixin.qq.com", "weixin.qq.com"] },
+  sspai: { allow: ["sspai.com"] },
+  woshipm: { allow: ["woshipm.com"] },
+  uisdc: { allow: ["uisdc.com"] },
   x: { allow: ["x.com", "twitter.com"] },
 };
 

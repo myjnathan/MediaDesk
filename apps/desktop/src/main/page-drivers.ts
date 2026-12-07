@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import type { AccountMetricSnapshot, PlatformId } from "../adapters/platforms.ts";
+import { AdapterParseError } from "../adapters/base-adapter.ts";
 import type { DraftPushInput, DraftPushResult, DraftPushTransport } from "../../../../packages/core/src/studio/draft-first.ts";
 import {
   MediaUploadAssetError,
@@ -43,8 +44,22 @@ import {
   parseDouyinItemList,
   parseDouyinProfile,
 } from "../adapters/douyin-driver.ts";
+import {
+  PHASE2_DRIVER_DEFINITIONS,
+  buildPhase2SnapshotScript,
+  isPhase2DriverPlatform,
+  parsePhase2Snapshot,
+} from "../adapters/phase2-drivers.ts";
 
-const PAGE_DRIVER_PLATFORMS = ["wechat-mp", "xiaohongshu", "douyin"] as const;
+const PAGE_DRIVER_PLATFORMS = [
+  "wechat-mp",
+  "xiaohongshu",
+  "douyin",
+  "wechat-channels",
+  "woshipm",
+  "sspai",
+  "uisdc",
+] as const;
 
 export type PageDriverPlatform = (typeof PAGE_DRIVER_PLATFORMS)[number];
 
@@ -82,6 +97,21 @@ export async function fetchPageContextSnapshot(
   deps: PageDriverDeps,
   platform: PlatformId,
 ): Promise<AccountMetricSnapshot | null> {
+  if (isPhase2DriverPlatform(platform)) {
+    const definition = PHASE2_DRIVER_DEFINITIONS[platform];
+    const raw = asRecord(
+      await deps.evaluateInPage(
+        platform,
+        definition.url,
+        buildPhase2SnapshotScript(platform),
+      ),
+    );
+    assertFetchStatus(platform, raw.status);
+    if (raw.body === null || raw.body === undefined) {
+      throw new AdapterParseError(platform, "$", "missing metrics body");
+    }
+    return parsePhase2Snapshot(platform, raw.body, new Date().toISOString());
+  }
   switch (platform) {
     case "xiaohongshu": {
       const raw = asRecord(

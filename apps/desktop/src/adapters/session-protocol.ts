@@ -7,6 +7,10 @@ export const SESSION_COOKIE_DOMAINS: readonly string[] = [
   ".douyin.com",
   ".xiaohongshu.com",
   ".qq.com",
+  ".weixin.qq.com",
+  ".sspai.com",
+  ".woshipm.com",
+  ".uisdc.com",
 ];
 
 export function sessionPartition(id: PlatformId): string {
@@ -96,7 +100,10 @@ export function isSessionCookie(
   if (!cookie || typeof cookie.domain !== "string") return false;
   const domain = cookie.domain.toLowerCase();
   return SESSION_COOKIE_DOMAINS.some(
-    (allowed) => domain === allowed || domain.endsWith(allowed),
+    (allowed) =>
+      domain === allowed ||
+      domain === allowed.slice(1) ||
+      domain.endsWith(allowed),
   );
 }
 

@@ -239,8 +239,17 @@ test("pushToDrafts calls the transport once per target with drafts-only mode", a
   }
 });
 
-test("DRAFT_TARGETS includes X as a drafts-only target with no publish path", async () => {
-  assert.deepEqual([...DRAFT_TARGETS], ["wechat-mp", "xiaohongshu", "douyin", "x"]);
+test("DRAFT_TARGETS includes X and the Phase-2 creators as drafts-only targets", async () => {
+  assert.deepEqual([...DRAFT_TARGETS], [
+    "wechat-mp",
+    "xiaohongshu",
+    "douyin",
+    "wechat-channels",
+    "sspai",
+    "woshipm",
+    "uisdc",
+    "x",
+  ]);
   assert.equal(draftFirst.isDraftTarget("x"), true);
   assert.equal(draftFirst.isDraftTarget("weibo"), false);
 

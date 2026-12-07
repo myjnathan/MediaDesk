@@ -18,7 +18,16 @@ import { draftsOf, subagentsOf } from "../domain/snapshot.ts";
 import { platformLabel } from "../domain/labels.ts";
 import { StatusLine } from "../components/StatusLine.tsx";
 
-const PLATFORM_OPTIONS: DraftTargetPlatform[] = ["wechat-mp", "xiaohongshu", "douyin", "x"];
+const PLATFORM_OPTIONS: DraftTargetPlatform[] = [
+  "wechat-mp",
+  "xiaohongshu",
+  "douyin",
+  "wechat-channels",
+  "sspai",
+  "woshipm",
+  "uisdc",
+  "x",
+];
 
 function ScheduleStatusBadge({ status }: { status: string }) {
   return <span className={`schedule-status ${scheduleStatusTone(status)}`}>{scheduleStatusLabel(status)}</span>;

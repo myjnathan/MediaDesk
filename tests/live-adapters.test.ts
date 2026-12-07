@@ -50,6 +50,9 @@ function sessionFor(
           draftEndpoint: "https://verified.example/x/draft",
         }
       : {}),
+    ...(["wechat-channels", "sspai", "woshipm", "uisdc"].includes(platform)
+      ? { draftEndpoint: `https://verified.example/${platform}/draft` }
+      : {}),
     ...overrides,
   };
 }
@@ -91,6 +94,10 @@ test("parseLiveMetrics maps every live fixture to the expected snapshot", () => 
     douyin: { accountName: "<account>", followers: 2233, viewsLast7d: 99887 },
     xiaohongshu: { accountName: "<account>", followers: 4455, viewsLast7d: 123456 },
     "wechat-mp": { accountName: "测试公众号", followers: 5566, viewsLast7d: 778899 },
+    "wechat-channels": { accountName: "视频号创作者", followers: 9900, viewsLast7d: 120000 },
+    sspai: { accountName: "少数派作者", followers: 5600, viewsLast7d: 23000 },
+    woshipm: { accountName: "产品经理", followers: 3400, viewsLast7d: 41000 },
+    uisdc: { accountName: "优设设计师", followers: 2700, viewsLast7d: 18000 },
   } as const;
 
   for (const platform of LIVE_DRAFT_PLATFORMS) {
@@ -161,9 +168,9 @@ test("adapter fetchMetrics forwards caller UA/headers and maps session failures"
   );
 });
 
-// --- Task 8: 4-platform live draft transport ---------------------------------
+// --- Task 8: multi-platform live draft transport ----------------------------
 
-test("createLiveDraftTransport pushes drafts-only requests for all four platforms", async () => {
+test("createLiveDraftTransport pushes drafts-only requests for every live platform", async () => {
   const calls: Array<{ url: string; init: RequestInit }> = [];
   const transport = createLiveDraftTransport({
     getSession: async (platform) => sessionFor(platform),

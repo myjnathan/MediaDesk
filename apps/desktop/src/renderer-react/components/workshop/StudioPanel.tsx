@@ -10,7 +10,16 @@ import {
 import { guardrailTone } from "../../domain/studio.ts";
 import { StatusLine } from "../StatusLine.tsx";
 
-const PLATFORM_OPTIONS: DraftTargetPlatform[] = ["wechat-mp", "xiaohongshu", "douyin", "x"];
+const PLATFORM_OPTIONS: DraftTargetPlatform[] = [
+  "wechat-mp",
+  "xiaohongshu",
+  "douyin",
+  "wechat-channels",
+  "sspai",
+  "woshipm",
+  "uisdc",
+  "x",
+];
 
 export function StudioPanel() {
   const theme = useStudioStore((state) => state.theme);

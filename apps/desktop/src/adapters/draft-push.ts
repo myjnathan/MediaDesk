@@ -6,12 +6,33 @@ import type {
 import type { SessionContext } from "./session-protocol.ts";
 import { SessionExpiredError } from "./session-protocol.ts";
 
-export const LIVE_DRAFT_PLATFORMS = ["wechat-mp", "xiaohongshu", "douyin", "x"] as const;
+export const LIVE_DRAFT_PLATFORMS = [
+  "wechat-mp",
+  "xiaohongshu",
+  "douyin",
+  "wechat-channels",
+  "sspai",
+  "woshipm",
+  "uisdc",
+  "x",
+] as const;
 
 export type LiveDraftPlatform = (typeof LIVE_DRAFT_PLATFORMS)[number];
 
-// X publishes no stable draft endpoint; it must come from verified session metadata.
-type VerifiedDraftPlatform = Exclude<LiveDraftPlatform, "x">;
+// Only these platforms publish a documented draft endpoint. Every other
+// platform (X and the Phase-2 creators) must supply one from verified session
+// metadata; we never guess an editor URL.
+type StableDraftPlatform = "wechat-mp" | "xiaohongshu" | "douyin";
+
+const STABLE_DRAFT_PLATFORMS: readonly StableDraftPlatform[] = [
+  "wechat-mp",
+  "xiaohongshu",
+  "douyin",
+];
+
+function isStableDraftPlatform(value: LiveDraftPlatform): value is StableDraftPlatform {
+  return (STABLE_DRAFT_PLATFORMS as readonly string[]).includes(value);
+}
 
 export type DraftSessionProvider = (platform: LiveDraftPlatform) => Promise<SessionContext>;
 
@@ -27,7 +48,7 @@ export class DraftUnsupportedError extends Error {
   }
 }
 
-export const LIVE_DRAFT_ENDPOINTS: Readonly<Record<VerifiedDraftPlatform, string>> = {
+export const LIVE_DRAFT_ENDPOINTS: Readonly<Record<StableDraftPlatform, string>> = {
   "wechat-mp": "https://mp.weixin.qq.com/cgi-bin/appmsg?action=edit",
   xiaohongshu: "https://creator.xiaohongshu.com/api/creator/draft",
   douyin: "https://creator.douyin.com/api/draft",
@@ -48,22 +69,26 @@ export function buildDraftRequest(
     "User-Agent": session.userAgent,
   };
   let url: string;
-  if (platform === "x") {
-    if (!session.csrfToken) {
-      throw new DraftUnsupportedError(platform, "missing csrf token");
-    }
-    if (!session.bearerToken) {
-      throw new DraftUnsupportedError(platform, "missing bearer token");
+  if (isStableDraftPlatform(platform)) {
+    url = LIVE_DRAFT_ENDPOINTS[platform];
+  } else {
+    if (platform === "x") {
+      if (!session.csrfToken) {
+        throw new DraftUnsupportedError(platform, "missing csrf token");
+      }
+      if (!session.bearerToken) {
+        throw new DraftUnsupportedError(platform, "missing bearer token");
+      }
     }
     const endpoint = session.draftEndpoint;
     if (!endpoint || !endpoint.startsWith("https://")) {
       throw new DraftUnsupportedError(platform, "missing verified draft endpoint");
     }
-    headers["X-CSRF-Token"] = session.csrfToken;
-    headers.Authorization = `Bearer ${session.bearerToken}`;
+    if (session.csrfToken) headers["X-CSRF-Token"] = session.csrfToken;
+    if (platform === "x" && session.bearerToken) {
+      headers.Authorization = `Bearer ${session.bearerToken}`;
+    }
     url = endpoint;
-  } else {
-    url = LIVE_DRAFT_ENDPOINTS[platform];
   }
   const body = JSON.stringify({
     title: input.title,

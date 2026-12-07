@@ -28,12 +28,16 @@ test("sessionPartition yields persist:mediadesk-<id> for all platforms", () => {
   }
 });
 
-test("cookie allowlist accepts only the four platform domains", () => {
+test("cookie allowlist accepts every creator platform domain", () => {
   assert.deepEqual([...SESSION_COOKIE_DOMAINS], [
     ".x.com",
     ".douyin.com",
     ".xiaohongshu.com",
     ".qq.com",
+    ".weixin.qq.com",
+    ".sspai.com",
+    ".woshipm.com",
+    ".uisdc.com",
   ]);
   assert.equal(isSessionCookie({ domain: ".x.com" }), true);
   assert.equal(isSessionCookie({ domain: "api.douyin.com" }), true);
