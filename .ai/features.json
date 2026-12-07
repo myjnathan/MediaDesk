@@ -603,6 +603,31 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (8 gates; 633 tests pass = 626 baseline + 7 new; build clean; React Electron E2E green incl. newsletter flow; 0 files > 400/500 LOC; contract 82 channels/51 codes)"
+    },
+    {
+      "id": "EXP-013",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add local post performance log & weekly takeaways that tune queue slots",
+      "description": "After a human completes a Draft-First push, MediaDesk records nothing about what worked, so queue slots and cadence never improve. Borrow Buffer Insights + Weekly Takeaways (\"turn your results into clear suggestions you can act on in a click\"): add a local 表现记录 that attaches views/likes/comments/saves to any completed scheduled item, then deterministic on-device rules compute engagement rate, best weekday×hour buckets with a minimum-sample guard, paused weekdays in the queue, and per-platform comparisons. It surfaces as a 本周复盘 section in Today and a 表现 heatmap plus quick-log on completed items in Schedule, and each takeaway's 采纳时段 merges the recommended slot into the existing EXP-001 queue config. All data stays local with no scraping or network calls; it only writes metrics and queue config and never pushes or publishes, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: given seeded performance records for completed items, runWeeklyTakeaways returns only data-backed takeaways — TOP_POST names the highest-engagement item, BEST_BUCKET recommends the weekday×hour with the highest median engagement only when it has >= 3 samples, and PAUSED_DAY fires for a weekday with scheduled history but no queue slot; re-running returns deeply equal output and an empty log returns [] with no fabricated advice, LLM, or network call.",
+        "Unit: recordPerformance upserts one record per schedule item, accepts only integer metrics >= 0, rejects unknown item IDs and non-Draft-First items (status not completed/ready_in_draftbox and no remoteDraftId) with structured INVALID_PERFORMANCE_RECORD, and leaves ScheduleItem status/history and push state unchanged.",
+        "Unit: applying a BEST_BUCKET suggestion merges that WeeklySlot into the platform's PlatformSlotConfig (dedupes an exact day/hour, sorts, preserves all existing slots, keeps the IANA timezone) and persists only queue config; no schedule item is created, rescheduled, pushed, or published.",
+        "Playwright E2E: seed completed schedule items plus performance records, open Today and assert 本周复盘 renders the expected takeaway rows with token-based classes and no fabricated rows; open Schedule, assert the 表现 heatmap reflects the seeded weekday×hour buckets; click 采纳时段 and assert the slot is added to the queue and appears in the 下一时段 preview; no draft-push IPC fires."
+      ],
+      "category": "social-scheduling",
+      "competitor_source": "Buffer (Insights + Weekly Takeaways)",
+      "source_url": "https://buffer.com/analytics",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/panes/TodayPane.tsx (本周复盘 takeaways section with 采纳时段 / 查看草稿 actions)",
+        "apps/desktop/src/renderer-react/panes/SchedulePane.tsx (表现 heatmap plus 记录表现 quick-entry on completed items)",
+        "apps/desktop/src/renderer-react/stores/analytics-store.ts (new Zustand store for performance records, takeaways, and apply-slot)",
+        "apps/desktop/src/shared/ipc-channels.ts, shared/ipc-analytics-types.ts, main/handlers-analytics.ts + ipc-types.ts dependency wiring and payload validation",
+        "packages/core/src/analytics/{types,performance,weekly-takeaways,analytics-store}.ts + index.ts (deterministic engagement aggregation, takeaway rules, StorageDriver-backed persistence)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
