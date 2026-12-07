@@ -51,6 +51,64 @@ export function previousDateKey(dateKey: string): string {
   return `${y}-${m}-${d}`;
 }
 
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function calendarDayNumber(dateKey: string): number {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return Math.floor(Date.UTC(year!, month! - 1, day!) / MS_PER_DAY);
+}
+
+function isRealDateKey(dateKey: string): boolean {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const cursor = new Date(Date.UTC(year!, month! - 1, day!));
+  return (
+    cursor.getUTCFullYear() === year &&
+    cursor.getUTCMonth() === month! - 1 &&
+    cursor.getUTCDate() === day
+  );
+}
+
+/**
+ * Resolve a deadline to a YYYY-MM-DD calendar key in `timeZone`. A date-only
+ * string (as `<input type="date">` emits) is a local calendar date and must not
+ * pass through a UTC instant, or a west-of-UTC evening would shift it a day
+ * earlier; any other string or Date is an absolute instant rendered in `timeZone`.
+ */
+export function resolveDeadlineDateKey(deadline: string | Date, timeZone: string): string {
+  if (typeof deadline === "string") {
+    const trimmed = deadline.trim();
+    if (DATE_ONLY.test(trimmed)) {
+      if (!isRealDateKey(trimmed)) {
+        throw new GoalError("GOAL_INVALID_PAYLOAD", "deadline must be a valid date");
+      }
+      return trimmed;
+    }
+    const parsed = Date.parse(trimmed);
+    if (Number.isNaN(parsed)) {
+      throw new GoalError("GOAL_INVALID_PAYLOAD", "deadline must be a valid date");
+    }
+    return localDateKey(new Date(parsed), timeZone);
+  }
+  if (!(deadline instanceof Date) || Number.isNaN(deadline.getTime())) {
+    throw new GoalError("GOAL_INVALID_PAYLOAD", "deadline must be a valid date");
+  }
+  return localDateKey(deadline, timeZone);
+}
+
+/**
+ * Whole calendar days from `now`'s local date to the deadline's local date,
+ * both resolved in `timeZone`. Positive means the deadline is ahead, 0 means
+ * today, negative means past.
+ */
+export function computeDaysLeft(deadline: string | Date, now: Date, timeZone: string): number {
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+    throw new GoalError("GOAL_INVALID_PAYLOAD", "now must be a valid Date");
+  }
+  const deadlineKey = resolveDeadlineDateKey(deadline, timeZone);
+  const todayKey = localDateKey(now, timeZone);
+  return calendarDayNumber(deadlineKey) - calendarDayNumber(todayKey);
+}
+
 /**
  * Fold one draft save into the ledger. Only the positive delta over the draft's
  * previous saved word count is added, keyed by `dateKey`; the baseline always
@@ -104,6 +162,7 @@ export interface DeadlinePaceInput {
   deadline: string | Date;
   now: Date;
   dailyTarget: number;
+  timeZone: string;
 }
 
 /**
@@ -126,13 +185,8 @@ export function computeDeadlinePace(input: DeadlinePaceInput): DeadlinePace {
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
     throw new GoalError("GOAL_INVALID_PAYLOAD", "now must be a valid Date");
   }
-  const deadlineMs =
-    input.deadline instanceof Date ? input.deadline.getTime() : Date.parse(input.deadline);
-  if (Number.isNaN(deadlineMs)) {
-    throw new GoalError("GOAL_INVALID_PAYLOAD", "deadline must be a valid date");
-  }
+  const daysLeft = computeDaysLeft(input.deadline, now, input.timeZone);
   const remainingWords = Math.max(0, targetWords - currentWords);
-  const daysLeft = Math.ceil((deadlineMs - now.getTime()) / MS_PER_DAY);
   if (remainingWords === 0) {
     return { remainingWords, daysLeft, requiredPerDay: 0, status: "done" };
   }
@@ -176,6 +230,7 @@ export function buildGoalsSummary(
         deadline: goal.deadline,
         now: inputs.now,
         dailyTarget,
+        timeZone: inputs.timeZone,
       });
       return {
         draftId,

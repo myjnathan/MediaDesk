@@ -6,6 +6,7 @@ import { MediaDeskRuntime } from "../packages/core/src/facade/media-desk-runtime
 import {
   applyWordDelta,
   buildGoalsSummary,
+  computeDaysLeft,
   computeDeadlinePace,
   computeStreak,
   countWords,
@@ -14,6 +15,7 @@ import {
   GOALS_STORAGE_KEY,
   localDateKey,
   previousDateKey,
+  resolveDeadlineDateKey,
   WritingGoalsStore,
   type DraftDeadlineGoal,
   type GoalsLedgerState,
@@ -112,7 +114,7 @@ test("computeDeadlinePace returns daysLeft, ceil required/day, and status vs the
   const now = new Date("2026-12-07T00:00:00.000Z");
   const deadline = new Date(now.getTime() + 4 * 86_400_000).toISOString();
   const pace = (dailyTarget: number) =>
-    computeDeadlinePace({ targetWords: 3000, currentWords: 1800, deadline, now, dailyTarget });
+    computeDeadlinePace({ targetWords: 3000, currentWords: 1800, deadline, now, dailyTarget, timeZone: ZONE });
 
   const onTrack = pace(300);
   assert.deepEqual(onTrack, {
@@ -124,23 +126,67 @@ test("computeDeadlinePace returns daysLeft, ceil required/day, and status vs the
   assert.equal(pace(500).status, "ahead");
   assert.equal(pace(200).status, "behind");
   assert.equal(
-    computeDeadlinePace({ targetWords: 3000, currentWords: 3000, deadline, now, dailyTarget: 300 }).status,
+    computeDeadlinePace({ targetWords: 3000, currentWords: 3000, deadline, now, dailyTarget: 300, timeZone: ZONE }).status,
     "done",
   );
   assert.equal(
-    computeDeadlinePace({ targetWords: 3000, currentWords: 0, deadline: now.toISOString(), now, dailyTarget: 300 }).status,
+    computeDeadlinePace({ targetWords: 3000, currentWords: 0, deadline: now.toISOString(), now, dailyTarget: 300, timeZone: ZONE }).status,
     "overdue",
   );
 
   for (const input of [
-    { targetWords: 3000.5, currentWords: 1800, deadline, now, dailyTarget: 300 },
-    { targetWords: 3000, currentWords: 1800, deadline: "not-a-date", now, dailyTarget: 300 },
+    { targetWords: 3000.5, currentWords: 1800, deadline, now, dailyTarget: 300, timeZone: ZONE },
+    { targetWords: 3000, currentWords: 1800, deadline: "not-a-date", now, dailyTarget: 300, timeZone: ZONE },
   ]) {
     assert.throws(
       () => computeDeadlinePace(input as never),
       (error: unknown) => error instanceof GoalError && error.code === "GOAL_INVALID_PAYLOAD",
     );
   }
+});
+
+test("date-only deadlines resolve as local calendar dates across UTC offsets", () => {
+  // UTC-8: 20:00 on 2026-12-07 local (04:00Z on the 8th) picking tomorrow.
+  assert.equal(
+    computeDaysLeft("2026-12-08", new Date("2026-12-08T04:00:00.000Z"), "America/Los_Angeles"),
+    1,
+  );
+  // UTC+8: 23:59:30 on 2026-12-07 local picking tomorrow.
+  assert.equal(
+    computeDaysLeft("2026-12-08", new Date("2026-12-07T15:59:30.000Z"), "Asia/Shanghai"),
+    1,
+  );
+  // UTC+8: 00:00:30 on 2026-12-08 local picking today -> 0 (rejected, not overdue).
+  assert.equal(
+    computeDaysLeft("2026-12-08", new Date("2026-12-07T16:00:30.000Z"), "Asia/Shanghai"),
+    0,
+  );
+  // Absolute instants still resolve to their calendar day in the zone (4 days out).
+  assert.equal(
+    computeDaysLeft("2026-12-11T00:00:00.000Z", new Date("2026-12-07T00:00:00.000Z"), ZONE),
+    4,
+  );
+  assert.equal(resolveDeadlineDateKey("2026-12-08", "America/Los_Angeles"), "2026-12-08");
+  assert.throws(
+    () => computeDaysLeft("2026-02-30", new Date("2026-02-01T00:00:00.000Z"), "UTC"),
+    (error: unknown) => error instanceof GoalError && error.code === "GOAL_INVALID_PAYLOAD",
+  );
+});
+
+test("setDeadline accepts a date-only tomorrow west of UTC late in the day", async () => {
+  const storage = new MemoryStorageDriver();
+  const store = new WritingGoalsStore({
+    storage,
+    now: () => new Date("2026-12-08T04:00:00.000Z"), // 20:00 on 2026-12-07 in America/Los_Angeles
+    timeZone: "America/Los_Angeles",
+  });
+  await store.setDeadline({ draftId: "d", targetWords: 100, currentWords: 0, deadline: "2026-12-08" });
+  const state = await store.getState();
+  assert.equal(state.deadlines["d"]?.deadline, "2026-12-08");
+  assert.equal(
+    (await store.summary({}, {})).deadlines[0]?.daysLeft,
+    1,
+  );
 });
 
 test("setDeadline rejects target-reached, today, past, and malformed payloads without writing", async () => {

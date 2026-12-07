@@ -30,10 +30,14 @@ export function GoalPacePanel() {
     : undefined;
 
   useEffect(() => {
-    if (!goal) return;
+    if (!goal) {
+      setTargetWords("");
+      setDeadlineInput("");
+      return;
+    }
     setTargetWords(String(goal.targetWords));
     setDeadlineInput(goal.deadline.slice(0, 10));
-  }, [goal?.draftId, goal?.targetWords, goal?.deadline]);
+  }, [selectedDraftId, goal?.targetWords, goal?.deadline]);
 
   if (!selectedDraftId) return null;
 

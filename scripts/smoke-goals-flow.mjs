@@ -126,6 +126,23 @@ export async function runGoalsFlow({ page, app, problems }) {
     problems.push(`goal pace line is not rendered: "${pace}"`);
   }
 
+  // --- Editing the open draft and saving lowers remaining words on the pace line
+  // without switching tabs (the store must refresh after every successful save).
+  const remainingBefore = Number((pace.match(/剩余\s*(\d+)\s*字/) || [])[1] ?? "0");
+  const extended = `${SEEDED}\n\n${"新增内容".repeat(20)}`;
+  await page.fill("#draft-editor", extended);
+  await waitForEditorValue(page, extended);
+  await page.click("#btn-editor-save");
+  await waitForText(page, "#editor-status", "已保存");
+  await page.waitForFunction(
+    (baseline) => {
+      const match = (document.getElementById("goal-pace")?.textContent || "").match(/剩余\s*(\d+)\s*字/);
+      return match ? Number(match[1]) < baseline : false;
+    },
+    remainingBefore,
+    { timeout: 10_000 },
+  );
+
   // --- Invalid goal (target below current words) shows an error-toned status.
   await page.fill("#goal-target-words", "1");
   await page.fill("#goal-deadline", deadlineDate);

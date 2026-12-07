@@ -575,7 +575,7 @@
       ],
       "origin": "continuous-discovery",
       "passes": true,
-      "verified_by": "scripts/verify.sh"
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 626 tests pass = 624 baseline + 2 deadline time-zone boundary; build clean; React Electron E2E green incl. writing-goals flow with edit->pace-update assertion; 0 files > 400/500 LOC; contract 80 channels/50 codes)"
     }
   ]
 }

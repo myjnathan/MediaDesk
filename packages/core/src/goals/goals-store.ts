@@ -3,12 +3,16 @@ import {
   EMPTY_GOALS_STATE,
   GOALS_STORAGE_KEY,
   GoalError,
-  MS_PER_DAY,
   type DraftDeadlineGoal,
   type GoalsLedgerState,
   type GoalsSummary,
 } from "./types.ts";
-import { applyWordDelta, buildGoalsSummary, localDateKey } from "./writing-goals.ts";
+import {
+  applyWordDelta,
+  buildGoalsSummary,
+  computeDaysLeft,
+  localDateKey,
+} from "./writing-goals.ts";
 
 type GoalStorage = Pick<StorageDriver, "readJson" | "writeJson">;
 
@@ -117,11 +121,10 @@ export class WritingGoalsStore {
     if (!Number.isInteger(input.currentWords) || input.currentWords < 0) {
       throw new GoalError("GOAL_INVALID_PAYLOAD", "currentWords must be a non-negative integer");
     }
-    const deadlineMs = typeof input.deadline === "string" ? Date.parse(input.deadline) : Number.NaN;
-    if (Number.isNaN(deadlineMs)) {
+    if (typeof input.deadline !== "string" || input.deadline.trim().length === 0) {
       throw new GoalError("GOAL_INVALID_PAYLOAD", "截止日期不合法");
     }
-    const daysLeft = Math.ceil((deadlineMs - this.#now().getTime()) / MS_PER_DAY);
+    const daysLeft = computeDaysLeft(input.deadline, this.#now(), this.#timeZone);
     if (daysLeft <= 0) {
       throw new GoalError("GOAL_INVALID_PAYLOAD", "截止日期必须晚于今天");
     }

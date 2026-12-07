@@ -18,6 +18,7 @@ import {
   type DraftLike,
 } from "../domain/editor.ts";
 import { draftsOf, styleOf } from "../domain/snapshot.ts";
+import { useGoalsStore } from "./goals-store.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
 
 interface WorkshopState {
@@ -186,6 +187,9 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       applyEditResult(result);
       setStatus("editor-status", "已保存。", "ok");
       await useWorkspaceStore.getState().refreshSnapshot();
+      // A save records the draft's positive word delta, so today's goals and the
+      // open draft's pace line must follow without a tab switch.
+      await useGoalsStore.getState().loadSummary();
     } catch (error) {
       setStatus("editor-status", errorText(error), "error");
     }
