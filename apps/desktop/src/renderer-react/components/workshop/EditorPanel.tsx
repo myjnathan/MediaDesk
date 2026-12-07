@@ -1,6 +1,9 @@
+import { useRef } from "react";
+import type { StyleFinding } from "../../../shared/ipc-contract.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { editorContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
+import { StyleCheckPanel } from "./StyleCheckPanel.tsx";
 
 export function EditorPanel() {
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
@@ -9,11 +12,23 @@ export function EditorPanel() {
   const dirty = useWorkshopStore((state) => state.editorDirty);
   const canUndo = useWorkshopStore((state) => state.canUndo);
   const canRedo = useWorkshopStore((state) => state.canRedo);
+  const styleCheckOpen = useWorkshopStore((state) => state.styleCheckOpen);
+  const styleFindings = useWorkshopStore((state) => state.styleFindings);
+  const styleStats = useWorkshopStore((state) => state.styleStats);
   const updateEditor = useWorkshopStore((state) => state.updateEditor);
   const submitEditorAction = useWorkshopStore((state) => state.submitEditorAction);
+  const runStyleCheck = useWorkshopStore((state) => state.runStyleCheck);
   const closeEditor = useWorkshopStore((state) => state.closeEditor);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
 
   const selected = selectedDraftId !== null;
+
+  const selectStyleFinding = (finding: StyleFinding): void => {
+    const node = editorRef.current;
+    if (!node) return;
+    node.focus();
+    node.setSelectionRange(finding.start, finding.end);
+  };
 
   return (
     <section className="pane-section editor-panel bento-card">
@@ -25,6 +40,15 @@ export function EditorPanel() {
           </p>
         </div>
         <div className="button-row">
+          <button
+            id="btn-style-check"
+            type="button"
+            className="btn small"
+            disabled={!selected}
+            onClick={() => void runStyleCheck()}
+          >
+            文风检查
+          </button>
           <button
             id="btn-editor-save"
             type="button"
@@ -72,11 +96,22 @@ export function EditorPanel() {
       />
       <textarea
         id="draft-editor"
+        ref={editorRef}
         className="text-area editor-area"
         value={editorContent}
         placeholder="在此编辑 Markdown 正文。"
         onChange={(event) => updateEditor(event.target.value, editorTitle)}
       />
+      {styleCheckOpen ? (
+        <>
+          <StyleCheckPanel
+            findings={styleFindings}
+            stats={styleStats}
+            onSelect={selectStyleFinding}
+          />
+          <StatusLine id="style-check-status" />
+        </>
+      ) : null}
       <div className="row-between">
         <StatusLine id="editor-status" />
         <span className="count">{dirty ? "未保存" : "已同步"}</span>

@@ -351,7 +351,8 @@
         "apps/desktop/src/renderer-react/styles/panes.css (design-token severity styling, no nested cards)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 564 tests pass = 560 baseline + 4 new style-check unit tests; build clean; React Electron E2E incl. style-check flow: panel severity classes, click-to-jump exact span, re-run after edit, no push IPC; 0 files > 400/500 LOC) @ 2026-12-07",
+      "passes": true
     }
   ]
 }

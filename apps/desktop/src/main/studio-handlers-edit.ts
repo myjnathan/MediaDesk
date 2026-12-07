@@ -15,6 +15,7 @@ import {
   diffParagraphs,
 } from "../../../../packages/core/src/studio/diff.ts";
 import { compileWechatHtml } from "../../../../packages/core/src/studio/wechat-theme.ts";
+import { runStyleCheck } from "../../../../packages/core/src/studio/style-check.ts";
 import {
   resolveDraftSource,
   resolveGuardrailPayload,
@@ -242,6 +243,17 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
     }
   };
 
+  const styleCheck: StudioHandler = async (payload) => {
+    if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+    try {
+      const source = await resolveDraftSource(context.runtime, payload);
+      return ok(runStyleCheck(source.markdown));
+    } catch (error) {
+      if (error instanceof StudioRequestError) return fail(error.code);
+      return fail("INVALID_PAYLOAD");
+    }
+  };
+
   const applyDiff: StudioHandler = async (payload) => {
     if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
     const draftId = nonEmptyString(payload.draftId);
@@ -302,5 +314,6 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
     "studio:render-card": renderCard,
     "studio:wechat-theme": wechatTheme,
     "studio:guardrail": guardrail,
+    "studio:style-check": styleCheck,
   };
 }

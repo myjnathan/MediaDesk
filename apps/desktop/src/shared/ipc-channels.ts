@@ -32,6 +32,7 @@ export type IpcChannel =
   | "studio:render-card"
   | "studio:wechat-theme"
   | "studio:guardrail"
+  | "studio:style-check"
   | "studio:push-drafts"
   | "studio:push-drafts-batch"
   | "studio:copy-wechat"
@@ -188,6 +189,7 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "studio:render-card",
   "studio:wechat-theme",
   "studio:guardrail",
+  "studio:style-check",
   "studio:push-drafts",
   "studio:push-drafts-batch",
   "studio:copy-wechat",

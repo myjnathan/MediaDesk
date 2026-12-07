@@ -1,6 +1,13 @@
 import type { DraftTargetPlatform } from "../../../../packages/core/src/studio/draft-first.ts";
 import type { StudioTheme } from "../../../../packages/core/src/studio/tokens.ts";
 import type { GuardrailCardPage, GuardrailFinding } from "../../../../packages/core/src/studio/guardrail.ts";
+import type { StyleFinding, StyleStats } from "../../../../packages/core/src/studio/style-check.ts";
+export type {
+  StyleCheckCode,
+  StyleCheckSeverity,
+  StyleFinding,
+  StyleStats,
+} from "../../../../packages/core/src/studio/style-check.ts";
 import type { MediaWarning } from "../../../../packages/core/src/studio/media-rewrite.ts";
 import type { TweetWarning } from "../../../../packages/core/src/studio/tweet.ts";
 import type { LayoutPresetId, LayoutSettings } from "../../../../packages/core/src/studio/layout-presets.ts";
@@ -111,6 +118,17 @@ export interface StudioGuardrailResponse {
   ok: boolean;
   findings: GuardrailFinding[];
   counts: { block: number; warn: number };
+}
+
+export interface StudioStyleCheckRequest {
+  draftId?: string;
+  markdown?: string;
+  title?: string;
+}
+
+export interface StudioStyleCheckResponse {
+  findings: StyleFinding[];
+  stats: StyleStats;
 }
 
 export interface StudioPushRequest {

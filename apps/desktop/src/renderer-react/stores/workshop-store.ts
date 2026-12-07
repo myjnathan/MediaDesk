@@ -5,6 +5,9 @@ import type {
   StudioChatTurn,
   StudioDiffProposal,
   StudioEditResponse,
+  StudioStyleCheckResponse,
+  StyleFinding,
+  StyleStats,
 } from "../../shared/ipc-studio-types.ts";
 import { call, errorText } from "../ipc.ts";
 import {
@@ -29,6 +32,9 @@ interface WorkshopState {
   styleDraft: string | null;
   pendingDiff: StudioDiffProposal | null;
   acceptedHunks: Record<string, boolean>;
+  styleCheckOpen: boolean;
+  styleFindings: StyleFinding[];
+  styleStats: StyleStats | null;
   chooseDraft(draft: DraftLike): void;
   updateEditor(content: string, title?: string): void;
   closeEditor(): void;
@@ -44,6 +50,7 @@ interface WorkshopState {
   rejectHunk(id: string): void;
   applyPendingDiff(): Promise<void>;
   discardPendingDiff(): void;
+  runStyleCheck(): Promise<void>;
   cancelSubagent(id: string): Promise<void>;
 }
 
@@ -83,6 +90,9 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
   styleDraft: null,
   pendingDiff: null,
   acceptedHunks: {},
+  styleCheckOpen: false,
+  styleFindings: [],
+  styleStats: null,
 
   chooseDraft(draft) {
     const next = selectDraft(
@@ -103,6 +113,9 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       canRedo: false,
       pendingDiff: null,
       acceptedHunks: {},
+      styleCheckOpen: false,
+      styleFindings: [],
+      styleStats: null,
     });
     setStatus("editor-status", "", "");
     setStatus("push-status", "", "");
@@ -139,6 +152,9 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       canRedo: false,
       pendingDiff: null,
       acceptedHunks: {},
+      styleCheckOpen: false,
+      styleFindings: [],
+      styleStats: null,
     });
     setStatus("editor-status", "", "");
   },
@@ -313,6 +329,32 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
     set({ pendingDiff: null, acceptedHunks: {} });
     setStatus("editor-status", "已放弃本次修改建议。", "");
     useWorkspaceStore.getState().appendChat({ role: "assistant", text: "已放弃本次修改建议。" });
+  },
+
+  async runStyleCheck() {
+    const { editorContent } = get();
+    if (editorContent.trim().length === 0) {
+      setStatus("style-check-status", "请先输入草稿正文。", "error");
+      return;
+    }
+    try {
+      const result = await call<StudioStyleCheckResponse>("studio:style-check", {
+        markdown: editorContent,
+      });
+      const count = result.findings.length;
+      set({
+        styleCheckOpen: true,
+        styleFindings: result.findings,
+        styleStats: result.stats,
+      });
+      setStatus(
+        "style-check-status",
+        count === 0 ? "未发现文风问题。" : `发现 ${count} 处文风提示。`,
+        count === 0 ? "ok" : "warn",
+      );
+    } catch (error) {
+      setStatus("style-check-status", errorText(error), "error");
+    }
   },
 
   async cancelSubagent(id) {

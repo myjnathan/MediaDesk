@@ -193,10 +193,12 @@ export async function launchDesktopApp(
   deps.rendererDir = deps.rendererDir ?? path.dirname(rendererPath);
   const handlers = createIpcHandlers(deps);
   const ipcAudit: Array<{ channel: string; code: string }> = [];
+  const ipcCalls: string[] = [];
   const scheduleServices = (deps as DesktopServices).schedule;
   if (e2eMode) {
     const globals = globalThis as Record<string, unknown>;
     globals.__mediadeskIpcAudit = ipcAudit;
+    globals.__mediadeskIpcCalls = ipcCalls;
     globals.__mediadeskScheduleNotifications = scheduleNotifications;
     globals.__mediadeskWakeCatchUp = () =>
       scheduleServices ? scheduleServices.scheduler.tick() : Promise.resolve(null);
@@ -221,6 +223,7 @@ export async function launchDesktopApp(
 
   for (const channel of IPC_CHANNELS) {
     electron.ipcMain.handle(channel, async (_event: unknown, payload: unknown) => {
+      if (e2eMode) ipcCalls.push(channel);
       const result = await handlers[channel](payload);
       if (
         e2eMode &&
