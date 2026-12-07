@@ -20,3 +20,11 @@
 - Duration: 1431s
 - Tests: 0
 - Summary: Wire a reactive Zustand muse-store.ts and workspace event bridge to real Pi Agent turns (agent:prompt, tool calls, streaming, abort), editor typing/writing, Studio card/ZIP exports, diff apply celebrations, account/MCP sync, alert errors, tactile poke/pet reactions, and inactivity sleep. Every event reduces through packages/core/src/muse-3d into the 9 figurine animation states without fake or hardcoded state.
+
+## MUSE-004 — Muse cross-pane gallery stage and contextual radial action ring
+- Date: 2026-12-07T17:30:57+00:00
+- Milestone: 0.1.1xx-muse
+- Commit: `f07eb7e`
+- Duration: 1795s
+- Tests: 0
+- Summary: Mount the Muse figurine across all four panes: a Today Hero Atelier 3D stage, a seamless spring-morphed floating/docked companion across Workshop/Schedule/Accounts, and a contextual radial action ring (switch mood preview, jump to Motion Studio, pet/poke, toggle dock/minimize) with fluid micro-interactions. Strictly obey Craft Floor: zero nested .liquid-surface/cards, zero inline color styles, zero raw hex/rgb, crisp Lucide icons.
