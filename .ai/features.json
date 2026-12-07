@@ -867,6 +867,31 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (remediation; 8 gates; 742 tests pass; build clean; React Electron E2E green incl. 互动组件 2-slide scroll-snap gallery + click-to-reveal begin=click SMIL + per-draft persistence, no push IPC; interactive HTML now inlines concrete StudioTheme token hex — no bare :root text node, no var(--studio-*) — asserted by unit + smoke; 0 files > 400/500 LOC; contract 103 channels/59 codes) @ 2026-12-07"
+    },
+    {
+      "id": "EXP-023",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add reusable draft template library with variable auto-expansion",
+      "description": "Creators who publish recurring formats (weekly roundups, product reviews, tutorials, 书单) retype the same headings, intro, CTA and 关注引导 for every draft, and MediaDesk has no reusable structures. Borrow Obsidian's Templates core plugin, which inserts predefined snippets and expands {{title}}, {{date}} and {{time}} with optional custom formats at the cursor: add a local 模板库 where creators save any draft as a template or author one, supporting {{title}}, {{date}}, {{time}}, {{date:YYYY年MM月DD日}} (a small local Moment-style token subset, no new dependency), {{weekday}}, {{platform}}, {{cursor}} and {{selection}} for wrapping the current selection. A deterministic resolver expands variables in a fixed IANA timezone, leaves unknown tokens untouched while reporting them, and previews the result; templates persist through StorageDriver behind new templates IPC and surface as a 模板库 panel plus 从模板新建 / 插入模板 actions in Workshop. It only creates or edits local draft markdown (reusing drafts:create) and never schedules, pushes or publishes, so Draft-First and the offline guarantee hold.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: resolveTemplate with a fixed clock and timeZone 'Asia/Shanghai' expands '{{title}} · {{date:YYYY年MM月DD日}} {{time}} {{weekday}}' to the exact expected string, with {{date}} defaulting to YYYY-MM-DD and {{time}} to HH:mm; moving the fixed clock across a DST boundary in a DST zone shifts the date/weekday correctly, and repeated resolution of identical input is byte-identical.",
+        "Unit: an unknown token {{author}} stays verbatim in the output and is listed in unknownVariables; {{cursor}} returns a cursorOffset at the end of its resolved position (and {{selection}} wraps the supplied selection, resolving to empty without throwing when none is provided); an oversized template body or non-string variable returns a structured INVALID_PAYLOAD error instead of throwing.",
+        "Unit/IPC: templates:save/list/delete round-trips through StorageDriver, saving the open draft as a template preserves exact markdown, and applying a template creates or edits a draft only via the existing drafts:create path — no schedule, push or publish channel is invoked (Draft-First preserved).",
+        "Playwright E2E: in Workshop, save the open draft as a template, click 从模板新建 and assert the new draft's title and body show resolved {{title}}/{{date}} with the caret at the {{cursor}} position; then place the caret mid-paragraph in another draft, use 插入模板 and assert the template text is inserted exactly there with surrounding prose preserved, the unknown-variable warning is visible, and the template list persists after switching drafts."
+      ],
+      "category": "editorial-pkm",
+      "competitor_source": "Obsidian (Templates core plugin)",
+      "source_url": "https://obsidian.md/help/plugins/templates",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/TemplatePanel.tsx (new 模板库 panel: list, create-from-draft, edit, resolved preview, delete)",
+        "apps/desktop/src/renderer-react/components/workshop/EditorPanel.tsx (保存为模板 / 插入模板 toolbar actions inserting at the textarea caret) and DraftPanel.tsx (#btn-new-draft gains 从模板新建)",
+        "apps/desktop/src/renderer-react/stores/templates-store.ts + workshop-store.ts (template state, apply/insert IPC calls, caret placement)",
+        "apps/desktop/src/shared/ipc-contract.ts + apps/desktop/src/main/handlers-workspace.ts (new templates:list/save/delete/resolve channels with validation)",
+        "packages/core/src/templates/{templates.ts,template-store.ts} (variable resolution, local date-token formatting, StorageDriver-backed template CRUD) wired through MediaDeskRuntime"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
