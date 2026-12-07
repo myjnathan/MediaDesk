@@ -327,6 +327,31 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (8 gates; 560 tests pass; build clean; React Electron E2E incl. layout-presets flow; 0 files > 400/500 LOC)"
+    },
+    {
+      "id": "EXP-003",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add on-device style check with click-to-jump writing hints",
+      "description": "Creators polishing a draft before WeChat/XHS export have no editorial feedback beyond the compliance guardrail, which only blocks sensitive words and length violations. Borrow iA Writer's on-device Style Check: add a deterministic runStyleCheck engine in packages/core/src/studio/style-check.ts that flags clichés (\"随着…的发展\", \"众所周知\"), filler (\"其实\", \"基本上\", \"在一定程度上\"), redundant collocations (\"再次重申\", \"提前预告\"), over-long sentences, and repeated sentence openers, returning exact markdown source offsets plus text stats (characters, sentences, average length, long-sentence ratio) with no LLM or network calls. It surfaces as a \"文风检查\" panel beside the Workshop editor: clicking a finding selects the exact span in the draft textarea, and the check can be re-run on demand while compliance guardrail and Draft-First push remain untouched.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: runStyleCheck on markdown mixing prose, a fenced code block, inline code, URLs and image alt text returns CLICHE/FILLER findings whose [start,end) slices equal the matched term in prose only, with zero findings inside code/URL/image spans and findings sorted ascending by start offset.",
+        "Unit: a sentence below the documented long-sentence threshold yields no LONG_SENTENCE finding and one above yields exactly one; four sentences sharing the same opener yield REPEATED_OPENER; running the same input twice returns deeply equal output, stats report characters/sentences/averageSentenceLength and a consistent longSentenceRatio, and runGuardrail plus plainText outputs are unchanged by style analysis.",
+        "Unit: the studio:style-check handler accepts either {draftId} or {markdown}, returns findings and stats, and rejects malformed payloads (neither source, both sources, non-string markdown) with INVALID_PAYLOAD without mutating draft or schedule state, firing no push/publish call.",
+        "Playwright E2E: open a seeded draft in Workshop, click 文风检查, assert the panel lists findings with token-based severity classes; clicking a finding sets #draft-editor selectionStart/selectionEnd to that finding's exact span; editing out the flagged phrase and re-running removes that finding; no draft-push IPC is invoked."
+      ],
+      "category": "editorial-pkm",
+      "competitor_source": "iA Writer",
+      "source_url": "https://ia.net/writer",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/EditorPanel.tsx and new components/workshop/StyleCheckPanel.tsx (文风检查 toggle, findings list, click-to-select)",
+        "apps/desktop/src/renderer-react/stores/workshop-store.ts (style findings/stats state and studio:style-check IPC call)",
+        "apps/desktop/src/shared/ipc-channels.ts, ipc-studio-types.ts, apps/desktop/src/main/studio-handlers-edit.ts (new studio:style-check handler with payload validation)",
+        "packages/core/src/studio/style-check.ts and index.ts (rule tables, CJK/English sentence splitter, offset mapping, stats, caps)",
+        "apps/desktop/src/renderer-react/styles/panes.css (design-token severity styling, no nested cards)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
