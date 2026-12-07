@@ -29,6 +29,7 @@ function palette(): MusePalette {
     porcelain: "porcelain",
     porcelainShade: "porcelain-shade",
     blush: "blush",
+    visor: "visor",
     glassCyan: "glass-cyan",
     glassRim: "glass-rim",
     graphite: "graphite",

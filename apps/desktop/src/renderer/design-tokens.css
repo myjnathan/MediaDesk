@@ -51,6 +51,10 @@
   --status-danger-soft: rgba(215, 0, 21, 0.1);
   --status-muted: var(--graphite-500);
 
+  /* Muse-support hues: a deep slate visor and a soft airbrush rose. */
+  --slate-800: #242938;
+  --rose-pastel: #f3a6ba;
+
   --border-soft: rgba(29, 29, 31, 0.08);
   --border-strong: rgba(29, 29, 31, 0.16);
 
@@ -68,7 +72,9 @@
   /* Muse 3D companion — every alias derives from a core token; never orange. */
   --muse-porcelain: var(--graphite-50);
   --muse-porcelain-shade: var(--surface-card);
-  --muse-blush: var(--status-danger);
+  /* Soft airbrush rose cheeks, never a loud coral or orange oval. */
+  --muse-blush: var(--rose-pastel);
+  --muse-visor: var(--slate-800);
   --muse-glass-cyan: var(--brand-blue);
   --muse-glass-rim: var(--brand-blue-strong);
   --muse-graphite: var(--graphite-900);

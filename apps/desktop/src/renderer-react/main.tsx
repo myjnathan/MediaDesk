@@ -7,6 +7,7 @@ import "./styles/queue.css";
 import "./styles/content-mix.css";
 import "./styles/wechat.css";
 import "./styles/muse.css";
+import "./styles/muse-studio.css";
 import { App } from "./App.tsx";
 
 function platformId(): "darwin" | "win32" | "linux" {

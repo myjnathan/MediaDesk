@@ -8,6 +8,7 @@ export interface MusePalette {
   porcelain: string;
   porcelainShade: string;
   blush: string;
+  visor: string;
   glassCyan: string;
   glassRim: string;
   graphite: string;
@@ -25,6 +26,7 @@ export const MUSE_TOKEN_NAMES: Readonly<Record<keyof MusePalette, string>> = {
   porcelain: "--muse-porcelain",
   porcelainShade: "--muse-porcelain-shade",
   blush: "--muse-blush",
+  visor: "--muse-visor",
   glassCyan: "--muse-glass-cyan",
   glassRim: "--muse-glass-rim",
   graphite: "--muse-graphite",

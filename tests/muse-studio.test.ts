@@ -23,7 +23,8 @@ import type { MuseMaterialFinish } from "../packages/core/src/muse-3d/types.ts";
 const PALETTE: MusePalette = {
   porcelain: "#f4f1ea",
   porcelainShade: "#e9e4d8",
-  blush: "#ffd9df",
+  blush: "#f3a6ba",
+  visor: "#232838",
   glassCyan: "#0095ff",
   glassRim: "#007aff",
   graphite: "#1d1d1f",

@@ -26,9 +26,9 @@ export interface MuseRenderer {
   dispose(): void;
 }
 
-const ORBIT_RADIUS = 4.4;
-const CAMERA_HEIGHT = 0.35;
-const LOOK_AT_Y = 0.1;
+const ORBIT_RADIUS = 5.45;
+const CAMERA_HEIGHT = 0.26;
+const LOOK_AT_Y = 0.08;
 
 export function detectWebGLSupport(doc: Document): boolean {
   try {

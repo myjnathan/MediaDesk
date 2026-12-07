@@ -12,7 +12,6 @@ import {
 } from "./muse-studio-model.ts";
 
 const GEOMETRY = buildMuseGraphGeometry();
-const LABEL_OFFSET = MUSE_GRAPH_NODE_RADIUS + 8;
 
 export interface MuseStateGraphProps {
   mood: MuseMoodState;
@@ -86,11 +85,10 @@ export function MuseStateGraph({ mood, transition }: MuseStateGraphProps) {
               data-active={active ? "true" : undefined}
             >
               <circle className="muse-graph-node-dot" r={MUSE_GRAPH_NODE_RADIUS} />
-              <text
-                className="muse-graph-node-label"
-                y={LABEL_OFFSET}
-                textAnchor="middle"
-              >
+              <text className="muse-graph-node-label" y={-2} textAnchor="middle">
+                {node.label}
+              </text>
+              <text className="muse-graph-node-mood" y={9} textAnchor="middle">
                 {node.mood}
               </text>
             </g>

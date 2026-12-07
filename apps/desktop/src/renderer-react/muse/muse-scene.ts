@@ -13,6 +13,9 @@ import { moodAccentColor } from "./muse-accent.ts";
 import type { MusePalette } from "./muse-tokens.ts";
 
 const TAU = Math.PI * 2;
+// A gentle scale keeps the compact figurine large enough to read while the
+// camera framing still leaves generous air above the crown and below the ring.
+const FIGURE_SCALE = 1.12;
 
 export interface MuseSceneBundle {
   scene: THREE.Scene;
@@ -28,9 +31,9 @@ export function createMuseScene(
   const scene = new THREE.Scene();
   scene.background = null;
 
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-  camera.position.set(0, 0.35, 4.4);
-  camera.lookAt(0, 0.1, 0);
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+  camera.position.set(0, 0.26, 5.45);
+  camera.lookAt(0, 0.08, 0);
 
   const key = new THREE.DirectionalLight(new THREE.Color(palette.porcelainShade), 2.2);
   key.position.set(-3, 4, 3);
@@ -105,7 +108,11 @@ export function applyMusePose(
 
   figure.group.position.y = frame.body.bob * 0.35;
   figure.group.rotation.z = frame.body.tilt * 0.12;
-  figure.group.scale.set(1, 1 + frame.body.breathe * 0.02, 1);
+  figure.group.scale.set(
+    FIGURE_SCALE,
+    FIGURE_SCALE * (1 + frame.body.breathe * 0.02),
+    FIGURE_SCALE,
+  );
 
   const glow = frame.chestCore.glow;
   const coreMat = figure.coreMesh.material;
@@ -130,4 +137,10 @@ export function applyMusePose(
   figure.particles.rotation.y = frame.particles.phase * TAU;
   figure.particles.material.color.copy(accent);
   figure.particles.material.opacity = clamp(frame.particles.opacity, 0, 1);
+
+  const orbitMat = figure.orbitalHalo.material;
+  orbitMat.emissive.copy(accent);
+  orbitMat.color.copy(accent);
+  orbitMat.emissiveIntensity = 0.5 + clamp(frame.particles.opacity, 0, 1) * 1.1;
+  figure.orbitalHalo.rotation.set(1.15, frame.particles.phase * TAU * 0.5, 0.5);
 }

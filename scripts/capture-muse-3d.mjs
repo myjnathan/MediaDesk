@@ -132,6 +132,28 @@ async function main() {
     }
     const deviceScaleFactor = await page.evaluate(() => window.devicePixelRatio);
 
+    // 0. The Today Hero Atelier and Workshop Docked Co-Pilot stages first.
+    await waitAttribute(page, FRAME, "data-muse-stage-mode", "hero");
+    await page.waitForTimeout(650);
+    await capturePng(page, path.join(outDir, "muse-today-hero.png"), manifest, {
+      kind: "hero",
+      backend,
+    });
+
+    await page.click("#tab-workshop");
+    await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
+    await waitAttribute(page, FRAME, "data-muse-stage-mode", "dock");
+    await page.waitForTimeout(650);
+    await capturePng(page, path.join(outDir, "muse-workshop-dock.png"), manifest, {
+      kind: "dock",
+      backend,
+    });
+
+    await page.click("#tab-today");
+    await page.waitForSelector("#panel-today:not([hidden])", { timeout: 10_000 });
+    await waitAttribute(page, FRAME, "data-muse-stage-mode", "hero");
+    await page.waitForTimeout(500);
+
     await page.click("[data-muse-ring-toggle]");
     await page.click('[data-muse-action="studio"]');
     await page.waitForSelector("[data-muse-studio]", { timeout: 10_000 });

@@ -33,8 +33,8 @@ function viewportRect(mode: MuseStageMode): StageRect | null {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   if (mode === "studio") {
-    const width = Math.min(900, Math.max(420, vw * 0.86));
-    const height = Math.min(640, Math.max(360, vh * 0.78));
+    const width = Math.min(960, Math.max(480, vw * 0.88));
+    const height = Math.min(680, Math.max(400, vh * 0.84));
     return { left: (vw - width) / 2, top: (vh - height) / 2, width, height };
   }
   if (mode === "dock") {

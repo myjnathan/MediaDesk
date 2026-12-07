@@ -28,6 +28,7 @@ export interface MuseFinishOption {
 
 export interface MuseGraphNode {
   mood: MuseMoodState;
+  label: string;
   x: number;
   y: number;
 }
@@ -46,12 +47,25 @@ export interface MuseGraphGeometry {
   edges: MuseGraphEdge[];
 }
 
-export const MUSE_GRAPH_NODE_RADIUS = 16;
+export const MUSE_GRAPH_NODE_RADIUS = 22;
 
 const GRAPH_WIDTH = 320;
 const GRAPH_HEIGHT = 360;
-const ARROW_TRIM = MUSE_GRAPH_NODE_RADIUS + 3;
+const ARROW_TRIM = MUSE_GRAPH_NODE_RADIUS + 4;
 const EDGE_BEND = 12;
+
+/** Crisp bilingual badges: the Chinese label is the primary node caption. */
+const MUSE_MOOD_LABELS: Record<MuseMoodState, string> = {
+  alert: "警示",
+  celebrating: "庆祝",
+  thinking: "思考",
+  writing: "写作",
+  syncing: "同步",
+  listening: "倾听",
+  curious: "好奇",
+  idle: "休息",
+  sleeping: "休眠",
+};
 
 // Priority-layered constellation: alert on top, sleeping at the bottom.
 const NODE_POSITIONS: Record<MuseMoodState, { x: number; y: number }> = {
@@ -115,7 +129,11 @@ function edgePath(a: MuseGraphNode, b: MuseGraphNode, bendSign: number): string 
 export function buildMuseGraphGeometry(
   graph: MuseStateGraph = MUSE_STATE_GRAPH,
 ): MuseGraphGeometry {
-  const nodes = graph.states.map((mood) => ({ mood, ...NODE_POSITIONS[mood] }));
+  const nodes = graph.states.map((mood) => ({
+    mood,
+    label: MUSE_MOOD_LABELS[mood],
+    ...NODE_POSITIONS[mood],
+  }));
   const byMood = new Map(nodes.map((node) => [node.mood, node]));
   const order = new Map(graph.states.map((mood, index) => [mood, index]));
   const edges = graph.edges.map((edge) => {
