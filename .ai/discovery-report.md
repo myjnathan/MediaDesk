@@ -179,3 +179,12 @@
 - Duration: 847s
 - Tests: 0
 - Summary: Creators showcasing apps, charts, or product shots for WeChat/XHS/X must currently copy images into Shots.so-style device mockups by hand, because MediaDesk can render text/code cards, collages, and covers but cannot frame an arbitrary screenshot. Add a local 截图样机 composer: pick one image from the EXP-006 素材库, then place it inside a deterministic browser-window, iPhone, MacBook, X-post, or WeChat article frame on a token-derived gradient/solid background with clamped padding, corner radius, shadow, optional focal-point crop, URL/caption text, and square / XHS 3:4 / story 9:16 / link 1.91:1 canvases. It lives in a new packages/core/src/studio/mockup.ts domain rendered through the existing offscreen card-capture pipeline behind studio:mockup-render/save IPC, previewed in a Workshop 样机 panel, and saved as a PNG into the 素材库 folder 截图样机 (content-hash dedupe). It only reads local assets and writes local PNGs — no upload, push, schedule, or publish, so Draft-First is preserved.
+
+## EXP-021 — Add visual feed grid planner with drag reorder and cover overrides
+- Date: 2026-12-07T11:36:39+00:00
+- Category: social-scheduling
+- Competitor: Later (Visual Planner) (https://later.com/features/visual-planner/)
+- Commit: `bce3ed1`
+- Duration: 896s
+- Tests: 0
+- Summary: After scheduling a week of posts, creators cannot see how their XHS/Douyin/X/WeChat-MP profile will look to followers, so clashing or repetitive covers only surface after publishing; Later's Visual Planner promises "See your profile the way your followers will" and a drag-and-drop reorder of upcoming scheduled posts. Add a deterministic 主页预览 panel in Schedule that renders a platform's upcoming scheduled items in that platform's real profile layout (XHS 3-column 3:4 grid, X 3-column media grid, Douyin 2-column grid, WeChat MP history list with 2.35:1 covers), resolving each tile's cover from an explicit 素材库 override, else the first asset:// image in the draft markdown, else a token-styled title card. Dragging a tile swaps only the plannedAt values among scheduled items (slot times stay occupied, content moves), and a cover picker persists overrides through StorageDriver; everything stays local, rewrites only local schedule/plan state, and never pushes or publishes, so Draft-First is preserved.
