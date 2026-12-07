@@ -15,7 +15,6 @@
     "scripts/**/*.mjs",
     "tests/**/*.ts"
   ],
-  "ignoreDependencies": ["@mariozechner/pi-agent-core"],
   "rules": {
     "files": "error",
     "dependencies": "error",

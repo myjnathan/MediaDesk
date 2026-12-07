@@ -1000,8 +1000,8 @@
         "Unit: every registered Pi tool enforces Draft-First & Pull-Only invariants (zero auto-publish, zero external MCP write, zero silent draft overwrite).",
         "Unit & Gate: packages/core/src/agent/* has zero electron imports, all files <= 400 LOC, and ./scripts/verify.sh exits 0."
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (fresh post-edit log .verify-pi002-final.log; 8 gates; 802 tests pass = 791 baseline + 11 new pi-agent tests; build clean; React Electron E2E green; 0 files > 400/500 LOC; contract 64 codes). Added the Pi Agent runtime on @mariozechner/pi-agent-core Agent with injected streamFn: packages/core/src/agent/pi-agent-runtime.ts (per-session StorageDriver transcript under agent/sessions/<id>.json restored by a new runtime instance, real agent/turn/tool progress events, external AbortSignal -> Agent.abort, reset clears persisted history, strict session-id validation) and mediadesk-tools.ts (Draft-First/Pull-Only read-only host with 12 TypeBox AgentTools: list_drafts/search_drafts via storage FTS + substring fallback, read_draft/read_style, run_style_check/run_guardrail/score_headline, propose_draft_edit returning LCS paragraph hunks with autoApplied:false/requiresHumanReview:true and no save path, list_schedule/suggest_next_slot, list_mcp_sources/pull_mcp_doc) plus pi-subagent-bridge.ts registering the pi-agent subagent and emitting real tool/turn progress through SubagentCoordinator while cancellation aborts the in-flight turn @ 2026-12-07"
     },
     {
       "id": "PI-003",
