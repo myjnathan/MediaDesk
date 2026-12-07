@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" role="img" aria-label="MediaDesk">
+  <rect width="180" height="180" rx="40" fill="#007aff" />
+  <path
+    d="M46 118V62h18l16 24 16-24h18v56h-16V88l-18 26-18-26v30z"
+    fill="#ffffff"
+  />
+</svg>

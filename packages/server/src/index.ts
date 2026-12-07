@@ -2,6 +2,11 @@ import crypto from "node:crypto";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { assertCompanionHostAllowed, isLoopbackHost } from "./bind.ts";
 import type { PairingService } from "./pairing.ts";
+import {
+  defaultPwaDir,
+  resolveStaticFile,
+  serveStaticFile,
+} from "./static.ts";
 import type {
   RemoteBriefing,
   RemoteDraft,
@@ -49,11 +54,17 @@ export interface PairingOptions {
   service?: PairingService;
 }
 
+export interface RemoteDraftRewrite {
+  item: RemoteDraft;
+  previousMarkdown: string;
+}
+
 export interface MediaDeskServerRuntime {
   listBriefings(): Promise<RemoteBriefing[]>;
   latestBriefing(): Promise<RemoteBriefing | null>;
   listDrafts(): Promise<RemoteDraft[]>;
   pushDraft(id: string): Promise<RemoteDraft>;
+  rewriteDraft(id: string, instruction: string): Promise<RemoteDraftRewrite>;
   listSubagents(): Promise<RemoteSubagent[]>;
   startSubagent(type: string, input: unknown): Promise<RemoteSubagent>;
   syncPlatforms(platforms?: string[]): Promise<Array<{ platform: string }>>;
@@ -63,6 +74,13 @@ export interface MediaDeskServerOptions {
   runtime: MediaDeskServerRuntime;
   host?: string;
   pairing?: PairingOptions;
+  pwaDir?: string | null;
+}
+
+function errorCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
+  const code = (error as { code: unknown }).code;
+  return typeof code === "string" ? code : undefined;
 }
 
 export function hashPairToken(token: string): string {
@@ -214,6 +232,7 @@ export function createMediaDeskServer(options: MediaDeskServerOptions): http.Ser
   const service = pairing.service;
   const requireAuth = expectedHash !== null || service !== undefined;
   const runtime = options.runtime;
+  const pwaDir = options.pwaDir === undefined ? defaultPwaDir() : options.pwaDir;
 
   const authorized = (req: IncomingMessage): boolean => {
     if (!requireAuth) return true;
@@ -250,8 +269,53 @@ export function createMediaDeskServer(options: MediaDeskServerOptions): http.Ser
       return;
     }
 
+    if (pwaDir !== null && (method === "GET" || method === "HEAD")) {
+      const file = resolveStaticFile(pwaDir, path);
+      if (file !== null && serveStaticFile(req, res, file)) return;
+      if (!path.startsWith("/v1/")) {
+        sendJson(res, 404, { error: "not_found" });
+        return;
+      }
+    }
+
     if (!authorized(req)) {
       sendUnauthorized(res);
+      return;
+    }
+
+    const rewriteMatch = /^\/v1\/drafts\/([^/]+)\/rewrite$/.exec(path);
+    if (rewriteMatch && method === "POST") {
+      let body: unknown;
+      try {
+        body = await readJsonBody(req);
+      } catch {
+        sendJson(res, 400, { error: "invalid_json" });
+        return;
+      }
+      const instruction =
+        isRecord(body) && typeof body.instruction === "string"
+          ? body.instruction.trim()
+          : "";
+      if (instruction.length === 0 || instruction.length > 4000) {
+        sendJson(res, 400, { error: "invalid_request" });
+        return;
+      }
+      const draftId = decodeURIComponent(rewriteMatch[1]);
+      try {
+        const result = await runtime.rewriteDraft(draftId, instruction);
+        sendJson(res, 200, result);
+      } catch (error) {
+        const code = errorCode(error);
+        if (code === "draft_not_found") {
+          sendJson(res, 404, { error: code });
+        } else if (code === "rewrite_not_configured") {
+          sendJson(res, 501, { error: code });
+        } else if (code === "rewrite_failed" || code === "invalid_instruction") {
+          sendJson(res, 502, { error: code });
+        } else {
+          sendJson(res, 500, { error: "internal_error" });
+        }
+      }
       return;
     }
 

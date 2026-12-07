@@ -42,7 +42,32 @@ async function runBuild() {
     );
   }
 
-  console.log("Built dist/packages cleanly.");
+  const pwaDist = path.join(DIST_PACKAGES, "server/pwa");
+  await fsp.mkdir(pwaDist, { recursive: true });
+  await build({
+    entryPoints: [path.join(ROOT, "apps/pwa/src/main.tsx")],
+    outfile: path.join(pwaDist, "app.js"),
+    bundle: true,
+    platform: "browser",
+    format: "esm",
+    target: "es2022",
+    jsx: "automatic",
+    define: { "process.env.NODE_ENV": '"production"' },
+    sourcemap: false,
+  });
+  for (const name of ["index.html", "manifest.webmanifest", "sw.js", "icon.svg"]) {
+    await fsp.copyFile(path.join(ROOT, "apps/pwa", name), path.join(pwaDist, name));
+  }
+  await fsp.copyFile(
+    path.join(ROOT, "apps/pwa/src/styles.css"),
+    path.join(pwaDist, "styles.css"),
+  );
+  await fsp.copyFile(
+    path.join(ROOT, "apps/desktop/src/renderer/design-tokens.css"),
+    path.join(pwaDist, "design-tokens.css"),
+  );
+
+  console.log("Built dist/packages cleanly (server, dsh-plugin, iPhone PWA).");
 }
 
 if (!fs.existsSync(path.join(ROOT, "apps/desktop/src/main/index.ts"))) {

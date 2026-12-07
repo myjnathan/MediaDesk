@@ -4,6 +4,7 @@
     "apps/desktop/src/main/index.ts",
     "packages/server/src/index.ts",
     "packages/dsh-plugin/src/index.ts",
+    "apps/pwa/src/main.tsx",
     "scripts/*.mjs",
     "tests/**/*.test.ts",
     "tests/helpers/**/*.ts"

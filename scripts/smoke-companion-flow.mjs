@@ -31,7 +31,7 @@ export async function runCompanionFlow({ page, problems }) {
   const baseUrl = (await page.textContent("#companion-base-url"))?.trim() ?? "";
   if (!baseUrl.startsWith("http://127.0.0.1:")) {
     problems.push(`companion baseUrl is not loopback: "${baseUrl}"`);
-    return;
+    return { baseUrl };
   }
   if (baseUrl.includes("0.0.0.0")) problems.push("companion bound a wildcard address");
 
@@ -52,7 +52,7 @@ export async function runCompanionFlow({ page, problems }) {
   const first = await exchange(baseUrl, token, code);
   if (first.status !== 201) {
     problems.push(`pairing exchange failed: HTTP ${first.status}`);
-    return;
+    return { baseUrl };
   }
   const issued = await first.json();
 
@@ -96,6 +96,10 @@ export async function runCompanionFlow({ page, problems }) {
   }
   if (configured.devices[0]?.revoked !== true) problems.push("companion status did not mark device revoked");
 
+  return { baseUrl };
+}
+
+export async function stopCompanion(page) {
   await page.selectOption("#companion-mode", "disabled");
   await page.click("#btn-companion-apply");
   await page.waitForFunction(

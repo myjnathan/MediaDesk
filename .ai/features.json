@@ -232,8 +232,8 @@
         "Playwright mobile viewport (390x844 iPhone) verifies safe-area layout, pairing flow, and live draft rewrite preview",
         "Offline/disconnected banner degrades gracefully with 0 unhandled exceptions"
       ],
-      "passes": false,
-      "verified_by": null
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 492 node tests pass; build clean; Playwright E2E launches a 390x844 iPhone PWA window against the running companion and verifies safe-area viewport, QR/manual pairing with IndexedDB token persistence, seeded Today briefing, 3:4 Studio card preview from buildCardPages, live remote rewrite via the LLM stub, Draft-First push, and offline banner with 0 page errors) @ 2026-12-07"
     },
     {
       "id": "DSH-001",

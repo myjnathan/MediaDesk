@@ -10,8 +10,10 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const DRIVER = path.join(ROOT, "packages/core/src/storage/sqlite-storage-driver.ts");
 const DRAFTS_KEY = "runtime/drafts.json";
-const LEGACY_DRAFT_ID = "draft_legacy_e2e";
-const LEGACY_TOKEN = "legacy-e2e-migration-token";
+const BRIEFINGS_KEY = "runtime/briefings.json";
+export const LEGACY_DRAFT_ID = "draft_legacy_e2e";
+export const LEGACY_TOKEN = "legacy-e2e-migration-token";
+export const E2E_BRIEFING_SUMMARY = "E2E 今日简报：两家平台数据已汇总，建议聚焦一条选题。";
 
 const PROBE = `
 import fs from "node:fs";
@@ -100,8 +102,17 @@ export async function seedLegacyDraft(dataDir) {
     fetchedAt: now,
     importedAt: now,
   };
+  const briefing = {
+    id: "brief_e2e_seed",
+    generatedAt: now,
+    summary: E2E_BRIEFING_SUMMARY,
+    model: "e2e-model",
+    sourceCount: 2,
+    status: "generated",
+  };
   await fs.mkdir(path.join(dataDir, "runtime"), { recursive: true });
   await fs.writeFile(path.join(dataDir, DRAFTS_KEY), JSON.stringify([draft]));
+  await fs.writeFile(path.join(dataDir, BRIEFINGS_KEY), JSON.stringify([briefing]));
   return LEGACY_DRAFT_ID;
 }
 

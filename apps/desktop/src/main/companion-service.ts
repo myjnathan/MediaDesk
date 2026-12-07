@@ -41,6 +41,7 @@ export interface CompanionServiceOptions {
   initialDevices?: PairingDeviceRecord[];
   persistDevices?: (devices: PairingDeviceRecord[]) => void | Promise<void>;
   defaultPort?: number;
+  pwaDir?: string | null;
 }
 
 function serverRuntime(runtime: MediaDeskRuntime): MediaDeskServerRuntime {
@@ -49,6 +50,7 @@ function serverRuntime(runtime: MediaDeskRuntime): MediaDeskServerRuntime {
     latestBriefing: () => runtime.latestBriefing(),
     listDrafts: () => runtime.listDrafts(),
     pushDraft: (id) => runtime.pushDraft(id),
+    rewriteDraft: (id, instruction) => runtime.rewriteDraft(id, instruction),
     listSubagents: () => runtime.listSubagents(),
     startSubagent: (type, input) => runtime.startSubagent(type, input),
     syncPlatforms: (platforms) => runtime.syncPlatforms(platforms),
@@ -68,6 +70,7 @@ export class CompanionService {
   readonly #pairing: PairingService;
   readonly #interfaces: NetworkInterfaceMap | undefined;
   readonly #defaultPort: number;
+  readonly #pwaDir: string | null | undefined;
   #mode: CompanionMode = "disabled";
   #host: string | null = null;
   #server: http.Server | null = null;
@@ -76,6 +79,7 @@ export class CompanionService {
     this.#runtime = options.runtime;
     this.#interfaces = options.interfaces;
     this.#defaultPort = isPort(options.defaultPort) ? options.defaultPort : DEFAULT_COMPANION_PORT;
+    this.#pwaDir = options.pwaDir;
     this.#pairing = new PairingService({
       now: options.now,
       initialDevices: options.initialDevices,
@@ -141,6 +145,7 @@ export class CompanionService {
       runtime: serverRuntime(this.#runtime),
       host,
       pairing: { service: this.#pairing },
+      ...(this.#pwaDir !== undefined ? { pwaDir: this.#pwaDir } : {}),
     });
     try {
       await listen(server, port, host);

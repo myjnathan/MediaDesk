@@ -1,0 +1,20 @@
+{
+  "name": "MediaDesk 伴侣",
+  "short_name": "MediaDesk",
+  "description": "iPhone companion for reviewing briefings, drafts and Draft-First pushes.",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f7f8fa",
+  "theme_color": "#f7f8fa",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

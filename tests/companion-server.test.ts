@@ -27,6 +27,9 @@ function fakeRuntime(): MediaDeskServerRuntime {
     pushDraft: async (id: string) => {
       throw new Error(`unexpected push ${id}`);
     },
+    rewriteDraft: async (id: string, instruction: string) => {
+      throw new Error(`unexpected rewrite ${id}: ${instruction}`);
+    },
     listSubagents: async () => [],
     startSubagent: async () => {
       throw new Error("unexpected subagent");

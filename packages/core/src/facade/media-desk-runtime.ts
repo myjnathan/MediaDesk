@@ -23,6 +23,11 @@ import {
   type DraftPushTransport,
   type DraftTargetPlatform,
 } from "../studio/draft-first.ts";
+import {
+  rewriteDraftRecord,
+  type DraftRewriteFn,
+  type DraftRewriteResult,
+} from "./remote-rewrite.ts";
 
 const BRIEFINGS_KEY = "runtime/briefings.json";
 const DRAFTS_KEY = "runtime/drafts.json";
@@ -70,6 +75,7 @@ export interface MediaDeskRuntimeOptions {
   generateBriefing?: () => Promise<Omit<RemoteBriefing, "id">>;
   syncPlatforms?: (platforms?: string[]) => Promise<RemotePlatformSnapshot[]>;
   draftTransport?: DraftPushTransport;
+  rewriteDraft?: DraftRewriteFn;
 }
 
 export class MediaDeskRuntime {
@@ -81,6 +87,7 @@ export class MediaDeskRuntime {
   readonly #generateBriefing: MediaDeskRuntimeOptions["generateBriefing"];
   readonly #syncPlatforms: MediaDeskRuntimeOptions["syncPlatforms"];
   readonly #draftTransport: DraftPushTransport | undefined;
+  readonly #rewriteDraft: DraftRewriteFn | undefined;
   readonly #writes = new Set<Promise<void>>();
 
   constructor(options: MediaDeskRuntimeOptions = {}) {
@@ -91,6 +98,7 @@ export class MediaDeskRuntime {
     this.#generateBriefing = options.generateBriefing;
     this.#syncPlatforms = options.syncPlatforms;
     this.#draftTransport = options.draftTransport;
+    this.#rewriteDraft = options.rewriteDraft;
     this.subagents = new SubagentCoordinator({ now: this.#now });
   }
 
@@ -237,6 +245,10 @@ export class MediaDeskRuntime {
     drafts[index] = updated;
     await this.#storage.writeJson(DRAFTS_KEY, drafts);
     return updated;
+  }
+
+  async rewriteDraft(draftId: string, instruction: string): Promise<DraftRewriteResult> {
+    return rewriteDraftRecord(this, this.#rewriteDraft, draftId, instruction);
   }
 
   async getDraft(draftId: string): Promise<DraftRecord> {

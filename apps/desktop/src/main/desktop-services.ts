@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { SUPPORTED_PLATFORMS } from "../adapters/platforms.ts";
 import type { PlatformId } from "../adapters/platforms.ts";
 import { QuotaLedger } from "../billing/quota-ledger.ts";
@@ -17,11 +18,17 @@ import {
   buildChatPrompt,
   type ChatHistoryTurn,
 } from "../core/chat-prompt.ts";
+import {
+  buildEditMessages,
+  buildEditPrompt,
+  buildStyleSection,
+} from "../../../../packages/core/src/studio/edit-session.ts";
 import { resolveDataDir } from "../../../../packages/core/src/storage/storage-driver.ts";
 import { SqliteStorageDriver } from "../../../../packages/core/src/storage/sqlite-storage-driver.ts";
 import { McpClientManager } from "../../../../packages/core/src/mcp-client/manager.ts";
 import { MCP_SERVERS_FILE, protectConfigSecrets } from "../../../../packages/core/src/mcp-client/config.ts";
 import { MediaDeskRuntime } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
+import type { DraftRecord } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
 import { createSessionMediaUploader } from "../adapters/media-upload.ts";
 import { createLiveDraftTransport } from "../adapters/draft-push.ts";
 import { resolveVaultPassphrase, type SafeStorageLike } from "./vault-bootstrap.ts";
@@ -184,12 +191,38 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
       : undefined;
     dependencies.mediaUploader = createPageContextMediaUploader(pageDeps, fallbackUploader);
   }
+  const rewriteDraft = async (draft: DraftRecord, instruction: string): Promise<string> => {
+    const settings = readLlmSettings(vault);
+    if (!settings) throw new Error("LLM API key is not configured");
+    if (settings.model.trim().length === 0) throw new Error("LLM model is not configured");
+    let styleMarkdown = "";
+    try {
+      styleMarkdown = (await storage.readText(STUDIO_STYLE_KEY)) ?? "";
+    } catch (error) {
+      console.warn("STYLE.md could not be read for a remote rewrite.", error);
+    }
+    const config = {
+      apiKey: settings.apiKey,
+      model: settings.model,
+      baseUrl: settings.baseUrl.length > 0 ? settings.baseUrl : undefined,
+      temperature: settings.temperature,
+    };
+    const promptInput = {
+      styleMarkdown: buildStyleSection(styleMarkdown),
+      draftMarkdown: draft.markdown,
+      message: instruction,
+    };
+    return llmClient.completeChat
+      ? llmClient.completeChat(buildEditMessages(promptInput), config)
+      : llmClient.complete(buildEditPrompt(promptInput), config);
+  };
   const runtime = new MediaDeskRuntime({
     storage,
     vault,
     mcp,
     now,
     draftTransport,
+    rewriteDraft,
     syncPlatforms: async (platforms) => {
       const ids = (
         platforms && platforms.length > 0
@@ -299,6 +332,9 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
   services.companion = new CompanionService({
     runtime,
     now,
+    pwaDir:
+      process.env.MEDIADESK_PWA_DIR ??
+      fileURLToPath(new URL("../../packages/server/pwa/", import.meta.url)),
     initialDevices: readCompanionDevices(storage),
     persistDevices: (devices) => storage.writeJson(COMPANION_DEVICES_KEY, devices),
     ...(companionPort !== undefined && companionPort <= 65_535

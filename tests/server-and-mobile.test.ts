@@ -52,6 +52,13 @@ function fakeRuntime(): MediaDeskServerRuntime & { calls: string[] } {
       calls.push(`push:${id}`);
       return { ...draft, id, status: "pushed" as const, updatedAt: NOW };
     },
+    rewriteDraft: async (id: string, instruction: string) => {
+      calls.push(`rewrite:${id}:${instruction}`);
+      return {
+        item: { ...draft, id, markdown: `# ${instruction}`, updatedAt: NOW },
+        previousMarkdown: draft.markdown,
+      };
+    },
     listSubagents: async (): Promise<RemoteSubagent[]> => [
       { id: "sub_0", type: "compliance", state: "succeeded", createdAt: NOW },
     ],
