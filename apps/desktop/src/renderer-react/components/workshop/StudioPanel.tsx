@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { DraftTargetPlatform, StudioTheme } from "../../../shared/ipc-contract.ts";
 import { useStudioStore } from "../../stores/studio-store.ts";
+import { useVariantStore } from "../../stores/variant-store.ts";
 import { useWorkspaceStore } from "../../stores/workspace-store.ts";
 import { platformLabel } from "../../domain/labels.ts";
 import {
@@ -9,6 +10,7 @@ import {
 } from "../../domain/schedule.ts";
 import { guardrailTone } from "../../domain/studio.ts";
 import { StatusLine } from "../StatusLine.tsx";
+import { ChannelVariantsSection } from "./ChannelVariantsSection.tsx";
 import { WechatLayoutSection } from "./WechatLayoutSection.tsx";
 
 const PLATFORM_OPTIONS: DraftTargetPlatform[] = [
@@ -39,10 +41,13 @@ export function StudioPanel() {
   const pushBatch = useStudioStore((state) => state.pushBatch);
   const copyCompliantTweet = useStudioStore((state) => state.copyCompliantTweet);
   const batchEntry = useWorkspaceStore((state) => state.statuses["push-batch-status"]);
+  const variantValidation = useVariantStore((state) => state.validation);
 
   const [guardrailPlatform, setGuardrailPlatform] = useState<DraftTargetPlatform>("wechat-mp");
   const [pushPlatform, setPushPlatform] = useState<DraftTargetPlatform>("wechat-mp");
   const [batchPlatforms, setBatchPlatforms] = useState<DraftTargetPlatform[]>(["wechat-mp"]);
+
+  const pushBlocked = !variantValidation.ok && variantValidation.platform === pushPlatform;
 
   return (
     <section className="pane-section studio-panel bento-card">
@@ -174,6 +179,7 @@ export function StudioPanel() {
           id="btn-push-drafts"
           type="button"
           className="btn small"
+          disabled={pushBlocked}
           onClick={() => void pushToDrafts(pushPlatform)}
         >
           推入草稿箱
@@ -182,6 +188,7 @@ export function StudioPanel() {
           复制 X 合规文本
         </button>
       </div>
+      <ChannelVariantsSection platform={pushPlatform} />
       <StatusLine id="push-status" />
       <StatusLine id="tweet-status" />
 

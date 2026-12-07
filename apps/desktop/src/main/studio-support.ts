@@ -174,6 +174,7 @@ const STUDIO_ERROR_MESSAGES: Partial<Record<IpcErrorCode, string>> = {
   EXPORT_FAILED: "Card export failed",
   PATH_NOT_ALLOWED: "Path is not part of this export",
   INVALID_LAYOUT_SETTINGS: "Invalid layout settings",
+  INVALID_VARIANT: "Channel variant is not valid",
 };
 
 export class StudioRequestError extends Error {

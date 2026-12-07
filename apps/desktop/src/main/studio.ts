@@ -1,6 +1,7 @@
 import { createEditHandlers } from "./studio-handlers-edit.ts";
 import { createExportHandlers } from "./studio-handlers-export.ts";
 import { createPushHandlers } from "./studio-handlers-push.ts";
+import { createVariantHandlers } from "./studio-handlers-variants.ts";
 import { readLocalMediaAsset } from "./studio-media.ts";
 import {
   defaultRendererDir,
@@ -46,5 +47,6 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     ...createEditHandlers(context),
     ...createPushHandlers(context),
     ...createExportHandlers(context),
+    ...createVariantHandlers(context),
   };
 }

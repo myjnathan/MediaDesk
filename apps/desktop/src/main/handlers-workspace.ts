@@ -172,8 +172,11 @@ export function createWorkspaceHandlers(
         if (!draftId || !deps.runtime) return fail("INVALID_PAYLOAD");
         try {
           const draft = await deps.runtime.getDraft(draftId);
-          markdown = draft.markdown;
-          title = typeof record.title === "string" ? record.title : draft.title;
+          const resolved = deps.runtime.variantStore
+            ? await deps.runtime.variantStore.resolve(draftId, "x", draft.title, draft.markdown)
+            : draft;
+          markdown = resolved.markdown;
+          title = typeof record.title === "string" ? record.title : resolved.title;
         } catch (error) {
           if (error instanceof MediaDeskRuntimeError && error.code === "draft_not_found") {
             return fail("DRAFT_NOT_FOUND");

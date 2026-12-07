@@ -38,6 +38,9 @@ export type IpcChannel =
   | "studio:copy-wechat"
   | "studio:export-cards"
   | "studio:reveal-export"
+  | "studio:get-variant"
+  | "studio:save-variant"
+  | "studio:remove-variant"
   | "x:copy-compliant-tweet"
   | "x:open-composer"
   | "drafts:create"
@@ -103,7 +106,8 @@ export type IpcErrorCode =
   | "COMPANION_NOT_RUNNING"
   | "COMPANION_DEVICE_NOT_FOUND"
   | "INVALID_LAYOUT_SETTINGS"
-  | "REVIEW_NOT_FOUND";
+  | "REVIEW_NOT_FOUND"
+  | "INVALID_VARIANT";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -151,6 +155,7 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "COMPANION_DEVICE_NOT_FOUND",
   "INVALID_LAYOUT_SETTINGS",
   "REVIEW_NOT_FOUND",
+  "INVALID_VARIANT",
 ];
 
 export interface IpcError {
@@ -200,6 +205,9 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "studio:copy-wechat",
   "studio:export-cards",
   "studio:reveal-export",
+  "studio:get-variant",
+  "studio:save-variant",
+  "studio:remove-variant",
   "x:copy-compliant-tweet",
   "x:open-composer",
   "drafts:create",

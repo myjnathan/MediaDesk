@@ -23,6 +23,7 @@ import {
   type DraftPushTransport,
   type DraftTargetPlatform,
 } from "../studio/draft-first.ts";
+import type { ChannelVariantStore } from "../studio/channel-variants.ts";
 import {
   rewriteDraftRecord,
   type DraftRewriteFn,
@@ -76,6 +77,7 @@ export interface MediaDeskRuntimeOptions {
   syncPlatforms?: (platforms?: string[]) => Promise<RemotePlatformSnapshot[]>;
   draftTransport?: DraftPushTransport;
   rewriteDraft?: DraftRewriteFn;
+  variantStore?: ChannelVariantStore;
 }
 
 export class MediaDeskRuntime {
@@ -88,6 +90,7 @@ export class MediaDeskRuntime {
   readonly #syncPlatforms: MediaDeskRuntimeOptions["syncPlatforms"];
   readonly #draftTransport: DraftPushTransport | undefined;
   readonly #rewriteDraft: DraftRewriteFn | undefined;
+  readonly variantStore: ChannelVariantStore | undefined;
   readonly #writes = new Set<Promise<void>>();
 
   constructor(options: MediaDeskRuntimeOptions = {}) {
@@ -99,6 +102,7 @@ export class MediaDeskRuntime {
     this.#syncPlatforms = options.syncPlatforms;
     this.#draftTransport = options.draftTransport;
     this.#rewriteDraft = options.rewriteDraft;
+    this.variantStore = options.variantStore;
     this.subagents = new SubagentCoordinator({ now: this.#now });
   }
 
@@ -289,23 +293,21 @@ export class MediaDeskRuntime {
   async pushDraftToDrafts(
     draftId: string,
     platform: DraftTargetPlatform,
-    options?: { markdown?: string },
+    options?: { title?: string; markdown?: string },
   ): Promise<DraftRecord> {
     const drafts = await this.listDrafts();
     const index = drafts.findIndex((draft) => draft.id === draftId);
-    if (index < 0) {
-      throw new MediaDeskRuntimeError(
-        "draft_not_found",
-        `draft ${draftId} does not exist`,
-      );
-    }
+    if (index < 0) throw new MediaDeskRuntimeError("draft_not_found", `draft ${draftId} does not exist`);
     const draft = drafts[index]!;
+    const resolved = this.variantStore
+      ? await this.variantStore.resolve(draftId, platform, draft.title, draft.markdown)
+      : { title: draft.title, markdown: draft.markdown };
     const pushed = await pushToDrafts(
       {
         platform,
         draftId,
-        title: draft.title,
-        markdown: options?.markdown ?? draft.markdown,
+        title: options?.title ?? resolved.title,
+        markdown: options?.markdown ?? resolved.markdown,
       },
       this.#draftTransport,
     );

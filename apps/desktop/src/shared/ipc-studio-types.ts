@@ -12,6 +12,7 @@ import type { MediaWarning } from "../../../../packages/core/src/studio/media-re
 import type { TweetWarning } from "../../../../packages/core/src/studio/tweet.ts";
 import type { LayoutPresetId, LayoutSettings } from "../../../../packages/core/src/studio/layout-presets.ts";
 import type { MarkdownBlock } from "../../../../packages/core/src/studio/markdown.ts";
+import type { ChannelVariant } from "../../../../packages/core/src/studio/channel-variants.ts";
 import type { IpcErrorCode } from "./ipc-channels.ts";
 
 export type StudioAction = "save" | "rewrite" | "undo" | "redo";
@@ -231,4 +232,28 @@ export interface XCopyCompliantTweetResponse {
   text: string;
   composerUrl: string;
   warnings: TweetWarning[];
+}
+
+export interface StudioVariantRequest {
+  draftId: string;
+  platform: DraftTargetPlatform;
+}
+
+export interface StudioVariantSaveRequest {
+  draftId: string;
+  platform: DraftTargetPlatform;
+  title: string;
+  body: string;
+}
+
+export interface StudioVariantResponse {
+  variant: ChannelVariant | null;
+}
+
+export interface StudioVariantSaveResponse {
+  variant: ChannelVariant;
+}
+
+export interface StudioVariantRemoveResponse {
+  removed: boolean;
 }

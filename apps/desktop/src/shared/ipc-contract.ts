@@ -40,6 +40,12 @@ export type { GuardrailCardPage, GuardrailFinding } from "../../../../packages/c
 export type { MediaWarning } from "../../../../packages/core/src/studio/media-rewrite.ts";
 export type { TweetWarning } from "../../../../packages/core/src/studio/tweet.ts";
 export type {
+  ChannelVariant,
+  ChannelVariantValidation,
+  VariantFieldLimit,
+} from "../../../../packages/core/src/studio/channel-variants.ts";
+export { validateChannelVariant } from "../../../../packages/core/src/studio/channel-variants.ts";
+export type {
   PlatformSlotConfig,
   ScheduleCreateInput,
   ScheduleItem,

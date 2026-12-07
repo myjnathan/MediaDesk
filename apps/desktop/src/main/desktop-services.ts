@@ -30,6 +30,7 @@ import { ReviewStore } from "../../../../packages/core/src/review/index.ts";
 import { MCP_SERVERS_FILE, protectConfigSecrets } from "../../../../packages/core/src/mcp-client/config.ts";
 import { MediaDeskRuntime } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
 import type { DraftRecord } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
+import { ChannelVariantStore } from "../../../../packages/core/src/studio/channel-variants.ts";
 import { createSessionMediaUploader } from "../adapters/media-upload.ts";
 import { createLiveDraftTransport } from "../adapters/draft-push.ts";
 import { resolveVaultPassphrase, type SafeStorageLike } from "./vault-bootstrap.ts";
@@ -191,6 +192,19 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     pageDeps && baseDraftTransport
       ? createPageContextDraftTransport(pageDeps, baseDraftTransport)
       : baseDraftTransport;
+  const recordedTransport: DraftPushTransport | undefined =
+    draftTransport && process.env.MEDIADESK_E2E === "1"
+      ? {
+          pushToDraftBox: async (input) => {
+            const result = await draftTransport!.pushToDraftBox(input);
+            const globals = globalThis as Record<string, unknown>;
+            const pushes = (globals.__mediadeskDraftPushes ??= []) as Array<Record<string, unknown>>;
+            pushes.push({ platform: input.platform, title: input.title, markdown: input.markdown });
+            return result;
+          },
+        }
+      : draftTransport;
+  const variantStore = new ChannelVariantStore({ storage, now });
   if (pageDeps) {
     const fallbackUploader = options.sessions
       ? createSessionMediaUploader({
@@ -230,8 +244,9 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
     vault,
     mcp,
     now,
-    draftTransport,
+    draftTransport: recordedTransport,
     rewriteDraft,
+    variantStore,
     syncPlatforms: async (platforms) => {
       const ids = (
         platforms && platforms.length > 0

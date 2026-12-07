@@ -800,6 +800,44 @@
   font-size: 11px;
 }
 
+.channel-variants {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
+}
+
+.variant-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.variant-counter {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.variant-counter[data-over="true"] {
+  color: var(--status-danger);
+  font-weight: 600;
+}
+
+.variant-error {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-control);
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+  font-size: 12px;
+}
+
 /* Schedule */
 
 .schedule-view-toggle {

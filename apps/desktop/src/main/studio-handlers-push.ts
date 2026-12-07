@@ -4,6 +4,10 @@ import { StudioError } from "../../../../packages/core/src/studio/draft-first.ts
 import type { DraftTargetPlatform } from "../../../../packages/core/src/studio/draft-first.ts";
 import { runGuardrail } from "../../../../packages/core/src/studio/guardrail.ts";
 import type { GuardrailCardPage } from "../../../../packages/core/src/studio/guardrail.ts";
+import {
+  resolveChannelVariant,
+  type ResolvedChannelVariant,
+} from "../../../../packages/core/src/studio/channel-variants.ts";
 import { runSerial } from "../../../../packages/core/src/sync/serial-queue.ts";
 import {
   rewriteMarkdownMedia,
@@ -41,16 +45,33 @@ import {
 } from "./studio-support.ts";
 
 export function createPushHandlers(context: StudioInputContext): Record<string, StudioHandler> {
+  const resolveVariant = async (
+    draftId: string,
+    platform: DraftTargetPlatform,
+    draft: DraftRecord,
+  ): Promise<ResolvedChannelVariant> => {
+    const variant = context.runtime.variantStore
+      ? await context.runtime.variantStore.get(draftId, platform)
+      : null;
+    return resolveChannelVariant({
+      platform,
+      masterTitle: draft.title,
+      masterMarkdown: draft.markdown,
+      variant,
+    });
+  };
+
   const pushDrafts: StudioHandler = async (payload) => {
     if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
     const draftId = nonEmptyString(payload.draftId);
     if (!draftId || !isPlatform(payload.platform)) return fail("INVALID_PAYLOAD");
     try {
       const draft = await loadDraft(context.runtime, draftId);
+      const resolved = await resolveVariant(draftId, payload.platform, draft);
       const cardPages = parseCardPages(payload.cardPages);
       const report = runGuardrail({
-        title: draft.title,
-        markdown: draft.markdown,
+        title: resolved.title,
+        markdown: resolved.markdown,
         platform: payload.platform,
         cardPages,
       });
@@ -64,7 +85,10 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
         }
         return fail("GUARDRAIL_BLOCKED");
       }
-      const pushed = await context.runtime.pushDraftToDrafts(draftId, payload.platform);
+      const pushed = await context.runtime.pushDraftToDrafts(draftId, payload.platform, {
+        title: resolved.title,
+        markdown: resolved.markdown,
+      });
       const response: {
         draftId: string;
         platform: DraftTargetPlatform;
@@ -124,7 +148,8 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
       async (platform): Promise<StudioPushBatchResult> => {
         if (platform === "x") return { platform, status: "copy_required" };
 
-        let markdown = draft.markdown;
+        const resolved = await resolveVariant(draftId, platform, draft);
+        let markdown = resolved.markdown;
         let warnings: MediaWarning[] | undefined;
         if (isMediaPlatform(platform)) {
           const rewritten = await rewriteMarkdownMedia({
@@ -144,7 +169,7 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
         }
 
         const report = runGuardrail({
-          title: draft.title,
+          title: resolved.title,
           markdown,
           platform,
           cardPages,
@@ -161,7 +186,10 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
         }
 
         try {
-          const pushed = await context.runtime.pushDraftToDrafts(draftId, platform, { markdown });
+          const pushed = await context.runtime.pushDraftToDrafts(draftId, platform, {
+            title: resolved.title,
+            markdown,
+          });
           const result: StudioPushBatchResult = { platform, status: "pushed" };
           if (pushed.remoteDraftId !== undefined) result.remoteDraftId = pushed.remoteDraftId;
           if (pushed.url !== undefined) result.url = pushed.url;

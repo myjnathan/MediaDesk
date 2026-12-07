@@ -10,6 +10,7 @@ import { registerGuardrailSubagent } from "../../apps/desktop/src/main/studio.ts
 import { LocalCredentialVault } from "../../apps/desktop/src/vault/credential-vault.ts";
 import type { DraftPushInput, DraftPushTransport } from "../../packages/core/src/studio/draft-first.ts";
 import type { DraftTargetPlatform } from "../../packages/core/src/studio/draft-first.ts";
+import { ChannelVariantStore } from "../../packages/core/src/studio/channel-variants.ts";
 import { MediaDeskRuntime } from "../../packages/core/src/facade/media-desk-runtime.ts";
 import type { McpClientManager } from "../../packages/core/src/mcp-client/manager.ts";
 import type {
@@ -153,6 +154,7 @@ export async function makeStudioHarness(
     mcp: source,
     now: () => new Date("2026-12-06T00:00:00.000Z"),
     draftTransport: transport,
+    variantStore: new ChannelVariantStore({ storage }),
   });
   registerGuardrailSubagent(runtime);
   const draft = await runtime.importMcpDraft({ serverId: "fixture", documentId: "page-1" });

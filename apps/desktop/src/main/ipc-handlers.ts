@@ -59,6 +59,9 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "studio:copy-wechat": studioHandlers?.["studio:copy-wechat"] ?? unavailable,
     "studio:export-cards": studioHandlers?.["studio:export-cards"] ?? unavailable,
     "studio:reveal-export": studioHandlers?.["studio:reveal-export"] ?? unavailable,
+    "studio:get-variant": studioHandlers?.["studio:get-variant"] ?? unavailable,
+    "studio:save-variant": studioHandlers?.["studio:save-variant"] ?? unavailable,
+    "studio:remove-variant": studioHandlers?.["studio:remove-variant"] ?? unavailable,
   };
 
   return new Proxy(table as Record<string, IpcHandler>, {
