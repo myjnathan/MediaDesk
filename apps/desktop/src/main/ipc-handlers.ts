@@ -4,6 +4,7 @@ import { createAutomationHandlers } from "./handlers-automation.ts";
 import { createAutomationRuntime } from "./automation-wiring.ts";
 import { createBillingHandlers } from "./handlers-billing.ts";
 import { createAnalyticsHandlers } from "./handlers-analytics.ts";
+import { createArticleImportHandlers } from "./handlers-article-import.ts";
 import { createCompanionHandlers } from "./handlers-companion.ts";
 import { createContentMixHandlers } from "./handlers-content-mix.ts";
 import { createGoalsHandlers } from "./handlers-goals.ts";
@@ -72,6 +73,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     ...createLlmHandlers(deps),
     ...createBillingHandlers(deps),
     ...createWorkspaceHandlers(deps),
+    ...createArticleImportHandlers(deps),
     ...createMcpHandlers(deps),
     ...createReviewHandlers(deps),
     ...createIdeasHandlers(ideasStore ? { ...deps, ideasStore } : deps),

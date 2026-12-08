@@ -1322,7 +1322,8 @@
         "packages/core/src/import/{html-tokenizer,html-to-markdown,article-import}.ts domain and the existing EXP-006 media-library import hook for data: image harvesting"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 950 tests = 944 baseline + 6 article-import; build clean; Playwright Electron E2E green incl. 导入文章: paste + .html file, converted markdown/counts/warnings with zero http(s) page requests, data: image import with content-hash dedupe, 远程图片·不下载, 新建草稿 equals the preview via drafts:create; 0 files > 400/500 LOC) @ 2026-12-08",
+      "passes": true
     }
   ]
 }

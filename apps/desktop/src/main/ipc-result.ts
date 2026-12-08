@@ -73,6 +73,8 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   INVALID_AUTOMATION_ACTION: "The automation action is not allowed on save",
   UTM_INVALID_CONFIG: "The UTM preset is not valid",
   INVALID_ASSET: "The referenced image asset does not exist",
+  ARTICLE_IMPORT_EMPTY: "The article HTML is empty",
+  ARTICLE_IMPORT_TOO_LARGE: "The article HTML exceeds the size limit",
 };
 
 export class MissingCookieError extends Error {

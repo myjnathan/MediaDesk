@@ -14,6 +14,7 @@ import { CollagePanel } from "../components/workshop/CollagePanel.tsx";
 import { MockupPanel } from "../components/workshop/MockupPanel.tsx";
 import { BulkCreatePanel } from "../components/workshop/BulkCreatePanel.tsx";
 import { AutomationPanel } from "../components/workshop/AutomationPanel.tsx";
+import { ArticleImportPanel } from "../components/workshop/ArticleImportPanel.tsx";
 
 export function WorkshopPane() {
   const snapshot = useWorkspaceStore((state) => state.snapshot);
@@ -57,6 +58,7 @@ export function WorkshopPane() {
       <MockupPanel />
       <BulkCreatePanel />
       <AutomationPanel />
+      <ArticleImportPanel />
       <div className="workbench-grid">
         <div className="workbench-column">
           <DraftPanel />

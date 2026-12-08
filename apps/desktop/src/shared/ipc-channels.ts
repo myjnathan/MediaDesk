@@ -68,6 +68,8 @@ export const IPC_CHANNELS = [
   "studio:utm-config-get",
   "studio:utm-config-save",
   "studio:utm-preview",
+  "studio:article-import-preview",
+  "studio:article-import-create",
   "x:copy-compliant-tweet",
   "x:open-composer",
   "drafts:create",
@@ -212,7 +214,9 @@ export type IpcErrorCode =
   | "INVALID_TIMEZONE"
   | "INVALID_AUTOMATION_ACTION"
   | "UTM_INVALID_CONFIG"
-  | "INVALID_ASSET";
+  | "INVALID_ASSET"
+  | "ARTICLE_IMPORT_EMPTY"
+  | "ARTICLE_IMPORT_TOO_LARGE";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -284,6 +288,8 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "INVALID_AUTOMATION_ACTION",
   "UTM_INVALID_CONFIG",
   "INVALID_ASSET",
+  "ARTICLE_IMPORT_EMPTY",
+  "ARTICLE_IMPORT_TOO_LARGE",
 ];
 
 export interface IpcError {

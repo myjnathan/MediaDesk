@@ -30,6 +30,7 @@ import { runMuse3dFlow } from "./smoke-muse-3d-flow.mjs";
 import { runMarketingCalendarFlow } from "./smoke-marketing-calendar-flow.mjs";
 import { runIdeaInboxFlow } from "./smoke-idea-inbox-flow.mjs";
 import { runAutomationFlow } from "./smoke-automation-flow.mjs";
+import { runArticleImportFlow } from "./smoke-article-import-flow.mjs";
 
 export async function runWorkshopFlows({ page, app, problems, exportDir, stub }) {
   const steps = [
@@ -41,6 +42,7 @@ export async function runWorkshopFlows({ page, app, problems, exportDir, stub })
     ["channelVariants", () => runChannelVariantsFlow({ page, app, problems })],
     ["utm", () => runUtmFlow({ page, app, problems })],
     ["media", () => runMediaLibraryFlow({ page, app, problems })],
+    ["articleImport", () => runArticleImportFlow({ page, app, problems })],
     ["quote", () => runQuoteCardFlow({ page, app, problems })],
     ["code", () => runCodeCardFlow({ page, app, problems })],
     ["chart", () => runChartCardFlow({ page, app, problems })],
