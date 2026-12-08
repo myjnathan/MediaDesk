@@ -23,8 +23,26 @@ jobs:
           node-version: "24"
           cache: npm
 
+      - name: Cache Electron binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: ${{ runner.os }}-electron-${{ hashFiles('package-lock.json') }}
+          restore-keys: ${{ runner.os }}-electron-
+
       - name: Install dependencies
-        run: npm ci
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if timeout --kill-after=15 240 npm ci --no-audit --no-fund; then
+              exit 0
+            fi
+            echo "::warning::npm ci attempt ${attempt} failed or timed out; retrying..."
+            rm -rf node_modules
+            sleep 5
+          done
+          exit 1
 
       - name: Run deterministic verification gate (Lint + tsc + Tests + Secret Scan)
         shell: bash
