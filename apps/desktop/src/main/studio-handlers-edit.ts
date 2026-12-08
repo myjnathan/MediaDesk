@@ -17,6 +17,8 @@ import {
 import { compileWechatHtml } from "../../../../packages/core/src/studio/wechat-theme.ts";
 import { resolveInteractiveBlocks } from "./studio-handlers-interactive.ts";
 import { runStyleCheck } from "../../../../packages/core/src/studio/style-check.ts";
+import { buildDraftContext } from "../../../../packages/core/src/automation/rules.ts";
+import type { DraftRecord } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
 import {
   resolveDraftSource,
   resolveGuardrailPayload,
@@ -41,6 +43,17 @@ import {
 
 export function createEditHandlers(context: StudioInputContext): Record<string, StudioHandler> {
   const sessions = createEditSessionStore();
+
+  const runAutomation = async (saved: DraftRecord): Promise<void> => {
+    if (!context.automation) return;
+    try {
+      await context.automation.run(buildDraftContext(saved));
+    } catch (error) {
+      // A save must not fail because a rule failed; the run log records action
+      // failures, while a storage failure only reaches the shell log here.
+      console.error("[automation] draft-save run failed", error);
+    }
+  };
 
   const edit: StudioHandler = async (payload) => {
     if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
@@ -154,6 +167,7 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
           source: "manual-save",
         });
       }
+      await runAutomation(saved);
       return ok({
         draftId,
         content: nextStatus.content,
@@ -322,6 +336,7 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
         });
       }
       const saved = await context.runtime.saveDraft(draftId, patch);
+      await runAutomation(saved);
       return ok({
         draftId,
         content: nextStatus.content,

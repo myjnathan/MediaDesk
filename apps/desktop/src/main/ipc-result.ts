@@ -69,6 +69,7 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   INVALID_MIX_TARGETS: "Content mix target shares are not valid",
   UNKNOWN_CATEGORY: "Unknown content category",
   INVALID_TIMEZONE: "The timezone is not a valid IANA zone",
+  INVALID_AUTOMATION_ACTION: "The automation action is not allowed on save",
 };
 
 export class MissingCookieError extends Error {

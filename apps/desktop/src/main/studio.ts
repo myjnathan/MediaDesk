@@ -56,6 +56,7 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     sleep: deps.sleep,
     random: deps.random,
     now: deps.now,
+    automation: deps.automation,
   };
   if (deps.storage) {
     context.history = new VersionHistoryStore({ storage: deps.storage, now: deps.now });

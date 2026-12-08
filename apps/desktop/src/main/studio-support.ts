@@ -38,6 +38,7 @@ import {
   type LayoutSettings,
 } from "../../../../packages/core/src/studio/layout-presets.ts";
 import type { VersionHistoryStore } from "../../../../packages/core/src/history/index.ts";
+import type { AutomationEngine } from "../../../../packages/core/src/automation/engine.ts";
 import type { IpcErrorCode, IpcResult } from "../shared/ipc-contract.ts";
 
 export const LLM_API_KEY_ID = "llm:apiKey";
@@ -149,6 +150,7 @@ export interface StudioIpcDependencies extends StudioFileDependencies {
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
   now?: () => Date;
+  automation?: AutomationEngine;
 }
 
 export type StudioHandler = (payload: unknown) => Promise<IpcResult<unknown>>;
@@ -333,6 +335,7 @@ export interface StudioInputContext {
   random?: () => number;
   now?: () => Date;
   history?: VersionHistoryStore;
+  automation?: AutomationEngine;
 }
 
 export function defaultRendererDir(): string {

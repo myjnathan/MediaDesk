@@ -1,5 +1,7 @@
 import { createOpenAiCompatibleClient } from "../core/briefing-engine.ts";
 import { createStudioIpcHandlers } from "./studio.ts";
+import { createAutomationHandlers } from "./handlers-automation.ts";
+import { createAutomationRuntime } from "./automation-wiring.ts";
 import { createBillingHandlers } from "./handlers-billing.ts";
 import { createAnalyticsHandlers } from "./handlers-analytics.ts";
 import { createCompanionHandlers } from "./handlers-companion.ts";
@@ -25,6 +27,7 @@ import type {
 } from "./ipc-types.ts";
 
 export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
+  const automationRuntime = deps.runtime ? createAutomationRuntime(deps) : null;
   const studioHandlers = deps.runtime
     ? createStudioIpcHandlers({
         runtime: deps.runtime,
@@ -45,8 +48,17 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
         sleep: deps.sleep,
         random: deps.random,
         now: deps.now,
+        automation: automationRuntime?.engine,
       })
     : null;
+  const automationHandlers =
+    automationRuntime && deps.runtime
+      ? createAutomationHandlers({
+          engine: automationRuntime.engine,
+          store: automationRuntime.store,
+          runtime: deps.runtime,
+        })
+      : null;
   const unavailable: IpcHandler = async () => fail("INTERNAL_ERROR");
   const linkHandlers = deps.runtime ? createLinksIpcHandlers(deps.runtime) : null;
 
@@ -108,6 +120,13 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "links:backlinks": linkHandlers?.["links:backlinks"] ?? unavailable,
     "links:unlinked": linkHandlers?.["links:unlinked"] ?? unavailable,
     "links:convert": linkHandlers?.["links:convert"] ?? unavailable,
+
+    "automation:list-rules": automationHandlers?.["automation:list-rules"] ?? unavailable,
+    "automation:save-rule": automationHandlers?.["automation:save-rule"] ?? unavailable,
+    "automation:toggle-rule": automationHandlers?.["automation:toggle-rule"] ?? unavailable,
+    "automation:delete-rule": automationHandlers?.["automation:delete-rule"] ?? unavailable,
+    "automation:preview": automationHandlers?.["automation:preview"] ?? unavailable,
+    "automation:run-log": automationHandlers?.["automation:run-log"] ?? unavailable,
   };
 
   return new Proxy(table as Record<string, IpcHandler>, {

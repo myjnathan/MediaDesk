@@ -8,6 +8,7 @@ import "./styles/calendar.css";
 import "./styles/content-mix.css";
 import "./styles/bulk-import.css";
 import "./styles/wechat.css";
+import "./styles/automation.css";
 import "./styles/muse.css";
 import "./styles/muse-studio.css";
 import { App } from "./App.tsx";

@@ -12,6 +12,7 @@ import {
 
 export const QUOTE_CARD_RATIOS = {
   square: { width: 1080, height: 1080, label: "方形 1:1" },
+  xhs: { width: 1080, height: 1440, label: "小红书 3:4" },
   portrait: { width: 1080, height: 1350, label: "竖版 4:5" },
   story: { width: 1080, height: 1920, label: "长图 9:16" },
   link: { width: 1200, height: 630, label: "链接 1.91:1" },

@@ -120,7 +120,13 @@ export type IpcChannel =
   | "companion:revoke-device"
   | "agent:prompt"
   | "agent:abort"
-  | "agent:reset";
+  | "agent:reset"
+  | "automation:list-rules"
+  | "automation:save-rule"
+  | "automation:toggle-rule"
+  | "automation:delete-rule"
+  | "automation:preview"
+  | "automation:run-log";
 
 export type IpcErrorCode =
   | "UNKNOWN_CHANNEL"
@@ -187,7 +193,8 @@ export type IpcErrorCode =
   | "BULK_ROW_LIMIT"
   | "INVALID_MIX_TARGETS"
   | "UNKNOWN_CATEGORY"
-  | "INVALID_TIMEZONE";
+  | "INVALID_TIMEZONE"
+  | "INVALID_AUTOMATION_ACTION";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -255,6 +262,7 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "INVALID_MIX_TARGETS",
   "UNKNOWN_CATEGORY",
   "INVALID_TIMEZONE",
+  "INVALID_AUTOMATION_ACTION",
 ];
 
 export interface IpcError {
@@ -387,6 +395,12 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "agent:prompt",
   "agent:abort",
   "agent:reset",
+  "automation:list-rules",
+  "automation:save-rule",
+  "automation:toggle-rule",
+  "automation:delete-rule",
+  "automation:preview",
+  "automation:run-log",
 ];
 
 const CHANNEL_SET: ReadonlySet<string> = new Set(IPC_CHANNELS);
