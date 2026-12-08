@@ -31,6 +31,7 @@ const PET_HOLD_MS = 450;
 const SLOW_DRAW_MS = 28;
 const FAST_DRAW_MS = 14;
 const SLOW_FRAME_MS = 125;
+const CANVAS2D_FRAME_MS = 100;
 
 export function MuseScene({
   finish = "porcelain",
@@ -143,6 +144,7 @@ export function MuseScene({
       lastPointerX = event.clientX;
     };
     const onPointerDown = (event: PointerEvent) => {
+      needsImmediateDraw = true;
       dragRef.current.active = true;
       lastPointerX = event.clientX;
       press = { x: event.clientX, y: event.clientY, at: performance.now(), moved: false, petted: false };
@@ -164,6 +166,7 @@ export function MuseScene({
       }
     };
     const onPointerUp = (event: PointerEvent) => {
+      needsImmediateDraw = true;
       clearPressTimer();
       if (press && !press.moved && !press.petted && performance.now() - press.at < TAP_MS) {
         pokeRef.current?.();
@@ -180,6 +183,7 @@ export function MuseScene({
       }
     };
     const onPointerLeave = () => {
+      needsImmediateDraw = true;
       clearPressTimer();
       press = null;
       cursorRef.current = { x: 0, y: 0 };
@@ -228,8 +232,8 @@ export function MuseScene({
         needsImmediateDraw = true;
       }
 
-      const throttled =
-        slowRender && !needsImmediateDraw && now - lastDrawAt < SLOW_FRAME_MS;
+      const minFrameMs = renderer.backend === "canvas2d" ? CANVAS2D_FRAME_MS : slowRender ? SLOW_FRAME_MS : 0;
+      const throttled = minFrameMs > 0 && !needsImmediateDraw && now - lastDrawAt < minFrameMs;
       if (!document.hidden && !throttled) {
         const t0 = performance.now();
         renderer.draw(frame);
@@ -239,11 +243,16 @@ export function MuseScene({
         lastDrawAt = now;
         needsImmediateDraw = false;
 
-        host.dataset.museMood = frame.state;
-        host.dataset.museGazeX = frame.gaze.x.toFixed(2);
-        host.dataset.museOrbit = frame.orbitAngle.toFixed(3);
-        host.dataset.museCore = frame.chestCore.glow.toFixed(2);
-        host.dataset.museRing = frame.pedestal.ringScale.toFixed(2);
+        const moodValue = frame.state;
+        const gazeValue = frame.gaze.x.toFixed(2);
+        const orbitValue = frame.orbitAngle.toFixed(3);
+        const coreValue = frame.chestCore.glow.toFixed(2);
+        const ringValue = frame.pedestal.ringScale.toFixed(2);
+        if (host.dataset.museMood !== moodValue) host.dataset.museMood = moodValue;
+        if (host.dataset.museGazeX !== gazeValue) host.dataset.museGazeX = gazeValue;
+        if (host.dataset.museOrbit !== orbitValue) host.dataset.museOrbit = orbitValue;
+        if (host.dataset.museCore !== coreValue) host.dataset.museCore = coreValue;
+        if (host.dataset.museRing !== ringValue) host.dataset.museRing = ringValue;
       }
       raf = requestAnimationFrame(loop);
     };

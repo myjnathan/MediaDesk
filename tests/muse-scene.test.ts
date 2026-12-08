@@ -49,18 +49,20 @@ interface MockContext {
   calls: string[];
   fills: string[];
   strokes: string[];
+  shadowBlurs: number[];
 }
 
 function createMockContext(width: number, height: number): MockContext {
   const calls: string[] = [];
   const fills: string[] = [];
   const strokes: string[] = [];
+  const shadowBlurs: number[] = [];
+  let shadowBlurValue = 0;
   const ctx: Record<string, unknown> = {
     canvas: { width, height },
     fillStyle: "",
     strokeStyle: "",
     shadowColor: "",
-    shadowBlur: 0,
     lineWidth: 1,
     lineCap: "butt",
     globalAlpha: 1,
@@ -85,7 +87,14 @@ function createMockContext(width: number, height: number): MockContext {
       strokes.push(String(ctx.strokeStyle));
     },
   };
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, calls, fills, strokes };
+  Object.defineProperty(ctx, "shadowBlur", {
+    get: () => shadowBlurValue,
+    set: (value: number) => {
+      shadowBlurValue = value;
+      shadowBlurs.push(value);
+    },
+  });
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, calls, fills, strokes, shadowBlurs };
 }
 
 test("three and @types/three are devDependencies", () => {
@@ -205,6 +214,27 @@ test("drawMuseFallback tints the shell and visor per material finish", () => {
     drawMuseFallback(mock.ctx, p, pose, finish);
     assert.ok(mock.fills.includes(token), `${finish} shell should fill with ${token}`);
     assert.ok(mock.fills.includes("visor"), `${finish} should paint the dark-glass visor`);
+  }
+});
+
+test("drawMuseFallback never uses a CPU Gaussian shadow blur across moods and finishes", () => {
+  const p = palette();
+  const moods = ["idle", "curious", "listening", "thinking", "writing", "syncing", "celebrating", "alert", "sleeping"] as const;
+  const finishes = ["porcelain", "liquid-glass", "graphite"] as const;
+  for (const state of moods) {
+    for (const finish of finishes) {
+      const mock = createMockContext(320, 240);
+      drawMuseFallback(mock.ctx, p, solveMusePose({ state, elapsedMs: 700 }), finish);
+      assert.ok(
+        mock.shadowBlurs.every((value) => value <= 0),
+        `${state}/${finish} must not blur via ctx.shadowBlur`,
+      );
+      const accent = moodAccentColor(state, p);
+      assert.ok(mock.fills.includes(accent), `${state}/${finish} must paint the eyes and chest core in ${accent}`);
+      assert.ok(mock.strokes.includes(accent), `${state}/${finish} must paint the pedestal ring in ${accent}`);
+      assert.ok(mock.fills.includes("visor"), `${state}/${finish} must paint the dark-glass visor`);
+      assert.ok(mock.calls.filter((call) => call === "ellipse").length >= 4, `${state}/${finish} must draw shell, eyes and core`);
+    }
   }
 });
 

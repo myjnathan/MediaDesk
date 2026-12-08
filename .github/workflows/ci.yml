@@ -39,7 +39,7 @@ jobs:
             ./scripts/verify.sh 2>&1 | tee "$log" || status=$?
           fi
           if [ "$status" -ne 0 ]; then
-            python3 scripts/ci-failure-summary.py "$status" "$log" "Ubuntu verify failure" 10 12 || true
+            python3 scripts/ci-failure-summary.py "$status" "$log" "Ubuntu verify failure" 10 25 || true
             exit "$status"
           fi
 

@@ -34,6 +34,8 @@ const SHORTCUTS = ["1", "2", "3", "4"];
 const MODIFIER = process.platform === "darwin" ? "Meta" : "Control";
 const BANNED_ORANGE = /#(?:ff9500|ff9f0a|ff8c00|f97316|ea580c|d94e28)\b|rgba?\(\s*255\s*,\s*(?:149|159|140|115)\s*,/i;
 async function main() {
+  const startedAt = Date.now();
+  const logStage = (name) => console.log(`[e2e +${Math.round((Date.now() - startedAt) / 1000)}s] ${name}`);
   if (!fsSync.existsSync(MAIN)) throw new Error("dist/electron-vite/main/index.mjs is missing; run `npm run build` first.");
   const require = createRequire(import.meta.url);
   const executablePath = require("electron");
@@ -45,14 +47,14 @@ async function main() {
   let stub;
 
   try {
-    console.log("[e2e] sqlite-check");
+    logStage("sqlite-check");
     problems.push(...(await runSqliteRuntimeCheck()).problems);
     const legacyDraftId = await seedLegacyDraft(dataDir);
-    console.log("[e2e] launch");
+    logStage("launch");
     stub = await startLlmStub();
     app = await electron.launch({
       executablePath,
-      args: process.platform === "linux" ? ["--no-sandbox", "--disable-dev-shm-usage", MAIN] : [MAIN],
+      args: process.platform === "linux" ? ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", MAIN] : [MAIN],
       cwd: workDir,
       env: {
         ...process.env,
@@ -177,7 +179,7 @@ async function main() {
       );
     }
 
-    console.log("[e2e] today");
+    logStage("today");
     // --- Today pane: briefing, subagent strip and STYLE.md controls
     await page.click("#tab-today");
     await page.waitForSelector("#panel-today:not([hidden])", { timeout: 10_000 });
@@ -206,7 +208,7 @@ async function main() {
     await page.waitForFunction(() => document.getElementById("style-editor")?.hidden === false);
     await page.fill("#style-input", "保持简洁、具体的写作风格。");
 
-    console.log("[e2e] workshop");
+    logStage("workshop");
     // --- Workshop: create/edit/save a draft, MCP drawer and Studio card export
     await page.click("#tab-workshop");
     await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
@@ -232,7 +234,7 @@ async function main() {
       if ((await page.locator(`#${id}`).count()) === 0) problems.push(`MCP drawer is missing #${id}`);
     }
 
-    console.log("[e2e] card-export");
+    logStage("card-export");
     await page.click("#btn-render-card");
     await waitForText(page, "#card-status", "共 ");
     if ((await page.getAttribute("#card-status", "data-tone")) === "error") {
@@ -250,15 +252,15 @@ async function main() {
     }
     const zipFile = await waitForFile(exportDir, /-cards\.zip$/);
     if (!zipFile) problems.push(`ZIP export was not written under ${exportDir}`);
-    console.log("[e2e] workshop-flows");
+    logStage("workshop-flows");
     const workshopFlow = await runWorkshopFlows({ page, app, problems, exportDir, stub });
 
     // --- Phase-2 creators: single + batch draft dispatch through the page drivers
-    console.log("[e2e] phase2");
+    logStage("phase2");
     await runPhase2Flow({ page, problems });
 
     // --- Schedule: save a draft-only item and switch week/list views
-    console.log("[e2e] schedule");
+    logStage("schedule");
     await page.click("#tab-schedule");
     await page.waitForSelector("#panel-schedule:not([hidden])", { timeout: 10_000 });
     await page.waitForFunction(() => Boolean(document.getElementById("schedule-draft")?.value), undefined, {
@@ -281,7 +283,7 @@ async function main() {
     await runFeedPlanFlow({ page, app, problems });
     await runLibraryFlow({ page, app, problems });
 
-    console.log("[e2e] accounts");
+    logStage("accounts");
     // --- Accounts: platforms, live sessions, BYOK LLM config and local API keys
     await page.click("#tab-accounts");
     await page.waitForSelector("#panel-accounts:not([hidden])", { timeout: 10_000 });
@@ -333,23 +335,23 @@ async function main() {
     await page.waitForSelector("#api-key-list .key-item", { timeout: 10_000 });
 
     // --- Companion: safe bind, one-time QR pairing and immediate device revocation
-    console.log("[e2e] companion");
+    logStage("companion");
     const companion = await runCompanionFlow({ page, problems });
 
     // --- Live LLM dialogue: structured bad-key alert and paragraph-level diff accept/reject
-    console.log("[e2e] chat");
+    logStage("chat");
     await runChatFlow({ page, stub, goodKey: GOOD_KEY, badKey: BAD_KEY, problems });
 
     // --- Live MCP Pull-Only: 4-in-1 paste import, tools/list blocking and draft import
-    console.log("[e2e] mcp");
+    logStage("mcp");
     await runMcpPullOnlyFlow({ page, problems });
 
     // --- iPhone PWA: 390x844 shell, pairing, live rewrite preview, offline degradation
-    console.log("[e2e] pwa");
+    logStage("pwa");
     await runPwaFlow({ app, page, baseUrl: companion.baseUrl, problems });
     await stopCompanion(page);
 
-    console.log("[e2e] ipc-audit");
+    logStage("ipc-audit");
     const ipcFailures = await app.evaluate(() => globalThis.__mediadeskIpcAudit ?? []);
     problems.push(
       ...collectIpcFailures({

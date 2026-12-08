@@ -70,12 +70,14 @@ export function drawMuseFallback(
 
   const ringScale = frame.pedestal.ringScale;
   ctx.strokeStyle = accent;
-  ctx.shadowColor = accent;
-  ctx.shadowBlur = unit * 0.28 * frame.pedestal.ringGlow;
+  ctx.globalAlpha = 0.22 * clamp(frame.pedestal.ringGlow, 0, 1);
+  ctx.lineWidth = unit * 0.16;
+  ellipse(ctx, cx, cy + unit * 0.92, unit * 0.78 * ringScale, unit * 0.2 * ringScale);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
   ctx.lineWidth = unit * 0.045;
   ellipse(ctx, cx, cy + unit * 0.92, unit * 0.78 * ringScale, unit * 0.2 * ringScale);
   ctx.stroke();
-  ctx.shadowBlur = 0;
 
   const bob = cy - frame.body.bob * unit * 0.3;
   const tilt = frame.body.tilt * 0.18;
@@ -128,21 +130,26 @@ export function drawMuseFallback(
 
   const openness = clamp(frame.eyes.openness, 0.06, 1.15);
   ctx.fillStyle = accent;
-  ctx.shadowColor = accent;
-  ctx.shadowBlur = unit * 0.18;
+  ctx.globalAlpha = 0.25;
+  ellipse(ctx, -unit * 0.13, unit * 0.02, unit * 0.1, unit * 0.1 * openness);
+  ctx.fill();
+  ellipse(ctx, unit * 0.13, unit * 0.02, unit * 0.1, unit * 0.1 * openness);
+  ctx.fill();
+  ctx.globalAlpha = 1;
   ellipse(ctx, -unit * 0.13, unit * 0.02, unit * 0.065, unit * 0.065 * openness);
   ctx.fill();
   ellipse(ctx, unit * 0.13, unit * 0.02, unit * 0.065, unit * 0.065 * openness);
   ctx.fill();
   ctx.restore();
-  ctx.shadowBlur = 0;
 
+  const coreRadius = unit * 0.12 * (0.8 + frame.chestCore.pulse * 0.4);
   ctx.fillStyle = accent;
-  ctx.shadowColor = accent;
-  ctx.shadowBlur = unit * 0.4 * frame.chestCore.glow;
-  ellipse(ctx, 0, unit * 0.38, unit * 0.12 * (0.8 + frame.chestCore.pulse * 0.4), unit * 0.12);
+  ctx.globalAlpha = 0.3 * clamp(frame.chestCore.glow, 0, 1);
+  ellipse(ctx, 0, unit * 0.38, coreRadius * 1.7, unit * 0.2);
   ctx.fill();
-  ctx.shadowBlur = 0;
+  ctx.globalAlpha = 1;
+  ellipse(ctx, 0, unit * 0.38, coreRadius, unit * 0.12);
+  ctx.fill();
 
   ctx.fillStyle = accent;
   ctx.globalAlpha = clamp(frame.particles.opacity, 0, 1);
