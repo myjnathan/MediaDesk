@@ -28,6 +28,9 @@ const TAU = Math.PI * 2;
 const TAP_MOVE_PX = 6;
 const TAP_MS = 400;
 const PET_HOLD_MS = 450;
+const SLOW_DRAW_MS = 28;
+const FAST_DRAW_MS = 14;
+const SLOW_FRAME_MS = 125;
 
 export function MuseScene({
   finish = "porcelain",
@@ -49,6 +52,7 @@ export function MuseScene({
   const orbitRef = useRef<MuseSpringState>({ position: 0, velocity: 0 });
   const pokeRef = useRef<(() => void) | undefined>(onPoke);
   const petRef = useRef<(() => void) | undefined>(onPet);
+  const dirtyRef = useRef<boolean>(true);
 
   moodRef.current = mood;
   lockRef.current = orbitLocked;
@@ -68,6 +72,10 @@ export function MuseScene({
     query.addEventListener("change", onChange);
     return () => query.removeEventListener("change", onChange);
   }, [reducedMotion]);
+
+  useEffect(() => {
+    dirtyRef.current = true;
+  }, [mood, finish, reducedMotion, orbitLocked]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -96,6 +104,10 @@ export function MuseScene({
     observer.observe(host);
     measure();
 
+    let slowRender = false;
+    let lastDrawAt = 0;
+    let needsImmediateDraw = true;
+
     const toCursor = (event: PointerEvent): MuseCursor => {
       const rect = canvas.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return { x: 0, y: 0 };
@@ -115,6 +127,7 @@ export function MuseScene({
     };
     const onPointerMove = (event: PointerEvent) => {
       cursorRef.current = toCursor(event);
+      needsImmediateDraw = true;
       if (!dragRef.current.active) return;
       const rect = canvas.getBoundingClientRect();
       if (rect.width === 0) return;
@@ -173,9 +186,12 @@ export function MuseScene({
       if (resizePending) {
         resizePending = false;
         renderer.resize(pendingWidth, pendingHeight, window.devicePixelRatio || 1);
+        needsImmediateDraw = true;
       }
 
       const drag = dragRef.current;
+      if (drag.active) needsImmediateDraw = true;
+
       orbitRef.current = stepOrbitAngle(orbitRef.current, drag.deltaX, drag.active, {
         locked: lockRef.current,
         reducedMotion: reducedRef.current,
@@ -191,13 +207,29 @@ export function MuseScene({
         reducedMotion: reducedRef.current,
         orbitAngle: orbitRef.current.position,
       });
-      renderer.draw(frame);
 
-      host.dataset.museMood = frame.state;
-      host.dataset.museGazeX = frame.gaze.x.toFixed(2);
-      host.dataset.museOrbit = frame.orbitAngle.toFixed(3);
-      host.dataset.museCore = frame.chestCore.glow.toFixed(2);
-      host.dataset.museRing = frame.pedestal.ringScale.toFixed(2);
+      if (dirtyRef.current) {
+        dirtyRef.current = false;
+        needsImmediateDraw = true;
+      }
+
+      const throttled =
+        slowRender && !needsImmediateDraw && now - lastDrawAt < SLOW_FRAME_MS;
+      if (!document.hidden && !throttled) {
+        const t0 = performance.now();
+        renderer.draw(frame);
+        const drawMs = performance.now() - t0;
+        if (drawMs > SLOW_DRAW_MS) slowRender = true;
+        else if (drawMs < FAST_DRAW_MS) slowRender = false;
+        lastDrawAt = now;
+        needsImmediateDraw = false;
+
+        host.dataset.museMood = frame.state;
+        host.dataset.museGazeX = frame.gaze.x.toFixed(2);
+        host.dataset.museOrbit = frame.orbitAngle.toFixed(3);
+        host.dataset.museCore = frame.chestCore.glow.toFixed(2);
+        host.dataset.museRing = frame.pedestal.ringScale.toFixed(2);
+      }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);

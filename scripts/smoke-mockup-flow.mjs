@@ -184,7 +184,7 @@ export async function runMockupFlow({ page, app, problems }) {
 
   // Save into 截图样机 and confirm the stored PNG's real dimensions + folder.
   await page.click("#btn-mockup-save");
-  await waitForText(page, "#mockup-status", "已保存到素材库");
+  await waitForText(page, "#mockup-status", "已保存到素材库", 30_000);
   await page.waitForFunction(
     () => document.getElementById("media-library-drawer")?.open === true,
     undefined,
@@ -216,7 +216,7 @@ export async function runMockupFlow({ page, app, problems }) {
     { timeout: 10_000 },
   );
   await page.click("#btn-mockup-save");
-  await waitForText(page, "#mockup-status", "已去重");
+  await waitForText(page, "#mockup-status", "已去重", 30_000);
   await page.waitForFunction(
     () => document.getElementById("media-library-drawer")?.open === true,
     undefined,

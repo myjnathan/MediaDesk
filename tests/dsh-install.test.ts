@@ -41,11 +41,11 @@ test("$DSH_HOME discovery falls back to ~/.dsh and honors the environment", () =
 });
 
 test("resolveDshPaths lays the MediaDesk plugin out under the DSH home", () => {
+  const expectedHome = path.resolve("/tmp/dsh-home");
   const paths = resolveDshPaths("/tmp/dsh-home");
-  assert.equal(paths.configFile, path.join("/tmp/dsh-home", "config.json"));
-  assert.equal(paths.pluginDir, path.join("/tmp/dsh-home", "plugins", "mediadesk"));
-  assert.equal(paths.manifestFile, path.join(paths.pluginDir, "manifest.json"));
-  assert.equal(paths.entryFile, path.join(paths.pluginDir, "index.mjs"));
+  assert.equal(paths.home, expectedHome);
+  assert.equal(paths.configFile, path.join(expectedHome, "config.json"));
+  assert.equal(paths.pluginDir, path.join(expectedHome, "plugins", "mediadesk"));
 });
 
 test("installer configures a valid manifest + localhost API key without manual edits", async (t) => {

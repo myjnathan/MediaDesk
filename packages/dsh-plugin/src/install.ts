@@ -92,8 +92,8 @@ export function installMediaDeskDshPlugin(
   const config = readDshConfig(paths);
   const plugin: DshPluginConfig = {
     enabled: true,
-    manifest: path.relative(paths.home, paths.manifestFile),
-    entry: path.relative(paths.home, paths.entryFile),
+    manifest: path.relative(paths.home, paths.manifestFile).split(path.sep).join("/"),
+    entry: path.relative(paths.home, paths.entryFile).split(path.sep).join("/"),
     serverUrl,
     apiKey,
     tools: [...DSH_TOOL_NAMES],

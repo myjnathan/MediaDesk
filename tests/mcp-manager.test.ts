@@ -178,47 +178,47 @@ test("server presets expose four transports and secret flags", () => {
   assert.ok(byId.get("filesystem")?.fields.every((field) => field.kind !== "secret"));
 });
 
-test("createDesktopServices loads an mcpServers map and persistMcpConfigs round-trips placeholders", async (t) => {
+test("createDesktopServices loads an mcpServers map and persistMcpConfigs round-trips placeholders", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-config-"));
-  t.after(async () => {
+  let services: ReturnType<typeof createDesktopServices> | undefined;
+  try {
+    await fs.writeFile(
+      path.join(dir, "mcp-servers.json"),
+      JSON.stringify({
+        mcpServers: {
+          notion: { type: "streamableHttp", url: "https://mcp.notion.com/mcp" },
+        },
+      }),
+      "utf8",
+    );
+
+    services = createDesktopServices({
+      dataDir: dir,
+      snapshotFilePath: path.join(dir, "snapshots.json"),
+      vaultPassphrase: "config-passphrase",
+    });
+    assert.deepEqual(
+      services.mcp.listServers().map((server) => server.id),
+      ["notion"],
+    );
+
+    const vault = new LocalCredentialVault("config-passphrase");
+    const protectedConfig = protectConfigSecrets(
+      baseConfig({ headers: { Authorization: AUTH_SECRET } }),
+      vault,
+    ).config;
+    const filePath = persistMcpConfigs(dir, [protectedConfig]);
+    const raw = await fs.readFile(filePath, "utf8");
+    assert.ok(!raw.includes(AUTH_SECRET));
+    assert.ok(raw.includes("${vault:mcp:notion:Authorization}"));
+
+    const reparsed = parseMcpServersDocument(raw);
+    assert.equal(reparsed.length, 1);
+    assert.equal(resolveConfigSecrets(reparsed[0], vault).headers?.Authorization, AUTH_SECRET);
+  } finally {
+    await services?.runtime.close();
     await fs.rm(dir, { recursive: true, force: true });
-  });
-  await fs.writeFile(
-    path.join(dir, "mcp-servers.json"),
-    JSON.stringify({
-      mcpServers: {
-        notion: { type: "streamableHttp", url: "https://mcp.notion.com/mcp" },
-      },
-    }),
-    "utf8",
-  );
-
-  const services = createDesktopServices({
-    dataDir: dir,
-    snapshotFilePath: path.join(dir, "snapshots.json"),
-    vaultPassphrase: "config-passphrase",
-  });
-  t.after(async () => {
-    await services.runtime.close();
-  });
-  assert.deepEqual(
-    services.mcp.listServers().map((server) => server.id),
-    ["notion"],
-  );
-
-  const vault = new LocalCredentialVault("config-passphrase");
-  const protectedConfig = protectConfigSecrets(
-    baseConfig({ headers: { Authorization: AUTH_SECRET } }),
-    vault,
-  ).config;
-  const filePath = persistMcpConfigs(dir, [protectedConfig]);
-  const raw = await fs.readFile(filePath, "utf8");
-  assert.ok(!raw.includes(AUTH_SECRET));
-  assert.ok(raw.includes("${vault:mcp:notion:Authorization}"));
-
-  const reparsed = parseMcpServersDocument(raw);
-  assert.equal(reparsed.length, 1);
-  assert.equal(resolveConfigSecrets(reparsed[0], vault).headers?.Authorization, AUTH_SECRET);
+  }
 });
 
 
