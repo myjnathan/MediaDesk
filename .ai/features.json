@@ -1115,6 +1115,33 @@
       ],
       "passes": true,
       "verified_by": "Playwright Electron E2E scripts/smoke-muse-3d-flow.mjs wired through scripts/smoke-workshop-flows.mjs (WebGL 6.0% non-blank + shading, gaze left/right tracking, 360° drag-orbit 2.20→0.01 with spring return, poke→curious / pet→celebrating, live Pi Agent alert→thinking→writing→celebrating with SVG edge writing->celebrating active, 9/9 graph nodes + 36/36 edges, three finish fingerprints, .muse-* stylesheet token/no-orange audit; smoke-react-e2e.mjs stays 400 lines) + scripts/capture-muse-3d.mjs standalone capture of 12 live states at 2880x1920 (webgl, devicePixelRatio 2) with manifest.json; ./scripts/verify.sh exit 0 (.verify-muse006-final.log: 8 gates, 874 tests pass)"
+    },
+    {
+      "id": "EXP-027",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add CSV/Markdown content-calendar bulk scheduler with row preview & upsert",
+      "description": "Creators who plan a month of 选题 in a spreadsheet or a Notion/飞书 table must currently recreate each scheduled draft by hand in MediaDesk, one at a time. Hypefury advertises \"Bulk upload from CSV\" next to its approval-gated queue (\"Nothing goes out without your OK\"); bring that model into a fully local 批量排期 importer: paste a CSV or a Markdown table pulled from Notion/Docs (日期, 时间, 平台, 标题, 正文, 分类, 标签, 封面, 外部ID) and get a row-by-row preview that parses dates in a chosen IANA timezone, maps platform aliases to the eight DraftTargetPlatforms, validates per-platform title/body length with the EXP-005 profiles, detects duplicates and slot collisions, routes rows without a time to the next open EXP-001 queue slot, and idempotently updates already-imported rows when they carry a stable 外部ID. It lives in a new packages/core/src/schedule/bulk-import.ts domain persisted through StorageDriver behind schedule:bulk-import-preview/apply IPC and a 批量排期 section in the Schedule pane; importing writes only local drafts and status 'scheduled' ScheduleItems and never pushes or publishes, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: parsing a CSV/Markdown table with a mix of valid rows and bad rows (unparseable date, unknown platform alias, title over the platform limit) returns a preview plan where each row is marked ok/error with a machine-readable reason; apply imports only ok rows and reports the rest without throwing.",
+        "Unit: applying N ok rows creates exactly one draft plus one status 'scheduled' ScheduleItem per row, with plannedAt equal to the parsed instant in the chosen IANA timezone (including across a DST transition), and records zero push/publish calls (Draft-First preserved).",
+        "Unit: duplicate detection flags a row whose (platform, plannedAt, normalized title) matches an existing ScheduleItem or an earlier row, marks it 'duplicate' in the preview, and apply skips it so no slot is double-booked.",
+        "Unit/queue: with 自动入队 enabled, rows whose 时间 column is empty are assigned the next open EXP-001 queue slot for their platform (skipping already-occupied slots); when the platform has no open slot the row is reported as 'queue_full' and left uncreated.",
+        "Unit/idempotency: when rows carry an optional 外部ID, re-importing an edited table with '更新已存在' enabled updates the matched draft/schedule item's plannedAt and content instead of creating a duplicate or double-booking the slot.",
+        "Playwright E2E: in the Schedule pane open 批量排期, paste a 3-row Markdown table, click 预览 to see per-row status, click 导入, and assert the three items render under the correct days in the week view and the 下一时段 preview advances past the newly occupied slots."
+      ],
+      "category": "social-scheduling",
+      "competitor_source": "Hypefury (\"Bulk upload from CSV\" beside its approval-gated queue)",
+      "source_url": "https://hypefury.com/",
+      "ui_touchpoints": [
+        "packages/core/src/schedule/bulk-import.ts and bulk-import-store.ts (new domain: CSV/Markdown table parser, platform-alias map, per-row validation, plan/apply, queue-slot routing, idempotent upsert)",
+        "apps/desktop/src/shared/ipc-contract.ts + apps/desktop/src/main IPC handlers for schedule:bulk-import-preview and schedule:bulk-import-apply",
+        "apps/desktop/src/renderer-react/panes/SchedulePane.tsx (批量排期 drawer: paste box, column mapping, row-preview table with per-row ok/error status, 导入 action)",
+        "apps/desktop/src/renderer-react/stores/schedule-store.ts (bulk-import preview/apply state and IPC calls)",
+        "Draft creation through the existing drafts:create path plus ScheduleStore.create for each imported row"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
