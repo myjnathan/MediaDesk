@@ -16,6 +16,7 @@ import { createOutlineHandlers } from "./studio-handlers-outline.ts";
 import { createPushHandlers } from "./studio-handlers-push.ts";
 import { createQuoteCardHandlers } from "./studio-handlers-quote-card.ts";
 import { createTitleScoreHandlers } from "./studio-handlers-title.ts";
+import { createTypographyHandlers } from "./studio-handlers-typography.ts";
 import { createThreadHandlers } from "./studio-handlers-thread.ts";
 import { createUtmHandlers } from "./studio-handlers-utm.ts";
 import { createVariantHandlers } from "./studio-handlers-variants.ts";
@@ -82,6 +83,7 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     ...createMockupHandlers(context),
     ...createNewsletterHandlers(context),
     ...createTitleScoreHandlers(),
+    ...createTypographyHandlers(context),
     ...createThreadHandlers(context),
     ...createOutlineHandlers(context),
     ...createInteractiveHandlers(context),

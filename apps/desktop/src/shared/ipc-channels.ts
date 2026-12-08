@@ -33,6 +33,8 @@ export const IPC_CHANNELS = [
   "studio:wechat-theme",
   "studio:guardrail",
   "studio:style-check",
+  "studio:typography-check",
+  "studio:typography-apply",
   "studio:title-score",
   "studio:push-drafts",
   "studio:push-drafts-batch",

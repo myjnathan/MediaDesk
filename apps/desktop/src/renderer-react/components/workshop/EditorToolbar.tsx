@@ -11,6 +11,7 @@ import { useCoverStore } from "../../stores/cover-store.ts";
 import { useCollageStore } from "../../stores/collage-store.ts";
 import { useMockupStore } from "../../stores/mockup-store.ts";
 import { useTitleScoreStore } from "../../stores/title-score-store.ts";
+import { useTypographyStore } from "../../stores/typography-store.ts";
 import { useThreadStore } from "../../stores/thread-store.ts";
 import { useOutlineStore } from "../../stores/outline-store.ts";
 import { useIllustrationStore } from "../../stores/illustration-store.ts";
@@ -40,6 +41,8 @@ export function EditorToolbar({
   const toggleBacklinks = useLinksStore((state) => state.toggle);
   const titleScoreOpen = useTitleScoreStore((state) => state.open);
   const toggleTitleScore = useTitleScoreStore((state) => state.toggle);
+  const typographyOpen = useTypographyStore((state) => state.open);
+  const toggleTypography = useTypographyStore((state) => state.toggle);
   const outlineOpen = useOutlineStore((state) => state.open);
   const toggleOutline = useOutlineStore((state) => state.toggle);
   const illustrationOpen = useIllustrationStore((state) => state.open);
@@ -171,6 +174,16 @@ export function EditorToolbar({
         onClick={() => void runStyleCheck()}
       >
         文风检查
+      </button>
+      <button
+        id="btn-typography"
+        type="button"
+        className="btn small"
+        aria-pressed={typographyOpen}
+        disabled={!selected}
+        onClick={toggleTypography}
+      >
+        排版规范
       </button>
       <button
         id="btn-title-score"

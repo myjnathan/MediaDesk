@@ -92,6 +92,8 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "studio:wechat-theme": studioHandlers?.["studio:wechat-theme"] ?? unavailable,
     "studio:guardrail": studioHandlers?.["studio:guardrail"] ?? unavailable,
     "studio:style-check": studioHandlers?.["studio:style-check"] ?? unavailable,
+    "studio:typography-check": studioHandlers?.["studio:typography-check"] ?? unavailable,
+    "studio:typography-apply": studioHandlers?.["studio:typography-apply"] ?? unavailable,
     "studio:title-score": studioHandlers?.["studio:title-score"] ?? unavailable,
     "studio:push-drafts": studioHandlers?.["studio:push-drafts"] ?? unavailable,
     "studio:push-drafts-batch": studioHandlers?.["studio:push-drafts-batch"] ?? unavailable,

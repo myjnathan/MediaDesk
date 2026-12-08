@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef } from "react";
-import type { StyleFinding } from "../../../shared/ipc-contract.ts";
+import type { StyleFinding, TypographyHunk } from "../../../shared/ipc-contract.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { useLinksStore } from "../../stores/links-store.ts";
 import { useTitleScoreStore } from "../../stores/title-score-store.ts";
+import { useTypographyStore } from "../../stores/typography-store.ts";
 import { useOutlineStore } from "../../stores/outline-store.ts";
 import { useTemplatesStore } from "../../stores/templates-store.ts";
 import { editorContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { EditorToolbar } from "./EditorToolbar.tsx";
 import { StyleCheckPanel } from "./StyleCheckPanel.tsx";
+import { TypographyPanel } from "./TypographyPanel.tsx";
 import { BacklinksPanel } from "./BacklinksPanel.tsx";
 import { QuoteCardPanel } from "./QuoteCardPanel.tsx";
 import { FollowCardPanel } from "./FollowCardPanel.tsx";
@@ -34,6 +36,7 @@ export function EditorPanel() {
   const styleStats = useWorkshopStore((state) => state.styleStats);
   const updateEditor = useWorkshopStore((state) => state.updateEditor);
   const titleScoreOpen = useTitleScoreStore((state) => state.open);
+  const typographyOpen = useTypographyStore((state) => state.open);
   const titleScoreReport = useTitleScoreStore((state) => state.report);
   const titleScoreLoading = useTitleScoreStore((state) => state.loading);
   const outlineOpen = useOutlineStore((state) => state.open);
@@ -145,6 +148,13 @@ export function EditorPanel() {
     node.setSelectionRange(start, end);
   };
 
+  const selectTypographyHunk = (hunk: TypographyHunk): void => {
+    const node = editorRef.current;
+    if (!node) return;
+    node.focus();
+    node.setSelectionRange(hunk.start, hunk.end);
+  };
+
   return (
     <section className="pane-section editor-panel bento-card">
       <div className="section-head">
@@ -216,6 +226,12 @@ export function EditorPanel() {
             onSelect={selectStyleFinding}
           />
           <StatusLine id="style-check-status" />
+        </>
+      ) : null}
+      {typographyOpen ? (
+        <>
+          <TypographyPanel onSelect={selectTypographyHunk} />
+          <StatusLine id="typography-status" />
         </>
       ) : null}
       {backlinksOpen ? <BacklinksPanel /> : null}

@@ -19,6 +19,7 @@ import { runReviewFlow } from "./smoke-review-flow.mjs";
 import { runGoalsFlow } from "./smoke-goals-flow.mjs";
 import { runHistoryFlow } from "./smoke-history-flow.mjs";
 import { runStyleCheckFlow } from "./smoke-style-check-flow.mjs";
+import { runTypographyFlow } from "./smoke-typography-flow.mjs";
 import { runTitleScoreFlow } from "./smoke-title-score-flow.mjs";
 import { runThreadComposerFlow } from "./smoke-thread-composer-flow.mjs";
 import { runBulkCreateFlow } from "./smoke-bulk-create-flow.mjs";
@@ -39,6 +40,7 @@ export async function runWorkshopFlows({ page, app, problems, exportDir, stub })
     ["layoutPresets", () => runLayoutPresetsFlow({ page, app, problems })],
     ["wechatFootnotes", () => runWechatFootnotesFlow({ page, app, problems })],
     ["styleCheck", () => runStyleCheckFlow({ page, app, problems })],
+    ["typography", () => runTypographyFlow({ page, app, problems })],
     ["titleScore", () => runTitleScoreFlow({ page, app, problems })],
     ["focusMode", () => runFocusModeFlow({ page, app, problems })],
     ["review", () => runReviewFlow({ page, app, problems })],

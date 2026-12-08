@@ -1399,7 +1399,8 @@
         "Existing draft save funnel (runtime.saveDraft / drafts update IPC) for persistence and EXP-015 version-history snapshot on apply"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (.verify-exp040-final.log; 8 gates; 976 tests = 969 baseline + 7 studio-typography; build clean; Playwright Electron E2E green incl. 排版规范: seeded CJK/Latin + half-width punctuation + fenced code, 检查 lists cjk-latin-spacing + fullwidth-punctuation hunks with no span overlapping the fence, 应用选中修改 rewrites #draft-editor to 我用 AI 写 2026 年的 10W+ 文章，真的…… while the code fence stays byte-identical, persists through the editor save path with zero push/schedule-write IPC; typography.ts split to typography-mask.ts so every file stays ≤400 LOC) @ 2026-12-08"
     }
   ]
 }

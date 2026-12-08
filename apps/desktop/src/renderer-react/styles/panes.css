@@ -1484,6 +1484,138 @@
   white-space: nowrap;
 }
 
+/* Chinese typography normalizer (rule toggles + hunk preview) */
+
+.typography-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.typography-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.typography-head h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.typography-rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.typography-rule {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.typography-rule-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.typography-rule-count {
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.typography-hunks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.typography-hunk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-control);
+  font-size: 12px;
+}
+
+.typography-hunk:hover {
+  background: var(--surface-subtle);
+}
+
+.typography-hunk-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  cursor: pointer;
+}
+
+.typography-hunk-rule {
+  color: var(--text-muted);
+}
+
+.typography-hunk-span {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.typography-hunk-span:hover,
+.typography-hunk-span:focus-visible {
+  color: var(--brand-blue);
+  outline: none;
+}
+
+.typography-hunk-before {
+  white-space: pre;
+}
+
+.typography-hunk-arrow {
+  color: var(--text-muted);
+}
+
+.typography-hunk-after {
+  color: var(--brand-blue);
+  white-space: pre;
+}
+
+.typography-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 /* Daily Review (Readwise-style spaced repetition) */
 
 .review-queue {
