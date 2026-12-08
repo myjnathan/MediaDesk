@@ -347,3 +347,12 @@ Muse Motion Studio: 9/9 graph nodes, 36/36 edges, nine-state deck drives every m
 - Duration: 1292s
 - Tests: 0
 - Summary: Creators routinely repurpose previously published 公众号 articles (for XHS/户外版/合集) and migrate drafts out of 135编辑器/秀米, but MediaDesk can only pull via external MCP, so old articles must be retyped; 壹伴 advertises「素材采集：支持一键无损采集文章、图片、样式到公众号素材库」and「导入HTML」. Add a fully local 导入文章 panel: the creator pastes article HTML copied from an editor/reader page or picks a saved .html file, and a dependency-free deterministic converter extracts the title, flattens WeChat's nested <section> wrappers, strips inline styles/classes/scripts/styles, decodes entities, and maps headings, paragraphs, lists, quotes, fenced code, links and images to clean markdown, previewing the result with counts and warnings before 新建草稿 creates a draft through the existing drafts:create funnel. Discovered <img> sources are listed as candidates — inline data: URIs can be saved into the EXP-006 素材库, http(s) URLs stay as links and are never fetched, and no other network call, push, schedule or publish is ever made; it lives in packages/core/src/import behind studio:article-import-preview/create IPC with design-token-only UI, so Draft-First and the no-scraping redline are preserved.
+
+## EXP-037 — Add Focus Mode that dims all but the active sentence or paragraph
+- Date: 2026-12-08T05:21:10+00:00
+- Category: editorial-pkm
+- Competitor: iA Writer (Focus Mode) (https://ia.net/writer)
+- Commit: `9bd446c`
+- Duration: 640s
+- Tests: 0
+- Summary: Long WeChat/XHS drafts are edited inside a busy Workshop crowded with AI and export panels, so writers lose their place; iA Writer's Focus Mode "highlights the sentence or paragraph you're working on and fades everything else." Add a fully local 专注模式 to the Workshop editor: a scroll-synced mirror layer renders the same markdown with only the sentence (or whole paragraph) under the caret at full contrast and token-derived dim styling everywhere else, recomputed on every caret/selection move, and suspended during CJK IME composition so Chinese input stays legible. It lives in a pure renderer domain (focus-mode.ts) plus EditorPanel/EditorToolbar and a small focus store; it only changes the editing view, with no LLM, network, schedule, push, or publish call.
