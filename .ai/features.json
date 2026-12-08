@@ -1297,7 +1297,8 @@
         "WorkshopPane/EditorPanel selection action 存为灵感 that captures the current selection or title as an idea"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; 944 tests = 939 baseline + 5 ideas; build clean; Playwright Electron E2E green incl. 灵感收件箱: capture with tag -> 灵感 column, tag filter/search, 转为草稿 opens the Workshop editor with the prefilled title and note, card moves to 草稿, 排期 writes the next open EXP-001 queue slot as a scheduled item with no push IPC; 0 files > 400/500 LOC) @ 2026-12-08",
+      "passes": true
     }
   ]
 }

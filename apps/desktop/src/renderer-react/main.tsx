@@ -5,6 +5,7 @@ import "./styles/shell.css";
 import "./styles/panes.css";
 import "./styles/queue.css";
 import "./styles/calendar.css";
+import "./styles/ideas.css";
 import "./styles/content-mix.css";
 import "./styles/bulk-import.css";
 import "./styles/wechat.css";

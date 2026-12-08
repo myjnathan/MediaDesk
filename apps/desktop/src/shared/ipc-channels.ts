@@ -103,6 +103,12 @@ export const IPC_CHANNELS = [
   "review:daily",
   "review:save-passage",
   "review:grade",
+  "ideas:list",
+  "ideas:create",
+  "ideas:update",
+  "ideas:delete",
+  "ideas:convert-to-draft",
+  "ideas:schedule",
   "media:import",
   "media:list",
   "media:search",
@@ -184,6 +190,7 @@ export type IpcErrorCode =
   | "COMPANION_DEVICE_NOT_FOUND"
   | "INVALID_LAYOUT_SETTINGS"
   | "REVIEW_NOT_FOUND"
+  | "IDEA_NOT_FOUND"
   | "INVALID_VARIANT"
   | "ASSET_IN_USE"
   | "MEDIA_ASSET_MISSING"
@@ -254,6 +261,7 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "COMPANION_DEVICE_NOT_FOUND",
   "INVALID_LAYOUT_SETTINGS",
   "REVIEW_NOT_FOUND",
+  "IDEA_NOT_FOUND",
   "INVALID_VARIANT",
   "ASSET_IN_USE",
   "MEDIA_ASSET_MISSING",

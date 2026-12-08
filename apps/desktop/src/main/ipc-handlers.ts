@@ -7,6 +7,8 @@ import { createAnalyticsHandlers } from "./handlers-analytics.ts";
 import { createCompanionHandlers } from "./handlers-companion.ts";
 import { createContentMixHandlers } from "./handlers-content-mix.ts";
 import { createGoalsHandlers } from "./handlers-goals.ts";
+import { createIdeasHandlers } from "./handlers-ideas.ts";
+import { createIdeasRuntime } from "./ideas-wiring.ts";
 import { createLlmHandlers } from "./handlers-llm.ts";
 import { createMcpHandlers } from "./handlers-mcp.ts";
 import { createMediaHandlers } from "./handlers-media.ts";
@@ -28,6 +30,7 @@ import type {
 
 export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
   const automationRuntime = deps.runtime ? createAutomationRuntime(deps) : null;
+  const ideasStore = deps.ideasStore ?? createIdeasRuntime(deps) ?? undefined;
   const studioHandlers = deps.runtime
     ? createStudioIpcHandlers({
         runtime: deps.runtime,
@@ -71,6 +74,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     ...createWorkspaceHandlers(deps),
     ...createMcpHandlers(deps),
     ...createReviewHandlers(deps),
+    ...createIdeasHandlers(ideasStore ? { ...deps, ideasStore } : deps),
     ...createMediaHandlers(deps),
     ...createGoalsHandlers(deps),
     ...createAnalyticsHandlers(deps),

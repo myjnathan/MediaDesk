@@ -28,6 +28,7 @@ import { runTemplatesFlow } from "./smoke-templates-flow.mjs";
 import { runPiAgentFlow } from "./smoke-pi-agent-flow.mjs";
 import { runMuse3dFlow } from "./smoke-muse-3d-flow.mjs";
 import { runMarketingCalendarFlow } from "./smoke-marketing-calendar-flow.mjs";
+import { runIdeaInboxFlow } from "./smoke-idea-inbox-flow.mjs";
 import { runAutomationFlow } from "./smoke-automation-flow.mjs";
 
 export async function runWorkshopFlows({ page, app, problems, exportDir, stub }) {
@@ -57,6 +58,7 @@ export async function runWorkshopFlows({ page, app, problems, exportDir, stub })
     ["interactive", () => runInteractiveFlow({ page, app, problems })],
     ["templates", () => runTemplatesFlow({ page, app, problems })],
     ["marketingCalendar", () => runMarketingCalendarFlow({ page, app, problems })],
+    ["ideaInbox", () => runIdeaInboxFlow({ page, app, problems })],
     ["piAgent", () => runPiAgentFlow({ page, stub, goodKey: "sk-e2e-live", problems })],
     ["muse3d", () => runMuse3dFlow({ page, problems })],
     ["automation", () => runAutomationFlow({ page, app, problems })],

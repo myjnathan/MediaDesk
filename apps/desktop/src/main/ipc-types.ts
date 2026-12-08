@@ -17,6 +17,7 @@ import type { ScheduleQueueStore } from "../../../../packages/core/src/schedule/
 import type { EvergreenStore } from "../../../../packages/core/src/schedule/evergreen-store.ts";
 import type { FeedPlanStore } from "../../../../packages/core/src/schedule/feed-plan-store.ts";
 import type { ReviewStore } from "../../../../packages/core/src/review/review-store.ts";
+import type { IdeaStore } from "../../../../packages/core/src/ideas/index.ts";
 import type { MediaLibrary } from "../../../../packages/core/src/media/media-library.ts";
 import type { WritingGoalsStore } from "../../../../packages/core/src/goals/goals-store.ts";
 import type { MarketingCalendarStore } from "../../../../packages/core/src/marketing-calendar/store.ts";
@@ -69,6 +70,7 @@ export interface DesktopIpcDependencies {
   evergreenStore?: EvergreenStore;
   feedPlanStore?: FeedPlanStore;
   reviewStore?: ReviewStore;
+  ideasStore?: IdeaStore;
   mediaLibrary?: MediaLibrary;
   writingGoals?: WritingGoalsStore;
   calendarStore?: MarketingCalendarStore;

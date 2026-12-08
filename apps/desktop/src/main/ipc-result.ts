@@ -50,6 +50,7 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   COMPANION_DEVICE_NOT_FOUND: "Companion device not found",
   INVALID_LAYOUT_SETTINGS: "Invalid layout settings",
   REVIEW_NOT_FOUND: "Review passage not found",
+  IDEA_NOT_FOUND: "Idea not found",
   INVALID_VARIANT: "Channel variant is not valid",
   ASSET_IN_USE: "Image asset is still referenced by a draft",
   MEDIA_ASSET_MISSING: "Image asset is missing",

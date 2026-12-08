@@ -84,6 +84,7 @@ export * from "./ipc-studio-types.ts";
 export * from "./ipc-schedule-types.ts";
 export * from "./ipc-content-mix-types.ts";
 export * from "./ipc-review-types.ts";
+export * from "./ipc-ideas-types.ts";
 export * from "./ipc-media-types.ts";
 export * from "./ipc-goals-types.ts";
 export * from "./ipc-analytics-types.ts";

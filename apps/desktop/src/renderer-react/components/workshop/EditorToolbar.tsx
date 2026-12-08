@@ -15,6 +15,8 @@ import { useOutlineStore } from "../../stores/outline-store.ts";
 import { useIllustrationStore } from "../../stores/illustration-store.ts";
 import { useTemplatesStore } from "../../stores/templates-store.ts";
 import { useBulkCreateStore } from "../../stores/bulk-create-store.ts";
+import { useIdeasStore } from "../../stores/ideas-store.ts";
+import { useWorkspaceStore } from "../../stores/workspace-store.ts";
 
 export function EditorToolbar({
   editorRef,
@@ -54,6 +56,23 @@ export function EditorToolbar({
       end: node.selectionEnd,
       title: editorTitle,
     });
+  };
+
+  const saveAsIdea = (): void => {
+    const node = editorRef.current;
+    const selection = node ? editorContent.slice(node.selectionStart, node.selectionEnd) : "";
+    const note = (selection.length > 0 ? selection : editorContent).trim().slice(0, 4000);
+    const title = (editorTitle.trim() || note.split("\n")[0]?.trim() || "").slice(0, 200);
+    void useIdeasStore
+      .getState()
+      .create({ title, note })
+      .then((ok) => {
+        if (ok) {
+          useWorkspaceStore
+            .getState()
+            .setStatus("draft-status-line", "已存为灵感，可在「今日」的灵感收件箱查看。", "ok");
+        }
+      });
   };
 
   const openQuoteCard = (): void => {
@@ -245,6 +264,15 @@ export function EditorToolbar({
         onClick={saveSelectedPassage}
       >
         存为回顾素材
+      </button>
+      <button
+        id="btn-save-idea"
+        type="button"
+        className="btn small"
+        disabled={!selected}
+        onClick={saveAsIdea}
+      >
+        存为灵感
       </button>
       <button
         id="btn-save-template"
