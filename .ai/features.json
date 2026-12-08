@@ -1350,6 +1350,31 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (.verify-exp037-final.log; 8 gates; 956 tests = 950 baseline + 6 focus-mode; build clean; Playwright Electron E2E green incl. 专注模式: multi-paragraph seed, toolbar button + ⌘⇧F toggle, exactly one data-focus-active paragraph with .focus-dim elsewhere, textarea editable (未保存), active marker follows click, compositionstart keeps textarea opaque then dimming resumes, toggle-off leaves no marker, zero push/schedule IPC; 0 files > 400/500 LOC) @ 2026-12-08"
+    },
+    {
+      "id": "EXP-038",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add local QR end-card composer with themed caption, avatar and library save",
+      "description": "Creators end every 公众号 article and XHS carousel with a 关注引导/scannable code, but MediaDesk can only store a pre-made QR image from elsewhere — it cannot generate a branded end card, so creators leave for Canva or 草料二维码. Add a fully local 关注卡片 composer in the Workshop: enter a URL or short text payload, choose a preset (公众号名片 1080×1080, XHS 3:4 1080×1440, story 9:16, compact 600×600), edit a CJK caption/handle/tagline and an optional avatar or brand logo from the EXP-006 素材库, and get a deterministic card whose QR matrix comes from the existing pure byte-mode encoder (extracted into a shared core module) with a guaranteed ≥4-module quiet zone, a contrast check on the chosen token colors, and logo placement outside the code. It renders through the existing offscreen card-capture pipeline behind studio:follow-card-render/save IPC, previews at exact pixel size, exports PNG, and saves into the 素材库 (content-hash dedupe) where 插入草稿 inserts an asset:// image link. Static codes only — no dynamic short links, scraping, or network calls — and nothing is pushed or published, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: encodeQr returns a deterministic golden-digest matrix for fixed payloads, size equals 21 + 4*(version-1), and the three 7x7 finder patterns plus timing rows are present; an over-capacity payload raises QrCapacityError with a readable message instead of an untyped throw.",
+        "Unit: planFollowCard always leaves a quiet zone of at least 4 modules on every side, rejects or repairs foreground/background token pairs whose contrast ratio is below 4.5:1, clamps caption/handle length with CJK-aware counts, and returns exact canvas width/height for each preset.",
+        "Playwright: opening the Workshop 关注卡片 panel and typing a URL plus caption renders a non-blank preview whose SVG module count matches the encoded matrix and whose visible text includes the caption; the flow completes with zero network requests.",
+        "Playwright: clicking 保存到素材库 twice for the same input yields exactly one deduped asset, and 插入草稿 writes an ![alt](asset://...) tag at the caret that resolves to the saved PNG in the media library.",
+        "Playwright: the panel and generated card use only design-token colors (no raw hex/rgb), vector icons, and no nested cards, and the existing ./scripts/verify.sh smoke still passes."
+      ],
+      "category": "visual-automation",
+      "competitor_source": "Canva (QR Code Generator)",
+      "source_url": "https://www.canva.com/qr-code-generator/",
+      "ui_touchpoints": [
+        "Renderer: new Workshop 关注卡片 panel (FollowCardPanel.tsx) beside QuoteCardPanel/CoverPanel, reusing the SVG QR matrix drawing pattern from CompanionSection",
+        "Renderer: MediaLibraryDrawer save flow and EditorPanel caret insertion of the asset:// image link",
+        "Main process: studio:follow-card-render / studio:follow-card-save IPC wired into the existing offscreen card-capture.ts BrowserWindow pipeline",
+        "Core: packages/core/src/studio/follow-card.ts (layout + scan-safety planner) plus a shared pure QR encoder extracted from packages/server/src/qr.ts and re-exported for companion pairing"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
