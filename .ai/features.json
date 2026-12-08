@@ -1142,7 +1142,7 @@
       ],
       "origin": "continuous-discovery",
       "passes": true,
-      "verified_by": "./scripts/verify.sh exit 0 (884 tests, build clean, React Electron E2E green: 批量排期 3-row Markdown preview/import lands 3 scheduled items under week cells, next-slot preview advances, no push IPC; 0 files > 400/500 LOC) @ 2026-12-08"
+      "verified_by": "./scripts/verify.sh exit 0 (fresh post-edit log .verify-exp027-final.log on ea0acd5; 884 tests, build clean, React Electron E2E green: 批量排期 3-row Markdown preview all ok, auto-queue fills 3 weekly slots, 3 scheduled items render under week cells, next-slot preview advances, no push IPC; 0 files > 400/500 LOC) @ 2026-12-08"
     }
   ]
 }
