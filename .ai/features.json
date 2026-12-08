@@ -1401,6 +1401,33 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (.verify-exp040-final.log; 8 gates; 976 tests = 969 baseline + 7 studio-typography; build clean; Playwright Electron E2E green incl. 排版规范: seeded CJK/Latin + half-width punctuation + fenced code, 检查 lists cjk-latin-spacing + fullwidth-punctuation hunks with no span overlapping the fence, 应用选中修改 rewrites #draft-editor to 我用 AI 写 2026 年的 10W+ 文章，真的…… while the code fence stays byte-identical, persists through the editor save path with zero push/schedule-write IPC; typography.ts split to typography-mask.ts so every file stays ≤400 LOC) @ 2026-12-08"
+    },
+    {
+      "id": "EXP-042",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add local Brand Kit with logo palette extraction and one-click card theming",
+      "description": "Every visual MediaDesk generates (quote, code, chart, cover, follow and collage cards) uses the same built-in studio themes, so a creator's 公众号/XHS/X output never matches their own logo, palette or type identity and they leave for Canva, whose Brand Kit centralizes \"logos, colors, fonts, imagery, templates, and guidelines\" and applies them across designs. Add a fully local 品牌资料 kit manager: store up to five kits (name, logo picked from the EXP-006 素材库, five color roles, and a curated CJK font pair for titles/body) and extract a deterministic palette from the logo by clustering its RGBA pixels (median-cut/k-means with ΔE dedupe and transparent-pixel skip) using Electron nativeImage sampling handed to a pure core function. A contrast-aware mapper assigns the kit onto the existing STUDIO_TOKEN_NAMES TokenMap, auto-adjusting lightness to WCAG AA (>=4.5:1 body text, >=3:1 large title) and warning when a pick cannot be made readable. It lives in packages/core/src/studio/brand-kit.ts behind studio:brand-kit-* IPC with a Workshop 品牌资料 panel showing a live quote/code/chart/cover preview matrix; applying a kit only changes the content theme passed to the existing card renderers (UI chrome keeps design-tokens.css) and nothing is uploaded, pushed, scheduled or published, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit (node --test): extractBrandPalette(rgba, {maxColors}) over a synthetic 64x64 RGBA buffer with three known color clusters returns them ordered by pixel coverage, merges colors within ΔE < 8, skips fully transparent pixels, and is byte-identical across repeated runs.",
+        "Unit: buildBrandTheme maps the extracted palette onto every STUDIO_TOKEN_NAMES role and deterministically adjusts fg/bg lightness until WCAG contrast is >= 4.5:1 (>= 3:1 for the large title), returning explicit contrast warnings plus adjusted colors instead of emitting unreadable tokens.",
+        "Unit/IPC: brand kit create/rename/delete persists through StorageDriver, enforces <= 5 kits, validates hex colors, curated CJK font-pair ids and media asset ids, and rejects malformed input with a structured error code (no silent catch, no stub).",
+        "Playwright Electron E2E: in the Workshop 品牌资料 panel, extract a palette from a seeded logo asset, save the kit, apply it to the quote-card preview and export a PNG; assert the PNG's sampled dominant colors equal the kit's background/accent roles while renderer chrome still resolves design-tokens.css variables and no draft push/schedule/publish IPC fires.",
+        "Guardrail: applying a kit whose colors fail contrast shows a warning with suggested adjusted colors and leaves the active theme and storage unchanged until the creator explicitly confirms."
+      ],
+      "category": "visual-automation",
+      "competitor_source": "Canva (Brand Kit)",
+      "source_url": "https://www.canva.com/pro/brand-kit/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/BrandKitPanel.tsx (kit editor, logo picker from 素材库, palette swatches, contrast warnings, live quote/code/chart/cover preview matrix)",
+        "apps/desktop/src/renderer-react/stores/brand-kit-store.ts and panes/WorkshopPane.tsx panel mount",
+        "apps/desktop/src/main IPC handlers studio:brand-kit-{list,save,delete,extract-palette,preview} using Electron nativeImage RGBA sampling (fully local, no network)",
+        "apps/desktop/src/shared/ipc-contract.ts + ipc-studio-types.ts (BrandKit types and channel contract)",
+        "packages/core/src/studio/brand-kit.ts (palette clustering, ΔE dedupe, WCAG contrast, role mapping, kit validation) persisted via packages/core/src/storage StorageDriver",
+        "Card renderers accepting TokenMap: card-renderer.ts, quote-card.ts, code-card.ts, chart-render.ts, follow-card-render.ts, cover.ts (brand content theme only; UI chrome remains design-tokens.css)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
