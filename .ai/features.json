@@ -1196,6 +1196,31 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (904 tests, build clean, Playwright Electron E2E incl. scripts/smoke-automation-flow.mjs: 草稿保存 → 文风检查 + 生成 3:4 金句卡片, run log lists both 完成, PNG in 素材库, schedule unchanged, zero push IPC; 0 source files > 400 LOC) @ 2026-12-08"
+    },
+    {
+      "id": "EXP-031",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add per-platform UTM link tagging with local preview before Draft-First push",
+      "description": "Creators push the same outbound links to X, 小红书, 抖音, WeChat and newsletters but cannot attribute traffic, so they either hand-append UTM parameters or forget them entirely. Borrow Metricool's Planner UTM builder, which automatically adds Source/Medium/Campaign to a post's URL: add a fully local 链接追踪 engine with saved per-platform UTM presets (source/medium plus editable campaign/term/content), a link-by-link before/after preview in the Workshop, and deterministic tagging applied to the outbound Draft-First push/copy payload that merges existing query parameters, preserves fragments, percent-encodes CJK, and skips asset://, relative, mailto: and pure-anchor links. It lives in packages/core/src/studio/utm.ts behind studio:utm-* IPC and a 链接追踪 panel, never mutates the master draft markdown, and makes no network calls, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: tagLinksForPlatform('[文档](https://example.com/a?ref=1#top)', {source:'xiaohongshu', medium:'social', campaign:'秋季新品'}) appends utm_source/utm_medium/utm_campaign, preserves ref=1 and #top, percent-encodes the CJK campaign value, and is idempotent (re-applying updates values instead of duplicating parameters).",
+        "Unit: asset://, relative paths, mailto:, tel: and pure #anchor targets are returned byte-identical; a malformed absolute URL is left unchanged with a structured warning rather than throwing; a pre-existing utm_source is overridden by the active preset while other existing query params survive.",
+        "Unit/domain: tagging the same draft for X and 小红书 yields different utm_source values while the master draft markdown stays byte-identical before and after, and EXP-026 WeChat footnote compilation still emits exactly one numbered citation per tagged URL.",
+        "Playwright E2E: in the Workshop 链接追踪 panel enable tracking for X, set a campaign, see the before/after link preview, then trigger X copy / Draft-First push and assert the outgoing payload carries utm_source=x and the chosen utm_campaign while the editor text is unchanged; disabling tracking removes the params from the next preview."
+      ],
+      "category": "social-scheduling",
+      "competitor_source": "Metricool (Planner UTM builder)",
+      "source_url": "https://metricool.com/utm-parameters/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/StudioPanel.tsx — 链接追踪 panel with per-platform presets and a link-by-link before/after preview",
+        "apps/desktop/src/renderer-react/stores/studio-store.ts and panes/WorkshopPane.tsx — tracking config state, preview loading and enable/disable wiring",
+        "packages/core/src/studio/utm.ts (+ types) — markdown link scanning, per-platform UTM presets, deterministic parameter merge and structured warnings",
+        "apps/desktop/src/shared/ipc-channels.ts and apps/desktop/src/main/ipc-handlers.ts — studio:utm-preview and studio:utm-config-* IPC channels",
+        "apps/desktop/src/main/studio-handlers-push.ts, packages/core/src/studio/tweet.ts and newsletter.ts — apply tagged links only to the outbound push/copy/newsletter payload, not the stored draft"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
