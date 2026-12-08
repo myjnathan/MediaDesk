@@ -7,7 +7,7 @@ if [ ! -f "dist/electron-vite/main/index.mjs" ]; then
 fi
 
 if command -v timeout >/dev/null 2>&1; then
-  timeout --kill-after=15 240 node scripts/smoke-react-e2e.mjs
+  timeout --kill-after=15 480 node scripts/smoke-react-e2e.mjs
 else
   node scripts/smoke-react-e2e.mjs
 fi

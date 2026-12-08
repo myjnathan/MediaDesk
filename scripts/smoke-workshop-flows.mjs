@@ -79,6 +79,7 @@ export async function runWorkshopFlows({ page, app, problems, exportDir, stub })
   ];
   const results = {};
   for (const [name, run] of steps) {
+    console.log(`[e2e] workshop:${name}`);
     try {
       results[name] = await run();
     } catch (error) {

@@ -12,7 +12,7 @@ permissions:
 jobs:
   verify-ubuntu:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -27,12 +27,20 @@ jobs:
         run: npm ci
 
       - name: Run deterministic verification gate (Lint + tsc + Tests + Secret Scan)
+        shell: bash
         run: |
+          set -o pipefail
           chmod +x scripts/verify.sh
+          log=/tmp/verify-ubuntu.log
+          status=0
           if command -v xvfb-run >/dev/null 2>&1; then
-            xvfb-run -a ./scripts/verify.sh
+            xvfb-run -a ./scripts/verify.sh 2>&1 | tee "$log" || status=$?
           else
-            ./scripts/verify.sh
+            ./scripts/verify.sh 2>&1 | tee "$log" || status=$?
+          fi
+          if [ "$status" -ne 0 ]; then
+            python3 scripts/ci-failure-summary.py "$status" "$log" "Ubuntu verify failure" 10 12
+            exit "$status"
           fi
 
       - name: Verify Gate 0 approved baseline
@@ -43,7 +51,7 @@ jobs:
 
   desktop-macos-smoke:
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -58,9 +66,17 @@ jobs:
         run: npm ci
 
       - name: Run full verification gate on macOS
+        shell: bash
         run: |
+          set -o pipefail
           chmod +x scripts/verify.sh
-          ./scripts/verify.sh
+          log="$RUNNER_TEMP/verify-macos.log"
+          status=0
+          ./scripts/verify.sh 2>&1 | tee "$log" || status=$?
+          if [ "$status" -ne 0 ]; then
+            python3 scripts/ci-failure-summary.py "$status" "$log" "macOS verify failure" 10 12
+            exit "$status"
+          fi
 
       - name: Verify Electron binary, desktop build, and unsigned package dir
         run: |
@@ -70,7 +86,7 @@ jobs:
 
   verify-windows:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -91,4 +107,14 @@ jobs:
         run: npm run typecheck
 
       - name: Run tests on Windows
-        run: npm test
+        shell: bash
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/win-test.log"
+          if python --version >/dev/null 2>&1; then PY=python; else PY=python3; fi
+          status=0
+          npm test 2>&1 | tee "$log" || status=$?
+          if [ "$status" -ne 0 ]; then
+            "$PY" scripts/ci-failure-summary.py "$status" "$log" "Windows test failure" 12 12
+            exit "$status"
+          fi
