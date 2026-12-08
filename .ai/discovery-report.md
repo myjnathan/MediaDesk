@@ -365,3 +365,41 @@ Muse Motion Studio: 9/9 graph nodes, 36/36 edges, nine-state deck drives every m
 - Duration: 1181s
 - Tests: 0
 - Summary: Creators end every 公众号 article and XHS carousel with a 关注引导/scannable code, but MediaDesk can only store a pre-made QR image from elsewhere — it cannot generate a branded end card, so creators leave for Canva or 草料二维码. Add a fully local 关注卡片 composer in the Workshop: enter a URL or short text payload, choose a preset (公众号名片 1080×1080, XHS 3:4 1080×1440, story 9:16, compact 600×600), edit a CJK caption/handle/tagline and an optional avatar or brand logo from the EXP-006 素材库, and get a deterministic card whose QR matrix comes from the existing pure byte-mode encoder (extracted into a shared core module) with a guaranteed ≥4-module quiet zone, a contrast check on the chosen token colors, and logo placement outside the code. It renders through the existing offscreen card-capture pipeline behind studio:follow-card-render/save IPC, previews at exact pixel size, exports PNG, and saves into the 素材库 (content-hash dedupe) where 插入草稿 inserts an asset:// image link. Static codes only — no dynamic short links, scraping, or network calls — and nothing is pushed or published, so Draft-First is preserved.
+
+## EXP-039 — QUARANTINED — Add an approval review gate with reviewer notes before Draft-First queueing
+- Date: 2026-12-08T06:32:24+00:00
+- Duration: 3087s
+- Reason: final verdict=REJECT, verify rc=0
+> creatorhub-desktop@0.1.104 build
+> node scripts/build-desktop.mjs && electron-vite build
+
+Built dist/packages cleanly (server, dsh-plugin, iPhone PWA).
+vite v8.4.1 building ssr environment for production...
+transforming...
+✓ 277 modules transformed.
+rendering chunks...
+dist/electron-vite/main/index.mjs  910.56 kB
+
+✓ built in 74ms
+vite v8.4.1 building ssr environment for production...
+transforming...
+✓ 75 modules transformed.
+rendering chunks...
+dist/electron-vite/preload/index.cjs  10.09 kB
+
+✓ built in 8ms
+vite v8.4.1 building client environment for production...
+transforming...
+✓ 2442 modules transformed.
+rendering chunks...
+dist/electron-vite/renderer/index.html                     0.65 kB
+dist/electron-vite/renderer/design-tokens.css              3.90 kB
+dist/electron-vite/renderer/assets/index-BncxAUWd.css    118.18 kB
+dist/electron-vite/renderer/assets/index-g1EPmQPj.js   2,561.11 kB
+
+✓ built in 208ms
+[7/8] Running Playwright Electron E2E smoke...
+Muse 3D scene: webgl backend, non-blank 4.2%, orbit 2.20→0.01 on release
+Muse workspace bridge: poke, pet, typing, ZIP export, alert expiry, agent think/abort, inactivity sleep
+Muse cross-pane stage: one persistent figurine (hero/dock/corner spring morph, mood preserved), radial ring mood preview 4 s, pet/poke, Motion Studio expand, dock/minimize cycle, Craft Floor clean
+Muse Motion Studio: 9/9 graph nodes, 36/36 edges, nine-state deck drives every mood, finish fingerprints 3138570773/3491539
