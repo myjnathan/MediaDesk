@@ -359,12 +359,16 @@ export function removeHashtags(markdown: string, tags: readonly string[]): strin
   if (occurrences.length === 0) return markdown;
   let output = "";
   let cursor = 0;
+  let removed = 0;
   for (const occurrence of occurrences) {
     if (!wanted.has(occurrence.tag.toLowerCase())) continue;
     output += markdown.slice(cursor, occurrence.start);
     cursor = occurrence.end;
     if (markdown[cursor] === " ") cursor += 1;
+    removed += 1;
   }
+  // No-op when none of the requested tags are present: never touch whitespace.
+  if (removed === 0) return markdown;
   output += markdown.slice(cursor);
   return output.replace(/\n{3,}/g, "\n\n").trimEnd();
 }

@@ -1454,7 +1454,7 @@
       ],
       "origin": "continuous-discovery",
       "passes": true,
-      "verified_by": "./scripts/verify.sh exit 0 (990 tests, build clean, Playwright 话题标签 set CRUD + double insert + audit + draft switch, no push/schedule IPC) @ 2026-12-08"
+      "verified_by": "./scripts/verify.sh exit 0 (.verify-exp043-final.log; 8 gates; 991 tests pass = 985 baseline + 6 studio-hashtag; build clean; Playwright Electron E2E green incl. 话题标签: save a 小红书 set, insert it twice so each tag lands exactly once after a blank line, audit shows the tag count + a duplicate warning in design-token styling, the local library persists across a draft switch, no push/schedule IPC; 0 files > 400/500 LOC) @ 2026-12-08"
     }
   ]
 }

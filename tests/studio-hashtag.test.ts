@@ -5,6 +5,7 @@ import {
   normalizeHashtag,
   parseHashtags,
   pickRotation,
+  removeHashtags,
   type HashtagUsageMap,
 } from "../packages/core/src/studio/hashtag-sets.ts";
 import { HashtagStore } from "../packages/core/src/studio/hashtag-store.ts";
@@ -39,6 +40,13 @@ test("normalizeHashtag yields one canonical half-width form", () => {
   assert.equal(normalizeHashtag("#"), null);
   assert.equal(normalizeHashtag("含 空格"), null);
   assert.equal(normalizeHashtag(42), null);
+});
+
+test("removeHashtags is a byte-identical no-op when none of the requested tags are present", () => {
+  const markdown = "# 草稿\n\n\n正文。\n\n#真实\n";
+  assert.equal(removeHashtags(markdown, ["#不存在"]), markdown);
+  assert.equal(removeHashtags(markdown, []), markdown);
+  assert.equal(removeHashtags("正文 #AI写作 继续", ["#AI写作"]), "正文 继续");
 });
 
 test("auditDraftTags flags duplicates, width variants, over-long tags and range without mutating", () => {
