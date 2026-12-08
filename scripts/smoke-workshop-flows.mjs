@@ -24,6 +24,7 @@ import { runInteractiveFlow } from "./smoke-interactive-flow.mjs";
 import { runTemplatesFlow } from "./smoke-templates-flow.mjs";
 import { runPiAgentFlow } from "./smoke-pi-agent-flow.mjs";
 import { runMuse3dFlow } from "./smoke-muse-3d-flow.mjs";
+import { runMarketingCalendarFlow } from "./smoke-marketing-calendar-flow.mjs";
 
 export async function runWorkshopFlows({ page, app, problems, exportDir, stub }) {
   await runLayoutPresetsFlow({ page, app, problems });
@@ -47,6 +48,7 @@ export async function runWorkshopFlows({ page, app, problems, exportDir, stub })
   const history = await runHistoryFlow({ page, app, problems });
   const interactive = await runInteractiveFlow({ page, app, problems });
   await runTemplatesFlow({ page, app, problems });
+  await runMarketingCalendarFlow({ page, app, problems });
   await runPiAgentFlow({ page, stub, goodKey: "sk-e2e-live", problems });
   const muse3d = await runMuse3dFlow({ page, problems });
   return { ...media, ...quote, ...code, ...thread, ...outline, ...cover, ...collage, ...mockup, ...bulk, ...newsletter, ...links, ...goals, ...history, ...interactive, ...muse3d };

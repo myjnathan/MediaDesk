@@ -1167,7 +1167,8 @@
         "apps/desktop/src/shared/ipc-contract.ts and apps/desktop/src/main calendar IPC handlers (calendar:list-nodes, calendar:create-draft, calendar:schedule-node)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (.exp028-verify.log; 8 gates; 893 tests = 884 baseline + 9 marketing-calendar; build clean; React Electron E2E green incl. 营销日历: upcoming nodes with countdowns/status badges, 以此节点新建草稿 opens the expanded draft in Workshop, 排期到队列 lands a scheduled wechat-mp item at the last open slot, no push IPC; 0 files > 400/500 LOC) @ 2026-12-08"
     }
   ]
 }

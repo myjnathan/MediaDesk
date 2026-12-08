@@ -70,6 +70,9 @@ export type IpcChannel =
   | "templates:save"
   | "templates:delete"
   | "templates:resolve"
+  | "calendar:list-nodes"
+  | "calendar:create-draft"
+  | "calendar:schedule-node"
   | "llm:test-connection"
   | "schedule:list"
   | "schedule:create"
@@ -183,7 +186,8 @@ export type IpcErrorCode =
   | "BULK_MISSING_COLUMN"
   | "BULK_ROW_LIMIT"
   | "INVALID_MIX_TARGETS"
-  | "UNKNOWN_CATEGORY";
+  | "UNKNOWN_CATEGORY"
+  | "INVALID_TIMEZONE";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -250,6 +254,7 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "BULK_ROW_LIMIT",
   "INVALID_MIX_TARGETS",
   "UNKNOWN_CATEGORY",
+  "INVALID_TIMEZONE",
 ];
 
 export interface IpcError {
@@ -331,6 +336,9 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "templates:save",
   "templates:delete",
   "templates:resolve",
+  "calendar:list-nodes",
+  "calendar:create-draft",
+  "calendar:schedule-node",
   "llm:test-connection",
   "schedule:list",
   "schedule:create",

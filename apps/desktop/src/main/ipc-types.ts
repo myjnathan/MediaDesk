@@ -19,6 +19,7 @@ import type { FeedPlanStore } from "../../../../packages/core/src/schedule/feed-
 import type { ReviewStore } from "../../../../packages/core/src/review/review-store.ts";
 import type { MediaLibrary } from "../../../../packages/core/src/media/media-library.ts";
 import type { WritingGoalsStore } from "../../../../packages/core/src/goals/goals-store.ts";
+import type { MarketingCalendarStore } from "../../../../packages/core/src/marketing-calendar/store.ts";
 import type { AnalyticsStore } from "../../../../packages/core/src/analytics/analytics-store.ts";
 import type { SessionCaptureManager } from "./session-capture.ts";
 import type { CompanionService } from "./companion-service.ts";
@@ -70,6 +71,7 @@ export interface DesktopIpcDependencies {
   reviewStore?: ReviewStore;
   mediaLibrary?: MediaLibrary;
   writingGoals?: WritingGoalsStore;
+  calendarStore?: MarketingCalendarStore;
   analyticsStore?: AnalyticsStore;
   companion?: CompanionService;
   emitAgentProgress?: (event: AgentProgressEvent) => void;

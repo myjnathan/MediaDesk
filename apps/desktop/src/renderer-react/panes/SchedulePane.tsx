@@ -24,6 +24,7 @@ import { BulkImportPanel } from "../components/schedule/BulkImportPanel.tsx";
 import { PerformanceHeatmap } from "../components/schedule/PerformanceHeatmap.tsx";
 import { QuickLogForm } from "../components/schedule/QuickLogForm.tsx";
 import { FeedPreviewPanel } from "../components/schedule/FeedPreviewPanel.tsx";
+import { MarketingNodeStrip } from "../components/schedule/MarketingNodeStrip.tsx";
 import { isEvergreen } from "../domain/evergreen.ts";
 
 const PLATFORM_OPTIONS: DraftTargetPlatform[] = [
@@ -198,6 +199,8 @@ export function SchedulePane() {
       <div id="schedule-catchup" className="schedule-catchup" role="alert" hidden={catchUpCount <= 0}>
         {catchUpCount > 0 ? catchUpText : ""}
       </div>
+
+      <MarketingNodeStrip />
 
       <div className="bento-grid">
         <article className="bento-card">

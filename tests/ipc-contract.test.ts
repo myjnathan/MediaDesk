@@ -101,7 +101,7 @@ import {
 } from "../apps/desktop/src/main/vault-bootstrap.ts";
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 119 documented channels", () => {
+test("IPC contract covers exactly the 122 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -219,12 +219,15 @@ test("IPC contract covers exactly the 119 documented channels", () => {
     "analytics:overview",
     "analytics:record-performance",
     "analytics:apply-bucket",
+    "calendar:list-nodes",
+    "calendar:create-draft",
+    "calendar:schedule-node",
     "agent:prompt",
     "agent:abort",
     "agent:reset",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 119);
+  assert.equal(IPC_CHANNELS.length, 122);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -232,7 +235,7 @@ test("IPC contract covers exactly the 119 documented channels", () => {
   }
 });
 
-test("IPC error codes cover exactly the 64 documented codes", () => {
+test("IPC error codes cover exactly the 65 documented codes", () => {
   const expected = [
     "UNKNOWN_CHANNEL",
     "INVALID_PAYLOAD",
@@ -270,6 +273,7 @@ test("IPC error codes cover exactly the 64 documented codes", () => {
     "PATH_NOT_ALLOWED",
     "SCHEDULE_NOT_FOUND",
     "SCHEDULE_INVALID",
+    "INVALID_TIMEZONE",
     "EVERGREEN_INVALID",
     "TWEET_EMPTY",
     "COMPOSER_UNAVAILABLE",
@@ -299,7 +303,7 @@ test("IPC error codes cover exactly the 64 documented codes", () => {
     "INVALID_MIX_TARGETS",
     "UNKNOWN_CATEGORY",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 64);
+  assert.equal(IPC_ERROR_CODES.length, 65);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });

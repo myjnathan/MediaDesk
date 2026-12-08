@@ -14,6 +14,7 @@ import { createReviewHandlers } from "./handlers-review.ts";
 import { createScheduleHandlers } from "./handlers-schedule.ts";
 import { createScheduleBulkHandlers } from "./handlers-schedule-bulk.ts";
 import { createTemplatesHandlers } from "./handlers-templates.ts";
+import { createCalendarHandlers } from "./handlers-calendar.ts";
 import { createWorkspaceHandlers } from "./handlers-workspace.ts";
 import { createAgentHandlers } from "./handlers-agent.ts";
 import { fail } from "./ipc-result.ts";
@@ -62,6 +63,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     ...createGoalsHandlers(deps),
     ...createAnalyticsHandlers(deps),
     ...createTemplatesHandlers(deps),
+    ...createCalendarHandlers(deps),
     ...createCompanionHandlers(deps),
     ...createContentMixHandlers(deps),
     ...createAgentHandlers(deps),
