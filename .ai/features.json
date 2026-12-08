@@ -1479,6 +1479,31 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (.verify-exp044-final.log; 8 gates; 997 tests pass = 991 baseline + 6 studio-proofread; build clean; Playwright Electron E2E green incl. 本地校对: seeded 在次/登陆公众号/帐号 draft lists 3 findings with byte-exact spans and the 校对 count badge 3, clicking a finding selects exactly 在, 应用 rewrites only that hunk and rescans to 2, 忽略 hides 登陆 per draft leaving 1, no push/schedule IPC; IPC contract now 159 channels / 78 codes; 0 files > 400/500 LOC) @ 2026-12-08"
+    },
+    {
+      "id": "EXP-045",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add a local drafts library with saved views, filters and bulk queueing",
+      "description": "Creators accumulate dozens of drafts, but the Workshop only shows a flat title list with no properties, filtering, or bird's-eye status. Obsidian Bases turns notes into database-like views where \"each row is a file, and each column is a property\", supporting multiple views and filter/sort/group. Add a fully local 稿件总表 that derives each draft's properties (platform, schedule/push status, content category, CJK-aware word count, deadline, updated/pushed time) from existing stores, offers filter/sort/group controls plus persisted named views (built-ins 全部草稿 / 待排期 / 本周到期 / 已推送), opens a draft on row click, and lets bulk-selected rows 批量加入队列 through the existing EXP-001 next-open-slot queue. It lives in a new packages/core/src/library domain behind library:* IPC and a Workshop 稿件总表 panel; it only reads local draft/schedule/goal/category records and writes saved-view config or Draft-First scheduled items, never pushing, publishing, or calling the network.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: buildDraftRows deterministically derives status (unscheduled / scheduled / pushed), platform, content category, deadline and CJK-aware word count from drafts plus ScheduleStore items, content-mix assignments and writing-goal deadlines; applyDraftView combines platform/status/category/deadline/text filters with stable multi-key sort and grouping, and returns empty groups (never a throw) when nothing matches.",
+        "Unit/Storage: saved views round-trip through the existing StorageDriver (save / list / delete), reject malformed rules, unknown sort fields, duplicate names, and more than the clamped view cap with a structured error, and never mutate draft or schedule content.",
+        "IPC: library:queue-selection places each selected eligible draft into the next open EXP-001 timezone/DST-aware slot as a status 'scheduled' ScheduleItem, reports per-draft skip reasons for platform/metadata mismatches, and never invokes the draft push transport (no pushDraftToDrafts or platform copy call).",
+        "Playwright Electron E2E: open 稿件总表 from the 草稿 sidebar, apply the 本周到期 view, sort rows by 字数, and assert only matching drafts render with correct counts; then select rows, 批量加入队列, and verify the Schedule week view shows the new scheduled items while no platform draft/publish action fired.",
+        "Playwright Electron E2E: create a named view with a platform filter, switch to another pane and back (or relaunch the app), and assert the saved view persists, remains listed, and re-applies its filter to the table."
+      ],
+      "category": "editorial-pkm",
+      "competitor_source": "Obsidian (Bases core plugin)",
+      "source_url": "https://obsidian.md/help/bases",
+      "ui_touchpoints": [
+        "packages/core/src/library/draft-library.ts and draft-view-store.ts (row derivation, filter/sort/group, saved-view validation and persistence via StorageDriver)",
+        "apps/desktop/src/main/handlers-library.ts plus apps/desktop/src/shared/ipc-channels.ts and ipc-library-types.ts (library:rows, library:view-save/list/delete, library:queue-selection)",
+        "apps/desktop/src/renderer-react/components/workshop/DraftLibraryPanel.tsx (view tabs, filter bar, sortable grouped table, bulk-select toolbar)",
+        "apps/desktop/src/renderer-react/components/workshop/DraftPanel.tsx (总表 trigger) and apps/desktop/src/renderer-react/stores/draft-library-store.ts"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
