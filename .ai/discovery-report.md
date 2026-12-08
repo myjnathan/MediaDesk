@@ -329,3 +329,12 @@ Muse Motion Studio: 9/9 graph nodes, 36/36 edges, nine-state deck drives every m
 - Duration: 1644s
 - Tests: 0
 - Summary: Creators posting 数据分享/复盘/榜单 content keep their numbers in a spreadsheet, but MediaDesk can only render text, code, quote, collage and mockup cards, so they screenshot Excel to make a shareable 数据图. Borrow Canva Charts ("Add your data or information"; "Switch between chart types ... without losing your data"; "link your chart to a CSV, TSV, or XSLX file"): add a fully local 数据图表卡片 composer that accepts pasted CSV or a Markdown table, maps 类别/数值 (plus an optional 系列 dimension), and deterministically renders a 柱状 / 横向条形 / 折线 / 饼图 / 环形 card with title, subtitle, source line, number formatting (千分位/百分比/单位), a legend and CJK-aware label truncation, on XHS 3:4 (1080×1440), square (1080×1080) or 16:9 (1080×608) canvases whose every series color is derived only from the active StudioTheme TokenMap. It lives in a new packages/core/src/studio/chart-card.ts domain behind studio:chart-card-render/studio:chart-card-save IPC, rendered through the existing offscreen card-capture pipeline and saved into the EXP-006 素材库 (folder 图表卡片, content-hash dedupe), previewed in a Workshop 数据图表 panel; it only writes local PNGs and never uploads, pushes, schedules or publishes, and makes no LLM or network calls, so Draft-First is preserved.
+
+## EXP-035 — Add local idea inbox with idea-to-draft kanban and queue handoff
+- Date: 2026-12-08T04:48:51+00:00
+- Category: social-scheduling
+- Competitor: Buffer (Create / Ideas) (https://buffer.com/ideas)
+- Commit: `95628d9`
+- Duration: 1237s
+- Tests: 0
+- Summary: Creators lose sparks before they ever reach the editor: ideas live in Notes, WeChat messages to self, or get retyped later, and MediaDesk's workflow only starts at the draft editor. Borrow Buffer's Create/Ideas scratchpad ("Dream up, gather, and polish your content ideas in one place"; tag posts by theme, kanban "from idea to publish"): add a fully local 灵感收件箱 that quick-captures an idea (title, optional note/link, tags), supports CJK-aware tag filtering and search, and moves it through a 灵感 → 草稿 → 已排期 kanban. 转为草稿 creates a local draft through the existing drafts:create funnel and links it back, while 排期 hands it to the EXP-001 next-open-slot queue as a normal scheduled item; nothing is pushed or published, so Draft-First is preserved.
