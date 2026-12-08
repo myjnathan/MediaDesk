@@ -1222,6 +1222,31 @@
       "origin": "continuous-discovery",
       "verified_by": "tests/studio-utm.test.ts (12 node:test cases: UTM merge/fragment/CJK/idempotency, untaggable targets byte-identical, malformed-URL warning, utm_source override, per-platform tagging + one WeChat footnote per tagged URL, preset validation, store persistence/corrupt, studio:utm-* IPC round-trip, utm_term/utm_content survive an edit-and-resave round-trip, over-limit tagged URL bounded with TWEET_TRUNCATED, Draft-First push + X copy with draft byte-identical, opt-in newsletter tagging) + Playwright Electron E2E scripts/smoke-utm-flow.mjs wired through scripts/smoke-workshop-flows.mjs (链接追踪 panel enables X tracking with 秋季新品 campaign, editable utm_term/utm_content, before/after preview keeps ref=1 + #top, X copy clipboard carries utm_source=x and percent-encoded utm_campaign while the editor stays unchanged, edit-and-resave keeps term/content, disabling drops the params) and the automation-run-log refresh race fixed via a save epoch in workshop-store/AutomationPanel; ./scripts/verify.sh exit 0 (fresh .verify-exp031-final.log; 916 tests, 0 files > 400/500 LOC, E2E green incl. 链接追踪 and 自动化流程) @ 2026-12-08",
       "passes": true
+    },
+    {
+      "id": "EXP-032",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add on-device smart illustration suggestions matching draft sections to images",
+      "description": "Creators who publish to WeChat and XHS typically have a stocked 素材库 (EXP-006) but still hand-hunt through Finder for the right image for every section, while 135editor's AI排版 advertises 智能配图 alongside automatic typesetting. Add a fully local, deterministic 智能配图 engine that parses the draft into sections with the existing outline parser, tokenizes CJK headings/body and asset tags/alt text/file names/folders, and ranks library images per section by keyword overlap and platform aspect fit (landscape for WeChat body, 3:4 for XHS, at least 2.35:1 for the WeChat cover), explaining each pick, penalizing repeated assets and clamping the suggestion count. It surfaces as a Workshop 智能配图 panel where the creator accepts individual or all suggestions, inserting asset:// image markdown at section end boundaries through the existing media insertion funnel. It only reads local library metadata and edits local draft markdown — no LLM, network, upload, push, schedule, or publish — so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: given sections from parseOutline and assets whose tags/alt/file names contain 咖啡 vs 山水, the ranker returns the 咖啡 asset first for the heading 咖啡豆的产地, includes a reason naming the matched term, and produces byte-identical ordering on a second run (deterministic, no LLM or network calls).",
+        "Unit: applyIllustrations inserts ![alt](asset://<id>) at each section's end boundary and leaves every original non-inserted line byte-identical; when the same asset is suggested for two sections with allowRepeat=false it is inserted once, and an unknown asset id returns a structured INVALID_ASSET error without mutating the input markdown.",
+        "Unit: platform aspect fit changes ranking — a 16:9 landscape asset outranks a 3:4 asset for a WeChat body suggestion, a 3:4 asset outranks landscape for XHS, and the WeChat cover suggestion prefers an asset at least 2.35:1 wide; out-of-range limit values clamp to documented bounds.",
+        "Playwright E2E: in Workshop open 智能配图, click 生成配图建议, and assert per-section suggestion cards show a thumbnail and a match reason; clicking 插入 writes asset:// image markdown into #draft-editor while the 素材库 asset count and draft title stay unchanged and no draft push/publish IPC is invoked."
+      ],
+      "category": "cn-creator",
+      "competitor_source": "135编辑器 (135editor) — AI排版 / 智能配图",
+      "source_url": "https://www.135editor.com/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/IllustrationPanel.tsx — new 智能配图 panel with per-section suggestion cards, reason chips, and 插入 / 全部插入 / 换一张",
+        "apps/desktop/src/renderer-react/components/workshop/EditorToolbar.tsx — 智能配图 toggle entry point",
+        "apps/desktop/src/renderer-react/stores/illustration-store.ts + stores/media-store.ts — suggestion state and reuse of the existing insertion funnel",
+        "packages/core/src/studio/illustration.ts — new pure suggestion/ranking/apply engine reusing parseOutline and media asset metadata",
+        "apps/desktop/src/main/handlers-media.ts + apps/desktop/src/shared/ipc-media-types.ts — new media:suggest-illustrations IPC channel and types"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
