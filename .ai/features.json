@@ -1429,6 +1429,31 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (.verify-exp042-final.log; 8 gates; 985 tests pass = 976 baseline + 9 studio-brand-kit; build clean; Playwright Electron E2E green incl. 品牌资料: seed a multi-colour logo into 素材库 → extract its dominant red palette in the Workshop panel → save + apply a readable kit → rendered quote PNG's dominant colour is the kit background with the kit accent present → UI chrome keeps design-tokens → low-contrast apply warns with adjusted colours and leaves storage/active untouched until confirmed, no push/schedule IPC; core brand-kit.ts carries no raw hex — defaults built through formatHex; 0 files > 400/500 LOC) @ 2026-12-08"
+    },
+    {
+      "id": "EXP-043",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add a local hashtag library with pillar sets, rotation, and draft tag audit",
+      "description": "Creators publishing to 小红书, X and 公众号 retype the same hashtag blocks, drift into duplicate or over-long tags, and have no reusable per-pillar library. Later's Saved Captions workflow recommends saving 10–15 hashtags per content pillar, pulling the most relevant handful into each post, and keeping separate libraries per account. Add a fully local 话题标签库 with named sets per platform/pillar (normalized #tags, CJK/Latin-aware dedupe, configurable count and length caps), least-recently-used rotation that suggests N tags not recently used, and a draft tag audit that counts tags and flags duplicates, width variants, over-long tags and platform-range mismatches with one-click insert/remove into the draft body. It lives in packages/core/src/studio/hashtag-sets.ts + hashtag-store.ts behind studio:hashtag-* IPC and a Workshop 话题标签 panel, only reads/writes local library JSON and draft markdown, and makes no network, push, schedule or publish call, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: parseHashtags over '正文 #AI写作 #OpenAI #openAI #小红书# https://x.com/#frag' returns #AI写作, #OpenAI and #小红书 only (Latin case-insensitive dedupe, CJK preserved, URL fragments and fenced/inline code ignored), and normalization maps full-width ＃ and entries missing a leading # to one canonical form.",
+        "Unit: auditDraftTags against a 小红书 profile flags a duplicate tag, a full-width/half-width variant, an over-long tag and 12 tags versus the configured 5–10 range, returning stable warning codes and counts without mutating the input markdown.",
+        "Unit/store: saving a set through the StorageDriver (MemoryStorageDriver test) rejects empty or over-cap sets with a structured error; pickRotation(set, N, usageMap, now) returns the N least-recently-used tags and records usage timestamps without invoking pushDraftToDrafts, the schedule store, or fetch.",
+        "Playwright E2E: create a 话题标签 set in Workshop, insert it twice into a seeded draft, and assert each tag appears exactly once after a blank-line separator, the audit panel shows the tag count plus a duplicate warning in design-token styling, and switching drafts and back preserves the library with no push/schedule IPC fired."
+      ],
+      "category": "social-scheduling",
+      "competitor_source": "Later (Saved Captions / pillar-based hashtag sets)",
+      "source_url": "https://later.com/blog/instagram-hashtags/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/HashtagPanel.tsx (new 话题标签 panel: set CRUD, rotation picker, audit warnings, insert/remove controls)",
+        "apps/desktop/src/renderer-react/stores/hashtag-store.ts (new Zustand store: sets, active set, audit results, rotation usage)",
+        "apps/desktop/src/renderer-react/components/workshop/WorkshopPane.tsx + EditorPanel.tsx (mount the panel and route inserts through the existing draft save funnel so EXP-015 history snapshots them)",
+        "apps/desktop/src/shared/ipc-channels.ts, shared/ipc-studio-hashtag-types.ts, main/studio-handlers-hashtag.ts, main/ipc-handlers.ts (studio:hashtag-list/save/delete/audit/insert channels)",
+        "packages/core/src/studio/hashtag-sets.ts + hashtag-store.ts (pure parsing, audit and rotation domain plus StorageDriver-backed persistence, reusing the typography-mask protected-span helper)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
