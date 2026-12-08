@@ -1194,7 +1194,8 @@
         "apps/desktop/src/main/studio-handlers-edit.ts (hook the draft-saved event after runtime.saveDraft)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (904 tests, build clean, Playwright Electron E2E smoke, 0 source files > 400 LOC) @ 2026-12-08"
     }
   ]
 }

@@ -1,132 +1,135 @@
-export type IpcChannel =
-  | "platforms:list"
-  | "platforms:sync"
-  | "platforms:sync-batch"
-  | "platforms:qr-login"
-  | "platforms:session-start"
-  | "platforms:session-status"
-  | "platforms:session-close"
-  | "vault:list"
-  | "vault:set"
-  | "llm:get-config"
-  | "llm:set-config"
-  | "briefing:generate"
-  | "billing:status"
-  | "billing:activate"
-  | "apikeys:list"
-  | "apikeys:issue"
-  | "apikeys:revoke"
-  | "workspace:snapshot"
-  | "subagents:start"
-  | "subagents:cancel"
-  | "mcp:import-draft"
-  | "mcp:list-servers"
-  | "mcp:import-json"
-  | "mcp:save-server"
-  | "mcp:remove-server"
-  | "mcp:test-connection"
-  | "mcp:list-tools"
-  | "style:save"
-  | "studio:edit"
-  | "studio:apply-diff"
-  | "studio:render-card"
-  | "studio:wechat-theme"
-  | "studio:guardrail"
-  | "studio:style-check"
-  | "studio:title-score"
-  | "studio:push-drafts"
-  | "studio:push-drafts-batch"
-  | "studio:copy-wechat"
-  | "studio:export-cards"
-  | "studio:reveal-export"
-  | "studio:get-variant"
-  | "studio:save-variant"
-  | "studio:remove-variant"
-  | "studio:quote-card-render"
-  | "studio:quote-card-save"
-  | "studio:code-card-render"
-  | "studio:code-card-save"
-  | "studio:newsletter-preview"
-  | "studio:newsletter-export"
-  | "studio:cover-render"
-  | "studio:cover-save"
-  | "studio:collage-render"
-  | "studio:collage-save"
-  | "studio:mockup-render"
-  | "studio:mockup-save"
-  | "studio:history-list"
-  | "studio:history-preview"
-  | "studio:history-snapshot"
-  | "studio:history-restore"
-  | "studio:thread-plan"
-  | "studio:outline"
-  | "studio:wechat-interactive"
-  | "studio:bulk-preview"
-  | "studio:bulk-export"
-  | "x:copy-compliant-tweet"
-  | "x:open-composer"
-  | "drafts:create"
-  | "templates:list"
-  | "templates:save"
-  | "templates:delete"
-  | "templates:resolve"
-  | "calendar:list-nodes"
-  | "calendar:create-draft"
-  | "calendar:schedule-node"
-  | "llm:test-connection"
-  | "schedule:list"
-  | "schedule:create"
-  | "schedule:reschedule"
-  | "schedule:complete"
-  | "schedule:queue-state"
-  | "schedule:queue-save"
-  | "schedule:queue-next-slot"
-  | "schedule:evergreen-list"
-  | "schedule:evergreen-save"
-  | "schedule:evergreen-remove"
-  | "schedule:evergreen-recycle"
-  | "schedule:feed-plan"
-  | "schedule:feed-cover"
-  | "schedule:feed-reorder"
-  | "schedule:content-mix-get"
-  | "schedule:content-mix-save"
-  | "schedule:content-mix-assign"
-  | "schedule:content-mix-suggest"
-  | "schedule:content-mix-fill"
-  | "schedule:bulk-import-preview"
-  | "schedule:bulk-import-apply"
-  | "review:daily"
-  | "review:save-passage"
-  | "review:grade"
-  | "media:import"
-  | "media:list"
-  | "media:search"
-  | "media:update-meta"
-  | "media:delete"
-  | "links:backlinks"
-  | "links:unlinked"
-  | "links:convert"
-  | "goals:summary"
-  | "goals:set-daily-target"
-  | "goals:set-deadline"
-  | "goals:remove-deadline"
-  | "analytics:overview"
-  | "analytics:record-performance"
-  | "analytics:apply-bucket"
-  | "companion:status"
-  | "companion:configure"
-  | "companion:pairing-offer"
-  | "companion:cancel-pairing"
-  | "companion:revoke-device"
-  | "agent:prompt"
-  | "agent:abort"
-  | "agent:reset"
-  | "automation:list-rules"
-  | "automation:save-rule"
-  | "automation:toggle-rule"
-  | "automation:delete-rule"
-  | "automation:preview"
-  | "automation:run-log";
+export const IPC_CHANNELS = [
+  "platforms:list",
+  "platforms:sync",
+  "platforms:sync-batch",
+  "platforms:qr-login",
+  "platforms:session-start",
+  "platforms:session-status",
+  "platforms:session-close",
+  "vault:list",
+  "vault:set",
+  "llm:get-config",
+  "llm:set-config",
+  "briefing:generate",
+  "billing:status",
+  "billing:activate",
+  "apikeys:list",
+  "apikeys:issue",
+  "apikeys:revoke",
+  "workspace:snapshot",
+  "subagents:start",
+  "subagents:cancel",
+  "mcp:import-draft",
+  "mcp:list-servers",
+  "mcp:import-json",
+  "mcp:save-server",
+  "mcp:remove-server",
+  "mcp:test-connection",
+  "mcp:list-tools",
+  "style:save",
+  "studio:edit",
+  "studio:apply-diff",
+  "studio:render-card",
+  "studio:wechat-theme",
+  "studio:guardrail",
+  "studio:style-check",
+  "studio:title-score",
+  "studio:push-drafts",
+  "studio:push-drafts-batch",
+  "studio:copy-wechat",
+  "studio:export-cards",
+  "studio:reveal-export",
+  "studio:get-variant",
+  "studio:save-variant",
+  "studio:remove-variant",
+  "studio:quote-card-render",
+  "studio:quote-card-save",
+  "studio:code-card-render",
+  "studio:code-card-save",
+  "studio:newsletter-preview",
+  "studio:newsletter-export",
+  "studio:cover-render",
+  "studio:cover-save",
+  "studio:collage-render",
+  "studio:collage-save",
+  "studio:mockup-render",
+  "studio:mockup-save",
+  "studio:history-list",
+  "studio:history-preview",
+  "studio:history-snapshot",
+  "studio:history-restore",
+  "studio:thread-plan",
+  "studio:outline",
+  "studio:wechat-interactive",
+  "studio:bulk-preview",
+  "studio:bulk-export",
+  "x:copy-compliant-tweet",
+  "x:open-composer",
+  "drafts:create",
+  "templates:list",
+  "templates:save",
+  "templates:delete",
+  "templates:resolve",
+  "calendar:list-nodes",
+  "calendar:create-draft",
+  "calendar:schedule-node",
+  "llm:test-connection",
+  "schedule:list",
+  "schedule:create",
+  "schedule:reschedule",
+  "schedule:complete",
+  "schedule:queue-state",
+  "schedule:queue-save",
+  "schedule:queue-next-slot",
+  "schedule:evergreen-list",
+  "schedule:evergreen-save",
+  "schedule:evergreen-remove",
+  "schedule:evergreen-recycle",
+  "schedule:feed-plan",
+  "schedule:feed-cover",
+  "schedule:feed-reorder",
+  "schedule:content-mix-get",
+  "schedule:content-mix-save",
+  "schedule:content-mix-assign",
+  "schedule:content-mix-suggest",
+  "schedule:content-mix-fill",
+  "schedule:bulk-import-preview",
+  "schedule:bulk-import-apply",
+  "review:daily",
+  "review:save-passage",
+  "review:grade",
+  "media:import",
+  "media:list",
+  "media:search",
+  "media:update-meta",
+  "media:delete",
+  "links:backlinks",
+  "links:unlinked",
+  "links:convert",
+  "goals:summary",
+  "goals:set-daily-target",
+  "goals:set-deadline",
+  "goals:remove-deadline",
+  "analytics:overview",
+  "analytics:record-performance",
+  "analytics:apply-bucket",
+  "companion:status",
+  "companion:configure",
+  "companion:pairing-offer",
+  "companion:cancel-pairing",
+  "companion:revoke-device",
+  "agent:prompt",
+  "agent:abort",
+  "agent:reset",
+  "automation:list-rules",
+  "automation:save-rule",
+  "automation:toggle-rule",
+  "automation:delete-rule",
+  "automation:preview",
+  "automation:run-log",
+] as const;
+
+export type IpcChannel = (typeof IPC_CHANNELS)[number];
 
 export type IpcErrorCode =
   | "UNKNOWN_CHANNEL"
@@ -271,137 +274,6 @@ export interface IpcError {
 }
 
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: IpcError };
-
-export const IPC_CHANNELS: readonly IpcChannel[] = [
-  "platforms:list",
-  "platforms:sync",
-  "platforms:sync-batch",
-  "platforms:qr-login",
-  "platforms:session-start",
-  "platforms:session-status",
-  "platforms:session-close",
-  "vault:list",
-  "vault:set",
-  "llm:get-config",
-  "llm:set-config",
-  "briefing:generate",
-  "billing:status",
-  "billing:activate",
-  "apikeys:list",
-  "apikeys:issue",
-  "apikeys:revoke",
-  "workspace:snapshot",
-  "subagents:start",
-  "subagents:cancel",
-  "mcp:import-draft",
-  "mcp:list-servers",
-  "mcp:import-json",
-  "mcp:save-server",
-  "mcp:remove-server",
-  "mcp:test-connection",
-  "mcp:list-tools",
-  "style:save",
-  "studio:edit",
-  "studio:apply-diff",
-  "studio:render-card",
-  "studio:wechat-theme",
-  "studio:guardrail",
-  "studio:style-check",
-  "studio:title-score",
-  "studio:push-drafts",
-  "studio:push-drafts-batch",
-  "studio:copy-wechat",
-  "studio:export-cards",
-  "studio:reveal-export",
-  "studio:get-variant",
-  "studio:save-variant",
-  "studio:remove-variant",
-  "studio:quote-card-render",
-  "studio:quote-card-save",
-  "studio:code-card-render",
-  "studio:code-card-save",
-  "studio:newsletter-preview",
-  "studio:newsletter-export",
-  "studio:cover-render",
-  "studio:cover-save",
-  "studio:collage-render",
-  "studio:collage-save",
-  "studio:mockup-render",
-  "studio:mockup-save",
-  "studio:history-list",
-  "studio:history-preview",
-  "studio:history-snapshot",
-  "studio:history-restore",
-  "studio:thread-plan",
-  "studio:outline",
-  "studio:wechat-interactive",
-  "studio:bulk-preview",
-  "studio:bulk-export",
-  "x:copy-compliant-tweet",
-  "x:open-composer",
-  "drafts:create",
-  "templates:list",
-  "templates:save",
-  "templates:delete",
-  "templates:resolve",
-  "calendar:list-nodes",
-  "calendar:create-draft",
-  "calendar:schedule-node",
-  "llm:test-connection",
-  "schedule:list",
-  "schedule:create",
-  "schedule:reschedule",
-  "schedule:complete",
-  "schedule:queue-state",
-  "schedule:queue-save",
-  "schedule:queue-next-slot",
-  "schedule:evergreen-list",
-  "schedule:evergreen-save",
-  "schedule:evergreen-remove",
-  "schedule:evergreen-recycle",
-  "schedule:feed-plan",
-  "schedule:feed-cover",
-  "schedule:feed-reorder",
-  "schedule:content-mix-get",
-  "schedule:content-mix-save",
-  "schedule:content-mix-assign",
-  "schedule:content-mix-suggest",
-  "schedule:content-mix-fill",
-  "schedule:bulk-import-preview",
-  "schedule:bulk-import-apply",
-  "review:daily",
-  "review:save-passage",
-  "review:grade",
-  "media:import",
-  "media:list",
-  "media:search",
-  "media:update-meta",
-  "media:delete",
-  "links:backlinks",
-  "links:unlinked",
-  "links:convert",
-  "goals:summary",
-  "goals:set-daily-target",
-  "goals:set-deadline",
-  "goals:remove-deadline",
-  "analytics:overview",
-  "analytics:record-performance",
-  "analytics:apply-bucket",
-  "companion:status",
-  "companion:configure",
-  "companion:pairing-offer",
-  "companion:cancel-pairing",
-  "companion:revoke-device",
-  "agent:prompt",
-  "agent:abort",
-  "agent:reset",
-  "automation:list-rules",
-  "automation:save-rule",
-  "automation:toggle-rule",
-  "automation:delete-rule",
-  "automation:preview",
-  "automation:run-log",
-];
 
 const CHANNEL_SET: ReadonlySet<string> = new Set(IPC_CHANNELS);
 

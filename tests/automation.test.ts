@@ -247,52 +247,50 @@ test("save funnel runs the rule, stores the PNG and leaves schedule untouched", 
       return PNG_DATA_URL;
     },
   });
-  try {
-    const saveRule = await harness.handlers["automation:save-rule"]({
-      rule: ruleInput({ actions: ["style-check", "quote-card"] }),
-    });
-    const savedRule = dataOf<{ rule: AutomationRule }>(saveRule).rule;
-    assert.equal(savedRule.enabled, true);
+  const saveRule = await harness.handlers["automation:save-rule"]({
+    rule: ruleInput({ actions: ["style-check", "quote-card"] }),
+  });
+  const savedRule = dataOf<{ rule: AutomationRule }>(saveRule).rule;
+  assert.equal(savedRule.enabled, true);
 
-    const before = (await harness.mediaLibrary.listAssets()).length;
-    const markdown = "# 保存测试\n\n> 先把事情做完，再谈完美。\n\n正文段落。";
-    const edit = await harness.handlers["studio:edit"]({
-      draftId: harness.draftId,
-      action: "save",
-      title: "保存测试",
-      markdown,
-    });
-    dataOf(edit);
+  const before = (await harness.mediaLibrary.listAssets()).length;
+  const markdown = "# 保存测试\n\n> 先把事情做完，再谈完美。\n\n正文段落。";
+  const edit = await harness.handlers["studio:edit"]({
+    draftId: harness.draftId,
+    action: "save",
+    title: "保存测试",
+    markdown,
+  });
+  dataOf(edit);
 
-    const log = dataOf<{ executions: Array<{ status: string; actions: Array<{ action: string; status: string }> }> }>(
-      await harness.handlers["automation:run-log"]({ limit: 10 }),
-    );
-    const newest = log.executions[0]!;
-    assert.equal(newest.status, "success");
-    const statuses = newest.actions.map((action) => `${action.action}:${action.status}`);
-    assert.deepEqual(statuses, ["style-check:ok", "quote-card:ok"]);
-    assert.equal(captures, 1);
-    assert.equal((await harness.mediaLibrary.listAssets()).length, before + 1);
+  const log = dataOf<{ executions: Array<{ status: string; actions: Array<{ action: string; status: string }> }> }>(
+    await harness.handlers["automation:run-log"]({ limit: 10 }),
+  );
+  const newest = log.executions[0]!;
+  assert.equal(newest.status, "success");
+  const statuses = newest.actions.map((action) => `${action.action}:${action.status}`);
+  assert.deepEqual(statuses, ["style-check:ok", "quote-card:ok"]);
+  assert.equal(captures, 1);
+  assert.equal((await harness.mediaLibrary.listAssets()).length, before + 1);
 
-    assert.equal(harness.pushes.length, 0);
-    assert.equal(await harness.storage.exists(SCHEDULE_STORAGE_KEY), false);
+  assert.equal(harness.pushes.length, 0);
+  assert.equal(await harness.storage.exists(SCHEDULE_STORAGE_KEY), false);
 
-    const again = await harness.handlers["studio:edit"]({
-      draftId: harness.draftId,
-      action: "save",
-      title: "保存测试",
-      markdown,
-    });
-    dataOf(again);
-    const afterLog = dataOf<{ executions: Array<{ status: string; deduped: boolean }> }>(
-      await harness.handlers["automation:run-log"]({ limit: 10 }),
-    );
-    assert.equal(afterLog.executions[0]?.status, "deduped");
-    assert.equal(afterLog.executions[0]?.deduped, true);
-    assert.equal(captures, 1);
-    assert.equal((await harness.mediaLibrary.listAssets()).length, before + 1);
-    assert.equal(harness.pushes.length, 0);
-  }
+  const again = await harness.handlers["studio:edit"]({
+    draftId: harness.draftId,
+    action: "save",
+    title: "保存测试",
+    markdown,
+  });
+  dataOf(again);
+  const afterLog = dataOf<{ executions: Array<{ status: string; deduped: boolean }> }>(
+    await harness.handlers["automation:run-log"]({ limit: 10 }),
+  );
+  assert.equal(afterLog.executions[0]?.status, "deduped");
+  assert.equal(afterLog.executions[0]?.deduped, true);
+  assert.equal(captures, 1);
+  assert.equal((await harness.mediaLibrary.listAssets()).length, before + 1);
+  assert.equal(harness.pushes.length, 0);
 });
 
 test("preview handler skips writes and records no execution", async () => {
@@ -305,19 +303,17 @@ test("preview handler skips writes and records no execution", async () => {
       return PNG_DATA_URL;
     },
   });
-  try {
-    await harness.handlers["automation:save-rule"]({
-      rule: ruleInput({ actions: ["style-check", "quote-card"] }),
-    });
-    const preview = dataOf<{ executions: Array<{ dryRun: boolean; actions: Array<{ status: string }> }> }>(
-      await harness.handlers["automation:preview"]({ draftId: harness.draftId }),
-    );
-    assert.equal(preview.executions[0]?.dryRun, true);
-    assert.equal(preview.executions[0]?.actions[1]?.status, "skipped");
-    assert.equal(captures, 0);
-    const log = dataOf<{ executions: unknown[] }>(
-      await harness.handlers["automation:run-log"]({ limit: 10 }),
-    );
-    assert.deepEqual(log.executions, []);
-  }
+  await harness.handlers["automation:save-rule"]({
+    rule: ruleInput({ actions: ["style-check", "quote-card"] }),
+  });
+  const preview = dataOf<{ executions: Array<{ dryRun: boolean; actions: Array<{ status: string }> }> }>(
+    await harness.handlers["automation:preview"]({ draftId: harness.draftId }),
+  );
+  assert.equal(preview.executions[0]?.dryRun, true);
+  assert.equal(preview.executions[0]?.actions[1]?.status, "skipped");
+  assert.equal(captures, 0);
+  const log = dataOf<{ executions: unknown[] }>(
+    await harness.handlers["automation:run-log"]({ limit: 10 }),
+  );
+  assert.deepEqual(log.executions, []);
 });
