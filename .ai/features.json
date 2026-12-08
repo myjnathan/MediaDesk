@@ -1271,7 +1271,7 @@
         "apps/desktop/src/renderer-react/stores/chart-card-store.ts + apps/desktop/src/renderer-react/components/workshop/ChartCardPanel.tsx mounted from WorkshopPane"
       ],
       "origin": "continuous-discovery",
-      "verified_by": "./scripts/verify.sh exit 0 (938 tests pass, build clean, Playwright 数据图表 flow: CSV parse → 3 bars + month labels → 3 pie slices + legend → 图表卡片 PNG save + dedupe, no push/schedule IPC) @ 2026-12-08",
+      "verified_by": "./scripts/verify.sh exit 0 (.verify-exp034-final.log; 8 gates; 939 tests = 923 baseline + 16 studio-chart-card; build clean; Playwright Electron E2E green incl. 数据图表 (CSV parse → 3 bars + month labels → 3 pie slices + legend → 图表卡片 PNG save + dedupe, no push/schedule IPC); palette token-only with no literal hex/rgb/tuple colours) @ 2026-12-08",
       "passes": true
     }
   ]

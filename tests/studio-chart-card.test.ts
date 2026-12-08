@@ -30,6 +30,7 @@ const TOKENS: TokenMap = {
 
 const HEX = /#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/u;
 const RGB = /\b(?:rgb|rgba|hsl|hsla)\(/iu;
+const RGB_TUPLE = /\[\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\]/u;
 
 const SAMPLE = "类别,数值\n一月,30\n二月,20\n三月,50";
 
@@ -168,7 +169,15 @@ test("series colours are derived from the token map, not literals in source", ()
     const source = readFileSync(new URL(relative, import.meta.url), "utf8");
     assert.ok(!HEX.test(source), `${relative} contains a literal hex colour`);
     assert.ok(!RGB.test(source), `${relative} contains a literal rgb/hsl colour`);
+    assert.ok(!RGB_TUPLE.test(source), `${relative} contains a literal numeric RGB tuple`);
   }
+});
+
+test("a token map without a resolvable accent colour refuses to invent one", () => {
+  assert.throws(
+    () => deriveSeriesPalette({ ...TOKENS, "--studio-accent": "not-a-colour" }, 3),
+    /--studio-accent/u,
+  );
 });
 
 test("long CJK category labels are truncated with a single ellipsis but keep the full text", () => {
@@ -235,6 +244,8 @@ test("studio:chart-card-render returns svg plus a captured PNG only when a captu
   assert.equal(rendered.bars.length, 3);
   assert.equal(rendered.labels.length, 3);
   assert.ok(rendered.svg.includes("<svg"));
+  assert.ok(rendered.html.startsWith("<!doctype html>"), "html field must hold the capture-ready document");
+  assert.ok(rendered.html.includes(rendered.svg), "html must embed the same SVG as the structured preview");
   assert.equal(rendered.pngDataUrl, PNG_DATA_URL);
 
   const withoutCapture = await makeStudioHarness();

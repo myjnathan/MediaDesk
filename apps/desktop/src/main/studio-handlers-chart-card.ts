@@ -8,7 +8,7 @@ import {
   type ChartRatio,
   type ChartType,
 } from "../../../../packages/core/src/studio/chart-card.ts";
-import { renderChartCardSvg, deriveSeriesPalette } from "../../../../packages/core/src/studio/chart-render.ts";
+import { renderChartCardHtml, renderChartCardSvg, deriveSeriesPalette } from "../../../../packages/core/src/studio/chart-render.ts";
 import type { StudioTheme } from "../../../../packages/core/src/studio/tokens.ts";
 import { captureChartCard } from "./card-capture.ts";
 import {
@@ -51,6 +51,10 @@ function isProvenanceValid(payload: Record<string, unknown>): boolean {
   return payload.draftId === undefined || typeof payload.draftId === "string";
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function view(card: ChartCard, html: string, svg: string, colors: string[], pngDataUrl?: string) {
   return {
     width: card.width,
@@ -89,11 +93,12 @@ export function createChartCardHandlers(
       const tokens = loadThemeTokens(context.rendererDir, card.theme);
       const colors = deriveSeriesPalette(tokens, Math.max(1, card.legend.length));
       const svg = renderChartCardSvg(card, { theme: card.theme, tokens });
-      if (!context.captureCardHtml) return ok(view(card, svg, svg, colors));
+      const html = renderChartCardHtml(card, { theme: card.theme, tokens });
+      if (!context.captureCardHtml) return ok(view(card, html, svg, colors));
       const pngDataUrl = await captureChartCard(card, { theme: card.theme, tokens }, context.captureCardHtml);
-      return ok(view(card, svg, svg, colors, pngDataUrl));
-    } catch {
-      return fail("RENDER_FAILED");
+      return ok(view(card, html, svg, colors, pngDataUrl));
+    } catch (error) {
+      return fail("RENDER_FAILED", errorMessage(error));
     }
   };
 
@@ -109,8 +114,8 @@ export function createChartCardHandlers(
       const tokens = loadThemeTokens(context.rendererDir, card.theme);
       const dataUrl = await captureChartCard(card, { theme: card.theme, tokens }, context.captureCardHtml);
       bytes = decodePngDataUrl(dataUrl);
-    } catch {
-      return fail("RENDER_FAILED");
+    } catch (error) {
+      return fail("RENDER_FAILED", errorMessage(error));
     }
     try {
       const before = await context.mediaLibrary.listAssets();

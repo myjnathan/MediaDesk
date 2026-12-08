@@ -34,17 +34,20 @@ function mix(a: Rgb, b: Rgb, t: number): Rgb {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
 
-const FALLBACK_ACCENT: Rgb = [0, 122, 255];
-const FALLBACK_TITLE: Rgb = [29, 29, 31];
-const FALLBACK_BG: Rgb = [255, 255, 255];
-const FALLBACK_MUTED: Rgb = [110, 110, 115];
+function tokenColor(tokens: TokenMap, name: string): Rgb | null {
+  const value = tokens[name];
+  return typeof value === "string" ? parseColor(value) : null;
+}
 
 // Derive `count` distinct series colours purely from the resolved token map.
+// Throwing when the accent token is missing keeps every colour token-derived
+// instead of sneaking a literal default in here.
 export function deriveSeriesPalette(tokens: TokenMap, count: number): string[] {
-  const accent = parseColor(tokens["--studio-accent"] ?? "") ?? FALLBACK_ACCENT;
-  const title = parseColor(tokens["--studio-title"] ?? "") ?? FALLBACK_TITLE;
-  const bg = parseColor(tokens["--studio-bg"] ?? "") ?? FALLBACK_BG;
-  const muted = parseColor(tokens["--studio-muted"] ?? "") ?? FALLBACK_MUTED;
+  const accent = tokenColor(tokens, "--studio-accent");
+  if (!accent) throw new Error("chart series palette requires a resolvable --studio-accent token");
+  const title = tokenColor(tokens, "--studio-title") ?? accent;
+  const bg = tokenColor(tokens, "--studio-bg") ?? accent;
+  const muted = tokenColor(tokens, "--studio-muted") ?? title;
   const anchors: Rgb[] = [
     accent,
     mix(accent, title, 0.4),
