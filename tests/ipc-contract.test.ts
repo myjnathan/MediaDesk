@@ -101,7 +101,7 @@ import {
 } from "../apps/desktop/src/main/vault-bootstrap.ts";
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 159 documented channels", () => {
+test("IPC contract covers exactly the 164 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -262,9 +262,14 @@ test("IPC contract covers exactly the 159 documented channels", () => {
     "automation:delete-rule",
     "automation:preview",
     "automation:run-log",
+    "library:rows",
+    "library:view-save",
+    "library:view-list",
+    "library:view-delete",
+    "library:queue-selection",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 159);
+  assert.equal(IPC_CHANNELS.length, 164);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -272,7 +277,7 @@ test("IPC contract covers exactly the 159 documented channels", () => {
   }
 });
 
-test("IPC error codes cover exactly the 78 documented codes", () => {
+test("IPC error codes cover exactly the 81 documented codes", () => {
   const expected = [
     "UNKNOWN_CHANNEL",
     "INVALID_PAYLOAD",
@@ -352,8 +357,11 @@ test("IPC error codes cover exactly the 78 documented codes", () => {
     "HASHTAG_INVALID_SET",
     "HASHTAG_TAG_LIMIT",
     "HASHTAG_NOT_FOUND",
+    "LIBRARY_INVALID_VIEW",
+    "LIBRARY_VIEW_NOT_FOUND",
+    "LIBRARY_QUEUE_UNAVAILABLE",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 78);
+  assert.equal(IPC_ERROR_CODES.length, 81);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });

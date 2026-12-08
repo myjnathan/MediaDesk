@@ -10,6 +10,7 @@ import { createContentMixHandlers } from "./handlers-content-mix.ts";
 import { createGoalsHandlers } from "./handlers-goals.ts";
 import { createIdeasHandlers } from "./handlers-ideas.ts";
 import { createIdeasRuntime } from "./ideas-wiring.ts";
+import { createLibraryHandlers } from "./handlers-library.ts";
 import { createLlmHandlers } from "./handlers-llm.ts";
 import { createMcpHandlers } from "./handlers-mcp.ts";
 import { createMediaHandlers } from "./handlers-media.ts";
@@ -85,6 +86,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     ...createCalendarHandlers(deps),
     ...createCompanionHandlers(deps),
     ...createContentMixHandlers(deps),
+    ...createLibraryHandlers(deps),
     ...createAgentHandlers(deps),
 
     "studio:edit": studioHandlers?.["studio:edit"] ?? unavailable,

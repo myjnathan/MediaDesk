@@ -15,6 +15,7 @@ import { runContentMixFlow } from "./smoke-content-mix-flow.mjs";
 import { runBulkImportFlow } from "./smoke-bulk-import-flow.mjs";
 import { runAnalyticsFlow } from "./smoke-analytics-flow.mjs";
 import { runFeedPlanFlow } from "./smoke-feed-plan-flow.mjs";
+import { runLibraryFlow } from "./smoke-library-flow.mjs";
 import { runWorkshopFlows } from "./smoke-workshop-flows.mjs";
 import { runCompanionFlow, stopCompanion } from "./smoke-companion-flow.mjs";
 import { runPwaFlow } from "./smoke-pwa-flow.mjs";
@@ -296,6 +297,7 @@ async function main() {
     await runBulkImportFlow({ page, app, problems });
     await runAnalyticsFlow({ page, app, problems });
     await runFeedPlanFlow({ page, app, problems });
+    await runLibraryFlow({ page, app, problems });
 
     // --- Accounts: platforms, live sessions, BYOK LLM config and local API keys
     await page.click("#tab-accounts");

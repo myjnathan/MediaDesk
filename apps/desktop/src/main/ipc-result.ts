@@ -82,6 +82,9 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   INVALID_ASSET: "The referenced image asset does not exist",
   ARTICLE_IMPORT_EMPTY: "The article HTML is empty",
   ARTICLE_IMPORT_TOO_LARGE: "The article HTML exceeds the size limit",
+  LIBRARY_INVALID_VIEW: "The saved view is not valid",
+  LIBRARY_VIEW_NOT_FOUND: "Saved view not found",
+  LIBRARY_QUEUE_UNAVAILABLE: "The schedule queue is not available",
 };
 
 export class MissingCookieError extends Error {

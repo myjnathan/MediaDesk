@@ -2,6 +2,7 @@ import { useWorkspaceStore } from "../../stores/workspace-store.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { useTemplatesStore } from "../../stores/templates-store.ts";
 import { useArticleImportStore } from "../../stores/article-import-store.ts";
+import { useDraftLibraryStore } from "../../stores/draft-library-store.ts";
 import { draftMeta, draftTitle, draftsOf } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
 
@@ -12,6 +13,8 @@ export function DraftPanel() {
   const createDraft = useWorkshopStore((state) => state.createDraft);
   const toggleArticleImport = () =>
     useArticleImportStore.getState().setOpen(!useArticleImportStore.getState().open);
+  const toggleLibrary = () =>
+    useDraftLibraryStore.getState().setOpen(!useDraftLibraryStore.getState().open);
   const drafts = draftsOf(snapshot);
 
   return (
@@ -19,6 +22,14 @@ export function DraftPanel() {
       <div className="section-head">
         <h3>草稿</h3>
         <div className="button-row">
+          <button
+            id="btn-draft-library"
+            type="button"
+            className="btn small"
+            onClick={toggleLibrary}
+          >
+            总表
+          </button>
           <button
             id="btn-article-import"
             type="button"

@@ -59,6 +59,9 @@ export const ERROR_TEXT: Partial<Record<IpcErrorCode, string>> = {
   BRAND_KIT_LIMIT: "最多只能保存五套品牌资料，请先删除一套。",
   BRAND_KIT_IMAGE_INVALID: "Logo 图片无法读取颜色，请更换素材库图片。",
   INVALID_ASSET: "配图素材不存在或已被删除。",
+  LIBRARY_INVALID_VIEW: "视图筛选或排序规则不合法，请检查后重试。",
+  LIBRARY_VIEW_NOT_FOUND: "该视图不存在或已被删除。",
+  LIBRARY_QUEUE_UNAVAILABLE: "排期队列当前不可用，请稍后重试。",
 };
 
 export interface LlmPreset {

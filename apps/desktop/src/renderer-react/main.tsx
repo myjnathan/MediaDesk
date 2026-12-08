@@ -14,6 +14,7 @@ import "./styles/muse.css";
 import "./styles/muse-studio.css";
 import "./styles/illustration.css";
 import "./styles/import.css";
+import "./styles/library.css";
 import "./styles/focus-mode.css";
 import "./styles/follow-card.css";
 import "./styles/brand-kit.css";

@@ -158,6 +158,11 @@ export const IPC_CHANNELS = [
   "automation:delete-rule",
   "automation:preview",
   "automation:run-log",
+  "library:rows",
+  "library:view-save",
+  "library:view-list",
+  "library:view-delete",
+  "library:queue-selection",
 ] as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number];
@@ -240,7 +245,10 @@ export type IpcErrorCode =
   | "UTM_INVALID_CONFIG"
   | "INVALID_ASSET"
   | "ARTICLE_IMPORT_EMPTY"
-  | "ARTICLE_IMPORT_TOO_LARGE";
+  | "ARTICLE_IMPORT_TOO_LARGE"
+  | "LIBRARY_INVALID_VIEW"
+  | "LIBRARY_VIEW_NOT_FOUND"
+  | "LIBRARY_QUEUE_UNAVAILABLE";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -321,6 +329,9 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "INVALID_ASSET",
   "ARTICLE_IMPORT_EMPTY",
   "ARTICLE_IMPORT_TOO_LARGE",
+  "LIBRARY_INVALID_VIEW",
+  "LIBRARY_VIEW_NOT_FOUND",
+  "LIBRARY_QUEUE_UNAVAILABLE",
 ];
 
 export interface IpcError {
