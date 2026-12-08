@@ -39,7 +39,7 @@ jobs:
             ./scripts/verify.sh 2>&1 | tee "$log" || status=$?
           fi
           if [ "$status" -ne 0 ]; then
-            python3 scripts/ci-failure-summary.py "$status" "$log" "Ubuntu verify failure" 10 12
+            python3 scripts/ci-failure-summary.py "$status" "$log" "Ubuntu verify failure" 10 12 || true
             exit "$status"
           fi
 
@@ -74,7 +74,7 @@ jobs:
           status=0
           ./scripts/verify.sh 2>&1 | tee "$log" || status=$?
           if [ "$status" -ne 0 ]; then
-            python3 scripts/ci-failure-summary.py "$status" "$log" "macOS verify failure" 10 12
+            python3 scripts/ci-failure-summary.py "$status" "$log" "macOS verify failure" 10 12 || true
             exit "$status"
           fi
 
@@ -115,6 +115,6 @@ jobs:
           status=0
           npm test 2>&1 | tee "$log" || status=$?
           if [ "$status" -ne 0 ]; then
-            "$PY" scripts/ci-failure-summary.py "$status" "$log" "Windows test failure" 12 12
+            "$PY" scripts/ci-failure-summary.py "$status" "$log" "Windows test failure" 12 12 || true
             exit "$status"
           fi

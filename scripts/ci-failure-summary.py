@@ -72,7 +72,14 @@ def main(argv: list[str]) -> int:
         return 2
     status = int(argv[0]) if argv[0].lstrip("-").isdigit() else 1
     lines = read_log(Path(argv[1]))
-    title = argv[2].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    title = (
+        argv[2]
+        .replace("%", "%25")
+        .replace("\r", "%0D")
+        .replace("\n", "%0A")
+        .replace(":", "%3A")
+        .replace(",", "%2C")
+    )
     max_failing = int(argv[3]) if len(argv) > 3 else 10
     tail = int(argv[4]) if len(argv) > 4 else 12
     message = escape(build_message(lines, status, max_failing, tail))
