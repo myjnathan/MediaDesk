@@ -14,6 +14,7 @@ import { runLinksFlow } from "./smoke-links-flow.mjs";
 import { runMediaLibraryFlow } from "./smoke-media-library-flow.mjs";
 import { runNewsletterFlow } from "./smoke-newsletter-flow.mjs";
 import { runQuoteCardFlow } from "./smoke-quote-card-flow.mjs";
+import { runFollowCardFlow } from "./smoke-follow-card-flow.mjs";
 import { runReviewFlow } from "./smoke-review-flow.mjs";
 import { runGoalsFlow } from "./smoke-goals-flow.mjs";
 import { runHistoryFlow } from "./smoke-history-flow.mjs";
@@ -46,6 +47,7 @@ export async function runWorkshopFlows({ page, app, problems, exportDir, stub })
     ["media", () => runMediaLibraryFlow({ page, app, problems })],
     ["articleImport", () => runArticleImportFlow({ page, app, problems })],
     ["quote", () => runQuoteCardFlow({ page, app, problems })],
+    ["followCard", () => runFollowCardFlow({ page, app, problems })],
     ["code", () => runCodeCardFlow({ page, app, problems })],
     ["chart", () => runChartCardFlow({ page, app, problems })],
     ["thread", () => runThreadComposerFlow({ page, app, problems })],

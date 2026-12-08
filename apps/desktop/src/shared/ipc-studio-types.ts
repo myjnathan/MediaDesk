@@ -52,6 +52,7 @@ export * from "./ipc-studio-interactive-types.ts";
 export * from "./ipc-studio-bulk-types.ts";
 export * from "./ipc-studio-wechat-types.ts";
 export * from "./ipc-studio-utm-types.ts";
+export * from "./ipc-studio-follow-card-types.ts";
 
 export type StudioAction = "save" | "rewrite" | "undo" | "redo";
 

@@ -44,6 +44,8 @@ export const IPC_CHANNELS = [
   "studio:remove-variant",
   "studio:quote-card-render",
   "studio:quote-card-save",
+  "studio:follow-card-render",
+  "studio:follow-card-save",
   "studio:code-card-render",
   "studio:code-card-save",
   "studio:chart-card-render",

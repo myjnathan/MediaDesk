@@ -4,6 +4,7 @@ import { useMediaStore } from "../../stores/media-store.ts";
 import { useReviewStore } from "../../stores/review-store.ts";
 import { useLinksStore } from "../../stores/links-store.ts";
 import { useQuoteCardStore } from "../../stores/quote-card-store.ts";
+import { useFollowCardStore } from "../../stores/follow-card-store.ts";
 import { useCodeCardStore } from "../../stores/code-card-store.ts";
 import { useChartCardStore } from "../../stores/chart-card-store.ts";
 import { useCoverStore } from "../../stores/cover-store.ts";
@@ -83,6 +84,10 @@ export function EditorToolbar({
     const node = editorRef.current;
     const text = node ? editorContent.slice(node.selectionStart, node.selectionEnd) : "";
     useQuoteCardStore.getState().openFromSelection(text);
+  };
+
+  const openFollowCard = (): void => {
+    useFollowCardStore.getState().openPanel();
   };
 
   const openCodeCard = (): void => {
@@ -185,6 +190,14 @@ export function EditorToolbar({
         onClick={openQuoteCard}
       >
         生成金句卡片
+      </button>
+      <button
+        id="btn-follow-card"
+        type="button"
+        className="btn small"
+        onClick={openFollowCard}
+      >
+        关注卡片
       </button>
       <button
         id="btn-code-card"

@@ -1,0 +1,109 @@
+.follow-card-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.follow-card-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.follow-card-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.follow-card-preview {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3%;
+  padding: 4% 4% 6%;
+  background: var(--studio-bg);
+  color: var(--studio-fg);
+  border: 1px solid var(--studio-rule);
+  border-radius: 8px;
+}
+
+.follow-card-preview--wechat,
+.follow-card-preview--xhs,
+.follow-card-preview--story {
+  width: 100%;
+  max-width: 320px;
+}
+
+.follow-card-preview--wechat {
+  aspect-ratio: 1 / 1;
+}
+
+.follow-card-preview--xhs {
+  aspect-ratio: 3 / 4;
+}
+
+.follow-card-preview--story {
+  aspect-ratio: 9 / 16;
+}
+
+.follow-card-preview--compact {
+  width: 100%;
+  max-width: 240px;
+  aspect-ratio: 1 / 1;
+}
+
+.follow-card-preview-handle {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--studio-fg);
+}
+
+.follow-card-preview-qr {
+  width: 72%;
+}
+
+.follow-qr-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.follow-qr-light {
+  fill: var(--follow-qr-light);
+}
+
+.follow-qr-module {
+  fill: var(--follow-qr-dark);
+}
+
+.follow-card-preview-caption {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--studio-fg);
+}
+
+.follow-card-preview-tagline {
+  margin: 0;
+  font-size: 11px;
+  text-align: center;
+  color: var(--studio-muted);
+}
+
+/* Dark modules must stay dark: ink flips fg/bg, so swap the QR pair with it. */
+.follow-card-preview.studio-theme-apple,
+.follow-card-preview.studio-theme-paper {
+  --follow-qr-dark: var(--studio-fg);
+  --follow-qr-light: var(--studio-bg);
+}
+
+.follow-card-preview.studio-theme-ink {
+  --follow-qr-dark: var(--studio-bg);
+  --follow-qr-light: var(--studio-fg);
+}

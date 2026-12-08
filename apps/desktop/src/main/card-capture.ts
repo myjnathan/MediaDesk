@@ -15,6 +15,8 @@ import {
   renderMockupHtml,
   type Mockup,
 } from "../../../../packages/core/src/studio/mockup.ts";
+import type { FollowCardPlan } from "../../../../packages/core/src/studio/follow-card.ts";
+import { renderFollowCardHtml } from "../../../../packages/core/src/studio/follow-card-render.ts";
 import type { ChartCard } from "../../../../packages/core/src/studio/chart-card.ts";
 import { renderChartCardHtml } from "../../../../packages/core/src/studio/chart-render.ts";
 import type { StudioTheme, TokenMap } from "../../../../packages/core/src/studio/tokens.ts";
@@ -138,6 +140,17 @@ export async function captureChartCard(
   capture: CardCaptureFn,
 ): Promise<string> {
   const html = renderChartCardHtml(card, options);
+  return capture(html, { index: 0, width: card.width, height: card.height });
+}
+
+// A follow card is one arbitrary-size page pinned to its preset, so it reuses
+// the same native-pixel offscreen capture as the other share cards.
+export async function captureFollowCard(
+  card: FollowCardPlan,
+  options: { theme: StudioTheme; tokens: TokenMap },
+  capture: CardCaptureFn,
+): Promise<string> {
+  const html = renderFollowCardHtml(card, options);
   return capture(html, { index: 0, width: card.width, height: card.height });
 }
 

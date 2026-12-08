@@ -11,6 +11,7 @@ import { EditorToolbar } from "./EditorToolbar.tsx";
 import { StyleCheckPanel } from "./StyleCheckPanel.tsx";
 import { BacklinksPanel } from "./BacklinksPanel.tsx";
 import { QuoteCardPanel } from "./QuoteCardPanel.tsx";
+import { FollowCardPanel } from "./FollowCardPanel.tsx";
 import { CodeCardPanel } from "./CodeCardPanel.tsx";
 import { ChartCardPanel } from "./ChartCardPanel.tsx";
 import { ThreadComposerPanel } from "./ThreadComposerPanel.tsx";
@@ -223,6 +224,7 @@ export function EditorPanel() {
       <TemplatePanel />
       <VersionHistoryPanel />
       <QuoteCardPanel />
+      <FollowCardPanel />
       <CodeCardPanel />
       <ChartCardPanel />
       <ThreadComposerPanel />

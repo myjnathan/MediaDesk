@@ -1374,7 +1374,8 @@
         "Core: packages/core/src/studio/follow-card.ts (layout + scan-safety planner) plus a shared pure QR encoder extracted from packages/server/src/qr.ts and re-exported for companion pairing"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (.verify-exp038-final.log; 8 gates; 969 tests; build clean; Playwright Electron E2E green incl. 关注卡片: 1080×1080 preview whose SVG module count matches studio:follow-card-render, preset switch to 1080×1440, double-save dedupes to one follow-wechat-1080x1080.png, 插入草稿 writes ![caption](asset://...) at the caret, zero http(s) requests and zero push IPC; render half split into follow-card-render.ts so every file stays ≤400 LOC) @ 2026-12-08"
     }
   ]
 }

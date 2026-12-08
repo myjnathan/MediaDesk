@@ -8,6 +8,7 @@ import { createCoverHandlers } from "./studio-handlers-cover.ts";
 import { createEditHandlers } from "./studio-handlers-edit.ts";
 import { createHistoryHandlers } from "./studio-handlers-history.ts";
 import { createExportHandlers } from "./studio-handlers-export.ts";
+import { createFollowCardHandlers } from "./studio-handlers-follow-card.ts";
 import { createInteractiveHandlers } from "./studio-handlers-interactive.ts";
 import { createMockupHandlers } from "./studio-handlers-mockup.ts";
 import { createNewsletterHandlers } from "./studio-handlers-newsletter.ts";
@@ -73,6 +74,7 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     ...createExportHandlers(context),
     ...createVariantHandlers(context),
     ...createQuoteCardHandlers(context),
+    ...createFollowCardHandlers(context),
     ...createCodeCardHandlers(context),
     ...createChartCardHandlers(context),
     ...createCoverHandlers(context),
