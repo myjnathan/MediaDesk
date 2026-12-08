@@ -1248,6 +1248,30 @@
       "origin": "continuous-discovery",
       "verified_by": "tests/illustration.test.ts (7 node:test cases: CJK keyword ranking with a named 咖啡 reason + byte-identical determinism, applyIllustrations section-boundary splices with original lines byte-identical, allowRepeat=false dedupe, INVALID_ASSET without mutation, per-target aspect fit, limit clamping, media:suggest-illustrations handler enrichment + payload validation) + Playwright Electron E2E scripts/smoke-illustration-flow.mjs wired through scripts/smoke-workshop-flows.mjs (智能配图 generates per-section suggestion cards with a real thumbnail + keyword reason, 插入 writes asset:// markdown at the section boundary while draft count/title stay unchanged, 换一张 rotates the pick, no push/schedule IPC); ./scripts/verify.sh exit 0 (.verify-exp032.log; 923 tests = 916 baseline + 7 illustration; build clean; React Electron E2E green; 0 files > 400/500 LOC) @ 2026-12-08",
       "passes": true
+    },
+    {
+      "id": "EXP-034",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add data-driven chart cards with CSV/table import and SVG rendering",
+      "description": "Creators posting 数据分享/复盘/榜单 content keep their numbers in a spreadsheet, but MediaDesk can only render text, code, quote, collage and mockup cards, so they screenshot Excel to make a shareable 数据图. Borrow Canva Charts (\"Add your data or information\"; \"Switch between chart types ... without losing your data\"; \"link your chart to a CSV, TSV, or XSLX file\"): add a fully local 数据图表卡片 composer that accepts pasted CSV or a Markdown table, maps 类别/数值 (plus an optional 系列 dimension), and deterministically renders a 柱状 / 横向条形 / 折线 / 饼图 / 环形 card with title, subtitle, source line, number formatting (千分位/百分比/单位), a legend and CJK-aware label truncation, on XHS 3:4 (1080×1440), square (1080×1080) or 16:9 (1080×608) canvases whose every series color is derived only from the active StudioTheme TokenMap. It lives in a new packages/core/src/studio/chart-card.ts domain behind studio:chart-card-render/studio:chart-card-save IPC, rendered through the existing offscreen card-capture pipeline and saved into the EXP-006 素材库 (folder 图表卡片, content-hash dedupe), previewed in a Workshop 数据图表 panel; it only writes local PNGs and never uploads, pushes, schedules or publishes, and makes no LLM or network calls, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit (chart model): given CSV \"类别,数值\\n一月,30\\n二月,20\\n三月,50\" and chartType 'bar', buildChartCard parses 3 series with values [30,20,50], picks a nice value axis whose top tick >= 50, and gives each bar a height proportional to its value; for chartType 'pie'/'donut' each slice angle equals value/total×360° and all slice angles sum to 360° (within 0.01°).",
+        "Unit (edge cases): negative values render below the zero baseline without distorting the positive max; a single data row renders one slice/bar; a pie/donut over all-zero values returns a structured CHART_EMPTY_DATA result instead of throwing or emitting NaN paths; an unparseable table returns CHARTS_INVALID_DATA with a message and no partial card.",
+        "Unit (tokens, CJK & determinism): every series fill/stroke in the rendered SVG resolves to a value derived from the active StudioTheme TokenMap (the domain introduces no literal hex/rgb), long CJK category labels are ellipsized to the axis width and the legend wraps without overflowing the canvas, and two builds of identical input are byte-identical (no timestamps or randomness) while switching chartType preserves the parsed series/values exactly.",
+        "Playwright E2E: in Workshop open the 数据图表 panel, paste the CSV, choose 柱状 + XHS 3:4, render, and assert the #chart-output SVG shows 3 bars with the month labels; switch to 饼图 and assert 3 slices plus a legend; click 保存到素材库 and assert a PNG asset lands in 素材库 folder 图表卡片, with a second save deduped to the same asset id."
+      ],
+      "category": "visual-automation",
+      "competitor_source": "Canva (Charts / data-driven graphs)",
+      "source_url": "https://www.canva.com/graphs/",
+      "ui_touchpoints": [
+        "packages/core/src/studio/chart-card.ts (new: CSV/Markdown-table parser, chart model + nice axis scale, deterministic SVG renderer, ratio presets) re-exported from packages/core/src/studio/index.ts",
+        "apps/desktop/src/main/card-capture.ts (captureChartCard offscreen capture) + new apps/desktop/src/main/studio-handlers-chart-card.ts",
+        "apps/desktop/src/shared/ipc-channels.ts (studio:chart-card-render, studio:chart-card-save) + apps/desktop/src/shared/ipc-studio-types.ts",
+        "apps/desktop/src/renderer-react/stores/chart-card-store.ts + apps/desktop/src/renderer-react/components/workshop/ChartCardPanel.tsx mounted from WorkshopPane"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
