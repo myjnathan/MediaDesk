@@ -9,6 +9,7 @@ import { useCodeCardStore } from "../../stores/code-card-store.ts";
 import { useChartCardStore } from "../../stores/chart-card-store.ts";
 import { useBrandKitStore } from "../../stores/brand-kit-store.ts";
 import { useHashtagStore } from "../../stores/hashtag-store.ts";
+import { useProofreadStore } from "../../stores/proofread-store.ts";
 import { useCoverStore } from "../../stores/cover-store.ts";
 import { useCollageStore } from "../../stores/collage-store.ts";
 import { useMockupStore } from "../../stores/mockup-store.ts";
@@ -54,6 +55,7 @@ export function EditorToolbar({
   const toggleFocusMode = useFocusModeStore((state) => state.toggle);
   const setFocusMode = useFocusModeStore((state) => state.setMode);
   const hashtagOpen = useHashtagStore((state) => state.open);
+  const proofreadOpen = useProofreadStore((state) => state.open);
   const selected = selectedDraftId !== null;
 
   const saveSelectedPassage = (): void => {
@@ -164,14 +166,7 @@ export function EditorToolbar({
           <option value="sentence">单句</option>
         </select>
       ) : null}
-      <button
-        id="btn-open-media-library"
-        type="button"
-        className="btn small"
-        onClick={openMediaLibrary}
-      >
-        插入素材
-      </button>
+      <button id="btn-open-media-library" type="button" className="btn small" onClick={openMediaLibrary}>插入素材</button>
       <button
         id="btn-style-check"
         type="button"
@@ -181,6 +176,7 @@ export function EditorToolbar({
       >
         文风检查
       </button>
+      <button id="btn-proofread" type="button" className="btn small" aria-pressed={proofreadOpen} disabled={!selected} onClick={() => useProofreadStore.getState().toggle()}>校对</button>
       <button
         id="btn-typography"
         type="button"

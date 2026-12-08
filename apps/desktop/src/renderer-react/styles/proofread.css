@@ -1,0 +1,94 @@
+.proofread-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.proofread-count {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.proofread-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proofread-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+
+.proofread-finding {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.proofread-finding:hover,
+.proofread-finding:focus-visible {
+  outline: none;
+  color: var(--brand-blue);
+}
+
+.proofread-pair {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.proofread-before {
+  color: var(--status-danger);
+}
+
+.proofread-arrow {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.proofread-after {
+  color: var(--status-green);
+}
+
+.proofread-message {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.proofread-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}

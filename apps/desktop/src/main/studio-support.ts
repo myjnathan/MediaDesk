@@ -41,6 +41,7 @@ import type { VersionHistoryStore } from "../../../../packages/core/src/history/
 import type { UtmPresetStore } from "../../../../packages/core/src/studio/utm-store.ts";
 import type { BrandKitStore } from "../../../../packages/core/src/studio/brand-kit-store.ts";
 import type { HashtagStore } from "../../../../packages/core/src/studio/hashtag-store.ts";
+import type { ProofreadIgnoreStore } from "../../../../packages/core/src/studio/proofread-store.ts";
 import type { RgbaImage } from "../../../../packages/core/src/studio/brand-kit-png.ts";
 import type { AutomationEngine } from "../../../../packages/core/src/automation/engine.ts";
 import type { IpcErrorCode, IpcResult } from "../shared/ipc-contract.ts";
@@ -349,6 +350,7 @@ export interface StudioInputContext {
   utmStore?: UtmPresetStore;
   brandKitStore?: BrandKitStore;
   hashtagStore?: HashtagStore;
+  proofreadStore?: ProofreadIgnoreStore;
   sampleImageRgba?: (bytes: Uint8Array) => Promise<RgbaImage>;
 }
 

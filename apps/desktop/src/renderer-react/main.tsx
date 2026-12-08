@@ -18,6 +18,7 @@ import "./styles/focus-mode.css";
 import "./styles/follow-card.css";
 import "./styles/brand-kit.css";
 import "./styles/hashtag.css";
+import "./styles/proofread.css";
 import { App } from "./App.tsx";
 
 function platformId(): "darwin" | "win32" | "linux" {

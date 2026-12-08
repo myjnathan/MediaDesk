@@ -56,6 +56,7 @@ export * from "./ipc-studio-utm-types.ts";
 export * from "./ipc-studio-follow-card-types.ts";
 export * from "./ipc-brand-kit-types.ts";
 export * from "./ipc-studio-hashtag-types.ts";
+export * from "./ipc-studio-proofread-types.ts";
 
 export type StudioAction = "save" | "rewrite" | "undo" | "redo";
 

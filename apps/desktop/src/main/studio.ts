@@ -1,6 +1,7 @@
 import { VersionHistoryStore } from "../../../../packages/core/src/history/index.ts";
 import { BrandKitStore } from "../../../../packages/core/src/studio/brand-kit-store.ts";
 import { HashtagStore } from "../../../../packages/core/src/studio/hashtag-store.ts";
+import { ProofreadIgnoreStore } from "../../../../packages/core/src/studio/proofread-store.ts";
 import { UtmPresetStore } from "../../../../packages/core/src/studio/utm-store.ts";
 import { createBrandKitHandlers } from "./studio-handlers-brand-kit.ts";
 import { createBulkHandlers } from "./studio-handlers-bulk.ts";
@@ -17,6 +18,7 @@ import { createInteractiveHandlers } from "./studio-handlers-interactive.ts";
 import { createMockupHandlers } from "./studio-handlers-mockup.ts";
 import { createNewsletterHandlers } from "./studio-handlers-newsletter.ts";
 import { createOutlineHandlers } from "./studio-handlers-outline.ts";
+import { createProofreadHandlers } from "./studio-handlers-proofread.ts";
 import { createPushHandlers } from "./studio-handlers-push.ts";
 import { createQuoteCardHandlers } from "./studio-handlers-quote-card.ts";
 import { createTitleScoreHandlers } from "./studio-handlers-title.ts";
@@ -73,6 +75,7 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     context.utmStore = new UtmPresetStore({ storage: deps.storage, now: deps.now });
     context.brandKitStore = new BrandKitStore({ storage: deps.storage, now: deps.now });
     context.hashtagStore = new HashtagStore({ storage: deps.storage, now: deps.now });
+    context.proofreadStore = new ProofreadIgnoreStore({ storage: deps.storage });
   }
 
   return {
@@ -98,5 +101,6 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     ...createUtmHandlers(context),
     ...createBrandKitHandlers(context),
     ...createHashtagHandlers(context),
+    ...createProofreadHandlers(context),
   };
 }

@@ -1477,7 +1477,8 @@
         "packages/core/src/studio/proofread.ts + proofread-rules.ts (rule engine, protected-span masking, hunk application) behind studio:proofread-* IPC in apps/desktop/src/shared/ipc-contract.ts and a main-process handler"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (.verify-exp044-final.log; 8 gates; 997 tests pass = 991 baseline + 6 studio-proofread; build clean; Playwright Electron E2E green incl. 本地校对: seeded 在次/登陆公众号/帐号 draft lists 3 findings with byte-exact spans and the 校对 count badge 3, clicking a finding selects exactly 在, 应用 rewrites only that hunk and rescans to 2, 忽略 hides 登陆 per draft leaving 1, no push/schedule IPC; IPC contract now 159 channels / 78 codes; 0 files > 400/500 LOC) @ 2026-12-08"
     }
   ]
 }

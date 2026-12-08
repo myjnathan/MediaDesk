@@ -143,6 +143,9 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "studio:hashtag-delete": studioHandlers?.["studio:hashtag-delete"] ?? unavailable,
     "studio:hashtag-audit": studioHandlers?.["studio:hashtag-audit"] ?? unavailable,
     "studio:hashtag-insert": studioHandlers?.["studio:hashtag-insert"] ?? unavailable,
+    "studio:proofread-scan": studioHandlers?.["studio:proofread-scan"] ?? unavailable,
+    "studio:proofread-apply": studioHandlers?.["studio:proofread-apply"] ?? unavailable,
+    "studio:proofread-ignore": studioHandlers?.["studio:proofread-ignore"] ?? unavailable,
 
     "links:backlinks": linkHandlers?.["links:backlinks"] ?? unavailable,
     "links:unlinked": linkHandlers?.["links:unlinked"] ?? unavailable,

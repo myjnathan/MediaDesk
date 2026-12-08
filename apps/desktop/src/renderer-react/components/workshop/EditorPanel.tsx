@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { StyleFinding, TypographyHunk } from "../../../shared/ipc-contract.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
+import { useProofreadStore } from "../../stores/proofread-store.ts";
 import { useLinksStore } from "../../stores/links-store.ts";
 import { useTitleScoreStore } from "../../stores/title-score-store.ts";
 import { useTypographyStore } from "../../stores/typography-store.ts";
@@ -10,6 +11,7 @@ import { editorContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { EditorToolbar } from "./EditorToolbar.tsx";
 import { StyleCheckPanel } from "./StyleCheckPanel.tsx";
+import { ProofreadPanel } from "./ProofreadPanel.tsx";
 import { TypographyPanel } from "./TypographyPanel.tsx";
 import { BacklinksPanel } from "./BacklinksPanel.tsx";
 import { QuoteCardPanel } from "./QuoteCardPanel.tsx";
@@ -36,6 +38,7 @@ export function EditorPanel() {
   const styleCheckOpen = useWorkshopStore((state) => state.styleCheckOpen);
   const styleFindings = useWorkshopStore((state) => state.styleFindings);
   const styleStats = useWorkshopStore((state) => state.styleStats);
+  const proofreadOpen = useProofreadStore((state) => state.open);
   const updateEditor = useWorkshopStore((state) => state.updateEditor);
   const titleScoreOpen = useTitleScoreStore((state) => state.open);
   const typographyOpen = useTypographyStore((state) => state.open);
@@ -89,6 +92,11 @@ export function EditorPanel() {
     void useOutlineStore.getState().refresh(editorContent);
   }, [outlineOpen, editorContent, selectedDraftId]);
 
+  // Rescan proofreading when the draft changes while the panel is open.
+  useEffect(() => {
+    if (useProofreadStore.getState().open) void useProofreadStore.getState().scan();
+  }, [selectedDraftId]);
+
   // Seed the caret whenever Focus Mode turns on or the draft changes.
   useEffect(() => {
     syncFocusCaret();
@@ -130,6 +138,13 @@ export function EditorPanel() {
   }, [focusActive, focusSplit]);
 
   const selectStyleFinding = (finding: StyleFinding): void => {
+    const node = editorRef.current;
+    if (!node) return;
+    node.focus();
+    node.setSelectionRange(finding.start, finding.end);
+  };
+
+  const selectProofreadFinding = (finding: { start: number; end: number }): void => {
     const node = editorRef.current;
     if (!node) return;
     node.focus();
@@ -228,6 +243,12 @@ export function EditorPanel() {
             onSelect={selectStyleFinding}
           />
           <StatusLine id="style-check-status" />
+        </>
+      ) : null}
+      {proofreadOpen ? (
+        <>
+          <ProofreadPanel onSelect={selectProofreadFinding} />
+          <StatusLine id="proofread-status" />
         </>
       ) : null}
       {typographyOpen ? (
