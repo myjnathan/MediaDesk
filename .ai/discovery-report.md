@@ -435,3 +435,12 @@ Muse Motion Studio: 9/9 graph nodes, 36/36 edges, nine-state deck drives every m
 - Duration: 2000s
 - Tests: 0
 - Summary: Creators publishing to 小红书, X and 公众号 retype the same hashtag blocks, drift into duplicate or over-long tags, and have no reusable per-pillar library. Later's Saved Captions workflow recommends saving 10–15 hashtags per content pillar, pulling the most relevant handful into each post, and keeping separate libraries per account. Add a fully local 话题标签库 with named sets per platform/pillar (normalized #tags, CJK/Latin-aware dedupe, configurable count and length caps), least-recently-used rotation that suggests N tags not recently used, and a draft tag audit that counts tags and flags duplicates, width variants, over-long tags and platform-range mismatches with one-click insert/remove into the draft body. It lives in packages/core/src/studio/hashtag-sets.ts + hashtag-store.ts behind studio:hashtag-* IPC and a Workshop 话题标签 panel, only reads/writes local library JSON and draft markdown, and makes no network, push, schedule or publish call, so Draft-First is preserved.
+
+## EXP-044 — Add local Chinese typo and confusable-word proofreading with click-to-fix
+- Date: 2026-12-08T08:45:39+00:00
+- Category: cn-creator
+- Competitor: 壹伴助手 (Yiban) — 一键检测 (https://yiban.io/detection)
+- Commit: `317b129`
+- Duration: 1108s
+- Tests: 0
+- Summary: 公众号 creators routinely 群发 articles with 错别字 or 易混词 (在/再, 做/作, 帐/账, 登陆/登录, 竟然/竞然), because MediaDesk currently only offers 文风检查 (clichés/filler) and a compliance guardrail — neither catches proofreading errors. Borrow 壹伴's one-click 检测 entry point: add a deterministic, fully local 校对 engine (packages/core/src/studio/proofread.ts plus a curated rule table) that scans draft markdown with context-guarded confusion rules, reuses buildProtectedMask to skip fenced/inline code, URLs, asset:// images, wiki-links and HTML, and returns findings with exact source offsets, a suggestion and a rule id. It surfaces as a 校对 panel beside 文风检查 in the Workshop editor: click a finding to select its exact span, 应用 rewrites only that hunk (rejecting stale/overlapping offsets like the typography normalizer), 忽略 persists a per-draft whitelist, and a scan count badge re-runs on demand — no LLM, network, schedule, push or publish calls, so Draft-First is preserved.
