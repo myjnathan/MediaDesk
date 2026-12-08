@@ -1324,6 +1324,31 @@
       "origin": "continuous-discovery",
       "verified_by": "./scripts/verify.sh exit 0 (8 gates; 950 tests = 944 baseline + 6 article-import; build clean; Playwright Electron E2E green incl. 导入文章: paste + .html file, converted markdown/counts/warnings with zero http(s) page requests, data: image import with content-hash dedupe, 远程图片·不下载, 新建草稿 equals the preview via drafts:create; 0 files > 400/500 LOC) @ 2026-12-08",
       "passes": true
+    },
+    {
+      "id": "EXP-037",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add Focus Mode that dims all but the active sentence or paragraph",
+      "description": "Long WeChat/XHS drafts are edited inside a busy Workshop crowded with AI and export panels, so writers lose their place; iA Writer's Focus Mode \"highlights the sentence or paragraph you're working on and fades everything else.\" Add a fully local 专注模式 to the Workshop editor: a scroll-synced mirror layer renders the same markdown with only the sentence (or whole paragraph) under the caret at full contrast and token-derived dim styling everywhere else, recomputed on every caret/selection move, and suspended during CJK IME composition so Chinese input stays legible. It lives in a pure renderer domain (focus-mode.ts) plus EditorPanel/EditorToolbar and a small focus store; it only changes the editing view, with no LLM, network, schedule, push, or publish call.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: splitFocusSegments(markdown, caret, 'sentence') returns three contiguous ranges whose concatenation is byte-identical to the input, with the active range being the sentence enclosing the caret, terminated by 。！？!? or a blank line, and a caret exactly on a terminator belonging to the following sentence; empty text yields active=null.",
+        "Unit: 'paragraph' mode returns the whole paragraph/heading/list block containing the caret, never splitting inside a fenced code block, and 'off' returns a single undimmed segment; the active and dim class rules resolve only to design-token CSS variables with no literal hex/rgb.",
+        "Playwright E2E: seed a multi-paragraph draft in Workshop, enable 专注模式 (button + ⌘⇧F), and assert the mirror renders exactly one data-focus-active segment containing the caret's paragraph while every other segment carries the dim class, the textarea stays editable (typing flips status to 未保存), and 0 console errors occur.",
+        "Playwright E2E: click into a different paragraph and assert the active marker moves there; dispatch compositionstart then compositionend around CJK text and assert textarea text is fully opaque during composition and dimming resumes after; toggle off and assert no active/dim classes remain."
+      ],
+      "category": "editorial-pkm",
+      "competitor_source": "iA Writer (Focus Mode)",
+      "source_url": "https://ia.net/writer",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/EditorPanel.tsx (mirror layer plus caret/selection/scroll/composition wiring)",
+        "apps/desktop/src/renderer-react/components/workshop/EditorToolbar.tsx (专注模式 toggle with aria-pressed and ⌘⇧F shortcut)",
+        "apps/desktop/src/renderer-react/domain/focus-mode.ts and a focus-mode Zustand store (pure segment splitting, mode state)",
+        "apps/desktop/src/renderer-react/styles/focus-mode.css (design-token-derived active/dim styles, CJK typography preserved)",
+        "scripts/smoke-focus-mode-flow.mjs and tests/focus-mode.test.ts (Electron Playwright smoke and Node unit tests)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
