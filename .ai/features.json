@@ -1455,6 +1455,29 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (.verify-exp043-final.log; 8 gates; 991 tests pass = 985 baseline + 6 studio-hashtag; build clean; Playwright Electron E2E green incl. 话题标签: save a 小红书 set, insert it twice so each tag lands exactly once after a blank line, audit shows the tag count + a duplicate warning in design-token styling, the local library persists across a draft switch, no push/schedule IPC; 0 files > 400/500 LOC) @ 2026-12-08"
+    },
+    {
+      "id": "EXP-044",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add local Chinese typo and confusable-word proofreading with click-to-fix",
+      "description": "公众号 creators routinely 群发 articles with 错别字 or 易混词 (在/再, 做/作, 帐/账, 登陆/登录, 竟然/竞然), because MediaDesk currently only offers 文风检查 (clichés/filler) and a compliance guardrail — neither catches proofreading errors. Borrow 壹伴's one-click 检测 entry point: add a deterministic, fully local 校对 engine (packages/core/src/studio/proofread.ts plus a curated rule table) that scans draft markdown with context-guarded confusion rules, reuses buildProtectedMask to skip fenced/inline code, URLs, asset:// images, wiki-links and HTML, and returns findings with exact source offsets, a suggestion and a rule id. It surfaces as a 校对 panel beside 文风检查 in the Workshop editor: click a finding to select its exact span, 应用 rewrites only that hunk (rejecting stale/overlapping offsets like the typography normalizer), 忽略 persists a per-draft whitelist, and a scan count badge re-runs on demand — no LLM, network, schedule, push or publish calls, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: scanning a markdown draft containing '在次强调', '登陆公众号' and '帐号' returns findings for 在→再, 登陆→登录 and 帐→账 with byte-exact spans and rule ids, while identical strings inside fenced code, inline code, URLs, asset:// images, wiki-links and user-whitelisted terms produce zero findings.",
+        "Unit: applying a subset of findings rewrites exactly those spans and leaves every other byte unchanged; applying a finding whose offsets no longer match a modified draft throws instead of corrupting text, and ignored findings are excluded on the next scan for that draft only.",
+        "Playwright E2E: seed a draft with planted typos, open the Workshop 校对 panel, assert the finding list and counts, click a finding to select the exact editor text, click 应用 to fix it, and assert the panel re-scan reports the remaining findings with no IPC/network errors and no draft push triggered."
+      ],
+      "category": "cn-creator",
+      "competitor_source": "壹伴助手 (Yiban) — 一键检测",
+      "source_url": "https://yiban.io/detection",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/ProofreadPanel.tsx (new 校对 panel: finding list, 应用/忽略, count badge)",
+        "apps/desktop/src/renderer-react/components/workshop/EditorToolbar.tsx + EditorPanel.tsx (toolbar toggle and status wiring beside 文风检查)",
+        "apps/desktop/src/renderer-react/stores/proofread-store.ts (findings, selected span, per-draft ignore list)",
+        "packages/core/src/studio/proofread.ts + proofread-rules.ts (rule engine, protected-span masking, hunk application) behind studio:proofread-* IPC in apps/desktop/src/shared/ipc-contract.ts and a main-process handler"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
