@@ -1,0 +1,126 @@
+/* Content-calendar bulk scheduler importer. */
+
+.bulk-import-textarea {
+  width: 100%;
+  min-height: 140px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.bulk-import-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.bulk-import-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.bulk-import-mapping {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  padding: 8px 12px;
+  background: var(--surface-subtle);
+}
+
+.bulk-import-mapping > summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.bulk-import-map-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.bulk-import-columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+.bulk-import-column-chip {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-pill);
+  border: 1px solid var(--border-soft);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.bulk-import-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.bulk-import-table th {
+  text-align: left;
+  padding: 6px 8px;
+  color: var(--text-muted);
+  font-weight: 500;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.bulk-import-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--text-secondary);
+}
+
+.bulk-import-row-index,
+.bulk-import-row-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.bulk-import-row-title {
+  color: var(--text-primary);
+}
+
+.bulk-import-pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 0.76rem;
+  background: var(--surface-pill);
+  color: var(--text-secondary);
+}
+
+.bulk-import-pill.is-ok,
+.bulk-import-pill.is-update {
+  background: var(--brand-blue-soft);
+  color: var(--brand-blue-strong);
+}
+
+.bulk-import-pill.is-duplicate {
+  background: var(--surface-pill);
+  color: var(--text-muted);
+}
+
+.bulk-import-pill.is-queue_full {
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+
+.bulk-import-pill.is-error {
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+}
+
+tr[data-status="error"] .bulk-import-row-message {
+  color: var(--status-danger);
+}

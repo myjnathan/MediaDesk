@@ -12,6 +12,7 @@ import { runScheduleFlow } from "./smoke-schedule-flow.mjs";
 import { runQueueFlow } from "./smoke-queue-flow.mjs";
 import { runEvergreenFlow } from "./smoke-evergreen-flow.mjs";
 import { runContentMixFlow } from "./smoke-content-mix-flow.mjs";
+import { runBulkImportFlow } from "./smoke-bulk-import-flow.mjs";
 import { runAnalyticsFlow } from "./smoke-analytics-flow.mjs";
 import { runFeedPlanFlow } from "./smoke-feed-plan-flow.mjs";
 import { runWorkshopFlows } from "./smoke-workshop-flows.mjs";
@@ -44,7 +45,6 @@ async function waitForFile(dir, pattern, timeoutMs = 15_000) {
   }
   return null;
 }
-
 async function waitForText(page, selector, needle, timeoutMs = 10_000) {
   try {
     await page.waitForFunction(
@@ -58,7 +58,6 @@ async function waitForText(page, selector, needle, timeoutMs = 10_000) {
     throw new Error(`waitForText(${selector}, "${needle}") timed out; actual: "${actual}"`);
   }
 }
-
 async function main() {
   if (!fsSync.existsSync(MAIN)) throw new Error("dist/electron-vite/main/index.mjs is missing; run `npm run build` first.");
   const require = createRequire(import.meta.url);
@@ -294,6 +293,7 @@ async function main() {
     const queueFlow = await runQueueFlow({ page, app, problems });
     await runEvergreenFlow({ page, app, problems });
     await runContentMixFlow({ page, app, problems });
+    await runBulkImportFlow({ page, app, problems });
     await runAnalyticsFlow({ page, app, problems });
     await runFeedPlanFlow({ page, app, problems });
 
@@ -390,7 +390,7 @@ async function main() {
     return;
   }
   console.log(
-    "React shell E2E passed: 4 panes, MCP drawer, live pull-only import (stdio FS + HTTP Notion), Studio card export, Phase-2 single + batch draft dispatch (sspai/woshipm/uisdc/wechat-channels), local image material library (import dedupe, tag/search filtering, caret insert, in-use delete guard), WeChat cover composer (2.35:1 + 1:1 focal crops, save-only media library), multi-image 图文拼版 (2–9 images, 九宫格 3×2 preview, gutter + PNG export + 拼版 save only), screenshot 截图样机 (browser/iPhone/MacBook/X/WeChat frames on square/XHS/story/link canvases, focal crop, PNG export + 截图样机 dedupe save only, no push IPC), X thread composer (smart split, edit + reorder, copy whole thread, no push IPC), document outline (indented heading tree, click-to-jump exact span, drag reorder, no push IPC), local draft version history (newest-first snapshots, paragraph diff preview, reversible restore with 恢复前 checkpoint, no push IPC), schedule wake catch-up + guardrail attention badge, per-platform queue slots (next-slot one-click + queue-full guardrail), local performance log + weekly takeaways (heatmap buckets, 采纳时段 queue merge, no push IPC), home-feed planner (profile 3-column grid, drag plannedAt swap, cover override persistence, no push IPC), WeChat interactive blocks (2-image scroll-snap 滑动图集, click-to-reveal begin=click SVG, per-draft persistence, no push IPC), companion QR pairing + revocation, iPhone PWA (390x844 safe-area, pairing, live rewrite preview, offline degradation), draft template library (save from draft, 从模板新建 with resolved title/date + caret, mid-paragraph insert, unknown-variable warning, no push IPC), CSV 批量卡片 (3-row import + 标题/正文/署名 column map, 3:4 preview grid, deterministic ZIP of 3×1080x1440 PNGs + manifest.json, no push IPC), 内容配比 (targets 40/30/20/10, tag drafts, over/under share bars, 补充建议 under-represented category, fill open slot creates scheduled item, no push IPC), WeChat 链接转脚注 (external links → [n] superscript refs + 引用链接 list, duplicate URL reuses its number, mp.weixin articles stay clickable anchors, per-draft toggle persistence, no push IPC), Pi Agent chat (propose_draft_edit tool-trace chip, review-only paragraph hunks accept/reject, new-session reset, abort in-flight turn), BYOK provider presets (DeepSeek/OpenAI/Anthropic Claude/Google Gemini/Ollama defaults), Muse 3D hero (WebGL figurine non-blank pixels, pointer gaze tracking, 360° drag-orbit with spring return, animated chest core + pedestal ring), Muse workspace bridge (poke/pet, editor typing, Studio ZIP export, alert expiry restores writing, real Pi Agent thinking/abort, 60 s inactivity sleep), Muse cross-pane stage (one persistent figurine spring-morphing hero→dock→corner with mood preserved, radial ring 4 s mood previews/pet/poke/Motion Studio expand/dock-minimize cycle, Craft Floor clean), tokens & Craft Floor clean.",
+    "React shell E2E passed: 4 panes, MCP drawer, live pull-only import (stdio FS + HTTP Notion), Studio card export, Phase-2 single + batch draft dispatch (sspai/woshipm/uisdc/wechat-channels), local image material library (import dedupe, tag/search filtering, caret insert, in-use delete guard), WeChat cover composer (2.35:1 + 1:1 focal crops, save-only media library), multi-image 图文拼版 (2–9 images, 九宫格 3×2 preview, gutter + PNG export + 拼版 save only), screenshot 截图样机 (browser/iPhone/MacBook/X/WeChat frames on square/XHS/story/link canvases, focal crop, PNG export + 截图样机 dedupe save only, no push IPC), X thread composer (smart split, edit + reorder, copy whole thread, no push IPC), document outline (indented heading tree, click-to-jump exact span, drag reorder, no push IPC), local draft version history (newest-first snapshots, paragraph diff preview, reversible restore with 恢复前 checkpoint, no push IPC), schedule wake catch-up + guardrail attention badge, per-platform queue slots (next-slot one-click + queue-full guardrail), local performance log + weekly takeaways (heatmap buckets, 采纳时段 queue merge, no push IPC), home-feed planner (profile 3-column grid, drag plannedAt swap, cover override persistence, no push IPC), WeChat interactive blocks (2-image scroll-snap 滑动图集, click-to-reveal begin=click SVG, per-draft persistence, no push IPC), companion QR pairing + revocation, iPhone PWA (390x844 safe-area, pairing, live rewrite preview, offline degradation), draft template library (save from draft, 从模板新建 with resolved title/date + caret, mid-paragraph insert, unknown-variable warning, no push IPC), CSV 批量卡片 (3-row import + 标题/正文/署名 column map, 3:4 preview grid, deterministic ZIP of 3×1080x1440 PNGs + manifest.json, no push IPC), 内容配比 (targets 40/30/20/10, tag drafts, over/under share bars, 补充建议 under-represented category, fill open slot creates scheduled item, no push IPC), 批量排期 (Markdown 3-row preview all ok, auto-queue fills 3 weekly slots, 3 scheduled items render under week cells, next-slot preview advances past them, no push IPC), WeChat 链接转脚注 (external links → [n] superscript refs + 引用链接 list, duplicate URL reuses its number, mp.weixin articles stay clickable anchors, per-draft toggle persistence, no push IPC), Pi Agent chat (propose_draft_edit tool-trace chip, review-only paragraph hunks accept/reject, new-session reset, abort in-flight turn), BYOK provider presets (DeepSeek/OpenAI/Anthropic Claude/Google Gemini/Ollama defaults), Muse 3D hero (WebGL figurine non-blank pixels, pointer gaze tracking, 360° drag-orbit with spring return, animated chest core + pedestal ring), Muse workspace bridge (poke/pet, editor typing, Studio ZIP export, alert expiry restores writing, real Pi Agent thinking/abort, 60 s inactivity sleep), Muse cross-pane stage (one persistent figurine spring-morphing hero→dock→corner with mood preserved, radial ring 4 s mood previews/pet/poke/Motion Studio expand/dock-minimize cycle, Craft Floor clean), tokens & Craft Floor clean.",
   );
 }
 

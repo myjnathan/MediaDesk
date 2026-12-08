@@ -102,6 +102,23 @@ function zonedWallTimeToUtc(
   return candidate;
 }
 
+/**
+ * Resolve a wall-clock time in an IANA zone to an ISO instant, or null when the
+ * local time does not exist (a DST spring-forward gap).
+ */
+export function resolveZonedInstant(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  timezone: string,
+): string | null {
+  if (!isValidTimeZone(timezone)) return null;
+  const utcMs = zonedWallTimeToUtc(year, month, day, hour, minute, timezone);
+  return Number.isFinite(utcMs) ? new Date(utcMs).toISOString() : null;
+}
+
 function isoWeekday(year: number, month: number, day: number): number {
   const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
   return ((weekday + 6) % 7) + 1;

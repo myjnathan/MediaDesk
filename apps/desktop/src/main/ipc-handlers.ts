@@ -12,6 +12,7 @@ import { createLinksIpcHandlers } from "./studio-handlers-links.ts";
 import { createPlatformHandlers } from "./handlers-platforms.ts";
 import { createReviewHandlers } from "./handlers-review.ts";
 import { createScheduleHandlers } from "./handlers-schedule.ts";
+import { createScheduleBulkHandlers } from "./handlers-schedule-bulk.ts";
 import { createTemplatesHandlers } from "./handlers-templates.ts";
 import { createWorkspaceHandlers } from "./handlers-workspace.ts";
 import { createAgentHandlers } from "./handlers-agent.ts";
@@ -51,6 +52,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
   const table: Partial<IpcHandlers> = {
     ...createPlatformHandlers(deps),
     ...createScheduleHandlers(deps),
+    ...createScheduleBulkHandlers(deps),
     ...createLlmHandlers(deps),
     ...createBillingHandlers(deps),
     ...createWorkspaceHandlers(deps),

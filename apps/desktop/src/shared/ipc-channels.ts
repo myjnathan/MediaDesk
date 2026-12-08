@@ -90,6 +90,8 @@ export type IpcChannel =
   | "schedule:content-mix-assign"
   | "schedule:content-mix-suggest"
   | "schedule:content-mix-fill"
+  | "schedule:bulk-import-preview"
+  | "schedule:bulk-import-apply"
   | "review:daily"
   | "review:save-passage"
   | "review:grade"
@@ -349,6 +351,8 @@ export const IPC_CHANNELS: readonly IpcChannel[] = [
   "schedule:content-mix-assign",
   "schedule:content-mix-suggest",
   "schedule:content-mix-fill",
+  "schedule:bulk-import-preview",
+  "schedule:bulk-import-apply",
   "review:daily",
   "review:save-passage",
   "review:grade",

@@ -7,6 +7,9 @@ import type {
   WeeklySlot,
 } from "../../../../packages/core/src/schedule/types.ts";
 import type { EvergreenEntry } from "../../../../packages/core/src/schedule/evergreen.ts";
+import type { BulkApplyResult } from "../../../../packages/core/src/schedule/bulk-import-apply.ts";
+import type { BulkImportPlan } from "../../../../packages/core/src/schedule/bulk-import.ts";
+import type { BulkImportColumnMap } from "../../../../packages/core/src/schedule/bulk-import-parse.ts";
 import type {
   FeedPlan,
   FeedReorderUpdate,
@@ -126,4 +129,23 @@ export interface ScheduleFeedReorderRequest {
 export interface ScheduleFeedReorderResponse {
   plan: FeedPlanView;
   updates: FeedReorderUpdate[];
+}
+
+export interface ScheduleBulkImportPreviewRequest {
+  text: string;
+  timezone: string;
+  autoQueue?: boolean;
+  updateExisting?: boolean;
+  columnMap?: Partial<BulkImportColumnMap>;
+}
+
+export interface ScheduleBulkImportPreviewResponse {
+  plan: BulkImportPlan;
+  columns: BulkImportColumnMap;
+}
+
+export type ScheduleBulkImportApplyRequest = ScheduleBulkImportPreviewRequest;
+
+export interface ScheduleBulkImportApplyResponse extends ScheduleBulkImportPreviewResponse {
+  result: Pick<BulkApplyResult, "created" | "updated" | "skipped">;
 }

@@ -62,6 +62,19 @@ export type {
   MixTarget,
 } from "../../../../packages/core/src/schedule/content-mix.ts";
 export type { ContentMixState } from "../../../../packages/core/src/schedule/content-mix-store.ts";
+export type { BulkAppliedRow } from "../../../../packages/core/src/schedule/bulk-import-apply.ts";
+export type {
+  BulkImportPlan,
+  BulkImportSummary,
+  BulkRowPlan,
+  BulkRowReason,
+  BulkRowStatus,
+} from "../../../../packages/core/src/schedule/bulk-import.ts";
+export type {
+  BulkImportColumnKey,
+  BulkImportColumnMap,
+} from "../../../../packages/core/src/schedule/bulk-import-parse.ts";
+export { BULK_COLUMNS } from "../../../../packages/core/src/schedule/bulk-import-parse.ts";
 
 export * from "./ipc-channels.ts";
 export * from "./ipc-companion-types.ts";
