@@ -320,3 +320,12 @@ Muse 3D scene: webgl backend, non-blank 4.2%, orbit 2.20→0.01 on release
 Muse workspace bridge: poke, pet, typing, ZIP export, alert expiry, agent think/abort, inactivity sleep
 Muse cross-pane stage: one persistent figurine (hero/dock/corner spring morph, mood preserved), radial ring mood preview 4 s, pet/poke, Motion Studio expand, dock/minimize cycle, Craft Floor clean
 Muse Motion Studio: 9/9 graph nodes, 36/36 edges, nine-state deck drives every mood, finish fingerprints 3138570773/3491539894/3171456990, orbit-lock 2.01→2.01
+
+## EXP-034 — Add data-driven chart cards with CSV/table import and SVG rendering
+- Date: 2026-12-08T04:28:11+00:00
+- Category: visual-automation
+- Competitor: Canva (Charts / data-driven graphs) (https://www.canva.com/graphs/)
+- Commit: `a6a2505`
+- Duration: 1644s
+- Tests: 0
+- Summary: Creators posting 数据分享/复盘/榜单 content keep their numbers in a spreadsheet, but MediaDesk can only render text, code, quote, collage and mockup cards, so they screenshot Excel to make a shareable 数据图. Borrow Canva Charts ("Add your data or information"; "Switch between chart types ... without losing your data"; "link your chart to a CSV, TSV, or XSLX file"): add a fully local 数据图表卡片 composer that accepts pasted CSV or a Markdown table, maps 类别/数值 (plus an optional 系列 dimension), and deterministically renders a 柱状 / 横向条形 / 折线 / 饼图 / 环形 card with title, subtitle, source line, number formatting (千分位/百分比/单位), a legend and CJK-aware label truncation, on XHS 3:4 (1080×1440), square (1080×1080) or 16:9 (1080×608) canvases whose every series color is derived only from the active StudioTheme TokenMap. It lives in a new packages/core/src/studio/chart-card.ts domain behind studio:chart-card-render/studio:chart-card-save IPC, rendered through the existing offscreen card-capture pipeline and saved into the EXP-006 素材库 (folder 图表卡片, content-hash dedupe), previewed in a Workshop 数据图表 panel; it only writes local PNGs and never uploads, pushes, schedules or publishes, and makes no LLM or network calls, so Draft-First is preserved.
