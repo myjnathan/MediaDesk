@@ -403,3 +403,12 @@ Muse 3D scene: webgl backend, non-blank 4.2%, orbit 2.20→0.01 on release
 Muse workspace bridge: poke, pet, typing, ZIP export, alert expiry, agent think/abort, inactivity sleep
 Muse cross-pane stage: one persistent figurine (hero/dock/corner spring morph, mood preserved), radial ring mood preview 4 s, pet/poke, Motion Studio expand, dock/minimize cycle, Craft Floor clean
 Muse Motion Studio: 9/9 graph nodes, 36/36 edges, nine-state deck drives every mood, finish fingerprints 3138570773/3491539
+
+## EXP-040 — Add one-click Chinese typography normalizer with rule-level diff preview
+- Date: 2026-12-08T06:55:13+00:00
+- Category: cn-creator
+- Competitor: 135编辑器 (一键排版/智能排版), with 壹伴助手 排版优化/自动排版 as adjacent benchmark (https://www.135editor.com/)
+- Commit: `7d7549e`
+- Duration: 1366s
+- Tests: 0
+- Summary: Creators typing drafts across WeChat, Notes and the MediaDesk editor routinely leave 「AI写作」「2026年」unspaced, use half-width , : ; and "..." inside Chinese text, and have no way to apply 中文排版规范 without hand-editing sentence by sentence — while 135editor markets 一键排版/智能排版 (“智能秒速排版，极致高效”) and 壹伴 a 排版优化 (“一键调整页边距、字间距等格式”) that do this instantly. Add a fully local 排版规范 normalizer in packages/core/src/studio/typography.ts: deterministic, individually toggleable rules for CJK↔Latin/digit spacing (盘古之白), full-width punctuation adjacent to CJK (guarding decimals, version numbers, times, ranges and emails), ellipsis (……) and curly quote normalization, stray-space/blank-line cleanup, and identical-punctuation collapse — all idempotent, with a protected-span masker that leaves fenced/inline code, frontmatter, URLs, asset:// links, wiki-links [[…]], HTML tags and $math$ byte-identical. It surfaces as a 排版规范 panel in the Workshop editor showing per-rule counts and a hunks diff preview built from the existing diffParagraphs engine, where the creator applies or rejects individual changes; applying saves through the existing draft save funnel (snapshotted by EXP-015 history) and never pushes, schedules, or publishes, so Draft-First is preserved.
