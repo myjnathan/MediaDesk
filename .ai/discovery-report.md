@@ -444,3 +444,12 @@ Muse Motion Studio: 9/9 graph nodes, 36/36 edges, nine-state deck drives every m
 - Duration: 1108s
 - Tests: 0
 - Summary: 公众号 creators routinely 群发 articles with 错别字 or 易混词 (在/再, 做/作, 帐/账, 登陆/登录, 竟然/竞然), because MediaDesk currently only offers 文风检查 (clichés/filler) and a compliance guardrail — neither catches proofreading errors. Borrow 壹伴's one-click 检测 entry point: add a deterministic, fully local 校对 engine (packages/core/src/studio/proofread.ts plus a curated rule table) that scans draft markdown with context-guarded confusion rules, reuses buildProtectedMask to skip fenced/inline code, URLs, asset:// images, wiki-links and HTML, and returns findings with exact source offsets, a suggestion and a rule id. It surfaces as a 校对 panel beside 文风检查 in the Workshop editor: click a finding to select its exact span, 应用 rewrites only that hunk (rejecting stale/overlapping offsets like the typography normalizer), 忽略 persists a per-draft whitelist, and a scan count badge re-runs on demand — no LLM, network, schedule, push or publish calls, so Draft-First is preserved.
+
+## EXP-045 — Add a local drafts library with saved views, filters and bulk queueing
+- Date: 2026-12-08T09:11:36+00:00
+- Category: editorial-pkm
+- Competitor: Obsidian (Bases core plugin) (https://obsidian.md/help/bases)
+- Commit: `dc3ad8e`
+- Duration: 1554s
+- Tests: 0
+- Summary: Creators accumulate dozens of drafts, but the Workshop only shows a flat title list with no properties, filtering, or bird's-eye status. Obsidian Bases turns notes into database-like views where "each row is a file, and each column is a property", supporting multiple views and filter/sort/group. Add a fully local 稿件总表 that derives each draft's properties (platform, schedule/push status, content category, CJK-aware word count, deadline, updated/pushed time) from existing stores, offers filter/sort/group controls plus persisted named views (built-ins 全部草稿 / 待排期 / 本周到期 / 已推送), opens a draft on row click, and lets bulk-selected rows 批量加入队列 through the existing EXP-001 next-open-slot queue. It lives in a new packages/core/src/library domain behind library:* IPC and a Workshop 稿件总表 panel; it only reads local draft/schedule/goal/category records and writes saved-view config or Draft-First scheduled items, never pushing, publishing, or calling the network.
