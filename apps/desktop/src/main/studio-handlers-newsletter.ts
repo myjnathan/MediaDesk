@@ -13,6 +13,7 @@ import { resolveDraftSource, type DraftSource } from "./studio-guardrail.ts";
 import {
   StudioRequestError,
   fail,
+  isPlatform,
   isRecord,
   isTheme,
   loadThemeTokens,
@@ -22,11 +23,13 @@ import {
   type StudioInputContext,
 } from "./studio-support.ts";
 import type { StudioTheme } from "../../../../packages/core/src/studio/tokens.ts";
+import type { DraftTargetPlatform } from "../../../../packages/core/src/studio/draft-first.ts";
 
 interface NewsletterInput {
   subject: string;
   preheader: string;
   theme: StudioTheme;
+  utmPlatform?: DraftTargetPlatform;
 }
 
 interface CompiledEdition {
@@ -46,7 +49,12 @@ function readNewsletterInput(payload: Record<string, unknown>): NewsletterInput 
   if (typeof payload.subject !== "string") return null;
   const preheader = payload.preheader === undefined ? "" : payload.preheader;
   if (typeof preheader !== "string") return null;
-  return { subject: payload.subject, preheader, theme: payload.theme };
+  const input: NewsletterInput = { subject: payload.subject, preheader, theme: payload.theme };
+  if (payload.utmPlatform !== undefined) {
+    if (!isPlatform(payload.utmPlatform)) return null;
+    input.utmPlatform = payload.utmPlatform;
+  }
+  return input;
 }
 
 function collectAssetIds(markdown: string): string[] {
@@ -94,9 +102,17 @@ async function compileEdition(
   input: NewsletterInput,
 ): Promise<CompiledEdition> {
   const tokens = loadThemeTokens(context.rendererDir, input.theme);
-  const assets = await loadAssets(context, collectAssetIds(source.markdown));
+  let markdown = source.markdown;
+  if (input.utmPlatform && context.utmStore) {
+    try {
+      markdown = (await context.utmStore.tagMarkdown(source.markdown, input.utmPlatform)).markdown;
+    } catch (error) {
+      console.warn("Unable to apply UTM tagging to the newsletter edition.", error);
+    }
+  }
+  const assets = await loadAssets(context, collectAssetIds(markdown));
   const compiled = compileNewsletterHtml({
-    markdown: source.markdown,
+    markdown,
     title: source.title,
     subject: input.subject,
     preheader: input.preheader,
@@ -117,7 +133,7 @@ async function compileEdition(
     preheader: compiled.preheader,
     theme: compiled.theme,
     heading,
-    blocks: parseMarkdown(source.markdown),
+    blocks: parseMarkdown(markdown),
     html: compiled.html,
     text: compiled.text,
     cidIds: compiled.cidIds,

@@ -45,6 +45,19 @@ import {
 } from "./studio-support.ts";
 
 export function createPushHandlers(context: StudioInputContext): Record<string, StudioHandler> {
+  const applyOutboundUtm = async (
+    markdown: string,
+    platform: DraftTargetPlatform,
+  ): Promise<string> => {
+    if (!context.utmStore) return markdown;
+    try {
+      return (await context.utmStore.tagMarkdown(markdown, platform)).markdown;
+    } catch (error) {
+      console.warn("Unable to apply UTM tagging; pushing the untagged markdown.", error);
+      return markdown;
+    }
+  };
+
   const resolveVariant = async (
     draftId: string,
     platform: DraftTargetPlatform,
@@ -68,10 +81,11 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
     try {
       const draft = await loadDraft(context.runtime, draftId);
       const resolved = await resolveVariant(draftId, payload.platform, draft);
+      const outboundMarkdown = await applyOutboundUtm(resolved.markdown, payload.platform);
       const cardPages = parseCardPages(payload.cardPages);
       const report = runGuardrail({
         title: resolved.title,
-        markdown: resolved.markdown,
+        markdown: outboundMarkdown,
         platform: payload.platform,
         cardPages,
       });
@@ -87,7 +101,7 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
       }
       const pushed = await context.runtime.pushDraftToDrafts(draftId, payload.platform, {
         title: resolved.title,
-        markdown: resolved.markdown,
+        markdown: outboundMarkdown,
       });
       const response: {
         draftId: string;
@@ -168,12 +182,14 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
           if (rewritten.warnings.length > 0) warnings = rewritten.warnings;
         }
 
+        const outboundMarkdown = await applyOutboundUtm(markdown, platform);
         const report = runGuardrail({
           title: resolved.title,
-          markdown,
+          markdown: outboundMarkdown,
           platform,
           cardPages,
         });
+        markdown = outboundMarkdown;
         if (!report.ok) {
           if (context.scheduleStore) {
             try {

@@ -63,6 +63,9 @@ export const IPC_CHANNELS = [
   "studio:wechat-interactive",
   "studio:bulk-preview",
   "studio:bulk-export",
+  "studio:utm-config-get",
+  "studio:utm-config-save",
+  "studio:utm-preview",
   "x:copy-compliant-tweet",
   "x:open-composer",
   "drafts:create",
@@ -197,7 +200,8 @@ export type IpcErrorCode =
   | "INVALID_MIX_TARGETS"
   | "UNKNOWN_CATEGORY"
   | "INVALID_TIMEZONE"
-  | "INVALID_AUTOMATION_ACTION";
+  | "INVALID_AUTOMATION_ACTION"
+  | "UTM_INVALID_CONFIG";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -266,6 +270,7 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CATEGORY",
   "INVALID_TIMEZONE",
   "INVALID_AUTOMATION_ACTION",
+  "UTM_INVALID_CONFIG",
 ];
 
 export interface IpcError {

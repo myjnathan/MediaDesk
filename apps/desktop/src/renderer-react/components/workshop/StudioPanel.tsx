@@ -11,6 +11,7 @@ import {
 import { guardrailTone } from "../../domain/studio.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { ChannelVariantsSection } from "./ChannelVariantsSection.tsx";
+import { UtmPanel } from "./UtmPanel.tsx";
 import { WechatLayoutSection } from "./WechatLayoutSection.tsx";
 import { InteractiveBlocksPanel } from "./InteractiveBlocksPanel.tsx";
 import { NewsletterPanel } from "./NewsletterPanel.tsx";
@@ -205,6 +206,7 @@ export function StudioPanel() {
         </button>
       </div>
       <ChannelVariantsSection platform={pushPlatform} />
+      <UtmPanel />
       <StatusLine id="push-status" />
       <StatusLine id="tweet-status" />
 

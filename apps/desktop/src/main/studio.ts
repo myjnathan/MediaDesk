@@ -1,4 +1,5 @@
 import { VersionHistoryStore } from "../../../../packages/core/src/history/index.ts";
+import { UtmPresetStore } from "../../../../packages/core/src/studio/utm-store.ts";
 import { createBulkHandlers } from "./studio-handlers-bulk.ts";
 import { createCodeCardHandlers } from "./studio-handlers-code-card.ts";
 import { createCollageHandlers } from "./studio-handlers-collage.ts";
@@ -14,6 +15,7 @@ import { createPushHandlers } from "./studio-handlers-push.ts";
 import { createQuoteCardHandlers } from "./studio-handlers-quote-card.ts";
 import { createTitleScoreHandlers } from "./studio-handlers-title.ts";
 import { createThreadHandlers } from "./studio-handlers-thread.ts";
+import { createUtmHandlers } from "./studio-handlers-utm.ts";
 import { createVariantHandlers } from "./studio-handlers-variants.ts";
 import { readLocalMediaAsset } from "./studio-media.ts";
 import {
@@ -60,6 +62,7 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
   };
   if (deps.storage) {
     context.history = new VersionHistoryStore({ storage: deps.storage, now: deps.now });
+    context.utmStore = new UtmPresetStore({ storage: deps.storage, now: deps.now });
   }
 
   return {
@@ -79,5 +82,6 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     ...createOutlineHandlers(context),
     ...createInteractiveHandlers(context),
     ...createBulkHandlers(context),
+    ...createUtmHandlers(context),
   };
 }

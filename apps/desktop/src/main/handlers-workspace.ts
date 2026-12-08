@@ -10,6 +10,8 @@ import {
   buildCompliantTweet,
   buildComposerUrl,
 } from "../../../../packages/core/src/studio/tweet.ts";
+import { tagLinksForPlatform } from "../../../../packages/core/src/studio/utm.ts";
+import { UtmPresetStore } from "../../../../packages/core/src/studio/utm-store.ts";
 import type {
   DraftCreateResponse,
   OpenComposerResponse,
@@ -30,6 +32,7 @@ const MAX_SUBAGENT_INPUT = 16384;
 export function createWorkspaceHandlers(
   deps: DesktopIpcDependencies,
 ): Partial<IpcHandlers> {
+  const utmStore = deps.storage ? new UtmPresetStore({ storage: deps.storage }) : null;
   return {
     "workspace:snapshot": async () => {
       try {
@@ -189,7 +192,17 @@ export function createWorkspaceHandlers(
         title = typeof record.title === "string" ? record.title : undefined;
       }
 
-      const tweet = buildCompliantTweet({ title, markdown });
+      let trackedUrl: string | undefined;
+      if (utmStore) {
+        try {
+          const preset = await utmStore.get("x");
+          if (preset.enabled) trackedUrl = tagLinksForPlatform(markdown, preset).taggedUrls[0];
+        } catch (error) {
+          console.warn("Unable to read the UTM preset for the X copy.", error);
+        }
+      }
+
+      const tweet = buildCompliantTweet({ title, markdown, trackedUrl });
       if (tweet.text.trim().length === 0) return fail("TWEET_EMPTY");
       try {
         if (deps.clipboard.writeText) deps.clipboard.writeText(tweet.text);

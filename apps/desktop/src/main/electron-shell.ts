@@ -192,7 +192,15 @@ export async function launchDesktopApp(
   if (electron.shell) {
     const shell = electron.shell;
     deps.revealPath = (target: string) => shell.showItemInFolder(target);
-    if (shell.openExternal) deps.openExternal = (url) => shell.openExternal!(url);
+    if (shell.openExternal) {
+      deps.openExternal = e2eMode
+        ? (url: string) => {
+            const globals = globalThis as Record<string, unknown>;
+            const urls = (globals.__mediadeskExternalUrls ??= []) as string[];
+            urls.push(url);
+          }
+        : (url: string) => shell.openExternal!(url);
+    }
   }
   deps.rendererDir = deps.rendererDir ?? path.dirname(rendererPath);
   const handlers = createIpcHandlers(deps);

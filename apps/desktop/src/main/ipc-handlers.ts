@@ -116,6 +116,9 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "studio:wechat-interactive": studioHandlers?.["studio:wechat-interactive"] ?? unavailable,
     "studio:bulk-preview": studioHandlers?.["studio:bulk-preview"] ?? unavailable,
     "studio:bulk-export": studioHandlers?.["studio:bulk-export"] ?? unavailable,
+    "studio:utm-config-get": studioHandlers?.["studio:utm-config-get"] ?? unavailable,
+    "studio:utm-config-save": studioHandlers?.["studio:utm-config-save"] ?? unavailable,
+    "studio:utm-preview": studioHandlers?.["studio:utm-preview"] ?? unavailable,
 
     "links:backlinks": linkHandlers?.["links:backlinks"] ?? unavailable,
     "links:unlinked": linkHandlers?.["links:unlinked"] ?? unavailable,

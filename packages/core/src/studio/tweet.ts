@@ -28,6 +28,7 @@ export function buildCompliantTweet(input: {
   title?: string;
   markdown: string;
   limit?: number;
+  trackedUrl?: string;
 }): CompliantTweet {
   const limit = input.limit ?? X_TWEET_LIMIT;
   const body = plainText(parseMarkdown(input.markdown));
@@ -48,12 +49,32 @@ export function buildCompliantTweet(input: {
 
   let text = cleaned;
   let truncated = false;
-  const points = [...cleaned];
   const ceiling = Math.max(1, limit);
-  if (points.length > ceiling) {
-    text = `${points.slice(0, ceiling - 1).join("")}…`;
-    truncated = true;
-    warnings.push({ code: "TWEET_TRUNCATED", message: WARNING_MESSAGES.TWEET_TRUNCATED });
+  const trackedUrl = typeof input.trackedUrl === "string" ? input.trackedUrl.trim() : "";
+  if (trackedUrl.length > 0) {
+    const budget = ceiling - [...trackedUrl].length - 2;
+    const points = [...cleaned];
+    if (cleaned.length === 0) {
+      text = trackedUrl;
+    } else if (budget <= 0) {
+      text = trackedUrl;
+      truncated = true;
+    } else if (points.length > budget) {
+      text = `${points.slice(0, budget - 1).join("")}…\n\n${trackedUrl}`;
+      truncated = true;
+    } else {
+      text = `${cleaned}\n\n${trackedUrl}`;
+    }
+    if (truncated) {
+      warnings.push({ code: "TWEET_TRUNCATED", message: WARNING_MESSAGES.TWEET_TRUNCATED });
+    }
+  } else {
+    const points = [...cleaned];
+    if (points.length > ceiling) {
+      text = `${points.slice(0, ceiling - 1).join("")}…`;
+      truncated = true;
+      warnings.push({ code: "TWEET_TRUNCATED", message: WARNING_MESSAGES.TWEET_TRUNCATED });
+    }
   }
 
   if (text.length === 0) {

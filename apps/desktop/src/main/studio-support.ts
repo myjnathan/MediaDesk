@@ -38,6 +38,7 @@ import {
   type LayoutSettings,
 } from "../../../../packages/core/src/studio/layout-presets.ts";
 import type { VersionHistoryStore } from "../../../../packages/core/src/history/index.ts";
+import type { UtmPresetStore } from "../../../../packages/core/src/studio/utm-store.ts";
 import type { AutomationEngine } from "../../../../packages/core/src/automation/engine.ts";
 import type { IpcErrorCode, IpcResult } from "../shared/ipc-contract.ts";
 
@@ -181,6 +182,7 @@ const STUDIO_ERROR_MESSAGES: Partial<Record<IpcErrorCode, string>> = {
   PATH_NOT_ALLOWED: "Path is not part of this export",
   INVALID_LAYOUT_SETTINGS: "Invalid layout settings",
   INVALID_VARIANT: "Channel variant is not valid",
+  UTM_INVALID_CONFIG: "UTM preset is not valid",
   NEWSLETTER_INVALID_INPUT: "Newsletter input is not valid",
   MEDIA_ASSET_MISSING: "Image asset is missing",
   COVER_INVALID_OPTION: "Cover options are not valid",
@@ -336,6 +338,7 @@ export interface StudioInputContext {
   now?: () => Date;
   history?: VersionHistoryStore;
   automation?: AutomationEngine;
+  utmStore?: UtmPresetStore;
 }
 
 export function defaultRendererDir(): string {

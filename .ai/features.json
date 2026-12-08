@@ -1220,7 +1220,8 @@
         "apps/desktop/src/main/studio-handlers-push.ts, packages/core/src/studio/tweet.ts and newsletter.ts — apply tagged links only to the outbound push/copy/newsletter payload, not the stored draft"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "verified_by": "tests/studio-utm.test.ts (10 node:test cases: UTM merge/fragment/CJK/idempotency, untaggable targets byte-identical, malformed-URL warning, utm_source override, per-platform tagging + one WeChat footnote per tagged URL, preset validation, store persistence/corrupt, studio:utm-* IPC, Draft-First push + X copy with draft byte-identical, opt-in newsletter tagging) + Playwright Electron E2E scripts/smoke-utm-flow.mjs wired through scripts/smoke-workshop-flows.mjs (链接追踪 panel enables X tracking with 秋季新品 campaign, before/after preview keeps ref=1 and #top, X copy clipboard carries utm_source=x and percent-encoded utm_campaign while the editor stays unchanged, disabling tracking drops the params); ./scripts/verify.sh exit 0 (914 tests, 0 files > 400/500 LOC) @ 2026-12-08",
+      "passes": true
     }
   ]
 }

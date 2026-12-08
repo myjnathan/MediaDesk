@@ -101,7 +101,7 @@ import {
 } from "../apps/desktop/src/main/vault-bootstrap.ts";
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 128 documented channels", () => {
+test("IPC contract covers exactly the 131 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -167,6 +167,9 @@ test("IPC contract covers exactly the 128 documented channels", () => {
     "studio:wechat-interactive",
     "studio:bulk-preview",
     "studio:bulk-export",
+    "studio:utm-config-get",
+    "studio:utm-config-save",
+    "studio:utm-preview",
     "x:copy-compliant-tweet",
     "x:open-composer",
     "drafts:create",
@@ -233,7 +236,7 @@ test("IPC contract covers exactly the 128 documented channels", () => {
     "automation:run-log",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 128);
+  assert.equal(IPC_CHANNELS.length, 131);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -241,7 +244,7 @@ test("IPC contract covers exactly the 128 documented channels", () => {
   }
 });
 
-test("IPC error codes cover exactly the 66 documented codes", () => {
+test("IPC error codes cover exactly the 67 documented codes", () => {
   const expected = [
     "UNKNOWN_CHANNEL",
     "INVALID_PAYLOAD",
@@ -309,8 +312,9 @@ test("IPC error codes cover exactly the 66 documented codes", () => {
     "BULK_ROW_LIMIT",
     "INVALID_MIX_TARGETS",
     "UNKNOWN_CATEGORY",
+    "UTM_INVALID_CONFIG",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 66);
+  assert.equal(IPC_ERROR_CODES.length, 67);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });
