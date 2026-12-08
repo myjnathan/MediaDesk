@@ -4,6 +4,11 @@ import {
   MAX_MEDIA_BYTES,
   type MediaLibrary,
 } from "../../../../packages/core/src/media/index.ts";
+import {
+  IllustrationError,
+  isIllustrationTarget,
+  suggestIllustrations,
+} from "../../../../packages/core/src/studio/illustration.ts";
 import { fail, isRecord, nonEmptyString, ok } from "./ipc-result.ts";
 
 const MAX_BASE64_LENGTH = Math.ceil(MAX_MEDIA_BYTES / 3) * 4 + 8;
@@ -158,11 +163,57 @@ export function createMediaHandlers(deps: MediaHandlerDeps): Record<string, Medi
     }
   };
 
+  const suggestIllustrationsHandler: MediaHandler = async (payload) => {
+    const library = requireLibrary();
+    if (!library) return fail("INTERNAL_ERROR");
+    if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
+    const { markdown, target, limit, allowRepeat } = payload;
+    if (typeof markdown !== "string" || !isIllustrationTarget(target)) {
+      return fail("INVALID_PAYLOAD");
+    }
+    if (limit !== undefined && (typeof limit !== "number" || !Number.isFinite(limit))) {
+      return fail("INVALID_PAYLOAD");
+    }
+    if (allowRepeat !== undefined && typeof allowRepeat !== "boolean") {
+      return fail("INVALID_PAYLOAD");
+    }
+    try {
+      const assets = await library.listAssets();
+      const plan = suggestIllustrations({
+        markdown,
+        assets,
+        target,
+        ...(limit !== undefined ? { limit } : {}),
+        ...(allowRepeat !== undefined ? { allowRepeat } : {}),
+      });
+      const byId = new Map(assets.map((asset) => [asset.id, asset]));
+      const suggestions = plan.suggestions.map((suggestion) => ({
+        ...suggestion,
+        picks: suggestion.picks.map((pick) => {
+          const asset = byId.get(pick.assetId);
+          return {
+            ...pick,
+            fileUrl: asset?.fileUrl ?? "",
+            width: asset?.width ?? 0,
+            height: asset?.height ?? 0,
+          };
+        }),
+      }));
+      return ok({ ...plan, suggestions });
+    } catch (error) {
+      if (error instanceof IllustrationError) {
+        return fail(error.code === "INVALID_ASSET" ? "INVALID_ASSET" : "INVALID_PAYLOAD", error.message);
+      }
+      return fail("INTERNAL_ERROR");
+    }
+  };
+
   return {
     "media:import": importAsset,
     "media:list": listAssets,
     "media:search": searchAssets,
     "media:update-meta": updateMeta,
     "media:delete": deleteAsset,
+    "media:suggest-illustrations": suggestIllustrationsHandler,
   };
 }

@@ -54,6 +54,7 @@ export const ERROR_TEXT: Partial<Record<IpcErrorCode, string>> = {
   NEWSLETTER_INVALID_INPUT: "邮件通讯输入不合法，请检查主题与摘要长度。",
   COVER_INVALID_OPTION: "封面参数不合法，请检查标题、焦点与遮罩强度。",
   COVER_IMAGE_NOT_FOUND: "所选的封面底图已失效，请重新选择素材。",
+  INVALID_ASSET: "配图素材不存在或已被删除。",
 };
 
 export interface LlmPreset {

@@ -1246,7 +1246,8 @@
         "apps/desktop/src/main/handlers-media.ts + apps/desktop/src/shared/ipc-media-types.ts — new media:suggest-illustrations IPC channel and types"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "verified_by": "tests/illustration.test.ts (7 node:test cases: CJK keyword ranking with a named 咖啡 reason + byte-identical determinism, applyIllustrations section-boundary splices with original lines byte-identical, allowRepeat=false dedupe, INVALID_ASSET without mutation, per-target aspect fit, limit clamping, media:suggest-illustrations handler enrichment + payload validation) + Playwright Electron E2E scripts/smoke-illustration-flow.mjs wired through scripts/smoke-workshop-flows.mjs (智能配图 generates per-section suggestion cards with a real thumbnail + keyword reason, 插入 writes asset:// markdown at the section boundary while draft count/title stay unchanged, 换一张 rotates the pick, no push/schedule IPC); ./scripts/verify.sh exit 0 (.verify-exp032.log; 923 tests = 916 baseline + 7 illustration; build clean; React Electron E2E green; 0 files > 400/500 LOC) @ 2026-12-08",
+      "passes": true
     }
   ]
 }

@@ -21,6 +21,7 @@ import { runTitleScoreFlow } from "./smoke-title-score-flow.mjs";
 import { runThreadComposerFlow } from "./smoke-thread-composer-flow.mjs";
 import { runBulkCreateFlow } from "./smoke-bulk-create-flow.mjs";
 import { runOutlineFlow } from "./smoke-outline-flow.mjs";
+import { runIllustrationFlow } from "./smoke-illustration-flow.mjs";
 import { runInteractiveFlow } from "./smoke-interactive-flow.mjs";
 import { runTemplatesFlow } from "./smoke-templates-flow.mjs";
 import { runPiAgentFlow } from "./smoke-pi-agent-flow.mjs";
@@ -29,31 +30,43 @@ import { runMarketingCalendarFlow } from "./smoke-marketing-calendar-flow.mjs";
 import { runAutomationFlow } from "./smoke-automation-flow.mjs";
 
 export async function runWorkshopFlows({ page, app, problems, exportDir, stub }) {
-  await runLayoutPresetsFlow({ page, app, problems });
-  await runWechatFootnotesFlow({ page, app, problems });
-  await runStyleCheckFlow({ page, app, problems });
-  await runTitleScoreFlow({ page, app, problems });
-  await runReviewFlow({ page, app, problems });
-  await runChannelVariantsFlow({ page, app, problems });
-  await runUtmFlow({ page, app, problems });
-  const media = await runMediaLibraryFlow({ page, app, problems });
-  const quote = await runQuoteCardFlow({ page, app, problems });
-  const code = await runCodeCardFlow({ page, app, problems });
-  const thread = await runThreadComposerFlow({ page, app, problems });
-  const outline = await runOutlineFlow({ page, app, problems });
-  const cover = await runCoverFlow({ page, app, problems });
-  const collage = await runCollageFlow({ page, app, problems });
-  const mockup = await runMockupFlow({ page, app, problems });
-  const bulk = await runBulkCreateFlow({ page, app, problems, exportDir });
-  const newsletter = await runNewsletterFlow({ page, app, problems, exportDir });
-  const links = await runLinksFlow({ page, app, problems });
-  const goals = await runGoalsFlow({ page, app, problems });
-  const history = await runHistoryFlow({ page, app, problems });
-  const interactive = await runInteractiveFlow({ page, app, problems });
-  await runTemplatesFlow({ page, app, problems });
-  await runMarketingCalendarFlow({ page, app, problems });
-  await runPiAgentFlow({ page, stub, goodKey: "sk-e2e-live", problems });
-  const muse3d = await runMuse3dFlow({ page, problems });
-  const automation = await runAutomationFlow({ page, app, problems });
-  return { ...media, ...quote, ...code, ...thread, ...outline, ...cover, ...collage, ...mockup, ...bulk, ...newsletter, ...links, ...goals, ...history, ...interactive, ...muse3d, ...automation };
+  const steps = [
+    ["layoutPresets", () => runLayoutPresetsFlow({ page, app, problems })],
+    ["wechatFootnotes", () => runWechatFootnotesFlow({ page, app, problems })],
+    ["styleCheck", () => runStyleCheckFlow({ page, app, problems })],
+    ["titleScore", () => runTitleScoreFlow({ page, app, problems })],
+    ["review", () => runReviewFlow({ page, app, problems })],
+    ["channelVariants", () => runChannelVariantsFlow({ page, app, problems })],
+    ["utm", () => runUtmFlow({ page, app, problems })],
+    ["media", () => runMediaLibraryFlow({ page, app, problems })],
+    ["quote", () => runQuoteCardFlow({ page, app, problems })],
+    ["code", () => runCodeCardFlow({ page, app, problems })],
+    ["thread", () => runThreadComposerFlow({ page, app, problems })],
+    ["outline", () => runOutlineFlow({ page, app, problems })],
+    ["illustration", () => runIllustrationFlow({ page, app, problems })],
+    ["cover", () => runCoverFlow({ page, app, problems })],
+    ["collage", () => runCollageFlow({ page, app, problems })],
+    ["mockup", () => runMockupFlow({ page, app, problems })],
+    ["bulk", () => runBulkCreateFlow({ page, app, problems, exportDir })],
+    ["newsletter", () => runNewsletterFlow({ page, app, problems, exportDir })],
+    ["links", () => runLinksFlow({ page, app, problems })],
+    ["goals", () => runGoalsFlow({ page, app, problems })],
+    ["history", () => runHistoryFlow({ page, app, problems })],
+    ["interactive", () => runInteractiveFlow({ page, app, problems })],
+    ["templates", () => runTemplatesFlow({ page, app, problems })],
+    ["marketingCalendar", () => runMarketingCalendarFlow({ page, app, problems })],
+    ["piAgent", () => runPiAgentFlow({ page, stub, goodKey: "sk-e2e-live", problems })],
+    ["muse3d", () => runMuse3dFlow({ page, problems })],
+    ["automation", () => runAutomationFlow({ page, app, problems })],
+  ];
+  const results = {};
+  for (const [name, run] of steps) {
+    try {
+      results[name] = await run();
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`[workshop:${name}] ${detail}`);
+    }
+  }
+  return Object.assign({}, ...Object.values(results));
 }

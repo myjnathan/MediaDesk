@@ -71,6 +71,7 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   INVALID_TIMEZONE: "The timezone is not a valid IANA zone",
   INVALID_AUTOMATION_ACTION: "The automation action is not allowed on save",
   UTM_INVALID_CONFIG: "The UTM preset is not valid",
+  INVALID_ASSET: "The referenced image asset does not exist",
 };
 
 export class MissingCookieError extends Error {

@@ -11,6 +11,7 @@ import "./styles/wechat.css";
 import "./styles/automation.css";
 import "./styles/muse.css";
 import "./styles/muse-studio.css";
+import "./styles/illustration.css";
 import { App } from "./App.tsx";
 
 function platformId(): "darwin" | "win32" | "linux" {

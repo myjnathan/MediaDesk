@@ -1,0 +1,99 @@
+/* On-device 智能配图 panel: per-section suggestion cards with reason chips. */
+
+.illustration-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.illustration-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.illustration-field-label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.illustration-limit-input {
+  width: 72px;
+  text-align: center;
+  font-family: var(--font-mono);
+}
+
+.illustration-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.illustration-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.illustration-card {
+  display: flex;
+  gap: 12px;
+  padding: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-soft);
+  border-left: 3px solid var(--border-soft);
+  border-radius: var(--radius-control);
+}
+
+.illustration-card.is-inserted {
+  border-left-color: var(--status-green);
+  background: var(--status-green-soft);
+}
+
+.illustration-thumb {
+  flex: 0 0 72px;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: var(--radius-control);
+  background: var(--surface-canvas);
+}
+
+.illustration-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.illustration-heading {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.illustration-reason {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-blue-soft);
+  color: var(--brand-blue-strong);
+  font-size: 0.78rem;
+}
+
+.illustration-dims {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}

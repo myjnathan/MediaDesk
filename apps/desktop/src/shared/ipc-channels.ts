@@ -106,6 +106,7 @@ export const IPC_CHANNELS = [
   "media:search",
   "media:update-meta",
   "media:delete",
+  "media:suggest-illustrations",
   "links:backlinks",
   "links:unlinked",
   "links:convert",
@@ -201,7 +202,8 @@ export type IpcErrorCode =
   | "UNKNOWN_CATEGORY"
   | "INVALID_TIMEZONE"
   | "INVALID_AUTOMATION_ACTION"
-  | "UTM_INVALID_CONFIG";
+  | "UTM_INVALID_CONFIG"
+  | "INVALID_ASSET";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -271,6 +273,7 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "INVALID_TIMEZONE",
   "INVALID_AUTOMATION_ACTION",
   "UTM_INVALID_CONFIG",
+  "INVALID_ASSET",
 ];
 
 export interface IpcError {

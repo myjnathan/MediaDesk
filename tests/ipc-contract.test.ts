@@ -212,6 +212,7 @@ test("IPC contract covers exactly the 131 documented channels", () => {
     "media:search",
     "media:update-meta",
     "media:delete",
+    "media:suggest-illustrations",
     "links:backlinks",
     "links:unlinked",
     "links:convert",
@@ -236,7 +237,7 @@ test("IPC contract covers exactly the 131 documented channels", () => {
     "automation:run-log",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 131);
+  assert.equal(IPC_CHANNELS.length, 132);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -313,8 +314,9 @@ test("IPC error codes cover exactly the 67 documented codes", () => {
     "INVALID_MIX_TARGETS",
     "UNKNOWN_CATEGORY",
     "UTM_INVALID_CONFIG",
+    "INVALID_ASSET",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 67);
+  assert.equal(IPC_ERROR_CODES.length, 68);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });

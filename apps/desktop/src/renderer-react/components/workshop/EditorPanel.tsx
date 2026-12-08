@@ -18,6 +18,7 @@ import { GoalPacePanel } from "./GoalPacePanel.tsx";
 import { VersionHistoryPanel } from "./VersionHistoryPanel.tsx";
 import { OutlinePanel } from "./OutlinePanel.tsx";
 import { TemplatePanel } from "./TemplatePanel.tsx";
+import { IllustrationPanel } from "./IllustrationPanel.tsx";
 
 export function EditorPanel() {
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
@@ -136,6 +137,7 @@ export function EditorPanel() {
       ) : null}
       {backlinksOpen ? <BacklinksPanel /> : null}
       <OutlinePanel onSelect={selectOutlineHeading} />
+      <IllustrationPanel />
       <TemplatePanel />
       <VersionHistoryPanel />
       <QuoteCardPanel />

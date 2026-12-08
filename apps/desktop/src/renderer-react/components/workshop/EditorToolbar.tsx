@@ -11,6 +11,7 @@ import { useMockupStore } from "../../stores/mockup-store.ts";
 import { useTitleScoreStore } from "../../stores/title-score-store.ts";
 import { useThreadStore } from "../../stores/thread-store.ts";
 import { useOutlineStore } from "../../stores/outline-store.ts";
+import { useIllustrationStore } from "../../stores/illustration-store.ts";
 import { useTemplatesStore } from "../../stores/templates-store.ts";
 import { useBulkCreateStore } from "../../stores/bulk-create-store.ts";
 
@@ -36,6 +37,8 @@ export function EditorToolbar({
   const toggleTitleScore = useTitleScoreStore((state) => state.toggle);
   const outlineOpen = useOutlineStore((state) => state.open);
   const toggleOutline = useOutlineStore((state) => state.toggle);
+  const illustrationOpen = useIllustrationStore((state) => state.open);
+  const toggleIllustration = useIllustrationStore((state) => state.toggle);
   const openBulkCreate = useBulkCreateStore((state) => state.openPanel);
 
   const selected = selectedDraftId !== null;
@@ -210,6 +213,16 @@ export function EditorToolbar({
         onClick={toggleOutline}
       >
         大纲
+      </button>
+      <button
+        id="btn-illustration"
+        type="button"
+        className="btn small"
+        aria-pressed={illustrationOpen}
+        disabled={!selected}
+        onClick={toggleIllustration}
+      >
+        智能配图
       </button>
       <button
         id="btn-save-review"
