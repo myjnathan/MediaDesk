@@ -1143,6 +1143,31 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (fresh post-edit log .verify-exp027-final.log on ea0acd5; 884 tests, build clean, React Electron E2E green: 批量排期 3-row Markdown preview all ok, auto-queue fills 3 weekly slots, 3 scheduled items render under week cells, next-slot preview advances, no push IPC; 0 files > 400/500 LOC) @ 2026-12-08"
+    },
+    {
+      "id": "EXP-028",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add local marketing-node calendar with festival, solar-term and queue seeding",
+      "description": "Creators plan seasonal posts (春节, 中秋, 二十四节气, 双11) from memory or scattered spreadsheets, so 节日营销 nodes are missed or started too late. Borrow 135editor's 营销日历: add a fully local 营销节点日历 that computes fixed festivals, Chinese lunar festivals via the built-in `Intl` Chinese calendar, and a bundled 二十四节气 table for the next 12 months in the configured IANA timezone, showing countdown and 未开始/准备中/今天 status from each node's lead time. From any node, 以节点新建草稿 expands an existing EXP-023 template with `{{date}}` set to the node date, and 排期到队列 places that draft into the last open EXP-001 slot strictly before nodeDate − leadDays. It lives in a new `packages/core/src/marketing-calendar` domain behind `calendar:*` IPC, surfaced as a Today pane 营销日历 section and a Schedule pane node strip; it only writes local drafts and scheduled items and never pushes or publishes, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: listUpcomingNodes over a 12-month Asia/Shanghai range returns nodes sorted by date with unique ids, includes 春节 as lunar 正月初一 plus all 24 bundled 节气 names, and every date falls within [from, to]; an invalid IANA timezone returns a structured INVALID_TIMEZONE error instead of throwing.",
+        "Unit: 'today' is derived from the configured zone's local calendar date (2026-09-23T23:30:00Z is 2026-09-24 in Asia/Shanghai but 2026-09-23 in UTC), and countdown/prepareStatus follow it (a node 10 days out with leadDays 7 is 未开始, exactly 7 days out is 准备中, same day is 今天).",
+        "Unit: 新建草稿 expands the chosen EXP-023 template with {{date}} = node date and persists exactly one draft via drafts:create; 排期到队列 creates a status='scheduled' ScheduleItem at the last open EXP-001 slot strictly before nodeDate − leadDays and, when no open slot exists, returns a guardrail message with storage unchanged; neither path emits any push/publish IPC.",
+        "Playwright E2E: Today renders the upcoming 营销节点 list with countdowns and status badges; clicking 以此节点新建草稿 opens the expanded draft in Workshop; clicking 排期到队列 shows the item at the computed slot in Schedule; assert zero draft-push calls occurred during both actions (Draft-First)."
+      ],
+      "category": "cn-creator",
+      "competitor_source": "135编辑器 (135editor 营销日历)",
+      "source_url": "https://www.135editor.com/schedules/calendar/f718cebb39233bcebfa70df6d26c1667",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/panes/TodayPane.tsx (营销日历 section: upcoming nodes, countdown, status badges, 新建草稿/排期到队列 actions)",
+        "apps/desktop/src/renderer-react/panes/SchedulePane.tsx (marketing-node strip for the visible month and node-to-queue action)",
+        "apps/desktop/src/renderer-react/domain + stores (calendar view-model helpers; token-only badge colors, no literal hex/rgb)",
+        "packages/core/src/marketing-calendar/{nodes,solar-terms,store}.ts (lunar/fixed/节气 computation, node state persistence, template and queue integration)",
+        "apps/desktop/src/shared/ipc-contract.ts and apps/desktop/src/main calendar IPC handlers (calendar:list-nodes, calendar:create-draft, calendar:schedule-node)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
