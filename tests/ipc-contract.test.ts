@@ -101,7 +101,7 @@ import {
 } from "../apps/desktop/src/main/vault-bootstrap.ts";
 // --- Task 1: shared IPC contract ------------------------------------------------
 
-test("IPC contract covers exactly the 151 documented channels", () => {
+test("IPC contract covers exactly the 156 documented channels", () => {
   const expected = [
     "platforms:list",
     "platforms:sync",
@@ -183,6 +183,11 @@ test("IPC contract covers exactly the 151 documented channels", () => {
     "studio:brand-kit-delete",
     "studio:brand-kit-extract-palette",
     "studio:brand-kit-preview",
+    "studio:hashtag-list",
+    "studio:hashtag-save",
+    "studio:hashtag-delete",
+    "studio:hashtag-audit",
+    "studio:hashtag-insert",
     "x:copy-compliant-tweet",
     "x:open-composer",
     "drafts:create",
@@ -256,7 +261,7 @@ test("IPC contract covers exactly the 151 documented channels", () => {
     "automation:run-log",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 151);
+  assert.equal(IPC_CHANNELS.length, 156);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
@@ -264,7 +269,7 @@ test("IPC contract covers exactly the 151 documented channels", () => {
   }
 });
 
-test("IPC error codes cover exactly the 75 documented codes", () => {
+test("IPC error codes cover exactly the 78 documented codes", () => {
   const expected = [
     "UNKNOWN_CHANNEL",
     "INVALID_PAYLOAD",
@@ -341,8 +346,11 @@ test("IPC error codes cover exactly the 75 documented codes", () => {
     "BRAND_KIT_NOT_FOUND",
     "BRAND_KIT_LIMIT",
     "BRAND_KIT_IMAGE_INVALID",
+    "HASHTAG_INVALID_SET",
+    "HASHTAG_TAG_LIMIT",
+    "HASHTAG_NOT_FOUND",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 75);
+  assert.equal(IPC_ERROR_CODES.length, 78);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });

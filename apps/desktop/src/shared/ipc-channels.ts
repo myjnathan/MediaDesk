@@ -65,6 +65,11 @@ export const IPC_CHANNELS = [
   "studio:brand-kit-delete",
   "studio:brand-kit-extract-palette",
   "studio:brand-kit-preview",
+  "studio:hashtag-list",
+  "studio:hashtag-save",
+  "studio:hashtag-delete",
+  "studio:hashtag-audit",
+  "studio:hashtag-insert",
   "studio:history-list",
   "studio:history-preview",
   "studio:history-snapshot",
@@ -216,6 +221,9 @@ export type IpcErrorCode =
   | "BRAND_KIT_NOT_FOUND"
   | "BRAND_KIT_LIMIT"
   | "BRAND_KIT_IMAGE_INVALID"
+  | "HASHTAG_INVALID_SET"
+  | "HASHTAG_TAG_LIMIT"
+  | "HASHTAG_NOT_FOUND"
   | "SINGLE_TOKEN_TOO_LONG"
   | "INTERACTIVE_INVALID_BLOCK"
   | "INTERACTIVE_ASSET_MISSING"
@@ -293,6 +301,9 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "BRAND_KIT_NOT_FOUND",
   "BRAND_KIT_LIMIT",
   "BRAND_KIT_IMAGE_INVALID",
+  "HASHTAG_INVALID_SET",
+  "HASHTAG_TAG_LIMIT",
+  "HASHTAG_NOT_FOUND",
   "SINGLE_TOKEN_TOO_LONG",
   "INTERACTIVE_INVALID_BLOCK",
   "INTERACTIVE_ASSET_MISSING",

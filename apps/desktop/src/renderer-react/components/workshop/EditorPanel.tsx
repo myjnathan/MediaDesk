@@ -17,6 +17,7 @@ import { FollowCardPanel } from "./FollowCardPanel.tsx";
 import { CodeCardPanel } from "./CodeCardPanel.tsx";
 import { ChartCardPanel } from "./ChartCardPanel.tsx";
 import { BrandKitPanel } from "./BrandKitPanel.tsx";
+import { HashtagPanel } from "./HashtagPanel.tsx";
 import { ThreadComposerPanel } from "./ThreadComposerPanel.tsx";
 import { TitleScorePanel } from "./TitleScorePanel.tsx";
 import { GoalPacePanel } from "./GoalPacePanel.tsx";
@@ -245,6 +246,7 @@ export function EditorPanel() {
       <CodeCardPanel />
       <ChartCardPanel />
       <BrandKitPanel />
+      <HashtagPanel />
       <ThreadComposerPanel />
       <GoalPacePanel />
       <div className="row-between">

@@ -138,6 +138,11 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "studio:brand-kit-extract-palette":
       studioHandlers?.["studio:brand-kit-extract-palette"] ?? unavailable,
     "studio:brand-kit-preview": studioHandlers?.["studio:brand-kit-preview"] ?? unavailable,
+    "studio:hashtag-list": studioHandlers?.["studio:hashtag-list"] ?? unavailable,
+    "studio:hashtag-save": studioHandlers?.["studio:hashtag-save"] ?? unavailable,
+    "studio:hashtag-delete": studioHandlers?.["studio:hashtag-delete"] ?? unavailable,
+    "studio:hashtag-audit": studioHandlers?.["studio:hashtag-audit"] ?? unavailable,
+    "studio:hashtag-insert": studioHandlers?.["studio:hashtag-insert"] ?? unavailable,
 
     "links:backlinks": linkHandlers?.["links:backlinks"] ?? unavailable,
     "links:unlinked": linkHandlers?.["links:unlinked"] ?? unavailable,

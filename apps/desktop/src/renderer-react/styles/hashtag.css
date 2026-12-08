@@ -1,0 +1,129 @@
+.hashtag-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--graphite-100);
+}
+
+.hashtag-editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.hashtag-control {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 160px;
+  flex: 1 1 160px;
+}
+
+.hashtag-control-wide {
+  flex: 1 1 100%;
+}
+
+.hashtag-control-count {
+  flex: 0 0 120px;
+  min-width: 120px;
+}
+
+.hashtag-control-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--graphite-500);
+}
+
+.hashtag-tags-input {
+  min-height: 64px;
+  resize: vertical;
+}
+
+.hashtag-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.hashtag-audit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--graphite-50);
+}
+
+.hashtag-audit-summary {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--graphite-900);
+}
+
+.hashtag-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hashtag-warning {
+  font-size: 12px;
+  color: var(--graphite-900);
+  padding: 6px 10px;
+  border-left: 3px solid var(--brand-blue);
+  background: var(--graphite-100);
+  border-radius: 4px;
+}
+
+.hashtag-warning-duplicate-tag {
+  border-left-color: var(--brand-blue-strong);
+}
+
+.hashtag-warning-over-long-tag,
+.hashtag-warning-too-many-tags {
+  border-left-color: var(--graphite-700);
+}
+
+.hashtag-set-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hashtag-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--graphite-100);
+}
+
+.hashtag-set[data-active="true"] {
+  border-color: var(--brand-blue);
+}
+
+.hashtag-set-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--graphite-900);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.hashtag-set-tags {
+  flex: 1 1 200px;
+  font-size: 12px;
+  color: var(--graphite-500);
+  word-break: break-all;
+}

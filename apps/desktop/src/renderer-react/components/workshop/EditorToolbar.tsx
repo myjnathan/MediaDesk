@@ -8,6 +8,7 @@ import { useFollowCardStore } from "../../stores/follow-card-store.ts";
 import { useCodeCardStore } from "../../stores/code-card-store.ts";
 import { useChartCardStore } from "../../stores/chart-card-store.ts";
 import { useBrandKitStore } from "../../stores/brand-kit-store.ts";
+import { useHashtagStore } from "../../stores/hashtag-store.ts";
 import { useCoverStore } from "../../stores/cover-store.ts";
 import { useCollageStore } from "../../stores/collage-store.ts";
 import { useMockupStore } from "../../stores/mockup-store.ts";
@@ -107,6 +108,8 @@ export function EditorToolbar({
   const openBrandKit = (): void => {
     useBrandKitStore.getState().openPanel();
   };
+
+  const hashtagOpen = useHashtagStore((state) => state.open);
 
   const openCover = (): void => {
     useCoverStore.getState().openPanel(editorTitle);
@@ -226,16 +229,21 @@ export function EditorToolbar({
       >
         生成代码卡片
       </button>
-      <button
-        id="btn-chart-card"
-        type="button"
-        className="btn small"
-        onClick={openChartCard}
-      >
+      <button id="btn-chart-card" type="button" className="btn small" onClick={openChartCard}>
         数据图表
       </button>
       <button id="btn-brand-kit" type="button" className="btn small" onClick={openBrandKit}>
         品牌资料
+      </button>
+      <button
+        id="btn-hashtag"
+        type="button"
+        className="btn small"
+        aria-pressed={hashtagOpen}
+        disabled={!selected}
+        onClick={() => useHashtagStore.getState().toggle()}
+      >
+        话题标签
       </button>
       <button
         id="btn-thread-split"
@@ -255,20 +263,10 @@ export function EditorToolbar({
       >
         封面
       </button>
-      <button
-        id="btn-open-collage"
-        type="button"
-        className="btn small"
-        onClick={openCollage}
-      >
+      <button id="btn-open-collage" type="button" className="btn small" onClick={openCollage}>
         拼版
       </button>
-      <button
-        id="btn-open-mockup"
-        type="button"
-        className="btn small"
-        onClick={openMockup}
-      >
+      <button id="btn-open-mockup" type="button" className="btn small" onClick={openMockup}>
         样机
       </button>
       <button

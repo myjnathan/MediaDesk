@@ -35,6 +35,7 @@ import { runAutomationFlow } from "./smoke-automation-flow.mjs";
 import { runArticleImportFlow } from "./smoke-article-import-flow.mjs";
 import { runFocusModeFlow } from "./smoke-focus-mode-flow.mjs";
 import { runBrandKitFlow } from "./smoke-brand-kit-flow.mjs";
+import { runHashtagFlow } from "./smoke-hashtag-flow.mjs";
 
 export async function runWorkshopFlows({ page, app, problems, exportDir, stub }) {
   const steps = [
@@ -54,6 +55,7 @@ export async function runWorkshopFlows({ page, app, problems, exportDir, stub })
     ["code", () => runCodeCardFlow({ page, app, problems })],
     ["chart", () => runChartCardFlow({ page, app, problems })],
     ["brandKit", () => runBrandKitFlow({ page, app, problems })],
+    ["hashtag", () => runHashtagFlow({ page, app, problems })],
     ["thread", () => runThreadComposerFlow({ page, app, problems })],
     ["outline", () => runOutlineFlow({ page, app, problems })],
     ["illustration", () => runIllustrationFlow({ page, app, problems })],
