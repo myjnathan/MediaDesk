@@ -242,3 +242,12 @@
 - Duration: 1617s
 - Tests: 0
 - Summary: Creators who plan a month of 选题 in a spreadsheet or a Notion/飞书 table must currently recreate each scheduled draft by hand in MediaDesk, one at a time. Hypefury advertises "Bulk upload from CSV" next to its approval-gated queue ("Nothing goes out without your OK"); bring that model into a fully local 批量排期 importer: paste a CSV or a Markdown table pulled from Notion/Docs (日期, 时间, 平台, 标题, 正文, 分类, 标签, 封面, 外部ID) and get a row-by-row preview that parses dates in a chosen IANA timezone, maps platform aliases to the eight DraftTargetPlatforms, validates per-platform title/body length with the EXP-005 profiles, detects duplicates and slot collisions, routes rows without a time to the next open EXP-001 queue slot, and idempotently updates already-imported rows when they carry a stable 外部ID. It lives in a new packages/core/src/schedule/bulk-import.ts domain persisted through StorageDriver behind schedule:bulk-import-preview/apply IPC and a 批量排期 section in the Schedule pane; importing writes only local drafts and status 'scheduled' ScheduleItems and never pushes or publishes, so Draft-First is preserved.
+
+## EXP-028 — Add local marketing-node calendar with festival, solar-term and queue seeding
+- Date: 2026-12-08T01:47:24+00:00
+- Category: cn-creator
+- Competitor: 135编辑器 (135editor 营销日历) (https://www.135editor.com/schedules/calendar/f718cebb39233bcebfa70df6d26c1667)
+- Commit: `2afaf00`
+- Duration: 1586s
+- Tests: 0
+- Summary: Creators plan seasonal posts (春节, 中秋, 二十四节气, 双11) from memory or scattered spreadsheets, so 节日营销 nodes are missed or started too late. Borrow 135editor's 营销日历: add a fully local 营销节点日历 that computes fixed festivals, Chinese lunar festivals via the built-in `Intl` Chinese calendar, and a bundled 二十四节气 table for the next 12 months in the configured IANA timezone, showing countdown and 未开始/准备中/今天 status from each node's lead time. From any node, 以节点新建草稿 expands an existing EXP-023 template with `{{date}}` set to the node date, and 排期到队列 places that draft into the last open EXP-001 slot strictly before nodeDate − leadDays. It lives in a new `packages/core/src/marketing-calendar` domain behind `calendar:*` IPC, surfaced as a Today pane 营销日历 section and a Schedule pane node strip; it only writes local drafts and scheduled items and never pushes or publishes, so Draft-First is preserved.
