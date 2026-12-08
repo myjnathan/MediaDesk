@@ -1169,6 +1169,32 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (.exp028-verify.log; 8 gates; 893 tests = 884 baseline + 9 marketing-calendar; build clean; React Electron E2E green incl. 营销日历: upcoming nodes with countdowns/status badges, 以此节点新建草稿 opens the expanded draft in Workshop, 排期到队列 lands a scheduled wechat-mp item at the last open slot, no push IPC; 0 files > 400/500 LOC) @ 2026-12-08"
+    },
+    {
+      "id": "EXP-030",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add local automation rules that chain checks, cards and queueing on save",
+      "description": "Creators repeat the same post-save chores for every draft — run 文风检查/标题评分, render a 3:4 金句卡片 or cover, and place it into a queue slot — yet MediaDesk exposes these only as separate manual panels. Borrow n8n's model of a workflow as \"a collection of nodes connected together to automate a process\" started by a trigger: add a fully local 自动化流程 engine where a rule binds the 草稿保存 trigger to an ordered, whitelisted chain of existing local actions (guardrail/style/title checks, render quote card / cover / code card into the EXP-006 素材库, compile the WeChat preview, schedule into the next open EXP-001 queue slot), with platform/category/keyword conditions, a dry-run preview, content-hash dedupe and an execution log. It lives in a new packages/core/src/automation domain persisted through StorageDriver, hangs off the single runtime.saveDraft funnel, and surfaces as an 自动化 panel in Workshop. Push/publish nodes are rejected at schema validation, so rules can only produce local artifacts and Draft-First schedule items — a human still presses every push.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit: rule validation accepts only the whitelisted local action set and rejects push/publish-style nodes (e.g. 'studio:push-drafts', 'publish') with a structured INVALID_AUTOMATION_ACTION error, while ordered actions and platform/category/keyword conditions evaluate deterministically.",
+        "Unit: running the same rule twice on unchanged draft content yields one real execution plus a deduped:true record, does not duplicate the queue item or the 素材库 PNG, and dry-run mode writes no assets and no schedule rows.",
+        "Unit: a rule action that schedules a draft creates only a status 'scheduled' ScheduleItem and invokes zero push/publish calls (runtime stub records none), preserving Draft-First.",
+        "Playwright Electron E2E: create 草稿保存 → 文风检查 + 生成 3:4 金句卡片, save the draft in Workshop, assert the 自动化 panel lists both actions succeeded, a PNG appears in the 素材库, the schedule list is unchanged, and zero push IPC events were fired."
+      ],
+      "category": "visual-automation",
+      "competitor_source": "n8n",
+      "source_url": "https://docs.n8n.io/workflows/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/AutomationPanel.tsx (new rules list, trigger/action editor, dry-run preview, execution log)",
+        "apps/desktop/src/renderer-react/panes/WorkshopPane.tsx (mount 自动化 panel beside EditorPanel)",
+        "apps/desktop/src/renderer-react/stores/automation-store.ts (rule CRUD, toggle, run log state)",
+        "apps/desktop/src/shared/ipc-channels.ts + ipc-contract.ts + apps/desktop/src/main IPC handler (automation:list/save/toggle/delete/preview/run-log)",
+        "packages/core/src/automation/{types,rules,engine,store}.ts (validation, condition matching, sequential executor, StorageDriver persistence)",
+        "apps/desktop/src/main/studio-handlers-edit.ts (hook the draft-saved event after runtime.saveDraft)"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
