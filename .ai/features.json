@@ -1503,7 +1503,8 @@
         "apps/desktop/src/renderer-react/components/workshop/DraftPanel.tsx (总表 trigger) and apps/desktop/src/renderer-react/stores/draft-library-store.ts"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (8 gates; .verify-exp045-final.log; 1012 tests pass = 997 baseline + 15 draft-library/ipc-library; build clean; Playwright Electron E2E green incl. 稿件总表 derived columns + 本周到期 view + 字数 sort + persisted named view re-applied after reopen + 批量加入队列 into the next open EXP-001 slot with zero push IPC; scripts/smoke-react-e2e.mjs split helpers into scripts/smoke-helpers.mjs to stay under the 400-line cap). Remediation: root-caused the verifier failure (smoke-react-e2e.mjs 402 > 400) by extracting the shared waitForFile/waitForText helpers instead of trimming tests."
     }
   ]
 }
