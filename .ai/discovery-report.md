@@ -233,3 +233,12 @@
 - Duration: 937s
 - Tests: 0
 - Summary: 微信公众号不会把正文中的外部链接渲染成可点击跳转，读者看到的只是死链；MediaDesk 的 compileWechatHtml 目前按原样输出 <a href>（wechat-theme.ts），复制进公众号后引用来源就失效了。借鉴 Doocs MD 的脚注支持（上标引用 + 文末编号列表，并以微信可渲染的内联样式输出），为公众号导出增加确定性的「链接转脚注」：把正文中的外部 http(s) 链接替换为上标 [n] 引用并在文末生成「引用链接」编号列表，同一 URL 复用编号，mp.weixin.qq.com 站内链接保持可点击，代码块/图片/行内代码不处理，标签与 URL 做 HTML 转义。它作为 packages/core/src/studio/wechat-footnotes.ts 新域接入 compileWechatHtml 与复制/预览链路（studio:wechat-theme、studio:copy-wechat），在 Workshop 公众号面板提供开关与脚注列表预览，按草稿持久化；所有颜色取自 TokenMap，只改本地 HTML/剪贴板文本，绝不推送或发布。
+
+## EXP-027 — Add CSV/Markdown content-calendar bulk scheduler with row preview & upsert
+- Date: 2026-12-08T01:20:55+00:00
+- Category: social-scheduling
+- Competitor: Hypefury ("Bulk upload from CSV" beside its approval-gated queue) (https://hypefury.com/)
+- Commit: `a56d85e`
+- Duration: 1617s
+- Tests: 0
+- Summary: Creators who plan a month of 选题 in a spreadsheet or a Notion/飞书 table must currently recreate each scheduled draft by hand in MediaDesk, one at a time. Hypefury advertises "Bulk upload from CSV" next to its approval-gated queue ("Nothing goes out without your OK"); bring that model into a fully local 批量排期 importer: paste a CSV or a Markdown table pulled from Notion/Docs (日期, 时间, 平台, 标题, 正文, 分类, 标签, 封面, 外部ID) and get a row-by-row preview that parses dates in a chosen IANA timezone, maps platform aliases to the eight DraftTargetPlatforms, validates per-platform title/body length with the EXP-005 profiles, detects duplicates and slot collisions, routes rows without a time to the next open EXP-001 queue slot, and idempotently updates already-imported rows when they carry a stable 外部ID. It lives in a new packages/core/src/schedule/bulk-import.ts domain persisted through StorageDriver behind schedule:bulk-import-preview/apply IPC and a 批量排期 section in the Schedule pane; importing writes only local drafts and status 'scheduled' ScheduleItems and never pushes or publishes, so Draft-First is preserved.
