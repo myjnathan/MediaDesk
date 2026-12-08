@@ -283,3 +283,40 @@
 - Duration: 1489s
 - Tests: 0
 - Summary: Creators who publish to WeChat and XHS typically have a stocked 素材库 (EXP-006) but still hand-hunt through Finder for the right image for every section, while 135editor's AI排版 advertises 智能配图 alongside automatic typesetting. Add a fully local, deterministic 智能配图 engine that parses the draft into sections with the existing outline parser, tokenizes CJK headings/body and asset tags/alt text/file names/folders, and ranks library images per section by keyword overlap and platform aspect fit (landscape for WeChat body, 3:4 for XHS, at least 2.35:1 for the WeChat cover), explaining each pick, penalizing repeated assets and clamping the suggestion count. It surfaces as a Workshop 智能配图 panel where the creator accepts individual or all suggestions, inserting asset:// image markdown at section end boundaries through the existing media insertion funnel. It only reads local library metadata and edits local draft markdown — no LLM, network, upload, push, schedule, or publish — so Draft-First is preserved.
+
+## EXP-033 — QUARANTINED — Add ⌘K command palette with fuzzy draft quick-switcher and quick actions
+- Date: 2026-12-08T04:00:43+00:00
+- Duration: 1307s
+- Reason: final verdict=REJECT, verify rc=1
+> node scripts/build-desktop.mjs && electron-vite build
+
+Built dist/packages cleanly (server, dsh-plugin, iPhone PWA).
+vite v8.4.1 building ssr environment for production...
+transforming...
+✓ 249 modules transformed.
+rendering chunks...
+dist/electron-vite/main/index.mjs  824.31 kB
+
+✓ built in 72ms
+vite v8.4.1 building ssr environment for production...
+transforming...
+✓ 66 modules transformed.
+rendering chunks...
+dist/electron-vite/preload/index.cjs  9.71 kB
+
+✓ built in 8ms
+vite v8.4.1 building client environment for production...
+transforming...
+✓ 2422 modules transformed.
+rendering chunks...
+dist/electron-vite/renderer/index.html                     0.65 kB
+dist/electron-vite/renderer/design-tokens.css              3.90 kB
+dist/electron-vite/renderer/assets/index-DH0tWFOq.css    111.68 kB
+dist/electron-vite/renderer/assets/index-J_BN1Sqj.js   2,490.46 kB
+
+✓ built in 235ms
+[7/8] Running Playwright Electron E2E smoke...
+Muse 3D scene: webgl backend, non-blank 4.2%, orbit 2.20→0.01 on release
+Muse workspace bridge: poke, pet, typing, ZIP export, alert expiry, agent think/abort, inactivity sleep
+Muse cross-pane stage: one persistent figurine (hero/dock/corner spring morph, mood preserved), radial ring mood preview 4 s, pet/poke, Motion Studio expand, dock/minimize cycle, Craft Floor clean
+Muse Motion Studio: 9/9 graph nodes, 36/36 edges, nine-state deck drives every mood, finish fingerprints 3138570773/3491539894/3171456990, orbit-lock 2.01→2.01
