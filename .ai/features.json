@@ -1299,6 +1299,30 @@
       "origin": "continuous-discovery",
       "verified_by": "./scripts/verify.sh exit 0 (8 gates; 944 tests = 939 baseline + 5 ideas; build clean; Playwright Electron E2E green incl. 灵感收件箱: capture with tag -> 灵感 column, tag filter/search, 转为草稿 opens the Workshop editor with the prefilled title and note, card moves to 草稿, 排期 writes the next open EXP-001 queue slot as a scheduled item with no push IPC; 0 files > 400/500 LOC) @ 2026-12-08",
       "passes": true
+    },
+    {
+      "id": "EXP-036",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add local WeChat article HTML import with image harvesting",
+      "description": "Creators routinely repurpose previously published 公众号 articles (for XHS/户外版/合集) and migrate drafts out of 135编辑器/秀米, but MediaDesk can only pull via external MCP, so old articles must be retyped; 壹伴 advertises「素材采集：支持一键无损采集文章、图片、样式到公众号素材库」and「导入HTML」. Add a fully local 导入文章 panel: the creator pastes article HTML copied from an editor/reader page or picks a saved .html file, and a dependency-free deterministic converter extracts the title, flattens WeChat's nested <section> wrappers, strips inline styles/classes/scripts/styles, decodes entities, and maps headings, paragraphs, lists, quotes, fenced code, links and images to clean markdown, previewing the result with counts and warnings before 新建草稿 creates a draft through the existing drafts:create funnel. Discovered <img> sources are listed as candidates — inline data: URIs can be saved into the EXP-006 素材库, http(s) URLs stay as links and are never fetched, and no other network call, push, schedule or publish is ever made; it lives in packages/core/src/import behind studio:article-import-preview/create IPC with design-token-only UI, so Draft-First and the no-scraping redline are preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit (packages/core/src/import): converting a nested WeChat-style fixture (inline style/class attributes, <section> wrappers, script/style/noscript blocks) yields markdown that is byte-identical on repeat conversion, contains no style=/class=/<section> remnants, decodes &nbsp;/&amp;/&#x4E2D; entities, and reports the text of unknown tags as preserved-but-unmapped warnings.",
+        "Unit: the tag mapping is exact — h1–h6 → #/##…, nested ul/ol, blockquote, pre/code (language class → fenced lang), [text](href) and ![alt](src); title precedence is og:title > first h1 > <title>; empty input returns structured ARTICLE_IMPORT_EMPTY and >2MB input ARTICLE_IMPORT_TOO_LARGE without throwing; the module imports no HTTP/fetch code path.",
+        "Playwright E2E: Workshop 导入文章 → paste fixture HTML → 预览 shows the extracted title, converted markdown and 标题/段落/图片 counts, and page.on('request') records zero http(s) requests during the whole import (fully local, no scraping).",
+        "Playwright E2E: 新建草稿 creates a draft through the existing drafts funnel whose title and editor content equal the converted output; an inline data: image is offered and 导入素材库 adds it to the EXP-006 library with content-hash dedupe, while an https:// image is labeled 远程·不下载 with zero fetched bytes; push/schedule buttons and guardrail state remain unchanged."
+      ],
+      "category": "cn-creator",
+      "competitor_source": "壹伴助手 (Yiban) — 素材采集/导入HTML",
+      "source_url": "https://yiban.io/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react panes/WorkshopPane 导入文章 panel (HTML paste box, .html file pick, converted-markdown preview with counts/warnings, 新建草稿, image candidate list) using Lucide vector icons and design-tokens.css only",
+        "apps/desktop/src/renderer-react/stores/import-store.ts plus draft-store wiring for preview state and new-draft creation",
+        "apps/desktop/src/shared/ipc-contract.ts and apps/desktop/src/main IPC handler for studio:article-import-preview / studio:article-import-create",
+        "packages/core/src/import/{html-tokenizer,html-to-markdown,article-import}.ts domain and the existing EXP-006 media-library import hook for data: image harvesting"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
