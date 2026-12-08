@@ -1195,7 +1195,7 @@
       ],
       "origin": "continuous-discovery",
       "passes": true,
-      "verified_by": "./scripts/verify.sh exit 0 (904 tests, build clean, Playwright Electron E2E smoke, 0 source files > 400 LOC) @ 2026-12-08"
+      "verified_by": "./scripts/verify.sh exit 0 (904 tests, build clean, Playwright Electron E2E incl. scripts/smoke-automation-flow.mjs: 草稿保存 → 文风检查 + 生成 3:4 金句卡片, run log lists both 完成, PNG in 素材库, schedule unchanged, zero push IPC; 0 source files > 400 LOC) @ 2026-12-08"
     }
   ]
 }

@@ -98,8 +98,11 @@ export const useAutomationStore = create<AutomationState>((set, get) => ({
       const data = await call<AutomationRunLogResponse>("automation:run-log", { limit: 20 });
       set({ executions: data.executions });
       maybeRefreshMedia(data.executions);
-    } catch {
-      // The log is secondary; a refresh failure must not surface as a save error.
+    } catch (error) {
+      // Do not clobber a save-success line; the run log is secondary, but a
+      // failed refresh is still surfaced rather than swallowed.
+      console.error("[automation] run log refresh failed", error);
+      setStatus(`执行记录刷新失败：${errorText(error)}`, "error");
     }
   },
 
