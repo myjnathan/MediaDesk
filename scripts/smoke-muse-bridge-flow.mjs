@@ -2,34 +2,9 @@
 // turn, editor typing, a Studio ZIP export, an error alert with expiry, tactile
 // poke/pet gestures and inactivity sleep. MEDIADESK_MUSE_INACTIVITY_MS shortens
 // the documented 60 s threshold so the suite fits its time budget.
+import { waitMuseHeroSettled } from "./smoke-muse-helpers.mjs";
 
 const STAGE = "[data-muse-stage]";
-const COMPANION = "[data-muse-companion]";
-
-/** Wait until the persistent overlay has finished springing onto the Today
- * hero slot. The figurine morphs over ~520 ms; clicking its canvas mid-spring
- * would hit a rect that is still travelling (and can be scrolled off-window),
- * so interaction waits for the documented transition to settle. */
-async function waitHeroSettled(page, timeoutMs = 8_000) {
-  await page.waitForFunction(
-    ({ frameSelector, stageSelector }) => {
-      const frame = document.querySelector(frameSelector)?.getBoundingClientRect();
-      const stage = document.querySelector(stageSelector)?.getBoundingClientRect();
-      const slot = document.querySelector('[data-muse-slot-id="today"]')?.getBoundingClientRect();
-      if (!frame || !stage || !slot) return false;
-      return (
-        Math.abs(frame.x - slot.x) <= 3 &&
-        Math.abs(frame.y - slot.y) <= 3 &&
-        Math.abs(frame.width - slot.width) <= 3 &&
-        Math.abs(frame.height - slot.height) <= 3 &&
-        stage.y >= 0 &&
-        stage.y + stage.height <= window.innerHeight
-      );
-    },
-    { frameSelector: COMPANION, stageSelector: STAGE },
-    { timeout: timeoutMs },
-  );
-}
 
 async function mood(page) {
   return page.getAttribute(STAGE, "data-muse-mood");
@@ -60,11 +35,10 @@ async function assertMood(page, expected, problems, label) {
 async function openToday(page) {
   await page.click("#tab-today");
   await page.waitForSelector("#panel-today:not([hidden])", { timeout: 10_000 });
-  // The Workshop editor autoscrolls the shared document; bring the Today hero
-  // back into view before targeting the figurine canvas.
-  await page.evaluate(() => window.scrollTo(0, 0));
+  // The Workshop editor autoscrolls the shared document; the shared helper
+  // scrolls the Today hero back into view and waits for the spring to settle.
   await page.waitForSelector(`${STAGE}[data-muse-mood]`, { timeout: 10_000 });
-  await waitHeroSettled(page);
+  await waitMuseHeroSettled(page);
 }
 
 async function openWorkshop(page) {

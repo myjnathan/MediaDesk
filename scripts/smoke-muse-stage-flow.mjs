@@ -2,6 +2,7 @@
 // Workshop dock and Schedule/Accounts corner without remounting or losing mood,
 // and the radial action ring previews moods, pets/pokes, opens Motion Studio and
 // cycles the dock/minimize placement. Finishes with a Craft Floor audit.
+import { waitMuseHeroSettled } from "./smoke-muse-helpers.mjs";
 
 const FRAME = "[data-muse-companion]";
 const STAGE = "[data-muse-stage]";
@@ -16,6 +17,7 @@ const PANES = [
 async function openTab(page, tab) {
   await page.click(`#tab-${tab}`);
   await page.waitForSelector(`#panel-${tab}:not([hidden])`, { timeout: 10_000 });
+  if (tab === "today") await waitMuseHeroSettled(page);
 }
 
 async function waitMode(page, mode, timeoutMs = 8_000) {

@@ -12,6 +12,7 @@ import { runMuseSceneFlow } from "./smoke-muse-scene-flow.mjs";
 import { runMuseBridgeFlow } from "./smoke-muse-bridge-flow.mjs";
 import { runMuseStageFlow } from "./smoke-muse-stage-flow.mjs";
 import { runMuseStudioFlow } from "./smoke-muse-studio-flow.mjs";
+import { waitMuseHeroSettled } from "./smoke-muse-helpers.mjs";
 
 const FRAME = "[data-muse-companion]";
 const STAGE = "[data-muse-stage]";
@@ -22,6 +23,7 @@ const RAW_COLOR = /#[0-9a-fA-F]{3,8}\b|\brgba?\([^)]*\)|\bhsla?\([^)]*\)/;
 async function openTab(page, tab) {
   await page.click(`#tab-${tab}`);
   await page.waitForSelector(`#panel-${tab}:not([hidden])`, { timeout: 10_000 });
+  if (tab === "today") await waitMuseHeroSettled(page);
 }
 
 async function waitLiveMood(page, mood, timeoutMs = 8_000) {

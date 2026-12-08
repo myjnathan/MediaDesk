@@ -78,8 +78,10 @@ export async function runWorkshopFlows({ page, app, problems, exportDir, stub })
     ["automation", () => runAutomationFlow({ page, app, problems })],
   ];
   const results = {};
+  const t0 = Date.now();
   for (const [name, run] of steps) {
-    console.log(`[e2e] workshop:${name}`);
+    const elapsed = Math.round((Date.now() - t0) / 1000);
+    console.log(`[e2e +${elapsed}s] workshop:${name}`);
     try {
       results[name] = await run();
     } catch (error) {

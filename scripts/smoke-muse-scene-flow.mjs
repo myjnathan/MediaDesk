@@ -1,5 +1,6 @@
 // Muse 3D hero scene E2E: real WebGL/canvas pixels, gaze tracking, drag-orbit
 // with spring return, and live core/ring animation in the launched app.
+import { waitMuseHeroSettled } from "./smoke-muse-helpers.mjs";
 
 const STAGE = "[data-muse-stage]";
 const CANVAS = "[data-muse-stage] canvas[data-muse-canvas]";
@@ -58,6 +59,9 @@ export async function runMuseSceneFlow({ page, problems }) {
     CANVAS,
     { timeout: 10_000 },
   );
+  // Scroll the hero back into view and wait for the persistent overlay to finish
+  // springing onto the Today slot before sampling pixels or sending input.
+  await waitMuseHeroSettled(page);
 
   const backend = await canvas.getAttribute("data-muse-backend");
   if (backend !== "webgl" && backend !== "canvas2d") {
@@ -80,33 +84,55 @@ export async function runMuseSceneFlow({ page, problems }) {
     problems.push("Muse figurine frame is static: blink/core/ring animation is not running");
   }
 
+  await page.waitForFunction(
+    (selector) => {
+      const rect = document.querySelector(selector)?.getBoundingClientRect();
+      return Boolean(rect && rect.width >= 80 && rect.height >= 80);
+    },
+    CANVAS,
+    { timeout: 10_000 },
+  );
   const box = await canvas.boundingBox();
-  if (!box) {
-    problems.push("Muse figurine canvas has no bounding box");
+  if (!box || box.width < 80 || box.height < 80) {
+    problems.push(`Muse figurine canvas has no usable bounding box (${JSON.stringify(box)})`);
     return { museScene: { backend, ratio: stats.ratio } };
   }
 
-  await page.mouse.move(box.x + 6, box.y + box.height / 2);
+  const viewport = await page.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const left = Math.max(0, box.x);
+  const top = Math.max(0, box.y);
+  const right = Math.min(viewport.w, box.x + box.width);
+  const bottom = Math.min(viewport.h, box.y + box.height);
+  const inset = Math.min(6, (right - left) / 4);
+  const midY = (top + bottom) / 2;
+  const centerX = (left + right) / 2;
+  const dragToX = Math.min(right - inset, centerX + box.width * 0.35);
+
+  await page.mouse.move(left + inset, midY);
   await page.waitForTimeout(220);
   const gazeLeft = await readNumber(page, "data-muse-gaze-x");
-  await page.mouse.move(box.x + box.width - 6, box.y + box.height / 2);
+  await page.mouse.move(right - inset, midY);
   await page.waitForTimeout(220);
   const gazeRight = await readNumber(page, "data-muse-gaze-x");
   if (!(gazeLeft < -0.25 && gazeRight > 0.25)) {
     problems.push(`Muse gaze did not track the pointer (left ${gazeLeft}, right ${gazeRight})`);
   }
 
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(centerX, midY);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + box.width * 0.35, box.y + box.height / 2, {
-    steps: 12,
-  });
+  await page.mouse.move(dragToX, midY, { steps: 12 });
   await page.waitForTimeout(140);
   const orbitDuringDrag = Math.abs(await readNumber(page, "data-muse-orbit"));
   await page.mouse.up();
   await page.waitForTimeout(720);
   const orbitAfterRelease = Math.abs(await readNumber(page, "data-muse-orbit"));
   if (!(orbitDuringDrag > 0.15)) {
+    console.log(
+      `Muse drag-orbit diagnostic: canvas ${JSON.stringify(box)} visible ` +
+        `[${left.toFixed(1)},${top.toFixed(1)}]-[${right.toFixed(1)},${bottom.toFixed(1)}] ` +
+        `viewport ${viewport.w}x${viewport.h} drag ${centerX.toFixed(1)},${midY.toFixed(1)} ` +
+        `-> ${dragToX.toFixed(1)},${midY.toFixed(1)}`,
+    );
     problems.push(`Muse drag-orbit did not rotate (|orbit| ${orbitDuringDrag})`);
   }
   if (!(orbitAfterRelease < orbitDuringDrag)) {

@@ -153,7 +153,15 @@ export function MuseScene({
           petRef.current?.();
         }
       }, PET_HOLD_MS);
-      canvas.setPointerCapture?.(event.pointerId);
+      if (!canvas.hasPointerCapture?.(event.pointerId)) {
+        try {
+          canvas.setPointerCapture?.(event.pointerId);
+        } catch (error) {
+          // Synthetic Playwright/Xvfb pointers can reject capture changes; orbit
+          // still works without capture, so this must never abort the gesture.
+          void error;
+        }
+      }
     };
     const onPointerUp = (event: PointerEvent) => {
       clearPressTimer();
@@ -162,7 +170,14 @@ export function MuseScene({
       }
       press = null;
       dragRef.current.active = false;
-      canvas.releasePointerCapture?.(event.pointerId);
+      if (canvas.hasPointerCapture?.(event.pointerId)) {
+        try {
+          canvas.releasePointerCapture?.(event.pointerId);
+        } catch (error) {
+          // The pointer may already be gone (e.g. synthetic Xvfb events).
+          void error;
+        }
+      }
     };
     const onPointerLeave = () => {
       clearPressTimer();

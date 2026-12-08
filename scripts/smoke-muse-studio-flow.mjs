@@ -2,6 +2,7 @@
 // events and the last transition, the nine-state deck drives every mood, the
 // three finishes rebuild their PBR materials, and the orbit-lock / reduced-motion
 // switches persist through close/reopen while measurably changing the motion.
+import { waitMuseHeroSettled } from "./smoke-muse-helpers.mjs";
 
 const FRAME = "[data-muse-companion]";
 const STAGE = "[data-muse-stage]";
@@ -80,6 +81,7 @@ async function dragOrbit(page, box) {
 async function openStudio(page) {
   await openTab(page, "today");
   await waitMode(page, "hero");
+  await waitMuseHeroSettled(page);
   await page.waitForTimeout(650);
   await page.click("[data-muse-ring-toggle]");
   await page.click('[data-muse-action="studio"]');
