@@ -417,3 +417,12 @@ Muse Motion Studio: 9/9 graph nodes, 36/36 edges, nine-state deck drives every m
 - Date: 2026-12-08T07:17:29+00:00
 - Duration: 1332s
 - Reason: EXP-041 has not flipped passes:true in .ai/features.json
+
+## EXP-042 — Add local Brand Kit with logo palette extraction and one-click card theming
+- Date: 2026-12-08T07:53:44+00:00
+- Category: visual-automation
+- Competitor: Canva (Brand Kit) (https://www.canva.com/pro/brand-kit/)
+- Commit: `726baaf`
+- Duration: 2172s
+- Tests: 0
+- Summary: Every visual MediaDesk generates (quote, code, chart, cover, follow and collage cards) uses the same built-in studio themes, so a creator's 公众号/XHS/X output never matches their own logo, palette or type identity and they leave for Canva, whose Brand Kit centralizes "logos, colors, fonts, imagery, templates, and guidelines" and applies them across designs. Add a fully local 品牌资料 kit manager: store up to five kits (name, logo picked from the EXP-006 素材库, five color roles, and a curated CJK font pair for titles/body) and extract a deterministic palette from the logo by clustering its RGBA pixels (median-cut/k-means with ΔE dedupe and transparent-pixel skip) using Electron nativeImage sampling handed to a pure core function. A contrast-aware mapper assigns the kit onto the existing STUDIO_TOKEN_NAMES TokenMap, auto-adjusting lightness to WCAG AA (>=4.5:1 body text, >=3:1 large title) and warning when a pick cannot be made readable. It lives in packages/core/src/studio/brand-kit.ts behind studio:brand-kit-* IPC with a Workshop 品牌资料 panel showing a live quote/code/chart/cover preview matrix; applying a kit only changes the content theme passed to the existing card renderers (UI chrome keeps design-tokens.css) and nothing is uploaded, pushed, scheduled or published, so Draft-First is preserved.
