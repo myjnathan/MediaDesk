@@ -356,3 +356,12 @@ Muse Motion Studio: 9/9 graph nodes, 36/36 edges, nine-state deck drives every m
 - Duration: 640s
 - Tests: 0
 - Summary: Long WeChat/XHS drafts are edited inside a busy Workshop crowded with AI and export panels, so writers lose their place; iA Writer's Focus Mode "highlights the sentence or paragraph you're working on and fades everything else." Add a fully local 专注模式 to the Workshop editor: a scroll-synced mirror layer renders the same markdown with only the sentence (or whole paragraph) under the caret at full contrast and token-derived dim styling everywhere else, recomputed on every caret/selection move, and suspended during CJK IME composition so Chinese input stays legible. It lives in a pure renderer domain (focus-mode.ts) plus EditorPanel/EditorToolbar and a small focus store; it only changes the editing view, with no LLM, network, schedule, push, or publish call.
+
+## EXP-038 — Add local QR end-card composer with themed caption, avatar and library save
+- Date: 2026-12-08T05:40:54+00:00
+- Category: visual-automation
+- Competitor: Canva (QR Code Generator) (https://www.canva.com/qr-code-generator/)
+- Commit: `d635a53`
+- Duration: 1181s
+- Tests: 0
+- Summary: Creators end every 公众号 article and XHS carousel with a 关注引导/scannable code, but MediaDesk can only store a pre-made QR image from elsewhere — it cannot generate a branded end card, so creators leave for Canva or 草料二维码. Add a fully local 关注卡片 composer in the Workshop: enter a URL or short text payload, choose a preset (公众号名片 1080×1080, XHS 3:4 1080×1440, story 9:16, compact 600×600), edit a CJK caption/handle/tagline and an optional avatar or brand logo from the EXP-006 素材库, and get a deterministic card whose QR matrix comes from the existing pure byte-mode encoder (extracted into a shared core module) with a guaranteed ≥4-module quiet zone, a contrast check on the chosen token colors, and logo placement outside the code. It renders through the existing offscreen card-capture pipeline behind studio:follow-card-render/save IPC, previews at exact pixel size, exports PNG, and saves into the 素材库 (content-hash dedupe) where 插入草稿 inserts an asset:// image link. Static codes only — no dynamic short links, scraping, or network calls — and nothing is pushed or published, so Draft-First is preserved.
