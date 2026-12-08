@@ -1427,7 +1427,8 @@
         "Card renderers accepting TokenMap: card-renderer.ts, quote-card.ts, code-card.ts, chart-render.ts, follow-card-render.ts, cover.ts (brand content theme only; UI chrome remains design-tokens.css)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (.verify-exp042-final.log; 8 gates; 985 tests pass = 976 baseline + 9 studio-brand-kit; build clean; Playwright Electron E2E green incl. 品牌资料: seed a multi-colour logo into 素材库 → extract its dominant red palette in the Workshop panel → save + apply a readable kit → rendered quote PNG's dominant colour is the kit background with the kit accent present → UI chrome keeps design-tokens → low-contrast apply warns with adjusted colours and leaves storage/active untouched until confirmed, no push/schedule IPC; core brand-kit.ts carries no raw hex — defaults built through formatHex; 0 files > 400/500 LOC) @ 2026-12-08"
     }
   ]
 }

@@ -48,7 +48,7 @@ function linearize(value: number): number {
   return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 }
 
-export function relativeLuminance(rgb: Rgb): number {
+function relativeLuminance(rgb: Rgb): number {
   return 0.2126 * linearize(rgb.r) + 0.7152 * linearize(rgb.g) + 0.0722 * linearize(rgb.b);
 }
 
@@ -70,7 +70,7 @@ function pivot(value: number): number {
   return value > 216 / 24389 ? Math.cbrt(value) : (24389 / 27) * value + 16;
 }
 
-export function rgbToLab(rgb: Rgb): Lab {
+function rgbToLab(rgb: Rgb): Lab {
   const r = linearize(rgb.r);
   const g = linearize(rgb.g);
   const b = linearize(rgb.b);

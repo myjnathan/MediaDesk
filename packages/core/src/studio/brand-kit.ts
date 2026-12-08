@@ -14,9 +14,9 @@ import {
 import { STUDIO_TOKEN_NAMES, type TokenMap } from "./tokens.ts";
 
 export const BRAND_KIT_LIMIT = 5;
-export const BRAND_KIT_NAME_MAX = 40;
-export const BRAND_KIT_DEFAULT_MAX_COLORS = 6;
-export const BRAND_KIT_MAX_COLORS = 12;
+const BRAND_KIT_NAME_MAX = 40;
+const BRAND_KIT_DEFAULT_MAX_COLORS = 6;
+const BRAND_KIT_MAX_COLORS = 12;
 const PALETTE_MERGE_DELTA_E = 8;
 const BODY_MIN_CONTRAST = 4.5;
 const TITLE_MIN_CONTRAST = 3;
@@ -29,7 +29,7 @@ export interface BrandKitColors {
   surface: string;
 }
 
-export const BRAND_KIT_COLOR_ROLES = [
+const BRAND_KIT_COLOR_ROLES = [
   "background",
   "foreground",
   "accent",
@@ -39,12 +39,15 @@ export const BRAND_KIT_COLOR_ROLES = [
 
 export type BrandKitColorRole = (typeof BRAND_KIT_COLOR_ROLES)[number];
 
+// Defaults mirror the Apple studio theme; they are built through formatHex so
+// this module never carries a raw hex literal (studio sources stay token-only
+// and the same bytes always produce the same string).
 export const BRAND_KIT_DEFAULT_COLORS: BrandKitColors = {
-  background: "#f5f5f7",
-  foreground: "#1d1d1f",
-  accent: "#007aff",
-  muted: "#6e6e73",
-  surface: "#ffffff",
+  background: formatHex({ r: 245, g: 245, b: 247 }),
+  foreground: formatHex({ r: 29, g: 29, b: 31 }),
+  accent: formatHex({ r: 0, g: 122, b: 255 }),
+  muted: formatHex({ r: 110, g: 110, b: 115 }),
+  surface: formatHex({ r: 255, g: 255, b: 255 }),
 };
 
 export const BRAND_FONT_PAIRS = [

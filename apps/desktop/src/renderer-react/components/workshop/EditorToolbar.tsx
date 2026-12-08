@@ -7,6 +7,7 @@ import { useQuoteCardStore } from "../../stores/quote-card-store.ts";
 import { useFollowCardStore } from "../../stores/follow-card-store.ts";
 import { useCodeCardStore } from "../../stores/code-card-store.ts";
 import { useChartCardStore } from "../../stores/chart-card-store.ts";
+import { useBrandKitStore } from "../../stores/brand-kit-store.ts";
 import { useCoverStore } from "../../stores/cover-store.ts";
 import { useCollageStore } from "../../stores/collage-store.ts";
 import { useMockupStore } from "../../stores/mockup-store.ts";
@@ -101,6 +102,10 @@ export function EditorToolbar({
 
   const openChartCard = (): void => {
     useChartCardStore.getState().openPanel(selectedDraftId);
+  };
+
+  const openBrandKit = (): void => {
+    useBrandKitStore.getState().openPanel();
   };
 
   const openCover = (): void => {
@@ -228,6 +233,9 @@ export function EditorToolbar({
         onClick={openChartCard}
       >
         数据图表
+      </button>
+      <button id="btn-brand-kit" type="button" className="btn small" onClick={openBrandKit}>
+        品牌资料
       </button>
       <button
         id="btn-thread-split"

@@ -238,7 +238,7 @@ test("brand kit preview renders all four cards with the brand tokens", async () 
     kitId: string;
     colors: { background: string };
     theme: Record<string, string>;
-    fontPair: { id: string; title: string };
+    fontPair: { id: string; title: string; body: string };
     previews: Record<string, { html: string; pngDataUrl?: string }>;
   };
   assert.equal(data.kitId, "kit-0001");

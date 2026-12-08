@@ -23,13 +23,6 @@ export type {
   BrandTheme,
   BrandThemeContrasts,
 } from "../../../../packages/core/src/studio/brand-kit.ts";
-export {
-  BRAND_FONT_PAIRS,
-  BRAND_KIT_COLOR_ROLES,
-  BRAND_KIT_DEFAULT_COLORS,
-  BRAND_KIT_LIMIT,
-  BRAND_KIT_NAME_MAX,
-} from "../../../../packages/core/src/studio/brand-kit.ts";
 export type { TokenMap } from "../../../../packages/core/src/studio/tokens.ts";
 export type { RgbaImage } from "../../../../packages/core/src/studio/brand-kit-png.ts";
 

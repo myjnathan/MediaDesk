@@ -8,7 +8,7 @@ import {
   type BrandKit,
 } from "./brand-kit.ts";
 
-export const BRAND_KITS_STORAGE_KEY = "studio/brand-kits.json";
+const BRAND_KITS_STORAGE_KEY = "studio/brand-kits.json";
 const ID_PATTERN = /^kit-(\d+)$/;
 
 type BrandKitStorage = Pick<StorageDriver, "readJson" | "writeJson">;
