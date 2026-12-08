@@ -265,3 +265,12 @@
 - Duration: 2538s
 - Tests: 0
 - Summary: Creators repeat the same post-save chores for every draft — run 文风检查/标题评分, render a 3:4 金句卡片 or cover, and place it into a queue slot — yet MediaDesk exposes these only as separate manual panels. Borrow n8n's model of a workflow as "a collection of nodes connected together to automate a process" started by a trigger: add a fully local 自动化流程 engine where a rule binds the 草稿保存 trigger to an ordered, whitelisted chain of existing local actions (guardrail/style/title checks, render quote card / cover / code card into the EXP-006 素材库, compile the WeChat preview, schedule into the next open EXP-001 queue slot), with platform/category/keyword conditions, a dry-run preview, content-hash dedupe and an execution log. It lives in a new packages/core/src/automation domain persisted through StorageDriver, hangs off the single runtime.saveDraft funnel, and surfaces as an 自动化 panel in Workshop. Push/publish nodes are rejected at schema validation, so rules can only produce local artifacts and Draft-First schedule items — a human still presses every push.
+
+## EXP-031 — Add per-platform UTM link tagging with local preview before Draft-First push
+- Date: 2026-12-08T03:14:01+00:00
+- Category: social-scheduling
+- Competitor: Metricool (Planner UTM builder) (https://metricool.com/utm-parameters/)
+- Commit: `4914406`
+- Duration: 2456s
+- Tests: 0
+- Summary: Creators push the same outbound links to X, 小红书, 抖音, WeChat and newsletters but cannot attribute traffic, so they either hand-append UTM parameters or forget them entirely. Borrow Metricool's Planner UTM builder, which automatically adds Source/Medium/Campaign to a post's URL: add a fully local 链接追踪 engine with saved per-platform UTM presets (source/medium plus editable campaign/term/content), a link-by-link before/after preview in the Workshop, and deterministic tagging applied to the outbound Draft-First push/copy payload that merges existing query parameters, preserves fragments, percent-encodes CJK, and skips asset://, relative, mailto: and pure-anchor links. It lives in packages/core/src/studio/utm.ts behind studio:utm-* IPC and a 链接追踪 panel, never mutates the master draft markdown, and makes no network calls, so Draft-First is preserved.
