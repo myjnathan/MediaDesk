@@ -1376,6 +1376,30 @@
       "origin": "continuous-discovery",
       "passes": true,
       "verified_by": "./scripts/verify.sh exit 0 (.verify-exp038-final.log; 8 gates; 969 tests; build clean; Playwright Electron E2E green incl. 关注卡片: 1080×1080 preview whose SVG module count matches studio:follow-card-render, preset switch to 1080×1440, double-save dedupes to one follow-wechat-1080x1080.png, 插入草稿 writes ![caption](asset://...) at the caret, zero http(s) requests and zero push IPC; render half split into follow-card-render.ts so every file stays ≤400 LOC) @ 2026-12-08"
+    },
+    {
+      "id": "EXP-040",
+      "milestone": "0.1.1xx-explore",
+      "title": "Add one-click Chinese typography normalizer with rule-level diff preview",
+      "description": "Creators typing drafts across WeChat, Notes and the MediaDesk editor routinely leave 「AI写作」「2026年」unspaced, use half-width , : ; and \"...\" inside Chinese text, and have no way to apply 中文排版规范 without hand-editing sentence by sentence — while 135editor markets 一键排版/智能排版 (“智能秒速排版，极致高效”) and 壹伴 a 排版优化 (“一键调整页边距、字间距等格式”) that do this instantly. Add a fully local 排版规范 normalizer in packages/core/src/studio/typography.ts: deterministic, individually toggleable rules for CJK↔Latin/digit spacing (盘古之白), full-width punctuation adjacent to CJK (guarding decimals, version numbers, times, ranges and emails), ellipsis (……) and curly quote normalization, stray-space/blank-line cleanup, and identical-punctuation collapse — all idempotent, with a protected-span masker that leaves fenced/inline code, frontmatter, URLs, asset:// links, wiki-links [[…]], HTML tags and $math$ byte-identical. It surfaces as a 排版规范 panel in the Workshop editor showing per-rule counts and a hunks diff preview built from the existing diffParagraphs engine, where the creator applies or rejects individual changes; applying saves through the existing draft save funnel (snapshotted by EXP-015 history) and never pushes, schedules, or publishes, so Draft-First is preserved.",
+      "depends_on": [],
+      "e2e_checks": [
+        "Unit (node --test): normalizeTypography('我用AI写2026年10W+的文章...') yields '我用 AI 写 2026 年的 10W+ 的文章……' — inserting one space at each CJK↔Latin/digit boundary, converting the CJK-adjacent half-width comma to '，', and normalizing '...' to '……' — and a second normalization run changes nothing (idempotent).",
+        "Unit: a fenced code block, inline code, a URL like https://a.com/x?b=1,2, an asset:// image link and a [[draft|label]] wiki-link are returned byte-identical plus 1.5 / v1.2 / 9:30 / 3-5 / a@b.co stay untouched (no false full-width conversion), and disabling one rule removes exactly that rule's hunks while the remaining rules still apply.",
+        "Unit: every change is emitted as a hunk with original start/end offsets and before/after text, and applying only a selected subset of hunks reproduces exactly the expected markdown without mutating unselected spans.",
+        "Playwright Electron E2E: seed a draft mixing Chinese/English/numerals with half-width punctuation and a fenced code block, open the Workshop 排版规范 panel, run 检查, assert the preview lists spacing and punctuation hunks and the code fence is unchanged, click 应用选中修改, then assert the editor textarea shows the normalized text and the draft persists through the normal save path with zero push/publish/schedule IPC calls emitted."
+      ],
+      "category": "cn-creator",
+      "competitor_source": "135编辑器 (一键排版/智能排版), with 壹伴助手 排版优化/自动排版 as adjacent benchmark",
+      "source_url": "https://www.135editor.com/",
+      "ui_touchpoints": [
+        "apps/desktop/src/renderer-react/components/workshop/TypographyPanel.tsx (per-rule toggles, counts, hunk diff preview, 应用选中修改), mounted from WorkshopPane and invoked from EditorToolbar",
+        "packages/core/src/studio/typography.ts (rule registry, protected-span masker, normalizer, hunk builder) with tests/studio-typography.test.ts under the 500-line test budget",
+        "apps/desktop/src/shared/ipc-contract.ts + main-process studio:typography-check / studio:typography-apply handler (new contract channels), reusing packages/core/src/studio/diff.ts diffParagraphs for the preview",
+        "Existing draft save funnel (runtime.saveDraft / drafts update IPC) for persistence and EXP-015 version-history snapshot on apply"
+      ],
+      "origin": "continuous-discovery",
+      "passes": false
     }
   ]
 }
