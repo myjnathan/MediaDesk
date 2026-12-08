@@ -338,3 +338,12 @@ Muse Motion Studio: 9/9 graph nodes, 36/36 edges, nine-state deck drives every m
 - Duration: 1237s
 - Tests: 0
 - Summary: Creators lose sparks before they ever reach the editor: ideas live in Notes, WeChat messages to self, or get retyped later, and MediaDesk's workflow only starts at the draft editor. Borrow Buffer's Create/Ideas scratchpad ("Dream up, gather, and polish your content ideas in one place"; tag posts by theme, kanban "from idea to publish"): add a fully local 灵感收件箱 that quick-captures an idea (title, optional note/link, tags), supports CJK-aware tag filtering and search, and moves it through a 灵感 → 草稿 → 已排期 kanban. 转为草稿 creates a local draft through the existing drafts:create funnel and links it back, while 排期 hands it to the EXP-001 next-open-slot queue as a normal scheduled item; nothing is pushed or published, so Draft-First is preserved.
+
+## EXP-036 — Add local WeChat article HTML import with image harvesting
+- Date: 2026-12-08T05:10:26+00:00
+- Category: cn-creator
+- Competitor: 壹伴助手 (Yiban) — 素材采集/导入HTML (https://yiban.io/)
+- Commit: `6227c2b`
+- Duration: 1292s
+- Tests: 0
+- Summary: Creators routinely repurpose previously published 公众号 articles (for XHS/户外版/合集) and migrate drafts out of 135编辑器/秀米, but MediaDesk can only pull via external MCP, so old articles must be retyped; 壹伴 advertises「素材采集：支持一键无损采集文章、图片、样式到公众号素材库」and「导入HTML」. Add a fully local 导入文章 panel: the creator pastes article HTML copied from an editor/reader page or picks a saved .html file, and a dependency-free deterministic converter extracts the title, flattens WeChat's nested <section> wrappers, strips inline styles/classes/scripts/styles, decodes entities, and maps headings, paragraphs, lists, quotes, fenced code, links and images to clean markdown, previewing the result with counts and warnings before 新建草稿 creates a draft through the existing drafts:create funnel. Discovered <img> sources are listed as candidates — inline data: URIs can be saved into the EXP-006 素材库, http(s) URLs stay as links and are never fetched, and no other network call, push, schedule or publish is ever made; it lives in packages/core/src/import behind studio:article-import-preview/create IPC with design-token-only UI, so Draft-First and the no-scraping redline are preserved.
