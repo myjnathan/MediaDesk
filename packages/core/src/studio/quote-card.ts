@@ -322,10 +322,15 @@ function quoteMarkPosition(align: QuoteCardAlign, padding: number): string {
 export interface RenderQuoteCardOptions {
   theme: StudioTheme;
   tokens: TokenMap;
+  fonts?: { title?: string; body?: string };
 }
+
+const QUOTE_CARD_BODY_FONT =
+  '-apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif';
 
 export function renderQuoteCardHtml(card: QuoteCard, options: RenderQuoteCardOptions): string {
   const px = (value: number): string => `${value}px`;
+  const bodyFont = options.fonts?.body ?? QUOTE_CARD_BODY_FONT;
   const text = card.lines.map((line) => escapeHtml(line)).join("\n");
   const attribution =
     card.attribution.length > 0
@@ -347,7 +352,7 @@ export function renderQuoteCardHtml(card: QuoteCard, options: RenderQuoteCardOpt
     "html, body { margin: 0; padding: 0; }",
     `body { width: ${px(card.width)}; height: ${px(card.height)}; overflow: hidden;`,
     "  background: var(--studio-bg); color: var(--studio-fg);",
-    '  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif; }',
+    '  font-family: ' + bodyFont + '; }',
     `.quote-card { position: relative; width: ${px(card.width)}; height: ${px(card.height)}; overflow: hidden;`,
     `  padding: ${px(card.padding)}; display: flex; flex-direction: column; justify-content: center; }`,
     `.quote-card-mark { position: absolute; ${quoteMarkPosition(card.align, card.padding)}`,

@@ -315,6 +315,7 @@ function tokenDeclarations(tokens: TokenMap): string {
 export interface RenderWechatCoverOptions {
   theme: StudioTheme;
   tokens: TokenMap;
+  fonts?: { title?: string; body?: string };
 }
 
 function px(value: number): string {
@@ -327,6 +328,10 @@ export function renderWechatCoverHtml(
   options: RenderWechatCoverOptions,
 ): string {
   const spec = cover.ratios[ratio];
+  const bodyFont =
+    options.fonts?.body ??
+    '-apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif';
+  const titleFont = options.fonts?.title ?? bodyFont;
   const titleHtml = spec.title.lines.map((line) => escapeHtml(line)).join("\n");
   const subtitleHtml = spec.subtitle
     ? spec.subtitle.lines.map((line) => escapeHtml(line)).join("\n")
@@ -356,7 +361,7 @@ export function renderWechatCoverHtml(
     "html, body { margin: 0; padding: 0; }",
     `body { width: ${px(spec.width)}; height: ${px(spec.height)}; overflow: hidden;`,
     "  background: var(--studio-bg); color: var(--studio-bg);",
-    '  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif; }',
+    '  font-family: ' + bodyFont + '; }',
     ".wechat-cover { position: relative; width: " + px(spec.width) + "; height: " + px(spec.height) + "; overflow: hidden; }",
     ".cover-fallback { position: absolute; inset: 0;",
     "  background: linear-gradient(135deg, var(--studio-accent) 0%, var(--studio-fg) 100%); }",
@@ -365,7 +370,7 @@ export function renderWechatCoverHtml(
     `.cover-scrim { position: absolute; inset: 0; background: var(--studio-fg); opacity: ${cover.scrimStrength}; }`,
     ".cover-copy { position: absolute; inset: 0; display: flex; flex-direction: column;",
     `  justify-content: flex-end; padding: ${px(spec.padding)}; text-align: ${cover.align}; }`,
-    ".cover-title { margin: 0; color: var(--studio-bg); font-weight: 700;",
+    ".cover-title { margin: 0; color: var(--studio-bg); font-family: " + titleFont + "; font-weight: 700;",
     `  font-size: ${px(spec.title.fontSize)}; line-height: ${px(spec.title.lineHeight)}; white-space: pre-wrap; }`,
     ".cover-subtitle { margin: " + px(SUBTITLE_GAP / 2) + " 0 0; color: var(--studio-bg); opacity: 0.86;",
     `  font-size: ${px(spec.subtitle?.fontSize ?? COVER_SUBTITLE_FONT_BOUNDS.min)}; `,

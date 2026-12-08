@@ -42,6 +42,7 @@ export interface RenderCardPageOptions {
   total: number;
   theme: StudioTheme;
   tokens: TokenMap;
+  fonts?: { title?: string; body?: string };
 }
 
 function blockWeight(block: MarkdownBlock): number {
@@ -147,6 +148,10 @@ const THEME_BADGES: Record<StudioTheme, string> = {
 
 export function renderCardPageHtml(page: CardPage, options: RenderCardPageOptions): string {
   const px = (value: number): string => `${value * page.scale}px`;
+  const bodyFont =
+    options.fonts?.body ??
+    '-apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif';
+  const titleFont = options.fonts?.title ?? bodyFont;
   const content: string[] = [];
 
   if (page.kind === "cover") {
@@ -179,14 +184,14 @@ export function renderCardPageHtml(page: CardPage, options: RenderCardPageOption
     "html, body { margin: 0; padding: 0; }",
     `body { margin: 0; width: ${px(CARD_BASE_WIDTH)}; height: ${px(CARD_BASE_HEIGHT)}; box-sizing:border-box; overflow:hidden;`,
     "  background: var(--studio-bg); color: var(--studio-fg);",
-    '  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif; }',
+    '  font-family: ' + bodyFont + '; }',
     `.card { position: relative; width: ${px(CARD_BASE_WIDTH)}; height: ${px(CARD_BASE_HEIGHT)}; box-sizing:border-box; overflow:hidden;`,
     `  padding: ${px(96)} ${px(88)}; display: flex; flex-direction: column; gap: ${px(28)}; }`,
     `.card-cover { align-items: center; justify-content: center; text-align: center; gap: ${px(20)}; }`,
     `.card-badge { position: absolute; top: ${px(48)}; right: ${px(56)}; padding: ${px(8)} ${px(18)};`,
     "  border-radius: 999px; background: var(--studio-quote-bg); color: var(--studio-accent);",
     `  font-size: ${px(22)}; letter-spacing: ${px(2)}; text-transform: uppercase; }`,
-    `.card-title { margin: 0 0 ${px(12)}; color: var(--studio-title); font-size: ${px(84)}; line-height: 1.2; }`,
+    `.card-title { margin: 0 0 ${px(12)}; color: var(--studio-title); font-family: ${titleFont}; font-size: ${px(84)}; line-height: 1.2; }`,
     `.card-subtitle { margin: 0; color: var(--studio-muted); font-size: ${px(36)}; line-height: 1.5; }`,
     `.card-heading { margin: ${px(12)} 0 0; color: var(--studio-accent); font-size: ${px(52)}; line-height: 1.25; }`,
     `.card-paragraph { margin: 0; color: var(--studio-fg); font-size: ${px(40)}; line-height: 1.55; white-space: pre-wrap; }`,

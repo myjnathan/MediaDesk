@@ -60,6 +60,11 @@ export const IPC_CHANNELS = [
   "studio:collage-save",
   "studio:mockup-render",
   "studio:mockup-save",
+  "studio:brand-kit-list",
+  "studio:brand-kit-save",
+  "studio:brand-kit-delete",
+  "studio:brand-kit-extract-palette",
+  "studio:brand-kit-preview",
   "studio:history-list",
   "studio:history-preview",
   "studio:history-snapshot",
@@ -207,6 +212,10 @@ export type IpcErrorCode =
   | "COVER_IMAGE_NOT_FOUND"
   | "COLLAGE_INVALID_OPTION"
   | "MOCKUP_INVALID_OPTION"
+  | "BRAND_KIT_INVALID"
+  | "BRAND_KIT_NOT_FOUND"
+  | "BRAND_KIT_LIMIT"
+  | "BRAND_KIT_IMAGE_INVALID"
   | "SINGLE_TOKEN_TOO_LONG"
   | "INTERACTIVE_INVALID_BLOCK"
   | "INTERACTIVE_ASSET_MISSING"
@@ -280,6 +289,10 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "COVER_IMAGE_NOT_FOUND",
   "COLLAGE_INVALID_OPTION",
   "MOCKUP_INVALID_OPTION",
+  "BRAND_KIT_INVALID",
+  "BRAND_KIT_NOT_FOUND",
+  "BRAND_KIT_LIMIT",
+  "BRAND_KIT_IMAGE_INVALID",
   "SINGLE_TOKEN_TOO_LONG",
   "INTERACTIVE_INVALID_BLOCK",
   "INTERACTIVE_ASSET_MISSING",

@@ -69,6 +69,7 @@ export function deriveSeriesPalette(tokens: TokenMap, count: number): string[] {
 export interface RenderChartCardOptions {
   theme: StudioTheme;
   tokens: TokenMap;
+  fonts?: { title?: string; body?: string };
 }
 
 function tokenDeclarations(tokens: TokenMap): string {
@@ -239,6 +240,9 @@ export function renderChartCardSvg(card: ChartCard, options: RenderChartCardOpti
 
 export function renderChartCardHtml(card: ChartCard, options: RenderChartCardOptions): string {
   const px = (value: number): string => `${value}px`;
+  const bodyFont =
+    options.fonts?.body ??
+    '-apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif';
   const svg = renderChartCardSvg(card, options);
   return [
     "<!doctype html>",
@@ -252,7 +256,7 @@ export function renderChartCardHtml(card: ChartCard, options: RenderChartCardOpt
     "html, body { margin: 0; padding: 0; }",
     `body { width: ${px(card.width)}; height: ${px(card.height)}; overflow: hidden;`,
     "  background: var(--studio-bg); color: var(--studio-fg);",
-    '  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif; }',
+    '  font-family: ' + bodyFont + '; }',
     `svg { display: block; width: ${px(card.width)}; height: ${px(card.height)}; }`,
     "</style>",
     "</head>",

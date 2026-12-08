@@ -54,6 +54,10 @@ export const ERROR_TEXT: Partial<Record<IpcErrorCode, string>> = {
   NEWSLETTER_INVALID_INPUT: "邮件通讯输入不合法，请检查主题与摘要长度。",
   COVER_INVALID_OPTION: "封面参数不合法，请检查标题、焦点与遮罩强度。",
   COVER_IMAGE_NOT_FOUND: "所选的封面底图已失效，请重新选择素材。",
+  BRAND_KIT_INVALID: "品牌资料不合法，请检查名称、颜色与字体组合。",
+  BRAND_KIT_NOT_FOUND: "品牌资料不存在或已删除。",
+  BRAND_KIT_LIMIT: "最多只能保存五套品牌资料，请先删除一套。",
+  BRAND_KIT_IMAGE_INVALID: "Logo 图片无法读取颜色，请更换素材库图片。",
   INVALID_ASSET: "配图素材不存在或已被删除。",
 };
 

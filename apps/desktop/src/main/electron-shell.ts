@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createElectronCardCapture, type ElectronCaptureModule } from "./card-capture.ts";
+import { createElectronImageSampler, type NativeImageModule } from "./image-sampler.ts";
 import { createElectronSessionCapture } from "./session-capture.ts";
 import {
   applyScheduleBadge,
@@ -100,6 +101,7 @@ interface ElectronModuleLike {
     new (options: { title: string; body: string }): { show: () => void };
   };
   safeStorage?: SafeStorageLike;
+  nativeImage?: NativeImageModule;
 }
 
 function asElectronModule(value: unknown): ElectronModuleLike | null {
@@ -172,6 +174,9 @@ export async function launchDesktopApp(
   const rendererPath = options.rendererPath ?? defaultRendererPath();
   if (!deps.captureCardHtml) {
     deps.captureCardHtml = createElectronCardCapture(electron as unknown as ElectronCaptureModule);
+  }
+  if (!deps.sampleImageRgba && electron.nativeImage) {
+    deps.sampleImageRgba = createElectronImageSampler(electron.nativeImage);
   }
   if (electron.clipboard) deps.clipboard = electron.clipboard;
   const e2eExportDir =

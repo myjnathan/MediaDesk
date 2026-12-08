@@ -39,6 +39,7 @@ function renderQrSvg(card: FollowCardLayout): string {
 export interface RenderFollowCardOptions {
   theme: StudioTheme;
   tokens: TokenMap;
+  fonts?: { title?: string; body?: string };
 }
 
 export function renderFollowCardHtml(
@@ -46,6 +47,9 @@ export function renderFollowCardHtml(
   options: RenderFollowCardOptions,
 ): string {
   const px = (value: number): string => `${value}px`;
+  const bodyFont =
+    options.fonts?.body ??
+    '-apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif';
   const unit = Math.min(card.width, card.height);
   const captionY = card.qrRect.y + card.qrRect.size + Math.round(unit * 0.025);
   // The avatar/logo URLs are data URLs validated in buildFollowCardLayout, so
@@ -82,7 +86,7 @@ export function renderFollowCardHtml(
     "html, body { margin: 0; padding: 0; }",
     `body { width: ${px(card.width)}; height: ${px(card.height)}; overflow: hidden;`,
     "  background: var(--studio-bg); color: var(--studio-fg);",
-    '  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif; }',
+    '  font-family: ' + bodyFont + '; }',
     `.follow-card { position: relative; width: ${px(card.width)}; height: ${px(card.height)}; overflow: hidden;`,
     "  background: var(--studio-bg); }",
     ".follow-card-brand { position: absolute; display: flex; align-items: center; gap: 16px; }",

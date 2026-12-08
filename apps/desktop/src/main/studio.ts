@@ -1,5 +1,7 @@
 import { VersionHistoryStore } from "../../../../packages/core/src/history/index.ts";
+import { BrandKitStore } from "../../../../packages/core/src/studio/brand-kit-store.ts";
 import { UtmPresetStore } from "../../../../packages/core/src/studio/utm-store.ts";
+import { createBrandKitHandlers } from "./studio-handlers-brand-kit.ts";
 import { createBulkHandlers } from "./studio-handlers-bulk.ts";
 import { createChartCardHandlers } from "./studio-handlers-chart-card.ts";
 import { createCodeCardHandlers } from "./studio-handlers-code-card.ts";
@@ -62,10 +64,12 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     random: deps.random,
     now: deps.now,
     automation: deps.automation,
+    sampleImageRgba: deps.sampleImageRgba,
   };
   if (deps.storage) {
     context.history = new VersionHistoryStore({ storage: deps.storage, now: deps.now });
     context.utmStore = new UtmPresetStore({ storage: deps.storage, now: deps.now });
+    context.brandKitStore = new BrandKitStore({ storage: deps.storage, now: deps.now });
   }
 
   return {
@@ -89,5 +93,6 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     ...createInteractiveHandlers(context),
     ...createBulkHandlers(context),
     ...createUtmHandlers(context),
+    ...createBrandKitHandlers(context),
   };
 }

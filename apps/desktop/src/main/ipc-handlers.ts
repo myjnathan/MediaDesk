@@ -46,6 +46,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
         rendererDir: deps.rendererDir,
         sessions: deps.sessions,
         readMediaAsset: deps.readMediaAsset,
+        sampleImageRgba: deps.sampleImageRgba,
         mediaUploader: deps.mediaUploader,
         mediaLibrary: deps.mediaLibrary,
         scheduleStore: deps.scheduleStore,
@@ -131,6 +132,12 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     "studio:utm-config-get": studioHandlers?.["studio:utm-config-get"] ?? unavailable,
     "studio:utm-config-save": studioHandlers?.["studio:utm-config-save"] ?? unavailable,
     "studio:utm-preview": studioHandlers?.["studio:utm-preview"] ?? unavailable,
+    "studio:brand-kit-list": studioHandlers?.["studio:brand-kit-list"] ?? unavailable,
+    "studio:brand-kit-save": studioHandlers?.["studio:brand-kit-save"] ?? unavailable,
+    "studio:brand-kit-delete": studioHandlers?.["studio:brand-kit-delete"] ?? unavailable,
+    "studio:brand-kit-extract-palette":
+      studioHandlers?.["studio:brand-kit-extract-palette"] ?? unavailable,
+    "studio:brand-kit-preview": studioHandlers?.["studio:brand-kit-preview"] ?? unavailable,
 
     "links:backlinks": linkHandlers?.["links:backlinks"] ?? unavailable,
     "links:unlinked": linkHandlers?.["links:unlinked"] ?? unavailable,

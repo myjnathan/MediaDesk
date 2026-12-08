@@ -39,6 +39,8 @@ import {
 } from "../../../../packages/core/src/studio/layout-presets.ts";
 import type { VersionHistoryStore } from "../../../../packages/core/src/history/index.ts";
 import type { UtmPresetStore } from "../../../../packages/core/src/studio/utm-store.ts";
+import type { BrandKitStore } from "../../../../packages/core/src/studio/brand-kit-store.ts";
+import type { RgbaImage } from "../../../../packages/core/src/studio/brand-kit-png.ts";
 import type { AutomationEngine } from "../../../../packages/core/src/automation/engine.ts";
 import type { IpcErrorCode, IpcResult } from "../shared/ipc-contract.ts";
 
@@ -152,6 +154,7 @@ export interface StudioIpcDependencies extends StudioFileDependencies {
   random?: () => number;
   now?: () => Date;
   automation?: AutomationEngine;
+  sampleImageRgba?: (bytes: Uint8Array) => Promise<RgbaImage>;
 }
 
 export type StudioHandler = (payload: unknown) => Promise<IpcResult<unknown>>;
@@ -194,6 +197,10 @@ const STUDIO_ERROR_MESSAGES: Partial<Record<IpcErrorCode, string>> = {
   INVALID_CSV: "The CSV is not valid",
   BULK_MISSING_COLUMN: "A mapped CSV column is missing",
   BULK_ROW_LIMIT: "The bulk table has an unsupported row count",
+  BRAND_KIT_INVALID: "Brand kit input is not valid",
+  BRAND_KIT_NOT_FOUND: "Brand kit not found",
+  BRAND_KIT_LIMIT: "At most five brand kits are allowed",
+  BRAND_KIT_IMAGE_INVALID: "The logo image could not be sampled",
 };
 
 export class StudioRequestError extends Error {
@@ -339,6 +346,8 @@ export interface StudioInputContext {
   history?: VersionHistoryStore;
   automation?: AutomationEngine;
   utmStore?: UtmPresetStore;
+  brandKitStore?: BrandKitStore;
+  sampleImageRgba?: (bytes: Uint8Array) => Promise<RgbaImage>;
 }
 
 export function defaultRendererDir(): string {

@@ -11,6 +11,7 @@ import { LocalCredentialVault } from "../../apps/desktop/src/vault/credential-va
 import type { DraftPushInput, DraftPushTransport } from "../../packages/core/src/studio/draft-first.ts";
 import type { DraftTargetPlatform } from "../../packages/core/src/studio/draft-first.ts";
 import { ChannelVariantStore } from "../../packages/core/src/studio/channel-variants.ts";
+import { decodePngToRgba, type RgbaImage } from "../../packages/core/src/studio/brand-kit-png.ts";
 import { MediaDeskRuntime } from "../../packages/core/src/facade/media-desk-runtime.ts";
 import { MediaLibrary } from "../../packages/core/src/media/media-library.ts";
 import type { McpClientManager } from "../../packages/core/src/mcp-client/manager.ts";
@@ -89,6 +90,7 @@ export interface StudioHarnessOptions {
     ): Promise<unknown>;
   };
   sleep?: (ms: number) => Promise<void>;
+  sampleImageRgba?: (bytes: Uint8Array) => Promise<RgbaImage>;
   withMediaLibrary?: boolean;
 }
 
@@ -187,6 +189,8 @@ export async function makeStudioHarness(
     >;
   }
   if (options.sleep) deps.sleep = options.sleep;
+  deps.sampleImageRgba =
+    options.sampleImageRgba ?? (async (bytes) => decodePngToRgba(bytes));
 
   return {
     deps,
