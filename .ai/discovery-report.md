@@ -274,3 +274,12 @@
 - Duration: 2456s
 - Tests: 0
 - Summary: Creators push the same outbound links to X, 小红书, 抖音, WeChat and newsletters but cannot attribute traffic, so they either hand-append UTM parameters or forget them entirely. Borrow Metricool's Planner UTM builder, which automatically adds Source/Medium/Campaign to a post's URL: add a fully local 链接追踪 engine with saved per-platform UTM presets (source/medium plus editable campaign/term/content), a link-by-link before/after preview in the Workshop, and deterministic tagging applied to the outbound Draft-First push/copy payload that merges existing query parameters, preserves fragments, percent-encodes CJK, and skips asset://, relative, mailto: and pure-anchor links. It lives in packages/core/src/studio/utm.ts behind studio:utm-* IPC and a 链接追踪 panel, never mutates the master draft markdown, and makes no network calls, so Draft-First is preserved.
+
+## EXP-032 — Add on-device smart illustration suggestions matching draft sections to images
+- Date: 2026-12-08T03:38:53+00:00
+- Category: cn-creator
+- Competitor: 135编辑器 (135editor) — AI排版 / 智能配图 (https://www.135editor.com/)
+- Commit: `a2c7799`
+- Duration: 1489s
+- Tests: 0
+- Summary: Creators who publish to WeChat and XHS typically have a stocked 素材库 (EXP-006) but still hand-hunt through Finder for the right image for every section, while 135editor's AI排版 advertises 智能配图 alongside automatic typesetting. Add a fully local, deterministic 智能配图 engine that parses the draft into sections with the existing outline parser, tokenizes CJK headings/body and asset tags/alt text/file names/folders, and ranks library images per section by keyword overlap and platform aspect fit (landscape for WeChat body, 3:4 for XHS, at least 2.35:1 for the WeChat cover), explaining each pick, penalizing repeated assets and clamping the suggestion count. It surfaces as a Workshop 智能配图 panel where the creator accepts individual or all suggestions, inserting asset:// image markdown at section end boundaries through the existing media insertion funnel. It only reads local library metadata and edits local draft markdown — no LLM, network, upload, push, schedule, or publish — so Draft-First is preserved.
