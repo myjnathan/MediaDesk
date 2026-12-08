@@ -16,6 +16,7 @@ import { useIllustrationStore } from "../../stores/illustration-store.ts";
 import { useTemplatesStore } from "../../stores/templates-store.ts";
 import { useBulkCreateStore } from "../../stores/bulk-create-store.ts";
 import { useIdeasStore } from "../../stores/ideas-store.ts";
+import { useFocusModeStore } from "../../stores/focus-mode-store.ts";
 import { useWorkspaceStore } from "../../stores/workspace-store.ts";
 
 export function EditorToolbar({
@@ -43,6 +44,9 @@ export function EditorToolbar({
   const illustrationOpen = useIllustrationStore((state) => state.open);
   const toggleIllustration = useIllustrationStore((state) => state.toggle);
   const openBulkCreate = useBulkCreateStore((state) => state.openPanel);
+  const focusMode = useFocusModeStore((state) => state.mode);
+  const toggleFocusMode = useFocusModeStore((state) => state.toggle);
+  const setFocusMode = useFocusModeStore((state) => state.setMode);
 
   const selected = selectedDraftId !== null;
 
@@ -121,6 +125,31 @@ export function EditorToolbar({
 
   return (
     <div className="button-row wrap">
+      <button
+        id="btn-focus-mode"
+        type="button"
+        className="btn small"
+        aria-pressed={focusMode !== "off"}
+        disabled={!selected}
+        title="专注模式 (⌘⇧F)"
+        onClick={toggleFocusMode}
+      >
+        专注模式
+      </button>
+      {focusMode !== "off" ? (
+        <select
+          id="focus-mode-kind"
+          className="select"
+          aria-label="专注范围"
+          value={focusMode}
+          onChange={(event) =>
+            setFocusMode(event.target.value === "sentence" ? "sentence" : "paragraph")
+          }
+        >
+          <option value="paragraph">整段</option>
+          <option value="sentence">单句</option>
+        </select>
+      ) : null}
       <button
         id="btn-open-media-library"
         type="button"

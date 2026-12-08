@@ -14,6 +14,7 @@ import "./styles/muse.css";
 import "./styles/muse-studio.css";
 import "./styles/illustration.css";
 import "./styles/import.css";
+import "./styles/focus-mode.css";
 import { App } from "./App.tsx";
 
 function platformId(): "darwin" | "win32" | "linux" {

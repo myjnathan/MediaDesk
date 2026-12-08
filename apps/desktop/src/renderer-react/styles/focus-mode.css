@@ -1,0 +1,64 @@
+/* Focus Mode (EXP-037): a scroll-synced mirror dims every sentence/paragraph
+   but the one under the caret. Every colour resolves from design-tokens.css;
+   this file carries no literal hex or rgb values. */
+
+.focus-editor-shell {
+  position: relative;
+  display: flex;
+}
+
+.focus-editor-shell .text-area {
+  position: relative;
+  z-index: 1;
+}
+
+.focus-mirror {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.focus-mirror .focus-active {
+  color: var(--text-primary);
+  opacity: 1;
+}
+
+.focus-mirror .focus-dim {
+  color: var(--text-muted);
+  opacity: 0.35;
+}
+
+.focus-mirror .focus-active,
+.focus-mirror .focus-dim {
+  transition:
+    color 120ms ease,
+    opacity 120ms ease;
+}
+
+/* When the mirror renders, the textarea keeps the caret and selection but lets
+   the mirror own the visible glyphs. Composition clears this so CJK IME text
+   stays opaque while the user is composing. */
+.focus-editor-ghost {
+  color: transparent;
+  caret-color: var(--text-primary);
+  background: transparent;
+}
+
+.focus-editor-ghost::selection {
+  color: transparent;
+  background: var(--brand-blue-soft);
+}

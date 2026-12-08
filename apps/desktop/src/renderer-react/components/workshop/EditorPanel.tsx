@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { StyleFinding } from "../../../shared/ipc-contract.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { useLinksStore } from "../../stores/links-store.ts";
@@ -20,6 +20,8 @@ import { VersionHistoryPanel } from "./VersionHistoryPanel.tsx";
 import { OutlinePanel } from "./OutlinePanel.tsx";
 import { TemplatePanel } from "./TemplatePanel.tsx";
 import { IllustrationPanel } from "./IllustrationPanel.tsx";
+import { splitFocusSegments } from "../../domain/focus-mode.ts";
+import { useFocusModeStore } from "../../stores/focus-mode-store.ts";
 
 export function EditorPanel() {
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
@@ -39,6 +41,20 @@ export function EditorPanel() {
   const clearTemplateCaret = useTemplatesStore((state) => state.clearCaret);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+  const mirrorRef = useRef<HTMLDivElement>(null);
+  const focusMode = useFocusModeStore((state) => state.mode);
+  const focusComposing = useFocusModeStore((state) => state.composing);
+  const focusCaret = useFocusModeStore((state) => state.caret);
+  const focusActive = focusMode !== "off" && !focusComposing;
+  const focusSplit = useMemo(
+    () => splitFocusSegments(editorContent, focusCaret, focusMode),
+    [editorContent, focusCaret, focusMode],
+  );
+
+  const syncFocusCaret = (): void => {
+    const node = editorRef.current;
+    if (node) useFocusModeStore.getState().setCaret(node.selectionStart);
+  };
 
   useEffect(() => {
     if (!templateCaret) return;
@@ -66,6 +82,46 @@ export function EditorPanel() {
     if (!outlineOpen) return;
     void useOutlineStore.getState().refresh(editorContent);
   }, [outlineOpen, editorContent, selectedDraftId]);
+
+  // Seed the caret whenever Focus Mode turns on or the draft changes.
+  useEffect(() => {
+    syncFocusCaret();
+  }, [focusMode, selectedDraftId]);
+
+  // Every caret/selection move re-derives the active segment.
+  useEffect(() => {
+    const onSelectionChange = (): void => {
+      if (document.activeElement === editorRef.current) syncFocusCaret();
+    };
+    document.addEventListener("selectionchange", onSelectionChange);
+    return () => document.removeEventListener("selectionchange", onSelectionChange);
+  }, []);
+
+  // ⌘⇧F toggles Focus Mode from anywhere in the Workshop.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() !== "f") return;
+      event.preventDefault();
+      useFocusModeStore.getState().toggle();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Keep the overlay pinned to the textarea's wrap/scroll position.
+  useEffect(() => {
+    const node = editorRef.current;
+    const mirror = mirrorRef.current;
+    if (!node || !mirror) return;
+    const syncScroll = (): void => {
+      mirror.scrollTop = node.scrollTop;
+      mirror.scrollLeft = node.scrollLeft;
+    };
+    syncScroll();
+    node.addEventListener("scroll", syncScroll);
+    return () => node.removeEventListener("scroll", syncScroll);
+  }, [focusActive, focusSplit]);
 
   const selectStyleFinding = (finding: StyleFinding): void => {
     const node = editorRef.current;
@@ -107,14 +163,39 @@ export function EditorPanel() {
         placeholder="草稿标题"
         onChange={(event) => updateEditor(editorContent, event.target.value)}
       />
-      <textarea
-        id="draft-editor"
-        ref={editorRef}
-        className="text-area editor-area"
-        value={editorContent}
-        placeholder="在此编辑 Markdown 正文。"
-        onChange={(event) => updateEditor(event.target.value, editorTitle)}
-      />
+      <div className="focus-editor-shell">
+        {focusActive ? (
+          <div id="focus-mirror" ref={mirrorRef} className="focus-mirror" aria-hidden="true">
+            {focusSplit.segments.map((segment, index) => (
+              <span
+                key={index}
+                className={segment.active ? "focus-active" : "focus-dim"}
+                data-focus-active={segment.active ? "" : undefined}
+              >
+                {editorContent.slice(segment.start, segment.end)}
+              </span>
+            ))}
+          </div>
+        ) : null}
+        <textarea
+          id="draft-editor"
+          ref={editorRef}
+          className={`text-area editor-area${focusActive ? " focus-editor-ghost" : ""}`}
+          value={editorContent}
+          placeholder="在此编辑 Markdown 正文。"
+          onChange={(event) => updateEditor(event.target.value, editorTitle)}
+          onSelect={syncFocusCaret}
+          onClick={syncFocusCaret}
+          onKeyUp={syncFocusCaret}
+          onMouseUp={syncFocusCaret}
+          onCompositionStart={() => useFocusModeStore.getState().setComposing(true)}
+          onCompositionEnd={(event) => {
+            syncFocusCaret();
+            useFocusModeStore.getState().setComposing(false);
+            useFocusModeStore.getState().setCaret(event.currentTarget.selectionStart);
+          }}
+        />
+      </div>
       <StatusLine id="review-save-status" />
       {titleScoreOpen ? (
         <>

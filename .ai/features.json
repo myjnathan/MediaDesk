@@ -1348,7 +1348,8 @@
         "scripts/smoke-focus-mode-flow.mjs and tests/focus-mode.test.ts (Electron Playwright smoke and Node unit tests)"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "passes": true,
+      "verified_by": "./scripts/verify.sh exit 0 (.verify-exp037-final.log; 8 gates; 956 tests = 950 baseline + 6 focus-mode; build clean; Playwright Electron E2E green incl. 专注模式: multi-paragraph seed, toolbar button + ⌘⇧F toggle, exactly one data-focus-active paragraph with .focus-dim elsewhere, textarea editable (未保存), active marker follows click, compositionstart keeps textarea opaque then dimming resumes, toggle-off leaves no marker, zero push/schedule IPC; 0 files > 400/500 LOC) @ 2026-12-08"
     }
   ]
 }

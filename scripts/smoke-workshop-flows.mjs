@@ -31,6 +31,7 @@ import { runMarketingCalendarFlow } from "./smoke-marketing-calendar-flow.mjs";
 import { runIdeaInboxFlow } from "./smoke-idea-inbox-flow.mjs";
 import { runAutomationFlow } from "./smoke-automation-flow.mjs";
 import { runArticleImportFlow } from "./smoke-article-import-flow.mjs";
+import { runFocusModeFlow } from "./smoke-focus-mode-flow.mjs";
 
 export async function runWorkshopFlows({ page, app, problems, exportDir, stub }) {
   const steps = [
@@ -38,6 +39,7 @@ export async function runWorkshopFlows({ page, app, problems, exportDir, stub })
     ["wechatFootnotes", () => runWechatFootnotesFlow({ page, app, problems })],
     ["styleCheck", () => runStyleCheckFlow({ page, app, problems })],
     ["titleScore", () => runTitleScoreFlow({ page, app, problems })],
+    ["focusMode", () => runFocusModeFlow({ page, app, problems })],
     ["review", () => runReviewFlow({ page, app, problems })],
     ["channelVariants", () => runChannelVariantsFlow({ page, app, problems })],
     ["utm", () => runUtmFlow({ page, app, problems })],
