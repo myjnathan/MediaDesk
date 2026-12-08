@@ -44,6 +44,7 @@ export * from "./ipc-studio-cover-types.ts";
 export * from "./ipc-studio-collage-types.ts";
 export * from "./ipc-studio-history-types.ts";
 export * from "./ipc-studio-code-card-types.ts";
+export * from "./ipc-studio-chart-card-types.ts";
 export * from "./ipc-studio-thread-types.ts";
 export * from "./ipc-studio-outline-types.ts";
 export * from "./ipc-studio-mockup-types.ts";

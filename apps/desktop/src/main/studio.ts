@@ -1,6 +1,7 @@
 import { VersionHistoryStore } from "../../../../packages/core/src/history/index.ts";
 import { UtmPresetStore } from "../../../../packages/core/src/studio/utm-store.ts";
 import { createBulkHandlers } from "./studio-handlers-bulk.ts";
+import { createChartCardHandlers } from "./studio-handlers-chart-card.ts";
 import { createCodeCardHandlers } from "./studio-handlers-code-card.ts";
 import { createCollageHandlers } from "./studio-handlers-collage.ts";
 import { createCoverHandlers } from "./studio-handlers-cover.ts";
@@ -73,6 +74,7 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     ...createVariantHandlers(context),
     ...createQuoteCardHandlers(context),
     ...createCodeCardHandlers(context),
+    ...createChartCardHandlers(context),
     ...createCoverHandlers(context),
     ...createCollageHandlers(context),
     ...createMockupHandlers(context),

@@ -21,6 +21,8 @@ export * from "./channel-variants.ts";
 export * from "./utm.ts";
 export * from "./utm-store.ts";
 export * from "./quote-card.ts";
+export * from "./chart-card.ts";
+export * from "./chart-render.ts";
 export * from "./code-highlight.ts";
 export * from "./code-card.ts";
 export * from "./cover.ts";

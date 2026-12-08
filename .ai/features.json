@@ -1271,7 +1271,8 @@
         "apps/desktop/src/renderer-react/stores/chart-card-store.ts + apps/desktop/src/renderer-react/components/workshop/ChartCardPanel.tsx mounted from WorkshopPane"
       ],
       "origin": "continuous-discovery",
-      "passes": false
+      "verified_by": "./scripts/verify.sh exit 0 (938 tests pass, build clean, Playwright 数据图表 flow: CSV parse → 3 bars + month labels → 3 pie slices + legend → 图表卡片 PNG save + dedupe, no push/schedule IPC) @ 2026-12-08",
+      "passes": true
     }
   ]
 }

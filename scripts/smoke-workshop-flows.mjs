@@ -4,6 +4,7 @@
 import { runChannelVariantsFlow } from "./smoke-channel-variants-flow.mjs";
 import { runUtmFlow } from "./smoke-utm-flow.mjs";
 import { runCodeCardFlow } from "./smoke-code-card-flow.mjs";
+import { runChartCardFlow } from "./smoke-chart-card-flow.mjs";
 import { runCollageFlow } from "./smoke-collage-flow.mjs";
 import { runMockupFlow } from "./smoke-mockup-flow.mjs";
 import { runCoverFlow } from "./smoke-cover-flow.mjs";
@@ -41,6 +42,7 @@ export async function runWorkshopFlows({ page, app, problems, exportDir, stub })
     ["media", () => runMediaLibraryFlow({ page, app, problems })],
     ["quote", () => runQuoteCardFlow({ page, app, problems })],
     ["code", () => runCodeCardFlow({ page, app, problems })],
+    ["chart", () => runChartCardFlow({ page, app, problems })],
     ["thread", () => runThreadComposerFlow({ page, app, problems })],
     ["outline", () => runOutlineFlow({ page, app, problems })],
     ["illustration", () => runIllustrationFlow({ page, app, problems })],

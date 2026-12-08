@@ -5,6 +5,7 @@ import { useReviewStore } from "../../stores/review-store.ts";
 import { useLinksStore } from "../../stores/links-store.ts";
 import { useQuoteCardStore } from "../../stores/quote-card-store.ts";
 import { useCodeCardStore } from "../../stores/code-card-store.ts";
+import { useChartCardStore } from "../../stores/chart-card-store.ts";
 import { useCoverStore } from "../../stores/cover-store.ts";
 import { useCollageStore } from "../../stores/collage-store.ts";
 import { useMockupStore } from "../../stores/mockup-store.ts";
@@ -65,6 +66,10 @@ export function EditorToolbar({
     const node = editorRef.current;
     const text = node ? editorContent.slice(node.selectionStart, node.selectionEnd) : "";
     useCodeCardStore.getState().openFromSelection(text, selectedDraftId);
+  };
+
+  const openChartCard = (): void => {
+    useChartCardStore.getState().openPanel(selectedDraftId);
   };
 
   const openCover = (): void => {
@@ -141,6 +146,14 @@ export function EditorToolbar({
         onClick={openCodeCard}
       >
         生成代码卡片
+      </button>
+      <button
+        id="btn-chart-card"
+        type="button"
+        className="btn small"
+        onClick={openChartCard}
+      >
+        数据图表
       </button>
       <button
         id="btn-thread-split"

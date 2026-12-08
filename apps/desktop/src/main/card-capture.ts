@@ -15,6 +15,8 @@ import {
   renderMockupHtml,
   type Mockup,
 } from "../../../../packages/core/src/studio/mockup.ts";
+import type { ChartCard } from "../../../../packages/core/src/studio/chart-card.ts";
+import { renderChartCardHtml } from "../../../../packages/core/src/studio/chart-render.ts";
 import type { StudioTheme, TokenMap } from "../../../../packages/core/src/studio/tokens.ts";
 import type { CardCaptureFn } from "./studio.ts";
 
@@ -126,6 +128,17 @@ export async function captureMockup(
     width: Math.round(mockup.width),
     height: Math.round(mockup.height),
   });
+}
+
+// A data chart card is one arbitrary-size page pinned to its ratio preset, so it
+// reuses the same native-pixel offscreen capture as the other cards.
+export async function captureChartCard(
+  card: ChartCard,
+  options: { theme: StudioTheme; tokens: TokenMap },
+  capture: CardCaptureFn,
+): Promise<string> {
+  const html = renderChartCardHtml(card, options);
+  return capture(html, { index: 0, width: card.width, height: card.height });
 }
 
 export async function renderCardPagesToPng(

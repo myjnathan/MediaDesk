@@ -12,6 +12,7 @@ import { StyleCheckPanel } from "./StyleCheckPanel.tsx";
 import { BacklinksPanel } from "./BacklinksPanel.tsx";
 import { QuoteCardPanel } from "./QuoteCardPanel.tsx";
 import { CodeCardPanel } from "./CodeCardPanel.tsx";
+import { ChartCardPanel } from "./ChartCardPanel.tsx";
 import { ThreadComposerPanel } from "./ThreadComposerPanel.tsx";
 import { TitleScorePanel } from "./TitleScorePanel.tsx";
 import { GoalPacePanel } from "./GoalPacePanel.tsx";
@@ -142,6 +143,7 @@ export function EditorPanel() {
       <VersionHistoryPanel />
       <QuoteCardPanel />
       <CodeCardPanel />
+      <ChartCardPanel />
       <ThreadComposerPanel />
       <GoalPacePanel />
       <div className="row-between">

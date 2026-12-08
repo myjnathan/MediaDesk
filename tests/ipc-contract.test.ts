@@ -150,6 +150,8 @@ test("IPC contract covers exactly the 131 documented channels", () => {
     "studio:quote-card-save",
     "studio:code-card-render",
     "studio:code-card-save",
+    "studio:chart-card-render",
+    "studio:chart-card-save",
     "studio:newsletter-preview",
     "studio:newsletter-export",
     "studio:cover-render",
@@ -237,7 +239,7 @@ test("IPC contract covers exactly the 131 documented channels", () => {
     "automation:run-log",
   ];
   assert.equal(IPC_CHANNELS.length, expected.length);
-  assert.equal(IPC_CHANNELS.length, 132);
+  assert.equal(IPC_CHANNELS.length, 134);
   assert.deepEqual([...IPC_CHANNELS].sort(), [...expected].sort());
   assert.equal(new Set(IPC_CHANNELS).size, IPC_CHANNELS.length);
   for (const channel of IPC_CHANNELS) {
