@@ -17,6 +17,8 @@ interface UtmState {
   source: string;
   medium: string;
   campaign: string;
+  term: string;
+  content: string;
   links: UtmLinkChange[];
   previewEnabled: boolean;
   warnings: string[];
@@ -26,6 +28,8 @@ interface UtmState {
   setSource(value: string): void;
   setMedium(value: string): void;
   setCampaign(value: string): void;
+  setTerm(value: string): void;
+  setContent(value: string): void;
   save(): Promise<void>;
   previewLinks(): Promise<void>;
 }
@@ -41,6 +45,8 @@ function applyPreset(preset: UtmPreset): Partial<UtmState> {
     source: preset.source,
     medium: preset.medium,
     campaign: preset.campaign,
+    term: preset.term,
+    content: preset.content,
   };
 }
 
@@ -50,6 +56,8 @@ export const useUtmStore = create<UtmState>((set, get) => ({
   source: "x",
   medium: "social",
   campaign: "",
+  term: "",
+  content: "",
   links: [],
   previewEnabled: false,
   warnings: [],
@@ -83,6 +91,12 @@ export const useUtmStore = create<UtmState>((set, get) => ({
   setCampaign(value) {
     set({ campaign: value });
   },
+  setTerm(value) {
+    set({ term: value });
+  },
+  setContent(value) {
+    set({ content: value });
+  },
 
   async save() {
     try {
@@ -92,6 +106,8 @@ export const useUtmStore = create<UtmState>((set, get) => ({
         source: get().source,
         medium: get().medium,
         campaign: get().campaign,
+        term: get().term,
+        content: get().content,
       });
       set(applyPreset(data.preset));
       setStatus("链接追踪预设已保存。", "ok");

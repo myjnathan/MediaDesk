@@ -4,6 +4,9 @@
 const UTM_TITLE = "UTM 追踪测试";
 const UTM_BODY = "# UTM 追踪测试\n\n正文里的链接：[文档](https://example.com/a?ref=1#top)";
 const UTM_CAMPAIGN = "秋季新品";
+const UTM_CAMPAIGN_2 = "winter-sale";
+const UTM_TERM = "e2e-term";
+const UTM_CONTENT = "e2e-content";
 
 async function waitForText(page, selector, needle, timeoutMs = 10_000) {
   try {
@@ -70,6 +73,8 @@ export async function runUtmFlow({ page, app, problems }) {
   await page.fill("#utm-source", "x");
   await page.fill("#utm-medium", "social");
   await page.fill("#utm-campaign", UTM_CAMPAIGN);
+  await page.fill("#utm-term", UTM_TERM);
+  await page.fill("#utm-content", UTM_CONTENT);
   await page.click("#btn-utm-save");
   await waitForText(page, "#utm-status", "已保存");
 
@@ -85,6 +90,8 @@ export async function runUtmFlow({ page, app, problems }) {
   );
   const preview = await page.textContent("#utm-preview");
   if (!preview.includes("utm_campaign=")) problems.push(`UTM preview missing utm_campaign: ${preview}`);
+  if (!preview.includes(`utm_term=${UTM_TERM}`)) problems.push(`UTM preview missing utm_term: ${preview}`);
+  if (!preview.includes(`utm_content=${UTM_CONTENT}`)) problems.push(`UTM preview missing utm_content: ${preview}`);
   if (!preview.includes("ref=1")) problems.push(`UTM preview dropped ref=1: ${preview}`);
   if (!preview.includes("#top")) problems.push(`UTM preview dropped the #top fragment: ${preview}`);
   const before = await page.getAttribute("#utm-preview li[data-before]", "data-before").catch(() => null);
@@ -114,6 +121,30 @@ export async function runUtmFlow({ page, app, problems }) {
   }
   const editorAfter = await page.inputValue("#draft-editor");
   if (editorAfter !== editorBefore) problems.push("X copy mutated the editor text");
+
+  // --- edit the campaign and re-save: term/content must survive the round-trip
+  await page.fill("#utm-campaign", UTM_CAMPAIGN_2);
+  await page.click("#btn-utm-save");
+  await waitForText(page, "#utm-status", "已保存");
+  await page.click("#btn-utm-preview");
+  await page.waitForFunction(
+    () => {
+      const node = document.getElementById("utm-preview");
+      return Boolean(node) && node.textContent.includes("utm_term=");
+    },
+    undefined,
+    { timeout: 10_000 },
+  );
+  const resaved = await page.textContent("#utm-preview");
+  if (!resaved.includes(`utm_term=${UTM_TERM}`)) {
+    problems.push(`re-saved preview lost utm_term: ${resaved}`);
+  }
+  if (!resaved.includes(`utm_content=${UTM_CONTENT}`)) {
+    problems.push(`re-saved preview lost utm_content: ${resaved}`);
+  }
+  if (!resaved.includes(`utm_campaign=${UTM_CAMPAIGN_2}`)) {
+    problems.push(`re-saved preview lost the new campaign: ${resaved}`);
+  }
 
   // --- disabling tracking removes the params from the next preview
   await page.uncheck("#utm-enabled");

@@ -193,11 +193,11 @@ export async function launchDesktopApp(
     const shell = electron.shell;
     deps.revealPath = (target: string) => shell.showItemInFolder(target);
     if (shell.openExternal) {
+      // Under E2E the renderer still needs a defined openExternal, but launching
+      // a real system browser would escape the harness, so suppress it.
       deps.openExternal = e2eMode
-        ? (url: string) => {
-            const globals = globalThis as Record<string, unknown>;
-            const urls = (globals.__mediadeskExternalUrls ??= []) as string[];
-            urls.push(url);
+        ? () => {
+            /* E2E: never launch a real system browser */
           }
         : (url: string) => shell.openExternal!(url);
     }

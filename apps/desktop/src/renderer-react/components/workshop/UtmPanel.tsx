@@ -21,6 +21,8 @@ export function UtmPanel() {
   const source = useUtmStore((state) => state.source);
   const medium = useUtmStore((state) => state.medium);
   const campaign = useUtmStore((state) => state.campaign);
+  const term = useUtmStore((state) => state.term);
+  const content = useUtmStore((state) => state.content);
   const links = useUtmStore((state) => state.links);
   const previewEnabled = useUtmStore((state) => state.previewEnabled);
   const warnings = useUtmStore((state) => state.warnings);
@@ -30,6 +32,8 @@ export function UtmPanel() {
   const setSource = useUtmStore((state) => state.setSource);
   const setMedium = useUtmStore((state) => state.setMedium);
   const setCampaign = useUtmStore((state) => state.setCampaign);
+  const setTerm = useUtmStore((state) => state.setTerm);
+  const setContent = useUtmStore((state) => state.setContent);
   const save = useUtmStore((state) => state.save);
   const previewLinks = useUtmStore((state) => state.previewLinks);
 
@@ -87,6 +91,20 @@ export function UtmPanel() {
           placeholder="utm_campaign"
           value={campaign}
           onChange={(event) => setCampaign(event.target.value)}
+        />
+        <input
+          id="utm-term"
+          className="text-input"
+          placeholder="utm_term"
+          value={term}
+          onChange={(event) => setTerm(event.target.value)}
+        />
+        <input
+          id="utm-content"
+          className="text-input"
+          placeholder="utm_content"
+          value={content}
+          onChange={(event) => setContent(event.target.value)}
         />
       </div>
 

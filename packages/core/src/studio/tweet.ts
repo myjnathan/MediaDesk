@@ -24,6 +24,11 @@ const WARNING_MESSAGES: Record<TweetWarningCode, string> = {
   TWEET_EMPTY: "没有可复制的推文正文",
 };
 
+function clampToCeiling(value: string, ceiling: number): string {
+  const points = [...value];
+  return points.length > ceiling ? `${points.slice(0, ceiling - 1).join("")}…` : value;
+}
+
 export function buildCompliantTweet(input: {
   title?: string;
   markdown: string;
@@ -55,9 +60,13 @@ export function buildCompliantTweet(input: {
     const budget = ceiling - [...trackedUrl].length - 2;
     const points = [...cleaned];
     if (cleaned.length === 0) {
-      text = trackedUrl;
+      // An over-limit URL on its own still has to respect the ceiling.
+      text = clampToCeiling(trackedUrl, ceiling);
+      truncated = text !== trackedUrl;
     } else if (budget <= 0) {
-      text = trackedUrl;
+      // The tagged URL alone leaves no room for prose: drop it and truncate the
+      // body so the emitted tweet never exceeds the X ceiling.
+      text = clampToCeiling(cleaned, ceiling);
       truncated = true;
     } else if (points.length > budget) {
       text = `${points.slice(0, budget - 1).join("")}…\n\n${trackedUrl}`;
@@ -69,9 +78,8 @@ export function buildCompliantTweet(input: {
       warnings.push({ code: "TWEET_TRUNCATED", message: WARNING_MESSAGES.TWEET_TRUNCATED });
     }
   } else {
-    const points = [...cleaned];
-    if (points.length > ceiling) {
-      text = `${points.slice(0, ceiling - 1).join("")}…`;
+    if ([...cleaned].length > ceiling) {
+      text = clampToCeiling(cleaned, ceiling);
       truncated = true;
       warnings.push({ code: "TWEET_TRUNCATED", message: WARNING_MESSAGES.TWEET_TRUNCATED });
     }

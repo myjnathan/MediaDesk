@@ -81,6 +81,7 @@ export function AutomationPanel() {
   const deleteRule = useAutomationStore((state) => state.deleteRule);
   const preview = useAutomationStore((state) => state.preview);
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
+  const saveEpoch = useWorkshopStore((state) => state.saveEpoch);
   const draftVersion = useWorkspaceStore((state) =>
     state.snapshot
       ? state.snapshot.drafts.map((draft) => `${draft.id}:${draft.updatedAt}`).join("|")
@@ -93,7 +94,7 @@ export function AutomationPanel() {
 
   useEffect(() => {
     void refreshLog();
-  }, [draftVersion, refreshLog]);
+  }, [draftVersion, saveEpoch, refreshLog]);
 
   return (
     <section id="automation-panel" className="pane-section automation-panel bento-card">

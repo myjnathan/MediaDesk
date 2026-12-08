@@ -14,6 +14,7 @@ import {
   createFootnoteState,
   renderCompiledInlineWithFootnotes,
 } from "../packages/core/src/studio/wechat-footnotes.ts";
+import { buildCompliantTweet, X_TWEET_LIMIT } from "../packages/core/src/studio/tweet.ts";
 import type {
   StudioUtmConfigGetResponse,
   StudioUtmConfigSaveResponse,
@@ -192,6 +193,78 @@ test("UTM IPC handlers save, read and preview without mutating the draft", async
     expectError(await harness.handlers["studio:utm-preview"]({ platform: "x" })).code,
     "INVALID_PAYLOAD",
   );
+});
+
+test("buildCompliantTweet never emits an over-limit payload when the tagged URL is too long", () => {
+  const trackedUrl = `https://example.com/${"a".repeat(300)}`;
+  assert.ok([...trackedUrl].length > X_TWEET_LIMIT);
+
+  const withBody = buildCompliantTweet({ markdown: "短正文", trackedUrl });
+  assert.ok([...withBody.text].length <= X_TWEET_LIMIT);
+  assert.equal(withBody.text, "短正文");
+  assert.ok(!withBody.text.includes("http"));
+  assert.equal(withBody.truncated, true);
+  assert.ok(withBody.warnings.some((warning) => warning.code === "TWEET_TRUNCATED"));
+
+  const emptyBody = buildCompliantTweet({ markdown: "", trackedUrl });
+  assert.equal([...emptyBody.text].length, X_TWEET_LIMIT);
+  assert.ok(emptyBody.text.endsWith("…"));
+  assert.equal(emptyBody.truncated, true);
+
+  const longBody = buildCompliantTweet({ markdown: "字".repeat(400), trackedUrl });
+  assert.ok([...longBody.text].length <= X_TWEET_LIMIT);
+  assert.ok(longBody.text.endsWith("…"));
+  assert.equal(longBody.truncated, true);
+});
+
+test("UTM preset save preserves utm_term and utm_content across an edit-and-resave round-trip", async () => {
+  const harness = await makeStudioHarness({
+    draftMarkdown: "# 标题\n\n[文档](https://example.com/a?ref=1)",
+  });
+  const first = expectOk<StudioUtmConfigSaveResponse>(
+    await harness.handlers["studio:utm-config-save"]({
+      platform: "xiaohongshu",
+      enabled: true,
+      source: "xiaohongshu",
+      medium: "social",
+      campaign: "秋季新品",
+      term: "e2e-term",
+      content: "e2e-content",
+    }),
+  );
+  assert.equal(first.preset.term, "e2e-term");
+  assert.equal(first.preset.content, "e2e-content");
+
+  const loaded = expectOk<StudioUtmConfigGetResponse>(
+    await harness.handlers["studio:utm-config-get"]({ platform: "xiaohongshu" }),
+  ).presets[0]!;
+  assert.equal(loaded.term, "e2e-term");
+  assert.equal(loaded.content, "e2e-content");
+
+  // Edit only the campaign and re-save with the loaded term/content, as the panel does.
+  const second = expectOk<StudioUtmConfigSaveResponse>(
+    await harness.handlers["studio:utm-config-save"]({
+      platform: loaded.platform,
+      enabled: loaded.enabled,
+      source: loaded.source,
+      medium: loaded.medium,
+      campaign: "冬季活动",
+      term: loaded.term,
+      content: loaded.content,
+    }),
+  );
+  assert.equal(second.preset.campaign, "冬季活动");
+  assert.equal(second.preset.term, "e2e-term");
+  assert.equal(second.preset.content, "e2e-content");
+
+  const preview = expectOk<StudioUtmPreviewResponse>(
+    await harness.handlers["studio:utm-preview"]({
+      draftId: harness.draftId,
+      platform: "xiaohongshu",
+    }),
+  );
+  assert.ok(preview.links[0]!.after.includes("utm_term=e2e-term"));
+  assert.ok(preview.links[0]!.after.includes("utm_content=e2e-content"));
 });
 
 test("Draft-First push and X copy carry the tagged link while the draft stays byte-identical", async () => {

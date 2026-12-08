@@ -47,6 +47,7 @@ interface WorkshopState extends HistoryState, HistoryActions, AgentChatState, Ag
   styleCheckOpen: boolean;
   styleFindings: StyleFinding[];
   styleStats: StyleStats | null;
+  saveEpoch: number;
   chooseDraft(draft: DraftLike): void;
   updateEditor(content: string, title?: string): void;
   closeEditor(): void;
@@ -105,6 +106,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
   styleCheckOpen: false,
   styleFindings: [],
   styleStats: null,
+  saveEpoch: 0,
   historyOpen: false,
   historyVersions: [],
   historySelectedId: null,
@@ -211,6 +213,8 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       applyEditResult(result);
       setStatus("editor-status", "已保存。", "ok");
       await useWorkspaceStore.getState().refreshSnapshot();
+      // A save triggers automation; bump after the append lands so the log refreshes.
+      set((state) => ({ saveEpoch: state.saveEpoch + 1 }));
       // A save records the draft's positive word delta, so today's goals and the
       // open draft's pace line must follow without a tab switch.
       await useGoalsStore.getState().loadSummary();
