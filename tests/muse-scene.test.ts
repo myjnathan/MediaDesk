@@ -171,11 +171,41 @@ test("Canvas2D fallback paints the figurine using palette colours and a mood acc
   assert.ok(alert.fills.includes("rose"), "alert paints with the rose token");
 });
 
-test("detectWebGLSupport returns false when the probe cannot create a context", () => {
+test("detectWebGLSupport probes contexts with failIfMajorPerformanceCaveat", () => {
+  const calls: Array<{ kind: string; options?: { failIfMajorPerformanceCaveat?: boolean } }> = [];
   const fakeDoc = {
-    createElement: () => ({ getContext: () => null }),
+    createElement: () => ({
+      getContext: (kind: string, options?: { failIfMajorPerformanceCaveat?: boolean }) => {
+        calls.push({ kind, options });
+        return null;
+      },
+    }),
   } as unknown as Document;
   assert.equal(detectWebGLSupport(fakeDoc), false);
+  assert.ok(calls.length > 0, "detectWebGLSupport must probe a WebGL context");
+  for (const call of calls) {
+    assert.deepEqual(
+      call.options,
+      { failIfMajorPerformanceCaveat: true },
+      `${call.kind} probe must reject software SwiftShader rendering`,
+    );
+  }
+});
+
+test("drawMuseFallback tints the shell and visor per material finish", () => {
+  const p = palette();
+  const pose = solveMusePose({ state: "idle", elapsedMs: 900 });
+  const cases = [
+    ["porcelain", "porcelain"],
+    ["liquid-glass", "glass-cyan"],
+    ["graphite", "graphite"],
+  ] as const;
+  for (const [finish, token] of cases) {
+    const mock = createMockContext(320, 240);
+    drawMuseFallback(mock.ctx, p, pose, finish);
+    assert.ok(mock.fills.includes(token), `${finish} shell should fill with ${token}`);
+    assert.ok(mock.fills.includes("visor"), `${finish} should paint the dark-glass visor`);
+  }
 });
 
 test("createMuseRenderer falls back to Canvas2D when WebGL is unavailable", () => {

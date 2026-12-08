@@ -7,6 +7,7 @@ import type { LlmProbeConfig, LlmProbeResult } from "../core/llm-connection.ts";
 import type { LocalCredentialVault } from "../vault/credential-vault.ts";
 import type { SnapshotStore } from "../core/snapshot-store.ts";
 import type { StorageDriver } from "../../../../packages/core/src/storage/storage-driver.ts";
+import type { SearchableStorageDriver } from "../../../../packages/core/src/storage/sqlite-storage-driver.ts";
 import type { McpClientManager } from "../../../../packages/core/src/mcp-client/manager.ts";
 import type { MediaDeskRuntime } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
 import type { DraftPushTransport } from "../../../../packages/core/src/studio/draft-first.ts";
@@ -82,7 +83,7 @@ export interface DesktopIpcDependencies {
 }
 
 export interface DesktopServices extends DesktopIpcDependencies {
-  storage: StorageDriver;
+  storage: SearchableStorageDriver;
   mcp: McpClientManager;
   runtime: MediaDeskRuntime;
   schedule?: ScheduleServices;

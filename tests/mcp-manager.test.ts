@@ -217,6 +217,8 @@ test("createDesktopServices loads an mcpServers map and persistMcpConfigs round-
     assert.equal(resolveConfigSecrets(reparsed[0], vault).headers?.Authorization, AUTH_SECRET);
   } finally {
     await services?.runtime.close();
+    await services?.mcp.close();
+    services?.storage.close();
     await fs.rm(dir, { recursive: true, force: true });
   }
 });

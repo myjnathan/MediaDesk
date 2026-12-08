@@ -390,5 +390,6 @@ test("createDesktopServices uses the page uploader for wechat-mp and falls back 
     );
   } finally {
     await services.runtime.close();
+    services.storage.close();
   }
 });

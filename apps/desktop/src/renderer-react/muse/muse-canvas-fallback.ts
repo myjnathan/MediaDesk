@@ -1,13 +1,34 @@
 /**
  * Canvas2D fallback for machines without WebGL. It paints the same porcelain
  * silhouette, glowing blue core, mood-tinted pedestal ring and blinking eyes,
- * using only resolved Muse palette colours.
+ * using only resolved Muse palette colours. The material finish tints the shell
+ * and visor rim so the three finishes stay visually distinct on the fallback.
  */
-import type { MusePoseFrame } from "../../../../../packages/core/src/muse-3d/types.ts";
+import type {
+  MuseMaterialFinish,
+  MusePoseFrame,
+} from "../../../../../packages/core/src/muse-3d/types.ts";
 import { moodAccentColor } from "./muse-accent.ts";
 import type { MusePalette } from "./muse-tokens.ts";
 
 const PARTICLE_COUNT = 8;
+
+interface FinishPalette {
+  shell: string;
+  rim: string;
+}
+
+function finishPalette(palette: MusePalette, finish: MuseMaterialFinish): FinishPalette {
+  switch (finish) {
+    case "liquid-glass":
+      return { shell: palette.glassCyan, rim: palette.glassRim };
+    case "graphite":
+      return { shell: palette.graphite, rim: palette.graphiteHighlight };
+    case "porcelain":
+    default:
+      return { shell: palette.porcelain, rim: palette.porcelainShade };
+  }
+}
 
 function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
@@ -30,13 +51,18 @@ export function drawMuseFallback(
   ctx: CanvasRenderingContext2D,
   palette: MusePalette,
   frame: MusePoseFrame,
+  finish: MuseMaterialFinish = "porcelain",
 ): void {
   const width = ctx.canvas.width;
   const height = ctx.canvas.height;
   const unit = Math.min(width, height) / 2.2;
-  const cx = width / 2 + frame.gaze.x * unit * 0.12;
+  // Subtle horizontal parallax tied to the 360° drag-orbit so the fallback
+  // reads motion the same way the WebGL path does.
+  const parallax = Math.sin(frame.orbitAngle) * unit * 0.08;
+  const cx = width / 2 + frame.gaze.x * unit * 0.12 + parallax;
   const cy = height * 0.55;
   const accent = moodAccentColor(frame.state, palette);
+  const { shell, rim } = finishPalette(palette, finish);
 
   ctx.clearRect(0, 0, width, height);
   ctx.save();
@@ -58,7 +84,7 @@ export function drawMuseFallback(
   ctx.rotate(tilt);
 
   ctx.lineWidth = unit * 0.16;
-  ctx.strokeStyle = palette.porcelain;
+  ctx.strokeStyle = shell;
   const armSwing = frame.arms.leftPitch * 0.7;
   ctx.beginPath();
   ctx.moveTo(-unit * 0.42, -unit * 0.05);
@@ -67,7 +93,7 @@ export function drawMuseFallback(
   ctx.lineTo(unit * 0.52 + frame.arms.rightPitch * unit * 0.14, unit * 0.5 - frame.arms.rightPitch * unit * 0.6);
   ctx.stroke();
 
-  ctx.fillStyle = palette.porcelain;
+  ctx.fillStyle = shell;
   ellipse(ctx, 0, unit * 0.18, unit * 0.44, unit * 0.58);
   ctx.fill();
 
@@ -75,7 +101,7 @@ export function drawMuseFallback(
   ctx.rotate(frame.head.roll * 0.35);
   ctx.translate(frame.head.yaw * unit * 0.12, -unit * 0.5 + frame.head.pitch * unit * 0.16);
 
-  ctx.fillStyle = palette.porcelain;
+  ctx.fillStyle = shell;
   ellipse(ctx, -unit * 0.42, unit * 0.02, unit * 0.14, unit * 0.2);
   ctx.fill();
   ellipse(ctx, unit * 0.42, unit * 0.02, unit * 0.14, unit * 0.2);
@@ -83,6 +109,14 @@ export function drawMuseFallback(
 
   ellipse(ctx, 0, 0, unit * 0.36, unit * 0.34);
   ctx.fill();
+
+  // Sleek dark-glass face visor with a finish-tinted rim behind the eyes.
+  ctx.fillStyle = palette.visor;
+  ellipse(ctx, 0, unit * 0.01, unit * 0.27, unit * 0.13);
+  ctx.fill();
+  ctx.lineWidth = unit * 0.028;
+  ctx.strokeStyle = rim;
+  ctx.stroke();
 
   ctx.fillStyle = palette.blush;
   ctx.globalAlpha = 0.55;

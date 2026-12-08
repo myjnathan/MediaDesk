@@ -196,6 +196,7 @@ test("createDesktopServices chat-reply guides the user when BYOK is not configur
   assert.match(result.reply, /BYOK LLM 配置/);
   assert.ok(!JSON.stringify(result).includes("收到："));
   await services.runtime.close();
+  services.storage.close();
 });
 
 test("createDesktopServices chat-reply calls the LLM with a contextual deterministic prompt", async () => {
@@ -257,6 +258,7 @@ test("createDesktopServices chat-reply calls the LLM with a contextual determini
   assert.equal(captured.config.timeoutMs, 60000);
   assert.ok(!JSON.stringify(result).includes(rawKey));
   await services.runtime.close();
+  services.storage.close();
 });
 
 test("createDesktopServices loads optional mcp-servers.json without leaking secrets", async () => {
@@ -299,6 +301,7 @@ test("createDesktopServices loads optional mcp-servers.json without leaking secr
     assert.deepEqual(Object.keys(server).sort(), ["configured", "id", "name", "preset", "transport"]);
   }
   await services.runtime.close();
+  services.storage.close();
 });
 
 test("createDesktopServices tolerates a missing or corrupt mcp-servers.json", async () => {
@@ -310,6 +313,7 @@ test("createDesktopServices tolerates a missing or corrupt mcp-servers.json", as
   });
   assert.deepEqual(missing.mcp.listServers(), []);
   await missing.runtime.close();
+  missing.storage.close();
 
   const corruptDir = await fsp.mkdtemp(path.join(os.tmpdir(), "creatorhub-mcp-corrupt-"));
   await fsp.writeFile(path.join(corruptDir, "mcp-servers.json"), "{not json", "utf8");
@@ -320,6 +324,7 @@ test("createDesktopServices tolerates a missing or corrupt mcp-servers.json", as
   });
   assert.deepEqual(corrupt.mcp.listServers(), []);
   await corrupt.runtime.close();
+  corrupt.storage.close();
 });
 
 test("legacy raw MCP secrets are migrated to the vault and scrubbed from disk on startup", async () => {
@@ -379,6 +384,7 @@ test("legacy raw MCP secrets are migrated to the vault and scrubbed from disk on
   assert.equal(services.vault.getSecret("mcp:notion-legacy:NOTION_API_KEY"), notionSecret);
   assert.equal(services.vault.getSecret("mcp:notion-legacy:Authorization"), authorization);
   await services.runtime.close();
+  services.storage.close();
 });
 
 test("LocalCredentialVault secrets persist across desktop service restarts", async () => {
@@ -393,6 +399,7 @@ test("LocalCredentialVault secrets persist across desktop service restarts", asy
   first.vault.setSecret("llm:apiKey", secret);
   await first.vault.flush();
   await first.runtime.close();
+  first.storage.close();
 
   const vaultReader = new SqliteStorageDriver({ rootDir: dir });
   const snapshot = vaultReader.readTextSync(VAULT_STORAGE_KEY);
@@ -410,6 +417,7 @@ test("LocalCredentialVault secrets persist across desktop service restarts", asy
   assert.equal(previews.length, 1);
   assert.ok(!JSON.stringify(previews).includes(secret));
   await second.runtime.close();
+  second.storage.close();
 });
 
 test("resolveVaultPassphrase persists and reloads the encrypted passphrase across restarts", async () => {

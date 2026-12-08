@@ -33,7 +33,10 @@ const LOOK_AT_Y = 0.08;
 export function detectWebGLSupport(doc: Document): boolean {
   try {
     const probe = doc.createElement("canvas");
-    return Boolean(probe.getContext("webgl2") ?? probe.getContext("webgl"));
+    // Reject software SwiftShader (headless Linux) so it falls back to Canvas2D
+    // instead of starving the CPU; real Metal/ANGLE hardware still passes.
+    const opts = { failIfMajorPerformanceCaveat: true };
+    return Boolean(probe.getContext("webgl2", opts) ?? probe.getContext("webgl", opts));
   } catch {
     // Disabled or blocked WebGL is an expected configuration, not a failure.
     return false;
@@ -93,6 +96,7 @@ function createWebGLRenderer(
 function createCanvas2DRenderer(
   canvas: HTMLCanvasElement,
   palette: MusePalette,
+  finish: MuseMaterialFinish,
 ): MuseRenderer {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Muse Canvas2D fallback could not acquire a 2d context");
@@ -103,7 +107,7 @@ function createCanvas2DRenderer(
       canvas.height = Math.max(1, Math.round(height * pixelRatio));
     },
     draw(frame) {
-      drawMuseFallback(ctx, palette, frame);
+      drawMuseFallback(ctx, palette, frame, finish);
     },
     dispose() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -120,5 +124,5 @@ export function createMuseRenderer(
   if (detectWebGLSupport(doc)) {
     return createWebGLRenderer(canvas, palette, finish);
   }
-  return createCanvas2DRenderer(canvas, palette);
+  return createCanvas2DRenderer(canvas, palette, finish);
 }
