@@ -16,6 +16,12 @@ import {
   createMuseRenderer,
   detectWebGLSupport,
 } from "../apps/desktop/src/renderer-react/muse/muse-renderer.ts";
+import {
+  createMuseFigure,
+  type MuseFigure,
+} from "../apps/desktop/src/renderer-react/muse/muse-figure.ts";
+import { applyMusePose } from "../apps/desktop/src/renderer-react/muse/muse-scene.ts";
+import type { MuseMaterialFinish } from "../packages/core/src/muse-3d/types.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MUSE_DIR = path.join(ROOT, "apps/desktop/src/renderer-react/muse");
@@ -41,7 +47,63 @@ function palette(): MusePalette {
     core: "core",
     coreStrong: "core-strong",
     text: "text",
+    fleece: "fleece",
+    fleeceShade: "fleece-shade",
+    earInner: "ear-inner",
+    nose: "nose",
+    eyeIris: "eye-iris",
   };
+}
+
+function renderPalette(): MusePalette {
+  return {
+    porcelain: "#f5f5f7",
+    porcelainShade: "#ffffff",
+    blush: "#f3a6ba",
+    visor: "#242938",
+    glassCyan: "#0095ff",
+    glassRim: "#007aff",
+    graphite: "#1d1d1f",
+    graphiteEdge: "#3a3a3c",
+    graphiteHighlight: "#aeaeb2",
+    mint: "#22a06b",
+    rose: "#d70015",
+    pedestal: "#f5f5f7",
+    core: "#0095ff",
+    coreStrong: "#007aff",
+    text: "#1d1d1f",
+    fleece: "#fcfaf5",
+    fleeceShade: "#efe7da",
+    earInner: "#f6d4dd",
+    nose: "#6b5850",
+    eyeIris: "#154d7a",
+  };
+}
+
+function poseSnapshot(figure: MuseFigure): string {
+  return JSON.stringify([
+    figure.group.position.toArray(),
+    figure.group.rotation.toArray().slice(0, 3),
+    figure.group.scale.toArray(),
+    figure.headPivot.rotation.toArray().slice(0, 3),
+    figure.earLeft.rotation.toArray().slice(0, 3),
+    figure.earRight.rotation.toArray().slice(0, 3),
+    figure.starPivot.position.toArray(),
+    figure.starPivot.rotation.toArray().slice(0, 3),
+    figure.ringPivot.rotation.toArray().slice(0, 3),
+    figure.ringPivot.scale.toArray(),
+    figure.tailPivot.rotation.toArray().slice(0, 3),
+    figure.writingKeys.visible,
+    figure.writingKeys.children.map((key) => [key.position.y, key.scale.y]),
+    figure.thoughtBubbles.visible,
+    figure.thoughtBubbles.children.map((bubble) => [
+      bubble.position.x,
+      bubble.position.y,
+      bubble.scale.x,
+    ]),
+    figure.happyEyeLeft.visible,
+    figure.happyEyeRight.visible,
+  ]);
 }
 
 interface MockContext {
@@ -166,18 +228,20 @@ test("moodAccentColor maps alert to rose, celebration to mint, otherwise core", 
   assert.equal(moodAccentColor("idle", p), "core");
 });
 
-test("Canvas2D fallback paints the figurine using palette colours and a mood accent", () => {
+test("Canvas2D fallback paints the fleece silhouette using palette colours and a mood accent", () => {
   const p = palette();
   const idle = createMockContext(320, 240);
   drawMuseFallback(idle.ctx, p, solveMusePose({ state: "idle", elapsedMs: 1200 }));
   assert.ok(idle.calls.includes("fill"), "the fallback must fill the figurine");
   assert.ok(idle.calls.includes("stroke"), "the fallback must stroke the pedestal ring");
-  assert.ok(idle.fills.includes("porcelain"), "the silhouette uses the porcelain token");
-  assert.ok(idle.strokes.includes("core") || idle.fills.includes("core"), "idle core uses the core token");
+  assert.ok(idle.fills.includes("fleece"), "the fleece silhouette uses the fleece token");
+  assert.ok(idle.fills.includes("eye-iris"), "the lamb paints glossy ocean eyes");
+  assert.ok(idle.fills.includes("porcelain"), "the eyes carry crisp white catchlights");
+  assert.ok(idle.strokes.includes("core") || idle.fills.includes("core"), "idle star uses the core token");
 
   const alert = createMockContext(320, 240);
   drawMuseFallback(alert.ctx, p, solveMusePose({ state: "alert", elapsedMs: 500 }));
-  assert.ok(alert.fills.includes("rose"), "alert paints with the rose token");
+  assert.ok(alert.fills.includes("rose"), "alert paints the star with the rose token");
 });
 
 test("detectWebGLSupport probes contexts with failIfMajorPerformanceCaveat", () => {
@@ -201,19 +265,20 @@ test("detectWebGLSupport probes contexts with failIfMajorPerformanceCaveat", () 
   }
 });
 
-test("drawMuseFallback tints the shell and visor per material finish", () => {
+test("drawMuseFallback tints the fleece and ear lining per material finish", () => {
   const p = palette();
   const pose = solveMusePose({ state: "idle", elapsedMs: 900 });
   const cases = [
-    ["porcelain", "porcelain"],
+    ["porcelain", "fleece"],
     ["liquid-glass", "glass-cyan"],
     ["graphite", "graphite"],
   ] as const;
   for (const [finish, token] of cases) {
     const mock = createMockContext(320, 240);
     drawMuseFallback(mock.ctx, p, pose, finish);
-    assert.ok(mock.fills.includes(token), `${finish} shell should fill with ${token}`);
-    assert.ok(mock.fills.includes("visor"), `${finish} should paint the dark-glass visor`);
+    assert.ok(mock.fills.includes(token), `${finish} fleece should fill with ${token}`);
+    assert.ok(mock.fills.includes("ear-inner"), `${finish} should paint the pink inner ear`);
+    assert.ok(mock.fills.includes("nose"), `${finish} should paint the cocoa nose and smile`);
   }
 });
 
@@ -230,12 +295,61 @@ test("drawMuseFallback never uses a CPU Gaussian shadow blur across moods and fi
         `${state}/${finish} must not blur via ctx.shadowBlur`,
       );
       const accent = moodAccentColor(state, p);
-      assert.ok(mock.fills.includes(accent), `${state}/${finish} must paint the eyes and chest core in ${accent}`);
-      assert.ok(mock.strokes.includes(accent), `${state}/${finish} must paint the pedestal ring in ${accent}`);
-      assert.ok(mock.fills.includes("visor"), `${state}/${finish} must paint the dark-glass visor`);
-      assert.ok(mock.calls.filter((call) => call === "ellipse").length >= 4, `${state}/${finish} must draw shell, eyes and core`);
+      assert.ok(mock.fills.includes(accent), `${state}/${finish} must paint the crystal star in ${accent}`);
+      assert.ok(mock.strokes.includes(accent), `${state}/${finish} must paint the collar ring in ${accent}`);
+      assert.ok(
+        mock.fills.includes("eye-iris") || mock.strokes.includes("eye-iris"),
+        `${state}/${finish} must paint the ocean eyes or happy crescents`,
+      );
+      assert.ok(mock.calls.filter((call) => call === "ellipse").length >= 6, `${state}/${finish} must draw fleece puffs, eyes and star`);
     }
   }
+});
+
+test("createMuseFigure applies deterministic poses for every finish and key mood", () => {
+  const finishes: MuseMaterialFinish[] = ["porcelain", "liquid-glass", "graphite"];
+  const moods = ["idle", "thinking", "writing", "celebrating", "sleeping"] as const;
+  const p = renderPalette();
+  for (const finish of finishes) {
+    const figure = createMuseFigure(p, finish);
+    for (const mood of moods) {
+      const frame = solveMusePose({ state: mood, elapsedMs: 1500 });
+      applyMusePose(figure, frame, p);
+      const first = poseSnapshot(figure);
+      applyMusePose(figure, frame, p);
+      assert.equal(poseSnapshot(figure), first, `${finish}/${mood} must be deterministic`);
+      assert.equal(figure.writingKeys.visible, mood === "writing", `${finish}/${mood} keys`);
+      assert.equal(figure.thoughtBubbles.visible, mood === "thinking", `${finish}/${mood} bubbles`);
+      assert.equal(
+        figure.happyEyeLeft.visible,
+        mood === "celebrating" || mood === "sleeping",
+        `${finish}/${mood} happy eyes`,
+      );
+    }
+    figure.dispose();
+  }
+});
+
+test("a reduced-motion pose freezes the lamb identically at any elapsed time", () => {
+  const p = renderPalette();
+  const figure = createMuseFigure(p, "porcelain");
+  const first = solveMusePose({
+    state: "thinking",
+    elapsedMs: 1000,
+    reducedMotion: true,
+    orbitAngle: 0,
+  });
+  const later = solveMusePose({
+    state: "thinking",
+    elapsedMs: 9000,
+    reducedMotion: true,
+    orbitAngle: 0,
+  });
+  applyMusePose(figure, first, p);
+  const frozen = poseSnapshot(figure);
+  applyMusePose(figure, later, p);
+  assert.equal(poseSnapshot(figure), frozen);
+  figure.dispose();
 });
 
 test("createMuseRenderer falls back to Canvas2D when WebGL is unavailable", () => {

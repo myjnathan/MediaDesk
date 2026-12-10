@@ -1,345 +1,331 @@
 /**
- * Procedural PBR Muse designer-vinyl figurine: a chibi vinyl head with a dark
- * glass visor and catchlit eyes, a pear torso, tucked arms, floating feet, a
- * crown charm and a layered pedestal. Every colour resolves from the Muse
- * palette, so this module stays literal-colour free.
+ * F2 "Fluffy Cloud-Lamb" studio sprite: one sculpted fleece head and a plump
+ * pear-cloud body wrap a short-nap cream muzzle, oversized glossy ocean eyes
+ * with twin catchlights, soft rose blush, a cocoa omega smile above a rounded
+ * nose button, and wide floppy lop ears with pink lining. Stubby plush paws,
+ * dangling feet and a cotton tail complete the silhouette. A frosted ice-blue
+ * glass collar and a hovering crystal star finish the Jellycat x visionOS look.
+ * Every colour resolves from the Muse palette.
  */
 import * as THREE from "three";
 import type { MuseMaterialFinish } from "../../../../../packages/core/src/muse-3d/types.ts";
 import type { MusePalette } from "./muse-tokens.ts";
+import {
+  SMALL_SHELL_OFFSETS,
+  createFluffyBodyPart,
+  createFluffyMaterials,
+  sculptFleece,
+  type FluffyMaterials,
+} from "./muse-fur.ts";
+import { createMuseProps } from "./muse-props.ts";
 
 export interface MuseFigure {
   group: THREE.Group;
   headPivot: THREE.Group;
   earLeft: THREE.Group;
   earRight: THREE.Group;
-  eyeLeft: THREE.Mesh;
-  eyeRight: THREE.Mesh;
-  coreMesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
+  eyeLeft: THREE.Group;
+  eyeRight: THREE.Group;
+  happyEyeLeft: THREE.Mesh;
+  happyEyeRight: THREE.Mesh;
+  coreMesh: THREE.Mesh<THREE.ExtrudeGeometry, THREE.MeshPhysicalMaterial>;
   coreLight: THREE.PointLight;
-  ringMesh: THREE.Mesh<THREE.TorusGeometry, THREE.MeshStandardMaterial>;
+  starPivot: THREE.Group;
+  ringMesh: THREE.Mesh<THREE.TorusGeometry, THREE.MeshPhysicalMaterial>;
   ringPivot: THREE.Group;
   orbitalHalo: THREE.Mesh<THREE.TorusGeometry, THREE.MeshStandardMaterial>;
   particles: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
   armLeft: THREE.Group;
   armRight: THREE.Group;
-  shellMaterial: THREE.MeshPhysicalMaterial | THREE.MeshStandardMaterial;
+  footLeft: THREE.Group;
+  footRight: THREE.Group;
+  tailPivot: THREE.Group;
+  writingKeys: THREE.Group;
+  thoughtBubbles: THREE.Group;
+  shellMaterial: THREE.MeshPhysicalMaterial;
   dispose(): void;
 }
 
-const PARTICLE_COUNT = 18;
+type Keep = <T extends { dispose(): void }>(resource: T) => T;
 
-function shellMaterialFor(
-  finish: MuseMaterialFinish,
-  palette: MusePalette,
-): THREE.MeshPhysicalMaterial | THREE.MeshStandardMaterial {
-  if (finish === "liquid-glass") {
-    return new THREE.MeshPhysicalMaterial({
-      color: palette.glassCyan,
-      roughness: 0.18,
-      metalness: 0,
-      transmission: 0.72,
-      thickness: 0.6,
-      ior: 1.45,
-      iridescence: 1,
-      iridescenceIOR: 1.3,
-      clearcoat: 0.2,
-      clearcoatRoughness: 0.2,
-    });
-  }
-  if (finish === "graphite") {
-    return new THREE.MeshStandardMaterial({
-      color: palette.graphite,
-      roughness: 0.38,
-      metalness: 0.85,
-    });
-  }
-  return new THREE.MeshPhysicalMaterial({
-    color: palette.porcelain,
-    roughness: 0.62,
-    metalness: 0,
-    clearcoat: 0.15,
-    clearcoatRoughness: 0.5,
-    sheen: 0.25,
-    sheenColor: new THREE.Color(palette.porcelainShade),
-  });
+const HEAD_RADIUS = 0.52;
+const HEAD_CENTER_Y = 0.3;
+const BODY_CENTER_Y = -0.42;
+const EYE_X = 0.195;
+const EYE_Y = -0.02;
+const EYE_Z = 0.51;
+
+function createEarGeometry(keep: Keep): THREE.LatheGeometry {
+  const profile = [
+    new THREE.Vector2(0.02, 0),
+    new THREE.Vector2(0.085, 0.05),
+    new THREE.Vector2(0.128, 0.16),
+    new THREE.Vector2(0.122, 0.28),
+    new THREE.Vector2(0.095, 0.38),
+    new THREE.Vector2(0.052, 0.46),
+    new THREE.Vector2(0.002, 0.52),
+  ];
+  return keep(new THREE.LatheGeometry(profile, 22));
+}
+
+function createEyeArcGeometry(keep: Keep): THREE.TubeGeometry {
+  const curve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(-0.075, 0, 0),
+    new THREE.Vector3(0, 0.07, 0),
+    new THREE.Vector3(0.075, 0, 0),
+  );
+  return keep(new THREE.TubeGeometry(curve, 14, 0.01, 6, false));
+}
+
+function createMouthGeometry(side: 1 | -1, keep: Keep): THREE.TubeGeometry {
+  // Each half droops softly through its middle and lifts at the outer corner,
+  // meeting at a gentle centre dip: the classic warm omega smile.
+  const curve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(0.062 * side, -0.112, 0.552),
+    new THREE.Vector3(0.034 * side, -0.172, 0.554),
+    new THREE.Vector3(0, -0.152, 0.552),
+  );
+  return keep(new THREE.TubeGeometry(curve, 12, 0.0075, 6, false));
+}
+
+function buildEar(
+  side: 1 | -1,
+  headPivot: THREE.Group,
+  fur: FluffyMaterials,
+  earGeometry: THREE.BufferGeometry,
+  innerMaterial: THREE.Material,
+): THREE.Group {
+  const pivot = new THREE.Group();
+  // Anchored at the front temple so the lop ear drapes down the cheek instead
+  // of jutting out past the Motion Studio center panel.
+  pivot.position.set(side * 0.27, 0.26, 0.32);
+  const ear = createFluffyBodyPart(earGeometry, fur);
+  ear.scale.set(1, 1, 0.6);
+  pivot.add(ear);
+  const inner = new THREE.Mesh(earGeometry, innerMaterial);
+  inner.position.set(0, 0.07, 0.05);
+  inner.scale.set(0.58, 0.78, 0.28);
+  pivot.add(inner);
+  headPivot.add(pivot);
+  return pivot;
 }
 
 export function createMuseFigure(palette: MusePalette, finish: MuseMaterialFinish): MuseFigure {
   const disposables: Array<{ dispose(): void }> = [];
-  const keep = <T extends { dispose(): void }>(resource: T): T => {
+  const keep: Keep = (resource) => {
     disposables.push(resource);
     return resource;
   };
 
   const group = new THREE.Group();
-  const shellMaterial = keep(shellMaterialFor(finish, palette));
+  const fur = keep(createFluffyMaterials(palette, finish));
+  const shellMaterial = fur.base;
 
-  // Pear/drop torso: a wider belly under a narrower sculpted chest.
-  const bellyGeo = keep(new THREE.SphereGeometry(0.34, 40, 30));
-  const belly = new THREE.Mesh(bellyGeo, shellMaterial);
-  belly.position.y = -0.06;
-  belly.scale.set(1.02, 0.82, 0.9);
-  group.add(belly);
-
-  const chestGeo = keep(new THREE.SphereGeometry(0.26, 36, 26));
-  const chest = new THREE.Mesh(chestGeo, shellMaterial);
-  chest.position.y = 0.2;
-  chest.scale.set(0.92, 0.86, 0.92);
-  group.add(chest);
-
-  const collarGeo = keep(new THREE.TorusGeometry(0.19, 0.045, 16, 48));
-  const collar = new THREE.Mesh(collarGeo, shellMaterial);
-  collar.position.y = 0.4;
-  collar.rotation.x = Math.PI / 2;
-  group.add(collar);
-
-  // Two small floating vinyl feet tucked symmetrically near the base.
-  const footGeo = keep(new THREE.SphereGeometry(0.1, 24, 18));
-  for (const side of [-1, 1] as const) {
-    const foot = new THREE.Mesh(footGeo, shellMaterial);
-    foot.position.set(side * 0.17, -0.4, 0.02);
-    foot.scale.set(1, 0.78, 1.12);
-    group.add(foot);
-  }
-
-  const headPivot = new THREE.Group();
-  headPivot.position.y = 0.5;
-  group.add(headPivot);
-
-  // Wide, slightly squashed chibi head keeps a sculpted designer-toy read.
-  const headGeo = keep(new THREE.SphereGeometry(0.36, 44, 34));
-  const head = new THREE.Mesh(headGeo, shellMaterial);
-  head.position.y = 0.13;
-  head.scale.set(1.06, 0.9, 0.96);
-  headPivot.add(head);
-
-  // Smooth dark-slate tinted glass visor across the front of the head.
-  const visorMat = keep(
-    new THREE.MeshPhysicalMaterial({
-      color: palette.visor,
-      roughness: 0.14,
-      metalness: 0.18,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.12,
+  // One unified plump pear-cloud torso under a sculpted fleece surface.
+  const bodyGeometry = keep(
+    sculptFleece(new THREE.SphereGeometry(0.42, 44, 32), {
+      amplitude: 0.028,
+      lobes: 6,
+      frontFlatten: 0.32,
     }),
   );
-  const visorGeo = keep(new THREE.SphereGeometry(0.26, 40, 28));
-  const visor = new THREE.Mesh(visorGeo, visorMat);
-  visor.position.set(0, 0.16, 0.22);
-  visor.scale.set(1, 0.72, 0.55);
-  headPivot.add(visor);
+  const bodyPart = createFluffyBodyPart(bodyGeometry, fur);
+  bodyPart.position.y = BODY_CENTER_Y;
+  bodyPart.scale.set(1.02, 1.05, 0.94);
+  group.add(bodyPart);
 
-  const cupGeo = keep(new THREE.CylinderGeometry(0.1, 0.115, 0.07, 24));
-  const grilleGeo = keep(new THREE.SphereGeometry(0.055, 20, 16));
-  const grilleMat = keep(
-    new THREE.MeshStandardMaterial({
-      color: palette.glassRim,
-      emissive: new THREE.Color(palette.glassRim),
-      emissiveIntensity: 0.45,
-      roughness: 0.5,
-    }),
-  );
-  const makeEar = (side: 1 | -1): THREE.Group => {
-    const pivot = new THREE.Group();
-    pivot.position.set(side * 0.4, 0.28, 0);
-    const cup = new THREE.Mesh(cupGeo, shellMaterial);
-    cup.rotation.z = Math.PI / 2;
-    pivot.add(cup);
-    const grille = new THREE.Mesh(grilleGeo, grilleMat);
-    grille.position.x = side * 0.055;
-    grille.scale.set(0.55, 1, 1);
-    pivot.add(grille);
-    pivot.rotation.y = side * 0.35;
-    headPivot.add(pivot);
-    return pivot;
-  };
-  const earLeft = makeEar(-1);
-  const earRight = makeEar(1);
-
-  // Luminous oval eyes with crisp specular catchlights (children blink together).
-  const eyeGeo = keep(new THREE.SphereGeometry(0.058, 24, 20));
-  const eyeMat = keep(
-    new THREE.MeshStandardMaterial({
-      color: palette.core,
-      emissive: new THREE.Color(palette.coreStrong),
-      emissiveIntensity: 1.6,
-      roughness: 0.22,
-    }),
-  );
-  const catchGeo = keep(new THREE.SphereGeometry(0.014, 12, 10));
-  const catchMat = keep(
-    new THREE.MeshBasicMaterial({ color: palette.porcelainShade, toneMapped: false }),
-  );
-  const makeEye = (side: 1 | -1): THREE.Mesh => {
-    const eye = new THREE.Mesh(eyeGeo, eyeMat);
-    eye.position.set(side * 0.125, 0.16, 0.34);
-    eye.scale.set(1.15, 1, 0.55);
-    const catchlight = new THREE.Mesh(catchGeo, catchMat);
-    catchlight.position.set(0.018, 0.022, 0.058);
-    eye.add(catchlight);
-    headPivot.add(eye);
-    return eye;
-  };
-  const eyeLeft = makeEye(-1);
-  const eyeRight = makeEye(1);
-
-  // Soft translucent pastel rose blush, an airbrush not a coral oval.
-  const blushGeo = keep(new THREE.SphereGeometry(0.065, 18, 14));
-  const blushMat = keep(
-    new THREE.MeshStandardMaterial({
-      color: palette.blush,
-      emissive: new THREE.Color(palette.blush),
-      emissiveIntensity: 0.28,
-      roughness: 0.95,
-      transparent: true,
-      opacity: 0.42,
-    }),
-  );
-  for (const side of [-1, 1] as const) {
-    const cheek = new THREE.Mesh(blushGeo, blushMat);
-    cheek.position.set(side * 0.255, 0.085, 0.3);
-    cheek.scale.set(1.1, 0.68, 0.36);
-    headPivot.add(cheek);
-  }
-
-  // Delicate floating crown halo with a small glowing bud in the centre.
-  const haloMat = keep(
-    new THREE.MeshStandardMaterial({
-      color: palette.core,
-      emissive: new THREE.Color(palette.coreStrong),
-      emissiveIntensity: 1.1,
-      roughness: 0.3,
-    }),
-  );
-  const haloGeo = keep(new THREE.TorusGeometry(0.1, 0.016, 14, 40));
-  const halo = new THREE.Mesh(haloGeo, haloMat);
-  halo.position.y = 0.5;
-  halo.rotation.x = Math.PI / 2;
-  headPivot.add(halo);
-  const budGeo = keep(new THREE.SphereGeometry(0.028, 16, 12));
-  const bud = new THREE.Mesh(budGeo, haloMat);
-  bud.position.y = 0.475;
-  headPivot.add(bud);
-
-  const coreGeo = keep(new THREE.SphereGeometry(0.095, 24, 20));
-  const coreMat = keep(
-    new THREE.MeshStandardMaterial({
-      color: palette.core,
-      emissive: new THREE.Color(palette.core),
-      emissiveIntensity: 1.1,
-      roughness: 0.2,
-    }),
-  );
-  const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-  coreMesh.position.set(0, 0.14, 0.28);
-  group.add(coreMesh);
-
-  const coreLight = new THREE.PointLight(new THREE.Color(palette.core), 1.1, 3.2, 2);
-  coreLight.position.set(0, 0.14, 0.52);
-  group.add(coreLight);
-
-  // Short rounded arms tucked cleanly against the torso sides.
-  const armGeo = keep(new THREE.CapsuleGeometry(0.075, 0.24, 10, 18));
+  const armGeometry = keep(new THREE.CapsuleGeometry(0.078, 0.13, 8, 16));
   const makeArm = (side: 1 | -1): THREE.Group => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.37, 0.12, 0);
-    const arm = new THREE.Mesh(armGeo, shellMaterial);
-    arm.position.y = -0.16;
+    pivot.position.set(side * 0.42, -0.3, 0.02);
+    const arm = createFluffyBodyPart(armGeometry, fur, SMALL_SHELL_OFFSETS);
+    arm.position.y = -0.05;
+    arm.rotation.z = side * 0.18;
     pivot.add(arm);
-    pivot.rotation.z = side * 0.14;
     group.add(pivot);
     return pivot;
   };
   const armLeft = makeArm(-1);
   const armRight = makeArm(1);
 
-  // Pedestal: a glowing outer torus over a frosted inner disc.
-  const ringPivot = new THREE.Group();
-  ringPivot.position.y = -0.8;
-  group.add(ringPivot);
-  const ringGeo = keep(new THREE.TorusGeometry(0.78, 0.05, 18, 72));
-  const ringMat = keep(
-    new THREE.MeshStandardMaterial({
-      color: palette.core,
-      emissive: new THREE.Color(palette.coreStrong),
-      emissiveIntensity: 1.2,
-      roughness: 0.3,
-      metalness: 0.4,
+  const footGeometry = keep(new THREE.SphereGeometry(0.1, 18, 14));
+  const makeFoot = (side: 1 | -1): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.17, -0.86, 0.1);
+    const foot = createFluffyBodyPart(footGeometry, fur, SMALL_SHELL_OFFSETS);
+    foot.scale.set(0.95, 0.8, 1.2);
+    pivot.add(foot);
+    group.add(pivot);
+    return pivot;
+  };
+  const footLeft = makeFoot(-1);
+  const footRight = makeFoot(1);
+
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, -0.4, -0.42);
+  const tail = createFluffyBodyPart(
+    keep(new THREE.SphereGeometry(0.14, 18, 14)),
+    fur,
+    SMALL_SHELL_OFFSETS,
+  );
+  tailPivot.add(tail);
+  group.add(tailPivot);
+
+  const headPivot = new THREE.Group();
+  headPivot.position.y = HEAD_CENTER_Y;
+  group.add(headPivot);
+
+  const headGeometry = keep(
+    sculptFleece(new THREE.SphereGeometry(HEAD_RADIUS, 48, 36), {
+      amplitude: 0.03,
+      lobes: 7,
+      frontFlatten: 0.55,
     }),
   );
-  const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-  ringMesh.rotation.x = Math.PI / 2;
-  ringPivot.add(ringMesh);
+  const head = createFluffyBodyPart(headGeometry, fur);
+  headPivot.add(head);
 
-  const discGeo = keep(new THREE.CylinderGeometry(0.72, 0.72, 0.025, 48));
-  const discMat = keep(
-    new THREE.MeshStandardMaterial({
-      color: palette.pedestal,
-      roughness: 0.95,
+  // Cozy short-nap muzzle oval, seated flatter into the fleece head so the
+  // velvet inset blends in with no harsh circular rim.
+  const face = new THREE.Mesh(keep(new THREE.SphereGeometry(0.3, 32, 24)), fur.face);
+  face.position.set(0, 0, 0.395);
+  face.scale.set(1, 0.86, 0.48);
+  headPivot.add(face);
+
+  const innerEarMaterial = keep(
+    new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(palette.earInner),
+      roughness: 0.55,
+      sheen: 0.8,
+      sheenColor: new THREE.Color(palette.earInner),
+      emissive: new THREE.Color(palette.earInner),
+      emissiveIntensity: 0.05,
+    }),
+  );
+  const earGeometry = createEarGeometry(keep);
+  const earLeft = buildEar(-1, headPivot, fur, earGeometry, innerEarMaterial);
+  const earRight = buildEar(1, headPivot, fur, earGeometry, innerEarMaterial);
+
+  const eyeMaterial = keep(
+    new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(palette.eyeIris),
+      roughness: 0.06,
       metalness: 0,
-      transparent: true,
-      opacity: 0.55,
+      clearcoat: 1,
+      clearcoatRoughness: 0.03,
+      emissive: new THREE.Color(palette.eyeIris),
+      emissiveIntensity: 0.18,
     }),
   );
-  const disc = new THREE.Mesh(discGeo, discMat);
-  disc.position.y = -0.015;
-  ringPivot.add(disc);
+  const pupilMaterial = keep(
+    new THREE.MeshStandardMaterial({ color: new THREE.Color(palette.visor), roughness: 0.25 }),
+  );
+  const catchMaterial = keep(
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(palette.porcelain), toneMapped: false }),
+  );
+  const irisGeometry = keep(new THREE.SphereGeometry(0.095, 28, 20));
+  const pupilGeometry = keep(new THREE.SphereGeometry(0.05, 20, 16));
+  const bigCatchGeometry = keep(new THREE.SphereGeometry(0.026, 14, 12));
+  const smallCatchGeometry = keep(new THREE.SphereGeometry(0.012, 12, 10));
+  const arcGeometry = createEyeArcGeometry(keep);
+  const arcMaterial = keep(
+    new THREE.MeshStandardMaterial({ color: new THREE.Color(palette.eyeIris), roughness: 0.42 }),
+  );
 
-  // A slim oblique orbital accent halo read at every 360° orbit angle.
-  const orbitGeo = keep(new THREE.TorusGeometry(0.62, 0.012, 12, 64));
-  const orbitMat = keep(
+  const makeEye = (side: 1 | -1, arc: boolean): { eye: THREE.Group; arc: THREE.Mesh } => {
+    const holder = new THREE.Group();
+    holder.position.set(side * EYE_X, EYE_Y, EYE_Z);
+    const iris = new THREE.Mesh(irisGeometry, eyeMaterial);
+    iris.scale.set(1, 1.08, 0.62);
+    holder.add(iris);
+    const pupil = new THREE.Mesh(pupilGeometry, pupilMaterial);
+    pupil.position.set(0, 0.002, 0.045);
+    pupil.scale.set(1, 1.05, 0.6);
+    holder.add(pupil);
+    const bigCatch = new THREE.Mesh(bigCatchGeometry, catchMaterial);
+    bigCatch.position.set(-0.032, 0.036, 0.09);
+    holder.add(bigCatch);
+    const smallCatch = new THREE.Mesh(smallCatchGeometry, catchMaterial);
+    smallCatch.position.set(0.03, -0.032, 0.092);
+    holder.add(smallCatch);
+    headPivot.add(holder);
+    const happyArc = new THREE.Mesh(arcGeometry, arcMaterial);
+    happyArc.position.set(side * EYE_X, EYE_Y + 0.02, EYE_Z + 0.04);
+    happyArc.visible = arc;
+    headPivot.add(happyArc);
+    return { eye: holder, arc: happyArc };
+  };
+  const leftEye = makeEye(-1, false);
+  const rightEye = makeEye(1, false);
+
+  const blushGeometry = keep(new THREE.SphereGeometry(0.085, 16, 14));
+  const blushMaterial = keep(
     new THREE.MeshStandardMaterial({
-      color: palette.core,
-      emissive: new THREE.Color(palette.coreStrong),
-      emissiveIntensity: 0.9,
-      roughness: 0.3,
-      metalness: 0.3,
+      color: new THREE.Color(palette.blush),
+      emissive: new THREE.Color(palette.blush),
+      emissiveIntensity: 0.14,
+      roughness: 0.95,
       transparent: true,
-      opacity: 0.75,
-    }),
-  );
-  const orbitalHalo = new THREE.Mesh(orbitGeo, orbitMat);
-  orbitalHalo.rotation.set(1.15, 0, 0.5);
-  group.add(orbitalHalo);
-
-  const particlePositions = new Float32Array(PARTICLE_COUNT * 3);
-  for (let index = 0; index < PARTICLE_COUNT; index += 1) {
-    const angle = (index / PARTICLE_COUNT) * Math.PI * 2;
-    const radius = 0.72 + 0.14 * Math.sin(index * 2.1);
-    particlePositions[index * 3] = Math.cos(angle) * radius;
-    particlePositions[index * 3 + 1] = -0.3 + 0.9 * ((index % 5) / 5);
-    particlePositions[index * 3 + 2] = Math.sin(angle) * radius;
-  }
-  const particleGeo = keep(new THREE.BufferGeometry());
-  particleGeo.setAttribute("position", new THREE.BufferAttribute(particlePositions, 3));
-  const particleMat = keep(
-    new THREE.PointsMaterial({
-      color: new THREE.Color(palette.core),
-      size: 0.05,
-      transparent: true,
-      opacity: 0.2,
+      opacity: 0.34,
       depthWrite: false,
     }),
   );
-  const particles = new THREE.Points(particleGeo, particleMat);
-  group.add(particles);
+  for (const side of [-1, 1] as const) {
+    const cheek = new THREE.Mesh(blushGeometry, blushMaterial);
+    // Ride just proud of the fleece surface at this cheek offset so the rose
+    // glow is not swallowed by the outer fur shells.
+    cheek.position.set(side * 0.28, -0.1, 0.49);
+    cheek.scale.set(1.5, 0.95, 0.42);
+    headPivot.add(cheek);
+  }
+
+  const noseMaterial = keep(
+    new THREE.MeshStandardMaterial({ color: new THREE.Color(palette.nose), roughness: 0.5 }),
+  );
+  const nose = new THREE.Mesh(keep(new THREE.SphereGeometry(0.024, 18, 14)), noseMaterial);
+  // Sit the button on the sculpted muzzle surface (face front ~0.556 here) so
+  // it reads as a rounded nose, not a hidden bead behind the fur shells.
+  nose.position.set(0, -0.085, 0.56);
+  nose.scale.set(1.25, 0.85, 0.75);
+  headPivot.add(nose);
+
+  const mouthLeft = new THREE.Mesh(createMouthGeometry(-1, keep), noseMaterial);
+  const mouthRight = new THREE.Mesh(createMouthGeometry(1, keep), noseMaterial);
+  headPivot.add(mouthLeft, mouthRight);
+
+  const props = createMuseProps(palette, keep);
+  group.add(
+    props.ringPivot,
+    props.starPivot,
+    props.orbitalHalo,
+    props.particles,
+    props.writingKeys,
+  );
+  headPivot.add(props.thoughtBubbles);
 
   return {
     group,
     headPivot,
     earLeft,
     earRight,
-    eyeLeft,
-    eyeRight,
-    coreMesh,
-    coreLight,
-    ringMesh,
-    ringPivot,
-    orbitalHalo,
-    particles,
+    eyeLeft: leftEye.eye,
+    eyeRight: rightEye.eye,
+    happyEyeLeft: leftEye.arc,
+    happyEyeRight: rightEye.arc,
+    coreMesh: props.coreMesh,
+    coreLight: props.coreLight,
+    starPivot: props.starPivot,
+    ringMesh: props.ringMesh,
+    ringPivot: props.ringPivot,
+    orbitalHalo: props.orbitalHalo,
+    particles: props.particles,
     armLeft,
     armRight,
+    footLeft,
+    footRight,
+    tailPivot,
+    writingKeys: props.writingKeys,
+    thoughtBubbles: props.thoughtBubbles,
     shellMaterial,
     dispose() {
       for (const resource of disposables) resource.dispose();

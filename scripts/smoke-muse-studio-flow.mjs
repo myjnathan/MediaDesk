@@ -165,7 +165,18 @@ export async function runMuseStudioFlow({ page, problems }) {
   // 5. Reduced motion freezes oscillation and snaps the orbit to the front.
   await page.click('[data-muse-toggle="reduced-motion"]');
   await waitAttribute(page, FRAME, "data-muse-reduced-motion", "true");
-  await page.waitForTimeout(320);
+  // Wait out the orbit spring snap before sampling so CI never fingerprints a
+  // mid-transition frame (the orbit must be at the front and settled).
+  await page.waitForFunction(
+    (selector) => {
+      const raw = document.querySelector(selector)?.getAttribute("data-muse-orbit");
+      const value = Number.parseFloat(raw ?? "");
+      return Number.isFinite(value) && Math.abs(value) < 0.01;
+    },
+    STAGE,
+    { timeout: 5_000 },
+  );
+  await page.waitForTimeout(160);
   const staticA = await canvasFingerprint(page);
   const orbitStatic = await readOrbit(page);
   await page.waitForTimeout(340);

@@ -36,6 +36,11 @@ const PALETTE: MusePalette = {
   core: "#007aff",
   coreStrong: "#0095ff",
   text: "#1d1d1f",
+  fleece: "#fcfaf5",
+  fleeceShade: "#efe7da",
+  earInner: "#f6d4dd",
+  nose: "#6b5850",
+  eyeIris: "#154d7a",
 };
 
 test("the explicit sleep trigger enters sleeping and records the transition", () => {
@@ -93,16 +98,17 @@ test("each finish builds a distinct material from the token palette", () => {
   const graphite = shell("graphite");
 
   assert.equal(porcelain.type, "MeshPhysicalMaterial");
-  assert.equal(porcelain.roughness, 0.62);
-  assert.equal(porcelain.color.getHexString(), "f4f1ea");
+  assert.equal(porcelain.roughness, 0.92);
+  assert.equal(porcelain.color.getHexString(), "fcfaf5");
+  assert.equal((porcelain as unknown as { sheen: number }).sheen, 1);
 
   assert.equal(glass.type, "MeshPhysicalMaterial");
   assert.equal((glass as unknown as { transmission: number }).transmission, 0.72);
   assert.equal((glass as unknown as { iridescence: number }).iridescence, 1);
 
-  assert.equal(graphite.type, "MeshStandardMaterial");
-  assert.equal((graphite as unknown as { metalness: number }).metalness, 0.85);
-  assert.equal(graphite.roughness, 0.38);
+  assert.equal(graphite.type, "MeshPhysicalMaterial");
+  assert.equal((graphite as unknown as { metalness: number }).metalness, 0.2);
+  assert.equal(graphite.roughness, 0.8);
 
   const colors = new Set(
     [porcelain, glass, graphite].map((material) => material.color.getHexString()),

@@ -63,12 +63,15 @@ export function MuseScene({
   useEffect(() => {
     if (reducedMotion !== undefined) {
       reducedRef.current = reducedMotion;
+      dirtyRef.current = true;
       return;
     }
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
     reducedRef.current = query.matches;
+    dirtyRef.current = true;
     const onChange = (event: MediaQueryListEvent) => {
       reducedRef.current = event.matches;
+      dirtyRef.current = true;
     };
     query.addEventListener("change", onChange);
     return () => query.removeEventListener("change", onChange);

@@ -20,6 +20,11 @@ export interface MusePalette {
   core: string;
   coreStrong: string;
   text: string;
+  fleece: string;
+  fleeceShade: string;
+  earInner: string;
+  nose: string;
+  eyeIris: string;
 }
 
 export const MUSE_TOKEN_NAMES: Readonly<Record<keyof MusePalette, string>> = {
@@ -38,6 +43,11 @@ export const MUSE_TOKEN_NAMES: Readonly<Record<keyof MusePalette, string>> = {
   core: "--muse-core",
   coreStrong: "--muse-core-strong",
   text: "--muse-text",
+  fleece: "--muse-fleece",
+  fleeceShade: "--muse-fleece-shade",
+  earInner: "--muse-ear-inner",
+  nose: "--muse-nose",
+  eyeIris: "--muse-eye-iris",
 };
 
 const MAX_VAR_DEPTH = 8;

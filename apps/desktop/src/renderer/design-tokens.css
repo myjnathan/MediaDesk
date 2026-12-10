@@ -55,6 +55,13 @@
   --slate-800: #242938;
   --rose-pastel: #f3a6ba;
 
+  /* F2 fluffy cloud-lamb fleece, ear lining, nose and sapphire eyes. */
+  --cream-50: #faf5eb;
+  --cream-100: #e4d9c6;
+  --blush-ear: #f6d4dd;
+  --cocoa-600: #6b5850;
+  --ocean-eye: #154d7a;
+
   --border-soft: rgba(29, 29, 31, 0.08);
   --border-strong: rgba(29, 29, 31, 0.16);
 
@@ -86,6 +93,11 @@
   --muse-core: var(--brand-blue);
   --muse-core-strong: var(--brand-blue-strong);
   --muse-text: var(--graphite-900);
+  --muse-fleece: var(--cream-50);
+  --muse-fleece-shade: var(--cream-100);
+  --muse-ear-inner: var(--blush-ear);
+  --muse-nose: var(--cocoa-600);
+  --muse-eye-iris: var(--ocean-eye);
 }
 
 /* Studio themes are the single color source for card and WeChat rendering. */
