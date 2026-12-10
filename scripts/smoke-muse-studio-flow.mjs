@@ -48,6 +48,14 @@ async function readOrbit(page) {
   return Number.isFinite(value) ? Math.abs(value) : Number.NaN;
 }
 
+// Every finish rebuilds the renderer and re-parses the bundled VRM; wait for
+// the first drawn frame before fingerprinting or it would read a blank canvas.
+async function waitMuseVrmReady(page) {
+  const backend = await page.getAttribute(CANVAS, "data-muse-backend");
+  if (backend === "canvas2d") return;
+  await page.waitForSelector(`${CANVAS}[data-muse-vrm="ready"]`, { timeout: 15_000 });
+}
+
 async function canvasFingerprint(page) {
   return page.evaluate((selector) => {
     const canvas = document.querySelector(selector);
@@ -87,6 +95,7 @@ async function openStudio(page) {
   await page.click('[data-muse-action="studio"]');
   await waitMode(page, "studio");
   await page.waitForSelector("[data-muse-studio]", { timeout: 10_000 });
+  await waitMuseVrmReady(page);
 }
 
 export async function runMuseStudioFlow({ page, problems }) {
@@ -194,6 +203,7 @@ export async function runMuseStudioFlow({ page, problems }) {
     await page.click(`[data-muse-finish-option="${finish}"]`);
     await waitAttribute(page, FRAME, "data-muse-finish", finish);
     await waitAttribute(page, STAGE, "data-muse-finish", finish);
+    await waitMuseVrmReady(page);
     await page.waitForTimeout(280);
     const first = await canvasFingerprint(page);
     await page.waitForTimeout(200);

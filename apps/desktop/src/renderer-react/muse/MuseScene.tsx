@@ -89,6 +89,7 @@ export function MuseScene({
     const palette = readDocumentMusePalette(canvas.ownerDocument);
     const renderer: MuseRenderer = createMuseRenderer(canvas, palette, finish);
     canvas.dataset.museBackend = renderer.backend;
+    canvas.dataset.museVrm = renderer.vrmStatus;
     host.dataset.museFinish = finish;
 
     // Applied at the top of the next frame, never straight from the observer:
@@ -239,12 +240,19 @@ export function MuseScene({
       const throttled = minFrameMs > 0 && !needsImmediateDraw && now - lastDrawAt < minFrameMs;
       if (!document.hidden && !throttled) {
         const t0 = performance.now();
-        renderer.draw(frame);
+        renderer.draw(frame, dt, reducedRef.current);
         const drawMs = performance.now() - t0;
         if (drawMs > SLOW_DRAW_MS) slowRender = true;
         else if (drawMs < FAST_DRAW_MS) slowRender = false;
         lastDrawAt = now;
         needsImmediateDraw = false;
+
+        if (canvas.dataset.museBackend !== renderer.backend) {
+          canvas.dataset.museBackend = renderer.backend;
+        }
+        if (canvas.dataset.museVrm !== renderer.vrmStatus) {
+          canvas.dataset.museVrm = renderer.vrmStatus;
+        }
 
         const moodValue = frame.state;
         const gazeValue = frame.gaze.x.toFixed(2);
@@ -270,6 +278,8 @@ export function MuseScene({
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("pointerleave", onPointerLeave);
       renderer.dispose();
+      delete canvas.dataset.museVrm;
+      delete canvas.dataset.museBackend;
     };
   }, [finish]);
 

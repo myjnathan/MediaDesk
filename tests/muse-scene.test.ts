@@ -17,11 +17,25 @@ import {
   detectWebGLSupport,
 } from "../apps/desktop/src/renderer-react/muse/muse-renderer.ts";
 import {
-  createMuseFigure,
-  type MuseFigure,
-} from "../apps/desktop/src/renderer-react/muse/muse-figure.ts";
-import { applyMusePose } from "../apps/desktop/src/renderer-react/muse/muse-scene.ts";
-import type { MuseMaterialFinish } from "../packages/core/src/muse-3d/types.ts";
+  MUSE_ANIMATION_ASSETS,
+  MUSE_BLINK_INTERVAL_MS,
+  MUSE_CROSSFADE_SECONDS,
+  MUSE_MOOD_CLIPS,
+  MUSE_MOOD_TIME_SCALE,
+  museBlinkWeight,
+  museExpressionWeights,
+} from "../apps/desktop/src/renderer-react/muse/muse-vrm-map.ts";
+import {
+  MUSE_VRM_FOV,
+  MUSE_VRM_ORBIT_RADIUS,
+  computeMuseVrmFraming,
+  museVrmFinishTint,
+} from "../apps/desktop/src/renderer-react/muse/muse-vrm-framing.ts";
+import type { MuseMaterialFinish, MuseMoodState } from "../packages/core/src/muse-3d/types.ts";
+import {
+  MUSE_ASSET_NAMES,
+  isMuseAssetName,
+} from "../apps/desktop/src/shared/muse-assets.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MUSE_DIR = path.join(ROOT, "apps/desktop/src/renderer-react/muse");
@@ -29,6 +43,30 @@ const BANNED_ORANGE = /#(?:ff9500|ff9f0a|ff8c00|f97316|ea580c|d94e28)\b|rgba?\(\
 const RAW_HEX = /#[0-9a-fA-F]{3,8}\b/;
 const RAW_FN = /\b(?:rgba?|hsla?)\s*\(/;
 const RAW_NUMBER_HEX = /\b0x[0-9a-fA-F]{6,8}\b/;
+
+const MOODS: readonly MuseMoodState[] = [
+  "idle",
+  "curious",
+  "listening",
+  "thinking",
+  "writing",
+  "syncing",
+  "celebrating",
+  "alert",
+  "sleeping",
+];
+
+const ANIMATION_NAMES = [
+  "animations/idle.vrma",
+  "animations/idle-alt.vrma",
+  "animations/thinking.vrma",
+  "animations/clapping.vrma",
+  "animations/look-around.vrma",
+  "animations/sleepy.vrma",
+  "animations/relax.vrma",
+  "animations/surprised.vrma",
+  "animations/jump.vrma",
+] as const;
 
 function palette(): MusePalette {
   return {
@@ -53,57 +91,6 @@ function palette(): MusePalette {
     nose: "nose",
     eyeIris: "eye-iris",
   };
-}
-
-function renderPalette(): MusePalette {
-  return {
-    porcelain: "#f5f5f7",
-    porcelainShade: "#ffffff",
-    blush: "#f3a6ba",
-    visor: "#242938",
-    glassCyan: "#0095ff",
-    glassRim: "#007aff",
-    graphite: "#1d1d1f",
-    graphiteEdge: "#3a3a3c",
-    graphiteHighlight: "#aeaeb2",
-    mint: "#22a06b",
-    rose: "#d70015",
-    pedestal: "#f5f5f7",
-    core: "#0095ff",
-    coreStrong: "#007aff",
-    text: "#1d1d1f",
-    fleece: "#fcfaf5",
-    fleeceShade: "#efe7da",
-    earInner: "#f6d4dd",
-    nose: "#6b5850",
-    eyeIris: "#154d7a",
-  };
-}
-
-function poseSnapshot(figure: MuseFigure): string {
-  return JSON.stringify([
-    figure.group.position.toArray(),
-    figure.group.rotation.toArray().slice(0, 3),
-    figure.group.scale.toArray(),
-    figure.headPivot.rotation.toArray().slice(0, 3),
-    figure.earLeft.rotation.toArray().slice(0, 3),
-    figure.earRight.rotation.toArray().slice(0, 3),
-    figure.starPivot.position.toArray(),
-    figure.starPivot.rotation.toArray().slice(0, 3),
-    figure.ringPivot.rotation.toArray().slice(0, 3),
-    figure.ringPivot.scale.toArray(),
-    figure.tailPivot.rotation.toArray().slice(0, 3),
-    figure.writingKeys.visible,
-    figure.writingKeys.children.map((key) => [key.position.y, key.scale.y]),
-    figure.thoughtBubbles.visible,
-    figure.thoughtBubbles.children.map((bubble) => [
-      bubble.position.x,
-      bubble.position.y,
-      bubble.scale.x,
-    ]),
-    figure.happyEyeLeft.visible,
-    figure.happyEyeRight.visible,
-  ]);
 }
 
 interface MockContext {
@@ -159,10 +146,15 @@ function createMockContext(width: number, height: number): MockContext {
   return { ctx: ctx as unknown as CanvasRenderingContext2D, calls, fills, strokes, shadowBlurs };
 }
 
-test("three and @types/three are devDependencies", () => {
+test("three and the pixiv VRM stack are devDependencies", () => {
   const pkg = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8"));
   assert.ok(pkg.devDependencies?.three, "three must be installed");
   assert.ok(pkg.devDependencies?.["@types/three"], "@types/three must be installed");
+  assert.ok(pkg.devDependencies?.["@pixiv/three-vrm"], "@pixiv/three-vrm must be installed");
+  assert.ok(
+    pkg.devDependencies?.["@pixiv/three-vrm-animation"],
+    "@pixiv/three-vrm-animation must be installed",
+  );
 });
 
 test("renderer muse sources contain no raw hex/rgb/hsl colour literals", () => {
@@ -284,9 +276,8 @@ test("drawMuseFallback tints the fleece and ear lining per material finish", () 
 
 test("drawMuseFallback never uses a CPU Gaussian shadow blur across moods and finishes", () => {
   const p = palette();
-  const moods = ["idle", "curious", "listening", "thinking", "writing", "syncing", "celebrating", "alert", "sleeping"] as const;
   const finishes = ["porcelain", "liquid-glass", "graphite"] as const;
-  for (const state of moods) {
+  for (const state of MOODS) {
     for (const finish of finishes) {
       const mock = createMockContext(320, 240);
       drawMuseFallback(mock.ctx, p, solveMusePose({ state, elapsedMs: 700 }), finish);
@@ -306,53 +297,7 @@ test("drawMuseFallback never uses a CPU Gaussian shadow blur across moods and fi
   }
 });
 
-test("createMuseFigure applies deterministic poses for every finish and key mood", () => {
-  const finishes: MuseMaterialFinish[] = ["porcelain", "liquid-glass", "graphite"];
-  const moods = ["idle", "thinking", "writing", "celebrating", "sleeping"] as const;
-  const p = renderPalette();
-  for (const finish of finishes) {
-    const figure = createMuseFigure(p, finish);
-    for (const mood of moods) {
-      const frame = solveMusePose({ state: mood, elapsedMs: 1500 });
-      applyMusePose(figure, frame, p);
-      const first = poseSnapshot(figure);
-      applyMusePose(figure, frame, p);
-      assert.equal(poseSnapshot(figure), first, `${finish}/${mood} must be deterministic`);
-      assert.equal(figure.writingKeys.visible, mood === "writing", `${finish}/${mood} keys`);
-      assert.equal(figure.thoughtBubbles.visible, mood === "thinking", `${finish}/${mood} bubbles`);
-      assert.equal(
-        figure.happyEyeLeft.visible,
-        mood === "celebrating" || mood === "sleeping",
-        `${finish}/${mood} happy eyes`,
-      );
-    }
-    figure.dispose();
-  }
-});
-
-test("a reduced-motion pose freezes the lamb identically at any elapsed time", () => {
-  const p = renderPalette();
-  const figure = createMuseFigure(p, "porcelain");
-  const first = solveMusePose({
-    state: "thinking",
-    elapsedMs: 1000,
-    reducedMotion: true,
-    orbitAngle: 0,
-  });
-  const later = solveMusePose({
-    state: "thinking",
-    elapsedMs: 9000,
-    reducedMotion: true,
-    orbitAngle: 0,
-  });
-  applyMusePose(figure, first, p);
-  const frozen = poseSnapshot(figure);
-  applyMusePose(figure, later, p);
-  assert.equal(poseSnapshot(figure), frozen);
-  figure.dispose();
-});
-
-test("createMuseRenderer falls back to Canvas2D when WebGL is unavailable", () => {
+test("createMuseRenderer falls back to Canvas2D and reports the fallback VRM status", () => {
   const mock = createMockContext(280, 200);
   const fakeDoc = {
     createElement: () => ({ getContext: () => null }),
@@ -366,8 +311,127 @@ test("createMuseRenderer falls back to Canvas2D when WebGL is unavailable", () =
 
   const renderer = createMuseRenderer(fakeCanvas, palette(), "porcelain");
   assert.equal(renderer.backend, "canvas2d");
+  assert.equal(renderer.vrmStatus, "fallback");
   renderer.resize(280, 200, 2);
-  renderer.draw(solveMusePose({ state: "idle", elapsedMs: 800 }));
+  renderer.draw(solveMusePose({ state: "idle", elapsedMs: 800 }), 1 / 60, false);
   assert.ok(mock.calls.includes("fill"), "fallback renderer draws a frame");
   renderer.dispose();
+});
+
+test("the bundled VRM asset allowlist is exact and rejects traversal or aliases", () => {
+  assert.deepEqual([...MUSE_ASSET_NAMES], ["companion.vrm", ...ANIMATION_NAMES]);
+  assert.equal(isMuseAssetName("companion.vrm"), true);
+  assert.equal(isMuseAssetName("animations/jump.vrma"), true);
+  for (const bad of [
+    "",
+    "companion.glb",
+    "companion.vrm.bak",
+    "animations/idle.glb",
+    "../companion.vrm",
+    "animations/../companion.vrm",
+    "./companion.vrm",
+    "/etc/passwd",
+    "animations\\idle.vrma",
+    42,
+    null,
+    undefined,
+  ]) {
+    assert.equal(isMuseAssetName(bad), false, `${String(bad)} must not pass the allowlist`);
+  }
+});
+
+test("all nine moods map to a bundled motion clip with a 0.35s crossfade", () => {
+  assert.equal(MUSE_ANIMATION_ASSETS.length, 9);
+  assert.deepEqual([...MUSE_ANIMATION_ASSETS], [...ANIMATION_NAMES]);
+  assert.equal(MUSE_CROSSFADE_SECONDS, 0.35);
+  assert.equal(Object.keys(MUSE_MOOD_CLIPS).length, MOODS.length);
+  for (const mood of MOODS) {
+    const clip = MUSE_MOOD_CLIPS[mood];
+    assert.ok(
+      (ANIMATION_NAMES as readonly string[]).includes(clip),
+      `${mood} maps to a bundled clip (${clip})`,
+    );
+  }
+  assert.equal(MUSE_MOOD_CLIPS.idle, "animations/idle.vrma");
+  assert.equal(MUSE_MOOD_CLIPS.curious, "animations/look-around.vrma");
+  assert.equal(MUSE_MOOD_CLIPS.listening, "animations/idle-alt.vrma");
+  assert.equal(MUSE_MOOD_CLIPS.thinking, "animations/thinking.vrma");
+  assert.equal(MUSE_MOOD_CLIPS.writing, "animations/relax.vrma");
+  assert.equal(MUSE_MOOD_CLIPS.syncing, "animations/idle-alt.vrma");
+  assert.equal(MUSE_MOOD_CLIPS.celebrating, "animations/jump.vrma");
+  assert.equal(MUSE_MOOD_CLIPS.alert, "animations/look-around.vrma");
+  assert.equal(MUSE_MOOD_CLIPS.sleeping, "animations/relax.vrma");
+});
+
+test("sleep plays its relax clip at a slow one-third speed", () => {
+  for (const mood of MOODS) {
+    assert.equal(
+      MUSE_MOOD_TIME_SCALE[mood],
+      mood === "sleeping" ? 0.35 : 1,
+      `${mood} runs at its expected playback rate`,
+    );
+  }
+});
+
+test("expression weights layer the canonical preset for every mood", () => {
+  assert.deepEqual(museExpressionWeights("idle", 0.4), { relaxed: 0.18, blink: 0.4 });
+  assert.deepEqual(museExpressionWeights("curious", 0.2), { happy: 0.35, blink: 0.2 });
+  assert.deepEqual(museExpressionWeights("listening", 0.1), { relaxed: 0.35, blink: 0.1 });
+  assert.deepEqual(museExpressionWeights("thinking", 0.9), { relaxed: 0.12 });
+  assert.deepEqual(museExpressionWeights("writing", 0.3), { happy: 0.18, blink: 0.3 });
+  assert.deepEqual(museExpressionWeights("syncing", 0.5), { happy: 0.35, blink: 0.5 });
+  assert.deepEqual(museExpressionWeights("celebrating", 0.6), { happy: 0.95 });
+  assert.deepEqual(museExpressionWeights("alert", 0.2), { surprised: 0.75, angry: 0.25 });
+  assert.deepEqual(museExpressionWeights("sleeping", 0), { blink: 1, relaxed: 0.55 });
+});
+
+test("the blink pulse stays flat then peaks once per interval and ignores bad input", () => {
+  assert.equal(museBlinkWeight(0), 0);
+  assert.equal(museBlinkWeight(1_000), 0);
+  assert.equal(museBlinkWeight(MUSE_BLINK_INTERVAL_MS - 200), 0);
+  assert.equal(museBlinkWeight(MUSE_BLINK_INTERVAL_MS), 0);
+  const peak = museBlinkWeight(MUSE_BLINK_INTERVAL_MS - 70);
+  assert.ok(Math.abs(peak - 1) < 1e-9, `the pulse should peak at 1 (got ${peak})`);
+  const rising = museBlinkWeight(MUSE_BLINK_INTERVAL_MS - 105);
+  const falling = museBlinkWeight(MUSE_BLINK_INTERVAL_MS - 35);
+  assert.ok(rising > 0 && rising < peak, "the pulse rises before the peak");
+  assert.ok(falling > 0 && falling < peak, "the pulse falls after the peak");
+  assert.equal(museBlinkWeight(Number.NaN), 0);
+  assert.equal(museBlinkWeight(-5), 0);
+  assert.equal(museBlinkWeight(500, 100), 0);
+  assert.equal(museBlinkWeight(500, Number.POSITIVE_INFINITY), 0);
+});
+
+test("portrait framing crops the head and chest from the measured head height", () => {
+  assert.equal(MUSE_VRM_ORBIT_RADIUS, 1.42);
+  assert.equal(MUSE_VRM_FOV, 32);
+  const framing = computeMuseVrmFraming(1.4);
+  assert.equal(framing.headY, 1.4);
+  assert.ok(Math.abs(framing.lookAtY - 1.28) < 1e-9, "look-at point sits 0.12 below the head");
+  assert.ok(Math.abs(framing.cameraHeight - 1.43) < 1e-9, "camera sits 0.03 above the head");
+  assert.equal(framing.orbitRadius, 1.42);
+  assert.equal(framing.fov, 32);
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, 0, -1, 0.2]) {
+    const safe = computeMuseVrmFraming(bad);
+    assert.equal(safe.headY, 1.4, `${bad} must fall back to the default head height`);
+    assert.ok(safe.lookAtY < safe.headY, "the look-at point sits below the head");
+    assert.ok(safe.cameraHeight > safe.headY, "the camera sits just above the head");
+  }
+});
+
+test("the three finishes tint the VRM distinctly or leave porcelain untouched", () => {
+  const p = palette();
+  assert.equal(museVrmFinishTint("porcelain", p), null);
+  const glass = museVrmFinishTint("liquid-glass", p);
+  const graphite = museVrmFinishTint("graphite", p);
+  assert.ok(glass && graphite);
+  assert.equal(glass.token, "glass-cyan");
+  assert.equal(graphite.token, "graphite");
+  assert.notEqual(glass.token, graphite.token);
+  assert.ok(glass.strength > 0 && glass.strength < 1);
+  assert.ok(graphite.strength > glass.strength);
+  for (const finish of ["porcelain", "liquid-glass", "graphite"] as MuseMaterialFinish[]) {
+    const tint = museVrmFinishTint(finish, p);
+    if (tint) assert.ok(tint.strength >= 0 && tint.strength <= 1, `${finish} strength in range`);
+  }
 });

@@ -18,6 +18,7 @@ import {
   ellipse,
   finishPalette,
 } from "./muse-canvas-shapes.ts";
+import type { MuseRenderer } from "./muse-renderer.ts";
 import type { MusePalette } from "./muse-tokens.ts";
 
 const TAU = Math.PI * 2;
@@ -171,4 +172,28 @@ export function drawMuseFallback(
 
   ctx.restore();
   ctx.restore();
+}
+
+/** Renderer wrapper for machines without WebGL; paints at the caller's pace. */
+export function createCanvas2DRenderer(
+  canvas: HTMLCanvasElement,
+  palette: MusePalette,
+  finish: MuseMaterialFinish,
+): MuseRenderer {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Muse Canvas2D fallback could not acquire a 2d context");
+  return {
+    backend: "canvas2d",
+    vrmStatus: "fallback",
+    resize(width, height, pixelRatio = 1) {
+      canvas.width = Math.max(1, Math.round(width * pixelRatio));
+      canvas.height = Math.max(1, Math.round(height * pixelRatio));
+    },
+    draw(frame) {
+      drawMuseFallback(ctx, palette, frame, finish);
+    },
+    dispose() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    },
+  };
 }

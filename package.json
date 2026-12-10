@@ -26,6 +26,8 @@
     "dev:license-server": "node apps/license-server/src/server.ts"
   },
   "devDependencies": {
+    "@pixiv/three-vrm": "^3.6.1",
+    "@pixiv/three-vrm-animation": "^3.6.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",

@@ -16,7 +16,7 @@ import {
   buildMuseGraphGeometry,
   museEdgeKey,
 } from "../apps/desktop/src/renderer-react/muse/muse-studio-model.ts";
-import { createMuseFigure } from "../apps/desktop/src/renderer-react/muse/muse-figure.ts";
+import { museVrmFinishTint } from "../apps/desktop/src/renderer-react/muse/muse-vrm-framing.ts";
 import type { MusePalette } from "../apps/desktop/src/renderer-react/muse/muse-tokens.ts";
 import type { MuseMaterialFinish } from "../packages/core/src/muse-3d/types.ts";
 
@@ -85,35 +85,20 @@ test("the finish switcher offers porcelain, liquid-glass and graphite", () => {
   assert.deepEqual(finishes, ["porcelain", "liquid-glass", "graphite"]);
 });
 
-test("each finish builds a distinct material from the token palette", () => {
-  const shell = (finish: MuseMaterialFinish) => {
-    const figure = createMuseFigure(PALETTE, finish);
-    const material = figure.shellMaterial;
-    figure.dispose();
-    return material;
-  };
+test("each finish selects a distinct VRM tint while porcelain keeps the authored colours", () => {
+  const porcelain = museVrmFinishTint("porcelain", PALETTE);
+  const glass = museVrmFinishTint("liquid-glass", PALETTE);
+  const graphite = museVrmFinishTint("graphite", PALETTE);
 
-  const porcelain = shell("porcelain");
-  const glass = shell("liquid-glass");
-  const graphite = shell("graphite");
-
-  assert.equal(porcelain.type, "MeshPhysicalMaterial");
-  assert.equal(porcelain.roughness, 0.92);
-  assert.equal(porcelain.color.getHexString(), "fcfaf5");
-  assert.equal((porcelain as unknown as { sheen: number }).sheen, 1);
-
-  assert.equal(glass.type, "MeshPhysicalMaterial");
-  assert.equal((glass as unknown as { transmission: number }).transmission, 0.72);
-  assert.equal((glass as unknown as { iridescence: number }).iridescence, 1);
-
-  assert.equal(graphite.type, "MeshPhysicalMaterial");
-  assert.equal((graphite as unknown as { metalness: number }).metalness, 0.2);
-  assert.equal(graphite.roughness, 0.8);
-
-  const colors = new Set(
-    [porcelain, glass, graphite].map((material) => material.color.getHexString()),
+  assert.equal(porcelain, null, "porcelain must preserve the avatar's original textures");
+  assert.ok(glass && graphite, "glass and graphite must tint the avatar");
+  assert.equal(glass.token, PALETTE.glassCyan);
+  assert.equal(graphite.token, PALETTE.graphite);
+  assert.notEqual(glass.token, graphite.token, "the two tints must not share one colour");
+  assert.ok(
+    glass.strength > 0 && glass.strength < graphite.strength,
+    "graphite must read more monochrome than the icy glass tint",
   );
-  assert.equal(colors.size, 3, "the three finishes must not share one palette colour");
 });
 
 test("the graph geometry lays out every state and edge deterministically", () => {

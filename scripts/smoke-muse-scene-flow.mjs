@@ -46,6 +46,14 @@ async function readNumber(page, attribute) {
   return Number.isFinite(value) ? value : Number.NaN;
 }
 
+// The WebGL backend parses the bundled VRM/VRMA bytes asynchronously; sampling
+// pixels before the first drawn frame would read an empty canvas.
+async function waitMuseVrmReady(page) {
+  const backend = await page.getAttribute(CANVAS, "data-muse-backend");
+  if (backend === "canvas2d") return;
+  await page.waitForSelector(`${CANVAS}[data-muse-vrm="ready"]`, { timeout: 15_000 });
+}
+
 export async function runMuseSceneFlow({ page, problems }) {
   await page.click("#tab-today");
   await page.waitForSelector("#panel-today:not([hidden])", { timeout: 10_000 });
@@ -67,6 +75,7 @@ export async function runMuseSceneFlow({ page, problems }) {
   if (backend !== "webgl" && backend !== "canvas2d") {
     problems.push(`Muse scene rendered no backend (data-muse-backend=${backend})`);
   }
+  await waitMuseVrmReady(page);
 
   await page.waitForTimeout(240);
   const stats = await pixelStats(page);

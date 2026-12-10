@@ -163,6 +163,7 @@ export const IPC_CHANNELS = [
   "library:view-list",
   "library:view-delete",
   "library:queue-selection",
+  "muse:read-asset",
 ] as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number];
