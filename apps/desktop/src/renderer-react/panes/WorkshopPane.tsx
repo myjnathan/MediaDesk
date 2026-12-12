@@ -50,17 +50,17 @@ export function WorkshopPane() {
         <EditorPanel />
       </div>
       <aside className="workshop-inspector" aria-label="工坊工具面板">
-        <McpImportForm />
-        <McpDrawer />
-        <MediaLibraryDrawer />
+        <DraftLibraryPanel />
+        <ArticleImportPanel />
         <CoverPanel />
         <CollagePanel />
         <MockupPanel />
         <BulkCreatePanel />
-        <AutomationPanel />
-        <ArticleImportPanel />
-        <DraftLibraryPanel />
         <StudioPanel />
+        <MediaLibraryDrawer />
+        <McpDrawer />
+        <McpImportForm />
+        <AutomationPanel />
       </aside>
       <WorkshopToolRail />
     </div>

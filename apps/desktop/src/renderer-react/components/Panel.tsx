@@ -11,7 +11,6 @@ interface PanelProps {
 export function Panel({ id, active, children }: PanelProps) {
   const definition = TAB_DEFINITIONS.find((tab) => tab.id === id);
   if (!definition) return null;
-  const Icon = definition.icon;
 
   return (
     <section
@@ -22,13 +21,8 @@ export function Panel({ id, active, children }: PanelProps) {
       className="shell-panel"
     >
       <header className="panel-heading">
-        <span className="panel-icon">
-          <Icon aria-hidden="true" size={18} strokeWidth={1.8} />
-        </span>
-        <div>
-          <h2>{definition.label}</h2>
-          <p className="panel-hint">{definition.hint}</p>
-        </div>
+        <h2>{definition.label}</h2>
+        <p className="panel-hint">{definition.hint}</p>
       </header>
       <div className="panel-body" data-panel={id}>
         {children}

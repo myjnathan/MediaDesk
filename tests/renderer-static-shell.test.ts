@@ -63,15 +63,16 @@ test("design tokens define three studio themes and every studio token", () => {
   assert.doesNotMatch(css, BANNED_ORANGE);
 });
 
-test("design tokens expose the ambient sky gradient and glass pill tokens", () => {
+test("design tokens expose the Today mist-silver ambient gradient and opal glass tokens", () => {
   const css = readTokens("design-tokens.css");
   const sky = /--bg-ambient-sky\s*:\s*([^;]+);/i.exec(css);
   assert.ok(sky, "missing --bg-ambient-sky");
-  const a = sky![1]!.indexOf("#d7eafb");
-  const b = sky![1]!.indexOf("#e8f1fb");
-  const c = sky![1]!.indexOf("#f4efe8");
-  assert.ok(a >= 0 && b > a && c > b, "ambient sky stops must appear in order");
+  const a = sky![1]!.indexOf("#e0e1e8");
+  const b = sky![1]!.indexOf("#d8dae1");
+  const c = sky![1]!.indexOf("#dddee3");
+  assert.ok(a >= 0 && b > a && c > b, "mist-silver ambient stops must appear in order");
   for (const token of [
+    "--primary-ink",
     "--glass-pill-bg",
     "--glass-pill-border",
     "--glass-pill-active",
@@ -79,6 +80,8 @@ test("design tokens expose the ambient sky gradient and glass pill tokens", () =
     "--glass-pill-active-shadow",
     "--glass-card-bg",
     "--glass-card-border",
+    "--glass-elevated-bg",
+    "--glass-inset-shadow",
     "--traffic-light-gutter",
   ]) {
     assert.match(css, new RegExp(`${token}\\s*:`), `missing ${token}`);

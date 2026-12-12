@@ -21,13 +21,9 @@ export function TitleBar({ children }: { children?: ReactNode }) {
           title="切换陪伴侧栏 (⌘\\)"
           onClick={toggleSidebar}
         >
-          <PanelLeft aria-hidden="true" size={16} strokeWidth={1.8} />
+          <PanelLeft aria-hidden="true" size={16} strokeWidth={1.7} />
         </button>
-        <span className="shell-brand-mark" aria-hidden="true" />
-        <div>
-          <h1>MediaDesk</h1>
-          <p>本地优先的创作者工作台</p>
-        </div>
+        <h1 className="shell-wordmark">MediaDesk</h1>
       </div>
       <div className="shell-titlebar-center">{children}</div>
       <div className="shell-titlebar-status">
@@ -41,7 +37,6 @@ export function TitleBar({ children }: { children?: ReactNode }) {
         >
           {connectionInterrupted ? INTERRUPTED_TEXT : ""}
         </span>
-        <span className="shell-badge">桌面端</span>
       </div>
     </header>
   );

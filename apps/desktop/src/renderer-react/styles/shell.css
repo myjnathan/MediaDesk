@@ -24,25 +24,30 @@ body {
   background-image: var(--bg-ambient-sky);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.6;
-  letter-spacing: 0.01em;
+  font-size: 13.5px;
+  line-height: 1.55;
+  letter-spacing: 0.005em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
+/* Chromeless Today-style macOS titlebar */
+
 .shell-titlebar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 12px;
-  min-height: 52px;
-  padding: 9px 22px;
-  border-bottom: 1px solid var(--border-soft);
+  min-height: 50px;
+  padding: 7px 18px;
+  border-bottom: 0.5px solid var(--border-soft);
   background: var(--glass-card-bg);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(32px) saturate(140%);
+  -webkit-backdrop-filter: blur(32px) saturate(140%);
   -webkit-app-region: drag;
 }
 
@@ -54,14 +59,14 @@ body {
 }
 
 body[data-platform="darwin"] .shell-titlebar {
-  padding-left: calc(var(--traffic-light-gutter) + 18px);
+  padding-left: calc(var(--traffic-light-gutter) + 12px);
 }
 
 .shell-titlebar-status {
   display: inline-flex;
   align-items: center;
   justify-self: end;
-  gap: 10px;
+  gap: 8px;
 }
 
 .connection-indicator {
@@ -73,78 +78,58 @@ body[data-platform="darwin"] .shell-titlebar {
   background: var(--status-danger-soft);
   color: var(--status-danger);
   font-size: 12px;
+  font-weight: 500;
   white-space: nowrap;
 }
 
 .connection-indicator::before {
   content: "";
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: var(--radius-pill);
   background: currentColor;
-  box-shadow: 0 0 0 3px var(--status-danger-soft);
 }
 
 .shell-brand {
   display: flex;
   align-items: center;
   justify-self: start;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
+.shell-wordmark,
 .shell-brand h1 {
   margin: 0;
-  font-size: 18px;
-  line-height: 1.25;
-  letter-spacing: 0.02em;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
   color: var(--text-primary);
-}
-
-.shell-brand p {
-  margin: 2px 0 0;
-  font-size: 12px;
-  line-height: 1.3;
-  color: var(--text-muted);
-}
-
-.shell-brand-mark {
-  display: inline-block;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-control);
-  background: linear-gradient(160deg, var(--brand-blue), var(--brand-blue-strong));
-}
-
-.shell-badge {
-  padding: 5px 12px;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-pill);
-  background: var(--surface-pill);
-  color: var(--text-secondary);
-  font-size: 12px;
-  white-space: nowrap;
 }
 
 .shell-workspace {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   min-width: 0;
-  padding: 14px 26px 22px;
+  padding: 12px 18px 20px;
 }
+
+/* Today Opal Glass floating segmented tab bar */
 
 .shell-tabbar {
   display: inline-flex;
-  gap: 4px;
+  gap: 2px;
   max-width: 100%;
-  padding: 5px;
-  border: 1px solid var(--glass-pill-border);
+  padding: 3px;
+  border: 0.5px solid var(--glass-pill-border);
   border-radius: var(--radius-pill);
   background: var(--glass-pill-bg);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: var(--glass-inset-shadow);
+  backdrop-filter: blur(28px) saturate(140%);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
   -webkit-app-region: drag;
 }
 
@@ -152,37 +137,41 @@ body[data-platform="darwin"] .shell-titlebar {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 16px;
-  border: none;
+  padding: 5px 14px;
+  border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
   cursor: pointer;
   transition:
-    background 160ms ease,
-    color 160ms ease,
-    box-shadow 160ms ease;
+    background 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
   -webkit-app-region: no-drag;
 }
 
 .liquid-glass-tab:hover {
-  background: var(--glass-pill-active);
+  color: var(--text-primary);
+  background: var(--glass-muted-section);
 }
 
 .liquid-glass-tab.is-active {
   background: var(--glass-pill-active);
   color: var(--glass-pill-active-fg);
+  font-weight: 600;
   box-shadow: var(--glass-pill-active-shadow);
 }
 
 .liquid-glass-tab:focus-visible {
   outline: 2px solid var(--brand-blue-strong);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
 .tab-label {
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
 }
 
 .tab-badge {
@@ -193,8 +182,8 @@ body[data-platform="darwin"] .shell-titlebar {
   height: 16px;
   padding: 0 5px;
   border-radius: var(--radius-pill);
-  background: var(--brand-blue-strong);
-  color: var(--glass-pill-active);
+  background: var(--primary-ink);
+  color: var(--primary-ink-fg);
   font-size: 10px;
   font-weight: 600;
   line-height: 1;
@@ -202,7 +191,8 @@ body[data-platform="darwin"] .shell-titlebar {
 
 .shell-panels {
   display: grid;
-  gap: 16px;
+  gap: 14px;
+  min-width: 0;
 }
 
 .liquid-surface {
@@ -214,50 +204,43 @@ body[data-platform="darwin"] .shell-titlebar {
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(140%);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
   pointer-events: none;
 }
 
+/* Quiet editorial panel framing */
+
 .shell-panel {
   display: block;
-  padding: 20px 22px;
+  padding: 4px 2px 16px;
   border-radius: var(--radius-card);
+  min-width: 0;
 }
 
 .panel-heading {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  align-items: baseline;
+  gap: 10px;
+  padding: 2px 4px 12px;
 }
 
 .panel-heading h2 {
   margin: 0;
-  font-size: 17px;
-  letter-spacing: 0.02em;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--text-primary);
 }
 
 .panel-hint {
-  margin: 2px 0 0;
+  margin: 0;
   font-size: 12px;
   color: var(--text-muted);
 }
 
-.panel-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--radius-control);
-  background: var(--brand-blue-soft);
-  color: var(--brand-blue-strong);
-}
-
 .panel-body {
   min-height: 220px;
-  margin-top: 16px;
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
+  padding: 0;
+  background: transparent;
 }

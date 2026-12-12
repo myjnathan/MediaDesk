@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { ArrowUp, RotateCcw, Square } from "lucide-react";
 import { useWorkspaceStore } from "../../stores/workspace-store.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { chatContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
+
+const QUICK_PROMPTS = ["润色开头", "拆爆款结构", "提炼标题"] as const;
 
 export function ChatPanel() {
   const messages = useWorkspaceStore((state) => state.messages);
@@ -41,21 +44,45 @@ export function ChatPanel() {
 
   return (
     <section className="pane-section chat-panel" data-chat-panel>
-      <div className="section-head">
-        <h3>对话改稿</h3>
-        <p className="section-hint" id="chat-context">
-          {chatContextLabel(selectedDraftId, editorTitle)}
-        </p>
+      <div className="chat-header">
+        <div className="chat-header-title">
+          <h3>Pi 助手</h3>
+          <span className="chat-context-pill" id="chat-context">
+            {chatContextLabel(selectedDraftId, editorTitle)}
+          </span>
+        </div>
+        <div className="chat-toolbar">
+          <button
+            id="btn-chat-reset"
+            type="button"
+            className="chat-header-action"
+            title="新会话"
+            onClick={() => void resetChat()}
+          >
+            <RotateCcw aria-hidden="true" size={12} strokeWidth={1.8} />
+            <span>新会话</span>
+          </button>
+          <button
+            id="btn-chat-stop"
+            type="button"
+            className="chat-header-action"
+            title={chatBusy ? "停止中…" : "停止生成"}
+            onClick={() => void stopChat()}
+            disabled={!chatBusy}
+          >
+            <Square aria-hidden="true" size={11} strokeWidth={1.8} />
+            <span>{chatBusy ? "停止中…" : "停止"}</span>
+          </button>
+        </div>
       </div>
+
       <div id="chat-log" className="chat-log" ref={logRef}>
         {messages.length === 0 ? (
-          <div className="chat-message assistant chat-empty">
-            <p className="chat-empty-title">欢迎使用 MediaDesk</p>
-            <ul className="chat-empty-list">
-              <li>在 STYLE.md 中定义写作风格，AI 会按此改写草稿。</li>
-              <li>在工坊通过 MCP 导入 Notion / Google Docs 文档为草稿。</li>
-              <li>后台子代理会持续执行任务，进度显示在今日页。</li>
-            </ul>
+          <div className="chat-empty-state">
+            <p className="chat-empty-heading">欢迎使用 MediaDesk</p>
+            <p className="chat-empty-sub">
+              选中草稿可直接生成段落 Diff 修改建议，未选草稿时由对话子代理协作。
+            </p>
           </div>
         ) : (
           messages.map((message, index) => (
@@ -88,30 +115,13 @@ export function ChatPanel() {
           ))
         )}
       </div>
-      <div className="chat-toolbar">
-        <button
-          id="btn-chat-reset"
-          type="button"
-          className="btn small ghost"
-          onClick={() => void resetChat()}
-        >
-          新会话
-        </button>
-        <button
-          id="btn-chat-stop"
-          type="button"
-          className="btn small ghost"
-          onClick={() => void stopChat()}
-          disabled={!chatBusy}
-        >
-          {chatBusy ? "停止中…" : "停止"}
-        </button>
-      </div>
+
       <StatusLine id="chat-status" className="status-line chat-status" />
+
       {pendingDiff && pendingDiff.hunks.length > 0 ? (
         <div id="chat-diff" className="chat-diff" aria-label="段落修改建议">
           <div className="chat-diff-head">
-            <span className="chat-diff-title">段落修改建议 · {pendingDiff.hunks.length} 处</span>
+            <span className="chat-diff-title">修改建议 · {pendingDiff.hunks.length} 处</span>
             <button
               id="btn-discard-diff"
               type="button"
@@ -179,18 +189,7 @@ export function ChatPanel() {
           </button>
         </div>
       ) : null}
-      <div className="chat-quick-prompts" aria-label="快捷指令">
-        {["润色开头", "拆爆款结构", "提炼标题"].map((prompt) => (
-          <button
-            key={prompt}
-            type="button"
-            className="chat-quick-prompt"
-            onClick={() => usePrompt(prompt)}
-          >
-            {prompt}
-          </button>
-        ))}
-      </div>
+
       <form
         id="chat-form"
         className="chat-form"
@@ -205,7 +204,7 @@ export function ChatPanel() {
           className="text-area chat-input"
           rows={2}
           value={value}
-          placeholder="输入改稿要求，回车发送；未选择草稿时走对话子代理。"
+          placeholder="输入改稿要求或想法，回车发送…"
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -218,9 +217,23 @@ export function ChatPanel() {
             }
           }}
         />
-        <button id="btn-chat-send" type="submit" className="chat-send" aria-label="发送">
-          ↑
-        </button>
+        <div className="chat-composer-bar">
+          <div className="chat-quick-prompts" aria-label="快捷指令">
+            {QUICK_PROMPTS.map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                className="chat-quick-prompt"
+                onClick={() => usePrompt(prompt)}
+              >
+                {prompt}
+              </button>
+            ))}
+          </div>
+          <button id="btn-chat-send" type="submit" className="chat-send" aria-label="发送">
+            <ArrowUp aria-hidden="true" size={14} strokeWidth={2.2} />
+          </button>
+        </div>
       </form>
     </section>
   );
