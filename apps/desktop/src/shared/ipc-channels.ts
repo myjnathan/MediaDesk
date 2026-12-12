@@ -164,6 +164,13 @@ export const IPC_CHANNELS = [
   "library:view-delete",
   "library:queue-selection",
   "muse:read-asset",
+  "viral:get-state",
+  "viral:set-key",
+  "viral:check-balance",
+  "viral:load-demo",
+  "viral:collect",
+  "viral:synthesize",
+  "viral:generate-cover",
 ] as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number];

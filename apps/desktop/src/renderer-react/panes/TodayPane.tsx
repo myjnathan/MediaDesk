@@ -18,6 +18,7 @@ import { WritingGoalsPanel } from "../components/today/WritingGoalsPanel.tsx";
 import { WeeklyTakeawaysPanel } from "../components/today/WeeklyTakeawaysPanel.tsx";
 import { MarketingCalendarPanel } from "../components/today/MarketingCalendarPanel.tsx";
 import { IdeaInboxPanel } from "../components/today/IdeaInboxPanel.tsx";
+import { ViralTopicsSection } from "../components/today/ViralTopicsSection.tsx";
 
 const MAX_STYLE_LENGTH = 20000;
 
@@ -63,6 +64,8 @@ export function TodayPane() {
       <MarketingCalendarPanel />
 
       <IdeaInboxPanel />
+
+      <ViralTopicsSection />
 
       <WeeklyTakeawaysPanel />
 

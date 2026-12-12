@@ -15,6 +15,7 @@ import { createLlmHandlers } from "./handlers-llm.ts";
 import { createMcpHandlers } from "./handlers-mcp.ts";
 import { createMediaHandlers } from "./handlers-media.ts";
 import { createMuseHandlers } from "./ipc-muse.ts";
+import { createViralTopicsHandlers } from "./ipc-viral-topics.ts";
 import { createLinksIpcHandlers } from "./studio-handlers-links.ts";
 import { createPlatformHandlers } from "./handlers-platforms.ts";
 import { createReviewHandlers } from "./handlers-review.ts";
@@ -90,6 +91,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     ...createLibraryHandlers(deps),
     ...createAgentHandlers(deps),
     ...createMuseHandlers(deps),
+    ...createViralTopicsHandlers(deps),
 
     "studio:edit": studioHandlers?.["studio:edit"] ?? unavailable,
     "studio:apply-diff": studioHandlers?.["studio:apply-diff"] ?? unavailable,

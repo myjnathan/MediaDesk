@@ -94,3 +94,4 @@ export * from "./ipc-agent-types.ts";
 export * from "./ipc-automation-types.ts";
 export * from "./ipc-import-types.ts";
 export * from "./ipc-library-types.ts";
+export * from "./ipc-viral-topics-types.ts";

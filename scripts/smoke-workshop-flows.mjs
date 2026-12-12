@@ -37,6 +37,7 @@ import { runFocusModeFlow } from "./smoke-focus-mode-flow.mjs";
 import { runBrandKitFlow } from "./smoke-brand-kit-flow.mjs";
 import { runHashtagFlow } from "./smoke-hashtag-flow.mjs";
 import { runProofreadFlow } from "./smoke-proofread-flow.mjs";
+import { runViralTopicsFlow } from "./smoke-viral-topics-flow.mjs";
 
 export async function runWorkshopFlows({ page, app, problems, exportDir, stub }) {
   const steps = [
@@ -76,6 +77,7 @@ export async function runWorkshopFlows({ page, app, problems, exportDir, stub })
     ["piAgent", () => runPiAgentFlow({ page, stub, goodKey: "sk-e2e-live", problems })],
     ["muse3d", () => runMuse3dFlow({ page, problems })],
     ["automation", () => runAutomationFlow({ page, app, problems })],
+    ["viralTopics", () => runViralTopicsFlow({ page, app, problems })],
   ];
   const results = {};
   const t0 = Date.now();

@@ -79,11 +79,21 @@ async function seedLibrary(page, problems) {
 }
 
 async function ensureWeekCell(page, dateKey, scheduleId) {
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const present = await page.locator(`.schedule-day[data-date="${dateKey}"]`).count();
-    if (present > 0) break;
-    await page.click("#btn-schedule-next-week");
-    await delay(150);
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const bounds = await page.evaluate((target) => {
+      const days = [...document.querySelectorAll("#schedule-week-grid .schedule-day")];
+      return {
+        min: days[0]?.getAttribute("data-date") ?? null,
+        max: days[days.length - 1]?.getAttribute("data-date") ?? null,
+        has: days.some((day) => day.getAttribute("data-date") === target),
+      };
+    }, dateKey);
+    if (bounds.has) break;
+    if (!bounds.min || !bounds.max) break;
+    if (dateKey > bounds.max) await page.click("#btn-schedule-next-week");
+    else if (dateKey < bounds.min) await page.click("#btn-schedule-prev-week");
+    else break;
+    await delay(160);
   }
   return page
     .locator(
