@@ -164,6 +164,65 @@ test("launchDesktopApp maps a throwing or malformed electron import to a closed 
   assert.deepEqual(missingShape, { started: false, reason: "invalid-electron-module" });
 });
 
+test("launchDesktopApp awaits app.whenReady() before touching safeStorage", async () => {
+  const order: string[] = [];
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mediadesk-launch-order-"));
+  const previousDataDir = process.env.MEDIADESK_DATA_DIR;
+  const originalPlatform = process.platform;
+  process.env.MEDIADESK_DATA_DIR = dataDir;
+  // Force the non-Keychain branch so the test never shells out to `security`.
+  Object.defineProperty(process, "platform", { value: "linux", configurable: true });
+  try {
+    const safeStorage = {
+      isEncryptionAvailable: () => {
+        order.push("safeStorage.isEncryptionAvailable");
+        return false;
+      },
+      encryptString: (value: string) => Buffer.from(`enc:${value}`, "utf8"),
+      decryptString: () => "unused",
+    };
+    const handles = new Map<string, unknown>();
+    class FakeWindow {
+      async loadFile(): Promise<void> {
+        return undefined;
+      }
+    }
+    const fakeModule = {
+      safeStorage,
+      app: {
+        whenReady: async () => {
+          order.push("app.whenReady");
+        },
+        on: () => undefined,
+        quit: () => undefined,
+      },
+      BrowserWindow: FakeWindow,
+      ipcMain: {
+        handle: (channel: string, fn: unknown) => {
+          handles.set(channel, fn);
+        },
+      },
+    };
+
+    const result = await launchDesktopApp({
+      importElectron: async () => fakeModule,
+      preloadPath: "/secure/preload.cjs",
+      rendererPath: "/app/renderer/index.html",
+    });
+
+    assert.deepEqual(result, { started: true });
+    assert.deepEqual(order, ["app.whenReady", "safeStorage.isEncryptionAvailable"]);
+  } finally {
+    Object.defineProperty(process, "platform", { value: originalPlatform, configurable: true });
+    if (previousDataDir === undefined) {
+      delete process.env.MEDIADESK_DATA_DIR;
+    } else {
+      process.env.MEDIADESK_DATA_DIR = previousDataDir;
+    }
+  }
+});
+
+
 
 // --- Task 8: launcher wiring with fake electron -------------------------------
 

@@ -28,11 +28,14 @@ export interface VaultBootstrapOptions {
   randomUUID?: () => string;
   platform?: string;
   keychain?: VaultKeychainOptions;
+  recoverOnDecryptFailure?: boolean;
 }
 
 export interface VaultBootstrapResult {
   passphrase: string;
   persisted: boolean;
+  recovered?: boolean;
+  backupPath?: string;
 }
 
 export const VAULT_PASSPHRASE_FILE = "vault-passphrase.enc";
@@ -64,8 +67,19 @@ export function resolveVaultPassphrase(options: VaultBootstrapOptions): VaultBoo
   if (ciphertext) {
     try {
       return { passphrase: safeStorage.decryptString(ciphertext), persisted: true };
-    } catch {
-      throw new Error("Failed to decrypt existing vault passphrase file");
+    } catch (error) {
+      if (options.recoverOnDecryptFailure !== true) {
+        throw new Error("Failed to decrypt existing vault passphrase file");
+      }
+      const backupPath = `${filePath}.unreadable-${Date.now()}.bak`;
+      fs.renameSync(filePath, backupPath);
+      console.warn(
+        `MediaDesk could not decrypt ${filePath}; moved it to ${backupPath} and generated a fresh vault passphrase.`,
+        error,
+      );
+      const passphrase = (options.randomUUID ?? crypto.randomUUID)();
+      fs.writeFileSync(filePath, safeStorage.encryptString(passphrase));
+      return { passphrase, persisted: true, recovered: true, backupPath };
     }
   }
 

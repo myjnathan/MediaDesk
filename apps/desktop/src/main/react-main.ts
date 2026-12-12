@@ -7,4 +7,6 @@ const rendererPath = path.join(
   "../renderer/index.html",
 );
 
-void launchDesktopApp({ rendererPath });
+void launchDesktopApp({ rendererPath }).catch((error) => {
+  console.error("MediaDesk failed to launch:", error);
+});

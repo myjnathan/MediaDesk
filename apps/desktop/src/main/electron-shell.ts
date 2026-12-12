@@ -147,6 +147,10 @@ export async function launchDesktopApp(
   const electron = asElectronModule(imported);
   if (!electron) return { started: false, reason: "invalid-electron-module" };
 
+  // Electron only exposes a usable safeStorage after the app is ready, so this
+  // must complete before any vault passphrase or service wiring touches it.
+  await electron.app.whenReady();
+
   const e2eMode = process.env.MEDIADESK_E2E === "1";
   const scheduleNotifications: ScheduleNotification[] = [];
   const deps =
@@ -166,6 +170,7 @@ export async function launchDesktopApp(
         await resolveVaultPassphraseAsync({
           dataDir: resolveDataDir(),
           safeStorage: serviceOptions.safeStorage,
+          recoverOnDecryptFailure: true,
         })
       ).passphrase;
       return createDesktopServices(serviceOptions);
@@ -222,8 +227,6 @@ export async function launchDesktopApp(
   }
   const bounds =
     options.window ?? { width: 1200, height: 800, show: !e2eMode };
-
-  await electron.app.whenReady();
 
   scheduleServices?.scheduler.start();
   if (scheduleServices) {

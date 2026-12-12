@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -9,6 +10,8 @@ import {
 } from "../packages/core/src/vault/macos-keychain.ts";
 import type { KeychainExecFile } from "../packages/core/src/vault/macos-keychain.ts";
 import {
+  VAULT_PASSPHRASE_FILE,
+  resolveVaultPassphrase,
   resolveVaultPassphraseAsync,
 } from "../apps/desktop/src/main/vault-bootstrap.ts";
 import type { SafeStorageLike } from "../apps/desktop/src/main/vault-bootstrap.ts";
@@ -175,3 +178,38 @@ test("the env passphrase wins and never touches the Keychain", async () => {
   assert.deepEqual(result, { passphrase: "from-env", persisted: false });
   assert.equal(called, false);
 });
+
+test("recoverOnDecryptFailure backs up an unreadable file and writes a fresh passphrase", () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mediadesk-vault-recover-"));
+  const filePath = path.join(dataDir, VAULT_PASSPHRASE_FILE);
+  const corrupt = Buffer.from("corrupt-legacy-ciphertext", "utf8");
+  fs.writeFileSync(filePath, corrupt);
+
+  const safeStorage: SafeStorageLike = {
+    isEncryptionAvailable: () => true,
+    encryptString: (value) => Buffer.from(`enc:${value}`, "utf8"),
+    decryptString: () => {
+      throw new Error("keychain locked");
+    },
+  };
+
+  const result = resolveVaultPassphrase({
+    dataDir,
+    env: {},
+    safeStorage,
+    randomUUID: () => "recovered-passphrase",
+    recoverOnDecryptFailure: true,
+  });
+
+  assert.equal(result.passphrase, "recovered-passphrase");
+  assert.equal(result.persisted, true);
+  assert.equal(result.recovered, true);
+  assert.ok(result.backupPath, "a backup path must be reported");
+  assert.match(
+    path.basename(result.backupPath!),
+    /^vault-passphrase\.enc\.unreadable-\d+\.bak$/,
+  );
+  assert.deepEqual(fs.readFileSync(result.backupPath!), corrupt);
+  assert.equal(fs.readFileSync(filePath, "utf8"), "enc:recovered-passphrase");
+});
+
