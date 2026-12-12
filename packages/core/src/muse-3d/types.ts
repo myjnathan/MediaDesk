@@ -13,6 +13,9 @@ export type MuseMoodState =
 
 export type MuseMaterialFinish = "porcelain" | "liquid-glass" | "graphite";
 
+/** Switchable fluffy animal companions rendered by the Option A sprite engine. */
+export type MusePetSkin = "red-panda" | "sea-otter" | "ragdoll-kitten";
+
 export type MuseStageMode = "hero" | "dock" | "corner" | "studio";
 
 /** Normalised pointer position in [-1, 1] on both axes, relative to the stage. */

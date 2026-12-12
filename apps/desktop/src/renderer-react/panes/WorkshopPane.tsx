@@ -4,8 +4,8 @@ import { useWorkshopStore } from "../stores/workshop-store.ts";
 import { useMcpStore } from "../stores/mcp-store.ts";
 import { DraftPanel } from "../components/workshop/DraftPanel.tsx";
 import { EditorPanel } from "../components/workshop/EditorPanel.tsx";
-import { ChatPanel } from "../components/workshop/ChatPanel.tsx";
 import { StudioPanel } from "../components/workshop/StudioPanel.tsx";
+import { WorkshopToolRail } from "../components/workshop/WorkshopToolRail.tsx";
 import { McpImportForm } from "../components/workshop/McpImportForm.tsx";
 import { McpDrawer } from "../components/workshop/McpDrawer.tsx";
 import { MediaLibraryDrawer } from "../components/workshop/MediaLibraryDrawer.tsx";
@@ -44,33 +44,25 @@ export function WorkshopPane() {
   }, [submitEditorAction]);
 
   return (
-    <div className="pane-stack workshop-pane">
-      <div
-        className="muse-slot muse-slot--dock"
-        data-muse-slot
-        data-muse-slot-id="workshop"
-        aria-hidden="true"
-      />
-      <McpImportForm />
-      <McpDrawer />
-      <MediaLibraryDrawer />
-      <CoverPanel />
-      <CollagePanel />
-      <MockupPanel />
-      <BulkCreatePanel />
-      <AutomationPanel />
-      <ArticleImportPanel />
-      <DraftLibraryPanel />
-      <div className="workbench-grid">
-        <div className="workbench-column">
-          <DraftPanel />
-          <EditorPanel />
-        </div>
-        <div className="workbench-column">
-          <ChatPanel />
-          <StudioPanel />
-        </div>
+    <div className="workshop-layout">
+      <div className="workshop-main">
+        <DraftPanel />
+        <EditorPanel />
       </div>
+      <aside className="workshop-inspector" aria-label="工坊工具面板">
+        <McpImportForm />
+        <McpDrawer />
+        <MediaLibraryDrawer />
+        <CoverPanel />
+        <CollagePanel />
+        <MockupPanel />
+        <BulkCreatePanel />
+        <AutomationPanel />
+        <ArticleImportPanel />
+        <DraftLibraryPanel />
+        <StudioPanel />
+      </aside>
+      <WorkshopToolRail />
     </div>
   );
 }

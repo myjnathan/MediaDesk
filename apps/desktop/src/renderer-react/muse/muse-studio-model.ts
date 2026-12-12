@@ -7,6 +7,7 @@ import type {
   MuseInteractionEvent,
   MuseMaterialFinish,
   MuseMoodState,
+  MusePetSkin,
   MuseStateGraph,
 } from "../../../../../packages/core/src/muse-3d/types.ts";
 
@@ -23,6 +24,11 @@ export interface MuseTrigger {
 
 export interface MuseFinishOption {
   finish: MuseMaterialFinish;
+  label: string;
+}
+
+export interface MuseSkinOption {
+  skin: MusePetSkin;
   label: string;
 }
 
@@ -98,6 +104,28 @@ export const MUSE_FINISH_OPTIONS: readonly MuseFinishOption[] = [
   { finish: "liquid-glass", label: "液态玻璃" },
   { finish: "graphite", label: "石墨" },
 ];
+
+export const MUSE_SKIN_OPTIONS: readonly MuseSkinOption[] = [
+  { skin: "red-panda", label: "小熊猫" },
+  { skin: "sea-otter", label: "小海獭" },
+  { skin: "ragdoll-kitten", label: "布偶猫" },
+];
+
+const MUSE_PET_STATUS_LABELS: Record<MuseMoodState, string> = {
+  idle: "陪伴中",
+  curious: "好奇中",
+  listening: "聆听中",
+  thinking: "思考中",
+  writing: "写作中",
+  syncing: "同步中",
+  celebrating: "开心庆祝",
+  sleeping: "休息中",
+  alert: "需关注",
+};
+
+export function musePetStatusLabel(mood: MuseMoodState): string {
+  return MUSE_PET_STATUS_LABELS[mood];
+}
 
 export function museEdgeKey(from: MuseMoodState, to: MuseMoodState): string {
   return `${from}->${to}`;

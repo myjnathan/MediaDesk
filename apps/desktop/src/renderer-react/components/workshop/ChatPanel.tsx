@@ -20,6 +20,7 @@ export function ChatPanel() {
   const resetChat = useWorkshopStore((state) => state.resetChat);
   const [value, setValue] = useState("");
   const logRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     const log = logRef.current;
@@ -33,8 +34,13 @@ export function ChatPanel() {
     void submitChat(text);
   };
 
+  const usePrompt = (prompt: string) => {
+    setValue(prompt);
+    inputRef.current?.focus();
+  };
+
   return (
-    <section className="pane-section chat-panel">
+    <section className="pane-section chat-panel" data-chat-panel>
       <div className="section-head">
         <h3>对话改稿</h3>
         <p className="section-hint" id="chat-context">
@@ -173,6 +179,18 @@ export function ChatPanel() {
           </button>
         </div>
       ) : null}
+      <div className="chat-quick-prompts" aria-label="快捷指令">
+        {["润色开头", "拆爆款结构", "提炼标题"].map((prompt) => (
+          <button
+            key={prompt}
+            type="button"
+            className="chat-quick-prompt"
+            onClick={() => usePrompt(prompt)}
+          >
+            {prompt}
+          </button>
+        ))}
+      </div>
       <form
         id="chat-form"
         className="chat-form"
@@ -183,6 +201,7 @@ export function ChatPanel() {
       >
         <textarea
           id="chat-input"
+          ref={inputRef}
           className="text-area chat-input"
           rows={2}
           value={value}

@@ -1,11 +1,10 @@
 // Shared Muse E2E geometry helpers. The persistent companion overlay springs
-// onto the Today hero slot over ~520 ms and the Workshop editor can scroll the
-// shared document; pointer checks must only run once the hero is settled,
-// aligned with its slot and fully inside the viewport.
+// onto the left sidebar slot over ~520 ms; pointer checks must only run once
+// the stage is settled, aligned with that slot and fully inside the viewport.
 
 const COMPANION = "[data-muse-companion]";
 const STAGE = "[data-muse-stage]";
-const HERO_SLOT = '[data-muse-slot-id="today"]';
+const COMPANION_SLOT = '[data-muse-slot-id="companion"]';
 
 export async function waitMuseHeroSettled(page, timeoutMs = 8_000) {
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -26,7 +25,7 @@ export async function waitMuseHeroSettled(page, timeoutMs = 8_000) {
         stage.y + stage.height <= window.innerHeight
       );
     },
-    { companionSelector: COMPANION, stageSelector: STAGE, slotSelector: HERO_SLOT },
+    { companionSelector: COMPANION, stageSelector: STAGE, slotSelector: COMPANION_SLOT },
     { timeout: timeoutMs },
   );
 }

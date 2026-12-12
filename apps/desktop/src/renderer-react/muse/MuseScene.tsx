@@ -8,14 +8,19 @@ import type {
   MuseDragState,
   MuseMaterialFinish,
   MuseMoodState,
+  MusePetSkin,
   MuseSpringState,
 } from "../../../../../packages/core/src/muse-3d/types.ts";
-import { createMuseRenderer, type MuseRenderer } from "./muse-renderer.ts";
+import type { MuseRenderer } from "./muse-renderer.ts";
+import { createMuseRenderer } from "./muse-renderer.ts";
 import { readDocumentMusePalette } from "./muse-tokens.ts";
 
 export interface MuseSceneProps {
   finish?: MuseMaterialFinish;
   mood?: MuseMoodState;
+  skin?: MusePetSkin;
+  /** Increments on every poke/pet so the sprite can play its jelly impulse. */
+  impulse?: number;
   reducedMotion?: boolean;
   orbitLocked?: boolean;
   className?: string;
@@ -36,6 +41,8 @@ const CANVAS2D_FRAME_MS = 100;
 export function MuseScene({
   finish = "porcelain",
   mood = "idle",
+  skin = "red-panda",
+  impulse,
   reducedMotion,
   orbitLocked = false,
   className,
@@ -45,7 +52,10 @@ export function MuseScene({
 }: MuseSceneProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rendererRef = useRef<MuseRenderer | null>(null);
   const moodRef = useRef<MuseMoodState>(mood);
+  const skinRef = useRef<MusePetSkin>(skin);
+  const lastImpulseRef = useRef<number | undefined>(impulse);
   const lockRef = useRef<boolean>(orbitLocked);
   const reducedRef = useRef<boolean>(false);
   const cursorRef = useRef<MuseCursor>({ x: 0, y: 0 });
@@ -56,9 +66,22 @@ export function MuseScene({
   const dirtyRef = useRef<boolean>(true);
 
   moodRef.current = mood;
+  skinRef.current = skin;
   lockRef.current = orbitLocked;
   pokeRef.current = onPoke;
   petRef.current = onPet;
+
+  useEffect(() => {
+    dirtyRef.current = true;
+    rendererRef.current?.setSkin?.(skin);
+  }, [skin]);
+
+  useEffect(() => {
+    if (impulse === undefined || lastImpulseRef.current === impulse) return;
+    lastImpulseRef.current = impulse;
+    dirtyRef.current = true;
+    rendererRef.current?.triggerPulse?.();
+  }, [impulse]);
 
   useEffect(() => {
     if (reducedMotion !== undefined) {
@@ -87,7 +110,8 @@ export function MuseScene({
     if (!host || !canvas) return;
 
     const palette = readDocumentMusePalette(canvas.ownerDocument);
-    const renderer: MuseRenderer = createMuseRenderer(canvas, palette, finish);
+    const renderer: MuseRenderer = createMuseRenderer(canvas, palette, finish, skinRef.current);
+    rendererRef.current = renderer;
     canvas.dataset.museBackend = renderer.backend;
     canvas.dataset.museVrm = renderer.vrmStatus;
     host.dataset.museFinish = finish;
@@ -278,13 +302,19 @@ export function MuseScene({
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("pointerleave", onPointerLeave);
       renderer.dispose();
+      if (rendererRef.current === renderer) rendererRef.current = null;
       delete canvas.dataset.museVrm;
       delete canvas.dataset.museBackend;
     };
   }, [finish]);
 
   return (
-    <div ref={hostRef} className={`muse-stage${className ? ` ${className}` : ""}`} data-muse-stage>
+    <div
+      ref={hostRef}
+      className={`muse-stage${className ? ` ${className}` : ""}`}
+      data-muse-stage
+      data-muse-skin={skin}
+    >
       <canvas
         ref={canvasRef}
         className="muse-canvas"

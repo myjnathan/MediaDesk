@@ -2600,7 +2600,7 @@
 
 .newsletter-stage {
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
   padding: 12px;
   border-radius: var(--radius-control);
   background: var(--surface-subtle);
@@ -2609,7 +2609,6 @@
 
 .newsletter-frame {
   flex: none;
-  max-width: 100%;
 }
 
 .newsletter-frame[data-width="600"] {

@@ -140,257 +140,60 @@ export function EditorToolbar({
   };
 
   return (
-    <div className="button-row wrap">
-      <button
-        id="btn-focus-mode"
-        type="button"
-        className="btn small"
-        aria-pressed={focusMode !== "off"}
-        disabled={!selected}
-        title="专注模式 (⌘⇧F)"
-        onClick={toggleFocusMode}
-      >
-        专注模式
-      </button>
-      {focusMode !== "off" ? (
-        <select
-          id="focus-mode-kind"
-          className="select"
-          aria-label="专注范围"
-          value={focusMode}
-          onChange={(event) =>
-            setFocusMode(event.target.value === "sentence" ? "sentence" : "paragraph")
-          }
-        >
-          <option value="paragraph">整段</option>
-          <option value="sentence">单句</option>
-        </select>
-      ) : null}
-      <button id="btn-open-media-library" type="button" className="btn small" onClick={openMediaLibrary}>插入素材</button>
-      <button
-        id="btn-style-check"
-        type="button"
-        className="btn small"
-        disabled={!selected}
-        onClick={() => void runStyleCheck()}
-      >
-        文风检查
-      </button>
-      <button id="btn-proofread" type="button" className="btn small" aria-pressed={proofreadOpen} disabled={!selected} onClick={() => useProofreadStore.getState().toggle()}>校对</button>
-      <button
-        id="btn-typography"
-        type="button"
-        className="btn small"
-        aria-pressed={typographyOpen}
-        disabled={!selected}
-        onClick={toggleTypography}
-      >
-        排版规范
-      </button>
-      <button
-        id="btn-title-score"
-        type="button"
-        className="btn small"
-        aria-pressed={titleScoreOpen}
-        disabled={!selected}
-        onClick={toggleTitleScore}
-      >
-        标题评分
-      </button>
-      <button
-        id="btn-quote-card"
-        type="button"
-        className="btn small"
-        disabled={!selected}
-        onClick={openQuoteCard}
-      >
-        生成金句卡片
-      </button>
-      <button
-        id="btn-follow-card"
-        type="button"
-        className="btn small"
-        onClick={openFollowCard}
-      >
-        关注卡片
-      </button>
-      <button
-        id="btn-code-card"
-        type="button"
-        className="btn small"
-        disabled={!selected}
-        onClick={openCodeCard}
-      >
-        生成代码卡片
-      </button>
-      <button
-        id="btn-chart-card"
-        type="button"
-        className="btn small"
-        onClick={openChartCard}
-      >
-        数据图表
-      </button>
-      <button id="btn-brand-kit" type="button" className="btn small" onClick={openBrandKit}>
-        品牌资料
-      </button>
-      <button id="btn-hashtag" type="button" className="btn small" aria-pressed={hashtagOpen} disabled={!selected} onClick={() => useHashtagStore.getState().toggle()}>
-        话题标签
-      </button>
-      <button
-        id="btn-thread-split"
-        type="button"
-        className="btn small"
-        disabled={!selected}
-        onClick={openThreadComposer}
-      >
-        拆分为 X 串推
-      </button>
-      <button
-        id="btn-open-cover"
-        type="button"
-        className="btn small"
-        disabled={!selected}
-        onClick={openCover}
-      >
-        封面
-      </button>
-      <button
-        id="btn-open-collage"
-        type="button"
-        className="btn small"
-        onClick={openCollage}
-      >
-        拼版
-      </button>
-      <button
-        id="btn-open-mockup"
-        type="button"
-        className="btn small"
-        onClick={openMockup}
-      >
-        样机
-      </button>
-      <button
-        id="btn-bulk-create"
-        type="button"
-        className="btn small"
-        onClick={openBulkCreate}
-      >
-        批量卡片
-      </button>
-      <button
-        id="btn-version-history"
-        type="button"
-        className="btn small"
-        aria-pressed={historyOpen}
-        disabled={!selected}
-        onClick={toggleHistory}
-      >
-        版本历史
-      </button>
-      <button
-        id="btn-backlinks"
-        type="button"
-        className="btn small"
-        aria-pressed={backlinksOpen}
-        disabled={!selected}
-        onClick={toggleBacklinks}
-      >
-        关联
-      </button>
-      <button
-        id="btn-outline"
-        type="button"
-        className="btn small"
-        aria-pressed={outlineOpen}
-        disabled={!selected}
-        onClick={toggleOutline}
-      >
-        大纲
-      </button>
-      <button
-        id="btn-illustration"
-        type="button"
-        className="btn small"
-        aria-pressed={illustrationOpen}
-        disabled={!selected}
-        onClick={toggleIllustration}
-      >
-        智能配图
-      </button>
-      <button
-        id="btn-save-review"
-        type="button"
-        className="btn small"
-        disabled={!selected}
-        onClick={saveSelectedPassage}
-      >
-        存为回顾素材
-      </button>
-      <button
-        id="btn-save-idea"
-        type="button"
-        className="btn small"
-        disabled={!selected}
-        onClick={saveAsIdea}
-      >
-        存为灵感
-      </button>
-      <button
-        id="btn-save-template"
-        type="button"
-        className="btn small"
-        disabled={!selected}
-        onClick={() => void useTemplatesStore.getState().saveFromEditor()}
-      >
-        保存为模板
-      </button>
-      <button
-        id="btn-insert-template"
-        type="button"
-        className="btn small"
-        disabled={!selected}
-        onClick={openTemplateInsert}
-      >
-        插入模板
-      </button>
-      <button
-        id="btn-editor-save"
-        type="button"
-        className="btn small primary"
-        disabled={!selected}
-        onClick={() => void submitEditorAction("save")}
-      >
-        保存
-      </button>
-      <button
-        id="btn-editor-undo"
-        type="button"
-        className="btn small"
-        disabled={!selected || !canUndo}
-        onClick={() => void submitEditorAction("undo")}
-      >
-        撤销
-      </button>
-      <button
-        id="btn-editor-redo"
-        type="button"
-        className="btn small"
-        disabled={!selected || !canRedo}
-        onClick={() => void submitEditorAction("redo")}
-      >
-        重做
-      </button>
-      <button
-        id="btn-editor-close"
-        type="button"
-        className="btn small ghost"
-        disabled={!selected}
-        onClick={closeEditor}
-      >
-        关闭
-      </button>
+    <div className="editor-toolbar">
+      <div className="editor-toolbar-primary">
+        <button id="btn-editor-save" type="button" className="btn small primary" disabled={!selected} onClick={() => void submitEditorAction("save")}>保存</button>
+        <button id="btn-editor-undo" type="button" className="btn small" disabled={!selected || !canUndo} onClick={() => void submitEditorAction("undo")}>撤销</button>
+        <button id="btn-editor-redo" type="button" className="btn small" disabled={!selected || !canRedo} onClick={() => void submitEditorAction("redo")}>重做</button>
+        <button id="btn-focus-mode" type="button" className="btn small" aria-pressed={focusMode !== "off"} disabled={!selected} title="专注模式 (⌘⇧F)" onClick={toggleFocusMode}>专注模式</button>
+        {focusMode !== "off" ? (
+          <select
+            id="focus-mode-kind"
+            className="select"
+            aria-label="专注范围"
+            value={focusMode}
+            onChange={(event) => setFocusMode(event.target.value === "sentence" ? "sentence" : "paragraph")}
+          >
+            <option value="paragraph">整段</option>
+            <option value="sentence">单句</option>
+          </select>
+        ) : null}
+        <button id="btn-outline" type="button" className="btn small" aria-pressed={outlineOpen} disabled={!selected} onClick={toggleOutline}>大纲</button>
+        <button id="btn-version-history" type="button" className="btn small" aria-pressed={historyOpen} disabled={!selected} onClick={toggleHistory}>版本历史</button>
+        <button id="btn-editor-close" type="button" className="btn small ghost" disabled={!selected} onClick={closeEditor}>关闭</button>
+      </div>
+
+      <div className="editor-toolbar-secondary">
+        <div className="editor-toolbar-group" role="group" aria-label="润色与结构">
+          <span className="editor-toolbar-group-label">润色</span>
+          <button id="btn-style-check" type="button" className="btn small" disabled={!selected} onClick={() => void runStyleCheck()}>文风检查</button>
+          <button id="btn-proofread" type="button" className="btn small" aria-pressed={proofreadOpen} disabled={!selected} onClick={() => useProofreadStore.getState().toggle()}>校对</button>
+          <button id="btn-typography" type="button" className="btn small" aria-pressed={typographyOpen} disabled={!selected} onClick={toggleTypography}>排版规范</button>
+          <button id="btn-title-score" type="button" className="btn small" aria-pressed={titleScoreOpen} disabled={!selected} onClick={toggleTitleScore}>标题评分</button>
+          <button id="btn-hashtag" type="button" className="btn small" aria-pressed={hashtagOpen} disabled={!selected} onClick={() => useHashtagStore.getState().toggle()}>话题标签</button>
+          <button id="btn-illustration" type="button" className="btn small" aria-pressed={illustrationOpen} disabled={!selected} onClick={toggleIllustration}>智能配图</button>
+          <button id="btn-backlinks" type="button" className="btn small" aria-pressed={backlinksOpen} disabled={!selected} onClick={toggleBacklinks}>关联</button>
+          <button id="btn-save-review" type="button" className="btn small" disabled={!selected} onClick={saveSelectedPassage}>存为回顾素材</button>
+          <button id="btn-save-idea" type="button" className="btn small" disabled={!selected} onClick={saveAsIdea}>存为灵感</button>
+          <button id="btn-save-template" type="button" className="btn small" disabled={!selected} onClick={() => void useTemplatesStore.getState().saveFromEditor()}>保存为模板</button>
+          <button id="btn-insert-template" type="button" className="btn small" disabled={!selected} onClick={openTemplateInsert}>插入模板</button>
+        </div>
+
+        <div className="editor-toolbar-group" role="group" aria-label="视觉卡片">
+          <span className="editor-toolbar-group-label">视觉卡片</span>
+          <button id="btn-quote-card" type="button" className="btn small" disabled={!selected} onClick={openQuoteCard}>生成金句卡片</button>
+          <button id="btn-follow-card" type="button" className="btn small" onClick={openFollowCard}>关注卡片</button>
+          <button id="btn-code-card" type="button" className="btn small" disabled={!selected} onClick={openCodeCard}>生成代码卡片</button>
+          <button id="btn-chart-card" type="button" className="btn small" onClick={openChartCard}>数据图表</button>
+          <button id="btn-brand-kit" type="button" className="btn small" onClick={openBrandKit}>品牌资料</button>
+          <button id="btn-thread-split" type="button" className="btn small" disabled={!selected} onClick={openThreadComposer}>拆分为 X 串推</button>
+          <button id="btn-open-cover" type="button" className="btn small" disabled={!selected} onClick={openCover}>封面</button>
+          <button id="btn-open-collage" type="button" className="btn small" onClick={openCollage}>拼版</button>
+          <button id="btn-open-mockup" type="button" className="btn small" onClick={openMockup}>样机</button>
+          <button id="btn-bulk-create" type="button" className="btn small" onClick={openBulkCreate}>批量卡片</button>
+          <button id="btn-open-media-library" type="button" className="btn small" onClick={openMediaLibrary}>插入素材</button>
+        </div>
+      </div>
     </div>
   );
 }

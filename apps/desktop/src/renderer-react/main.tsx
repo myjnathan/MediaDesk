@@ -21,6 +21,8 @@ import "./styles/brand-kit.css";
 import "./styles/hashtag.css";
 import "./styles/proofread.css";
 import "./styles/viral-topics.css";
+import "./styles/companion-sidebar.css";
+import "./styles/layout-redesign.css";
 import { App } from "./App.tsx";
 
 function platformId(): "darwin" | "win32" | "linux" {

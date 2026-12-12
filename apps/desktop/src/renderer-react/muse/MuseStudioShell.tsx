@@ -21,10 +21,12 @@ import type {
   MuseInteractionEvent,
   MuseMaterialFinish,
   MuseMoodState,
+  MusePetSkin,
 } from "../../../../../packages/core/src/muse-3d/types.ts";
 import { MuseStateGraph } from "./MuseStateGraph.tsx";
 import {
   MUSE_FINISH_OPTIONS,
+  MUSE_SKIN_OPTIONS,
   MUSE_TRIGGER_DECK,
   type MuseGraphTransition,
 } from "./muse-studio-model.ts";
@@ -47,10 +49,12 @@ export interface MuseStudioShellProps {
   mood: MuseMoodState;
   transition: MuseGraphTransition | null;
   finish: MuseMaterialFinish;
+  skin: MusePetSkin;
   reducedMotion: boolean;
   orbitLocked: boolean;
   onTrigger(event: MuseInteractionEvent): void;
   onFinish(finish: MuseMaterialFinish): void;
+  onSkin(skin: MusePetSkin): void;
   onToggleReducedMotion(): void;
   onToggleOrbitLock(): void;
   onClose(): void;
@@ -60,10 +64,12 @@ export function MuseStudioShell({
   mood,
   transition,
   finish,
+  skin,
   reducedMotion,
   orbitLocked,
   onTrigger,
   onFinish,
+  onSkin,
   onToggleReducedMotion,
   onToggleOrbitLock,
   onClose,
@@ -117,6 +123,24 @@ export function MuseStudioShell({
                   className={`muse-finish-swatch muse-finish-swatch--${option.finish}`}
                   aria-hidden="true"
                 />
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="muse-studio-group">
+          <h4>宠物皮肤</h4>
+          <div className="muse-skin-switcher" role="group" aria-label="宠物皮肤切换">
+            {MUSE_SKIN_OPTIONS.map((option) => (
+              <button
+                key={option.skin}
+                type="button"
+                className="muse-skin-option"
+                data-muse-skin-option={option.skin}
+                aria-pressed={skin === option.skin}
+                onClick={() => onSkin(option.skin)}
+              >
                 {option.label}
               </button>
             ))}

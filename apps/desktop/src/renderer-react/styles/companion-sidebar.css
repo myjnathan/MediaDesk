@@ -1,0 +1,161 @@
+/* Persistent companion rail: 312px frosted column shared by every tab. */
+
+.shell-body {
+  display: grid;
+  grid-template-columns: 312px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+.shell-body.is-sidebar-collapsed {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+
+.shell-body.is-sidebar-collapsed .companion-sidebar {
+  display: none;
+}
+
+.companion-sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 312px;
+  height: calc(100vh - 96px);
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid var(--glass-card-border);
+  border-radius: var(--radius-card);
+  background: var(--glass-card-bg);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+}
+
+.muse-slot--companion {
+  width: 100%;
+  height: 212px;
+  align-self: stretch;
+}
+
+/* The chat owns the rest of the rail; the log is the only scroll region. */
+
+.companion-sidebar .chat-panel {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.companion-sidebar .chat-log {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  padding: 2px;
+}
+
+.companion-sidebar .chat-message.assistant {
+  border: 1px solid var(--border-soft);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+}
+
+.companion-sidebar .chat-form {
+  padding: 4px;
+  border: 1px solid var(--glass-pill-border);
+  border-radius: var(--radius-card);
+  background: var(--surface-card);
+}
+
+.companion-sidebar .chat-input {
+  border: 0;
+  background: transparent;
+}
+
+.chat-quick-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chat-quick-prompt {
+  padding: 4px 10px;
+  border: 1px solid var(--glass-pill-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-pill-bg);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.chat-quick-prompt:hover,
+.chat-quick-prompt:focus-visible {
+  background: var(--glass-pill-active);
+  color: var(--brand-blue-strong);
+}
+
+/* Titlebar sidebar toggle */
+
+.shell-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--glass-pill-border);
+  border-radius: var(--radius-control);
+  background: var(--glass-pill-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.shell-icon-button:hover,
+.shell-icon-button:focus-visible {
+  background: var(--glass-pill-active);
+  color: var(--brand-blue-strong);
+}
+
+.shell-icon-button[aria-pressed="true"] {
+  background: var(--brand-blue-soft);
+  color: var(--brand-blue-strong);
+}
+
+@media (max-width: 980px) {
+  .shell-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .companion-sidebar {
+    position: static;
+    width: 100%;
+    height: auto;
+  }
+
+  .muse-slot--companion {
+    height: 180px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-quick-prompt,
+  .shell-icon-button {
+    transition: none;
+  }
+}

@@ -31,7 +31,7 @@
 /* One figurine, four stages: a spring-style rect morph, never a remount. */
 
 .muse-companion {
-  --muse-ring-radius: 72px;
+  --muse-ring-radius: 58px;
   position: fixed;
   left: var(--muse-stage-x, 0px);
   top: var(--muse-stage-y, 0px);
@@ -48,12 +48,12 @@
 }
 
 .muse-companion--dock {
-  --muse-ring-radius: 64px;
+  --muse-ring-radius: 54px;
   box-shadow: var(--shadow-pill);
 }
 
 .muse-companion--corner {
-  --muse-ring-radius: 48px;
+  --muse-ring-radius: 46px;
   box-shadow: var(--shadow-card);
 }
 
@@ -169,7 +169,7 @@
   position: absolute;
   right: 10px;
   bottom: 10px;
-  z-index: 3;
+  z-index: 6;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -213,10 +213,16 @@
   opacity: 1;
 }
 
+/* An open ring must sit above the pointer-events:none pet bar so the 0deg
+   top button is never intercepted; the toggle stays on top of both. */
+.muse-radial-ring[data-ring-open="true"] {
+  z-index: 5;
+}
+
 .muse-ring-item {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: 57%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -289,11 +295,126 @@
   --muse-ring-angle: 160deg;
 }
 
+/* Compact pet bar: live mood on the left, companion skin on the right */
+
+.muse-pet-bar {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 11px;
+  border: 1px solid var(--glass-card-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-pill-bg);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  pointer-events: none;
+}
+
+.muse-pet-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.muse-pet-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--muse-mint);
+  box-shadow: 0 0 0 3px var(--brand-blue-soft);
+}
+
+.muse-pet-status[data-muse-pet-status="thinking"] .muse-pet-status-dot,
+.muse-pet-status[data-muse-pet-status="writing"] .muse-pet-status-dot,
+.muse-pet-status[data-muse-pet-status="syncing"] .muse-pet-status-dot {
+  background: var(--muse-core);
+}
+
+.muse-pet-status[data-muse-pet-status="curious"] .muse-pet-status-dot,
+.muse-pet-status[data-muse-pet-status="listening"] .muse-pet-status-dot {
+  background: var(--muse-glass-cyan);
+}
+
+.muse-pet-status[data-muse-pet-status="celebrating"] .muse-pet-status-dot {
+  background: var(--muse-blush);
+}
+
+.muse-pet-status[data-muse-pet-status="alert"] .muse-pet-status-dot {
+  background: var(--muse-rose);
+}
+
+.muse-pet-status[data-muse-pet-status="sleeping"] .muse-pet-status-dot {
+  background: var(--text-muted);
+}
+
+.muse-skin-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  pointer-events: auto;
+}
+
+.muse-skin-option {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.muse-skin-option:hover,
+.muse-skin-option:focus-visible {
+  color: var(--text-primary);
+}
+
+.muse-skin-option[aria-pressed="true"] {
+  background: var(--glass-pill-active);
+  color: var(--brand-blue-strong);
+}
+
+/* Only the narrow floating corner stage (180px) drops the status caption; the
+   288px companion sidebar keeps it on every tab. */
+
+.muse-companion[data-muse-compact="true"] .muse-pet-bar {
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  padding: 3px 4px;
+}
+
+.muse-companion[data-muse-compact="true"] .muse-pet-status {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .muse-companion,
   .muse-radial-ring,
   .muse-ring-item,
-  .muse-ring-toggle {
+  .muse-ring-toggle,
+  .muse-skin-option {
     transition: none;
   }
 

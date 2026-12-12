@@ -8,8 +8,13 @@ import {
 } from "../packages/core/src/muse-3d/index.ts";
 import type { MuseInteractionEvent } from "../packages/core/src/muse-3d/index.ts";
 import {
+  DEFAULT_MUSE_SKIN,
+  MUSE_SKIN_STORAGE_KEY,
   createMuseStore,
+  persistMuseSkin,
+  readPersistedMuseSkin,
   useMuseStore,
+  type MuseSkinStorage,
 } from "../apps/desktop/src/renderer-react/stores/muse-store.ts";
 import { museEventForAgentProgress } from "../apps/desktop/src/renderer-react/stores/muse-bridge.ts";
 
@@ -148,6 +153,68 @@ test("agent progress maps streaming to writing and tool calls to thinking", () =
     { type: "tool-call", tool: "tool" },
   );
   assert.equal(museEventForAgentProgress({ sessionId: "s", kind: "nope" } as never), null);
+});
+
+function memoryStorage(seed: Record<string, string> = {}): MuseSkinStorage & {
+  map: Map<string, string>;
+} {
+  const map = new Map(Object.entries(seed));
+  return {
+    map,
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => {
+      map.set(key, value);
+    },
+  };
+}
+
+test("the skin defaults to the red panda and the chosen companion survives a reload", () => {
+  const storage = memoryStorage();
+  const store = createMuseStore({ now: () => 0, skinStorage: storage });
+  assert.equal(DEFAULT_MUSE_SKIN, "red-panda");
+  assert.equal(store.getState().skin, "red-panda");
+  assert.equal(typeof store.getState().petImpulse, "number");
+
+  store.getState().setSkin("sea-otter");
+  assert.equal(store.getState().skin, "sea-otter");
+  assert.equal(storage.getItem(MUSE_SKIN_STORAGE_KEY), "sea-otter");
+
+  const restored = createMuseStore({ now: () => 0, skinStorage: storage });
+  assert.equal(restored.getState().skin, "sea-otter");
+});
+
+test("an unknown persisted skin falls back and a blocked storage never breaks the switch", () => {
+  assert.equal(readPersistedMuseSkin(memoryStorage({ [MUSE_SKIN_STORAGE_KEY]: "corgi" })), "red-panda");
+  assert.equal(readPersistedMuseSkin(null), "red-panda");
+
+  const throwing: MuseSkinStorage = {
+    getItem() {
+      throw new Error("storage disabled");
+    },
+    setItem() {
+      throw new Error("quota exceeded");
+    },
+  };
+  assert.equal(readPersistedMuseSkin(throwing), "red-panda");
+  assert.doesNotThrow(() => persistMuseSkin("ragdoll-kitten", throwing));
+
+  const store = createMuseStore({ now: () => 0, skinStorage: throwing });
+  assert.doesNotThrow(() => store.getState().setSkin("ragdoll-kitten"));
+  assert.equal(store.getState().skin, "ragdoll-kitten");
+  store.getState().setSkin("corgi" as never);
+  assert.equal(store.getState().skin, "ragdoll-kitten", "invalid skins are ignored");
+});
+
+test("poke and pet advance a shared impulse while agent events leave it alone", () => {
+  const { store } = clocked();
+  assert.equal(store.getState().petImpulse, 0);
+  store.getState().poke();
+  assert.equal(store.getState().petImpulse, 1);
+  store.getState().pet();
+  assert.equal(store.getState().petImpulse, 2);
+  store.getState().dispatch({ type: "agent-prompt" });
+  store.getState().dispatch({ type: "listen-start" });
+  assert.equal(store.getState().petImpulse, 2);
 });
 
 test("tick with a settled snapshot keeps the same object reference", () => {

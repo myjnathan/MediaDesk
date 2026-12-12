@@ -34,7 +34,11 @@ import {
 import type { MuseMaterialFinish, MuseMoodState } from "../packages/core/src/muse-3d/types.ts";
 import {
   MUSE_ASSET_NAMES,
+  MUSE_PET_POSES,
+  MUSE_PET_SKINS,
   isMuseAssetName,
+  isMusePetSkin,
+  museSkinAssetName,
 } from "../apps/desktop/src/shared/muse-assets.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -297,7 +301,7 @@ test("drawMuseFallback never uses a CPU Gaussian shadow blur across moods and fi
   }
 });
 
-test("createMuseRenderer falls back to Canvas2D and reports the fallback VRM status", () => {
+test("createMuseRenderer defaults to the Option A fluffy sprite engine on Canvas2D", () => {
   const mock = createMockContext(280, 200);
   const fakeDoc = {
     createElement: () => ({ getContext: () => null }),
@@ -311,17 +315,28 @@ test("createMuseRenderer falls back to Canvas2D and reports the fallback VRM sta
 
   const renderer = createMuseRenderer(fakeCanvas, palette(), "porcelain");
   assert.equal(renderer.backend, "canvas2d");
-  assert.equal(renderer.vrmStatus, "fallback");
+  assert.equal(renderer.vrmStatus, "loading", "no decoded sprite yet means loading");
+  assert.equal(typeof renderer.setSkin, "function", "skins swap in place");
+  assert.equal(typeof renderer.triggerPulse, "function", "poke/pet drives a jelly impulse");
   renderer.resize(280, 200, 2);
   renderer.draw(solveMusePose({ state: "idle", elapsedMs: 800 }), 1 / 60, false);
-  assert.ok(mock.calls.includes("fill"), "fallback renderer draws a frame");
+  assert.ok(mock.calls.includes("fill"), "without a sprite the warm pedestal placeholder draws");
+  assert.ok(mock.shadowBlurs.every((value) => value <= 0), "the sprite engine never blurs via shadowBlur");
   renderer.dispose();
 });
 
-test("the bundled VRM asset allowlist is exact and rejects traversal or aliases", () => {
-  assert.deepEqual([...MUSE_ASSET_NAMES], ["companion.vrm", ...ANIMATION_NAMES]);
+test("the bundled asset allowlist is exact and rejects traversal or aliases", () => {
+  const skinNames = MUSE_PET_SKINS.flatMap((skin) =>
+    MUSE_PET_POSES.map((pose) => `skins/${skin}/${pose}.webp`),
+  );
+  assert.deepEqual(
+    [...MUSE_ASSET_NAMES],
+    ["companion.vrm", ...ANIMATION_NAMES, ...skinNames],
+  );
+  assert.equal(MUSE_ASSET_NAMES.length, 28, "10 rig assets plus 18 fluffy sprites");
   assert.equal(isMuseAssetName("companion.vrm"), true);
   assert.equal(isMuseAssetName("animations/jump.vrma"), true);
+  assert.equal(isMuseAssetName("skins/sea-otter/sleeping.webp"), true);
   for (const bad of [
     "",
     "companion.glb",
@@ -332,11 +347,42 @@ test("the bundled VRM asset allowlist is exact and rejects traversal or aliases"
     "./companion.vrm",
     "/etc/passwd",
     "animations\\idle.vrma",
+    "skins/red-panda/idle.png",
+    "skins/corgi/idle.webp",
     42,
     null,
     undefined,
   ]) {
     assert.equal(isMuseAssetName(bad), false, `${String(bad)} must not pass the allowlist`);
+  }
+});
+
+test("the nine moods and three skins collapse onto the six authored sprite poses", () => {
+  assert.deepEqual([...MUSE_PET_SKINS], ["red-panda", "sea-otter", "ragdoll-kitten"]);
+  assert.deepEqual(
+    [...MUSE_PET_POSES],
+    ["idle", "thinking", "writing", "celebrating", "sleeping", "alert"],
+  );
+  const expectedPose: Record<MuseMoodState, string> = {
+    idle: "idle",
+    listening: "idle",
+    curious: "thinking",
+    thinking: "thinking",
+    writing: "writing",
+    syncing: "writing",
+    celebrating: "celebrating",
+    sleeping: "sleeping",
+    alert: "alert",
+  };
+  for (const skin of MUSE_PET_SKINS) {
+    for (const mood of MOODS) {
+      const name = museSkinAssetName(skin, mood);
+      assert.equal(name, `skins/${skin}/${expectedPose[mood]}.webp`, `${skin}/${mood}`);
+      assert.equal(isMuseAssetName(name), true, `${name} must be allowlisted`);
+    }
+  }
+  for (const bad of ["", "corgi", "red_panda", "red-panda "]) {
+    assert.equal(isMusePetSkin(bad), false, `${JSON.stringify(bad)} is not a skin`);
   }
 });
 

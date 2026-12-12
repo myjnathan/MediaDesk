@@ -1,0 +1,215 @@
+/* Apple / Liquid Glass layout pass: crisp titlebar, Bento Today, 3-zone Workshop. */
+
+.shell-titlebar {
+  min-height: 52px;
+  padding: 8px 22px;
+}
+
+.shell-brand h1 {
+  font-size: 15px;
+  letter-spacing: 0.03em;
+}
+
+.shell-brand p {
+  margin-top: 0;
+  font-size: 11px;
+}
+
+.pane-stack,
+.pane-grid {
+  gap: 16px;
+}
+
+/* Today: two-up hero row, featured strip, then a responsive Bento grid. */
+
+.today-bento {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.today-bento-top {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.today-bento-featured {
+  display: block;
+  min-width: 0;
+}
+
+.today-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.today-bento-card {
+  padding: 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  background: var(--surface-card);
+}
+
+.today-bento .pane-section {
+  padding: 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  background: var(--surface-card);
+}
+
+/* Workshop: writing column, inspector stack, 48px icon rail. */
+
+.workshop-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px 48px;
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+.workshop-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.workshop-main .side-block {
+  padding: 12px;
+}
+
+.workshop-main .editor-panel.bento-card {
+  border-color: var(--border-soft);
+  background: var(--surface-card);
+}
+
+.workshop-inspector {
+  position: sticky;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  max-height: calc(100vh - 120px);
+  padding-right: 4px;
+  overflow-y: auto;
+}
+
+.workshop-tool-rail {
+  position: sticky;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--glass-card-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-card-bg);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+.workshop-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.workshop-tool:hover,
+.workshop-tool:focus-visible {
+  background: var(--glass-pill-active);
+  color: var(--brand-blue-strong);
+}
+
+.workshop-tool:focus-visible {
+  outline: 2px solid var(--brand-blue-strong);
+  outline-offset: 2px;
+}
+
+/* Editor toolbar: saved primary row plus a grouped scannable pill strip. */
+
+.editor-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.editor-toolbar-primary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-toolbar-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
+}
+
+.editor-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.editor-toolbar-group + .editor-toolbar-group {
+  padding-left: 10px;
+  border-left: 1px solid var(--border-soft);
+}
+
+.editor-toolbar-group-label {
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  .workshop-layout {
+    grid-template-columns: minmax(0, 1fr) 300px 44px;
+  }
+}
+
+@media (max-width: 820px) {
+  .workshop-layout {
+    grid-template-columns: minmax(0, 1fr) 48px;
+  }
+
+  .workshop-inspector {
+    grid-column: 1 / -1;
+    position: static;
+    max-height: none;
+    order: 3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workshop-tool {
+    transition: none;
+  }
+}

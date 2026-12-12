@@ -6,6 +6,7 @@ import { TAB_DEFINITIONS } from "./tab-config.ts";
 import { TabBar } from "./components/TabBar.tsx";
 import { Panel } from "./components/Panel.tsx";
 import { TitleBar } from "./components/TitleBar.tsx";
+import { CompanionSidebar } from "./components/CompanionSidebar.tsx";
 import { TodayPane } from "./panes/TodayPane.tsx";
 import { WorkshopPane } from "./panes/WorkshopPane.tsx";
 import { SchedulePane } from "./panes/SchedulePane.tsx";
@@ -27,7 +28,9 @@ function Pane({ id }: { id: TabId }) {
 export function App() {
   const activeTab = useShellStore((state) => state.activeTab);
   const setActiveTab = useShellStore((state) => state.setActiveTab);
-  useTabShortcuts(setActiveTab);
+  const sidebarCollapsed = useShellStore((state) => state.sidebarCollapsed);
+  const toggleSidebar = useShellStore((state) => state.toggleSidebar);
+  useTabShortcuts(setActiveTab, toggleSidebar);
 
   useEffect(() => {
     const stopMuse = startMuseBridge();
@@ -68,12 +71,15 @@ export function App() {
         <TabBar activeTab={activeTab} onSelect={setActiveTab} />
       </TitleBar>
       <main id="workspace" className="shell-workspace">
-        <div className="shell-panels">
-          {TAB_DEFINITIONS.map((tab) => (
-            <Panel key={tab.id} id={tab.id} active={activeTab === tab.id}>
-              <Pane id={tab.id} />
-            </Panel>
-          ))}
+        <div className={`shell-body${sidebarCollapsed ? " is-sidebar-collapsed" : ""}`}>
+          <CompanionSidebar />
+          <div className="shell-panels">
+            {TAB_DEFINITIONS.map((tab) => (
+              <Panel key={tab.id} id={tab.id} active={activeTab === tab.id}>
+                <Pane id={tab.id} />
+              </Panel>
+            ))}
+          </div>
         </div>
         <MuseCompanionStage />
       </main>

@@ -11,10 +11,12 @@ import { createMuseStore } from "../apps/desktop/src/renderer-react/stores/muse-
 import {
   MUSE_FINISH_OPTIONS,
   MUSE_GRAPH_NODE_RADIUS,
+  MUSE_SKIN_OPTIONS,
   MUSE_TRIGGER_DECK,
   activeMuseTransitionKey,
   buildMuseGraphGeometry,
   museEdgeKey,
+  musePetStatusLabel,
 } from "../apps/desktop/src/renderer-react/muse/muse-studio-model.ts";
 import { museVrmFinishTint } from "../apps/desktop/src/renderer-react/muse/muse-vrm-framing.ts";
 import type { MusePalette } from "../apps/desktop/src/renderer-react/muse/muse-tokens.ts";
@@ -83,6 +85,31 @@ test("every deck button drives its own mood from the previous trigger", () => {
 test("the finish switcher offers porcelain, liquid-glass and graphite", () => {
   const finishes = MUSE_FINISH_OPTIONS.map((option) => option.finish);
   assert.deepEqual(finishes, ["porcelain", "liquid-glass", "graphite"]);
+});
+
+test("the studio pet-skin group lists three labelled companions and the mood captions", () => {
+  assert.deepEqual(
+    MUSE_SKIN_OPTIONS.map((option) => [option.skin, option.label]),
+    [
+      ["red-panda", "小熊猫"],
+      ["sea-otter", "小海獭"],
+      ["ragdoll-kitten", "布偶猫"],
+    ],
+  );
+  const captions = Object.fromEntries(
+    MUSE_MOOD_STATES.map((mood) => [mood, musePetStatusLabel(mood)]),
+  );
+  assert.deepEqual(captions, {
+    idle: "陪伴中",
+    curious: "好奇中",
+    listening: "聆听中",
+    thinking: "思考中",
+    writing: "写作中",
+    syncing: "同步中",
+    celebrating: "开心庆祝",
+    sleeping: "休息中",
+    alert: "需关注",
+  });
 });
 
 test("each finish selects a distinct VRM tint while porcelain keeps the authored colours", () => {

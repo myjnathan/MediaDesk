@@ -11,8 +11,54 @@ import {
   type MuseInteractionEvent,
   type MuseMaterialFinish,
   type MuseMoodState,
+  type MusePetSkin,
   type MuseStateSnapshot,
 } from "../../../../../packages/core/src/muse-3d/index.ts";
+import { isMusePetSkin } from "../../shared/muse-assets.ts";
+
+export const MUSE_SKIN_STORAGE_KEY = "mediadesk.muse.skin";
+export const DEFAULT_MUSE_SKIN: MusePetSkin = "red-panda";
+
+export interface MuseSkinStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+function defaultSkinStorage(): MuseSkinStorage | null {
+  try {
+    const storage = (globalThis as { localStorage?: MuseSkinStorage }).localStorage;
+    return storage ?? null;
+  } catch (error) {
+    // Storage can be disabled by the embedder; the skin simply stays in memory.
+    void error;
+    return null;
+  }
+}
+
+/** Read the persisted skin, falling back to the red panda on any bad state. */
+export function readPersistedMuseSkin(
+  storage: MuseSkinStorage | null = defaultSkinStorage(),
+): MusePetSkin {
+  try {
+    const raw = storage?.getItem(MUSE_SKIN_STORAGE_KEY);
+    return isMusePetSkin(raw) ? raw : DEFAULT_MUSE_SKIN;
+  } catch (error) {
+    void error;
+    return DEFAULT_MUSE_SKIN;
+  }
+}
+
+export function persistMuseSkin(
+  skin: MusePetSkin,
+  storage: MuseSkinStorage | null = defaultSkinStorage(),
+): void {
+  try {
+    storage?.setItem(MUSE_SKIN_STORAGE_KEY, skin);
+  } catch (error) {
+    // A full or blocked localStorage must never break the companion switch.
+    void error;
+  }
+}
 
 export interface MuseTransition {
   from: MuseMoodState;
@@ -28,6 +74,8 @@ export interface MuseStoreState {
   reducedMotion: boolean;
   orbitLocked: boolean;
   finish: MuseMaterialFinish;
+  skin: MusePetSkin;
+  petImpulse: number;
   inactivityMs: number;
   dispatch(event: MuseInteractionEvent): void;
   poke(): void;
@@ -37,6 +85,7 @@ export interface MuseStoreState {
   setReducedMotion(value: boolean): void;
   setOrbitLocked(value: boolean): void;
   setFinish(value: MuseMaterialFinish): void;
+  setSkin(value: MusePetSkin): void;
   setInactivityMs(value: number): void;
 }
 
@@ -45,6 +94,8 @@ export interface MuseStoreOptions {
   inactivityMs?: number;
   initial?: MuseStateSnapshot;
   initialReducedMotion?: boolean;
+  initialSkin?: MusePetSkin;
+  skinStorage?: MuseSkinStorage | null;
 }
 
 type MuseProjection = Pick<
@@ -70,16 +121,24 @@ function project(snapshot: MuseStateSnapshot): MuseProjection {
 export function createMuseStore(options: MuseStoreOptions = {}) {
   const now = options.now ?? (() => performance.now());
   const start = options.initial ?? createInitialMuseState(now());
+  const skinStorage =
+    options.skinStorage === undefined ? defaultSkinStorage() : options.skinStorage;
+  const initialSkin = options.initialSkin ?? readPersistedMuseSkin(skinStorage);
   return create<MuseStoreState>((set, get) => ({
     ...project(start),
     reducedMotion: options.initialReducedMotion ?? false,
     orbitLocked: false,
     finish: "porcelain",
+    skin: initialSkin,
+    petImpulse: 0,
     inactivityMs: options.inactivityMs ?? MUSE_INACTIVITY_TIMEOUT_MS,
 
     dispatch(event) {
       const next = reduceMuseState(get().snapshot, event, now(), get().inactivityMs);
       set(project(next));
+      if (event.type === "poke" || event.type === "pet") {
+        set({ petImpulse: get().petImpulse + 1 });
+      }
     },
 
     poke() {
@@ -109,6 +168,12 @@ export function createMuseStore(options: MuseStoreOptions = {}) {
 
     setFinish(value) {
       set({ finish: value });
+    },
+
+    setSkin(value) {
+      if (!isMusePetSkin(value)) return;
+      set({ skin: value });
+      persistMuseSkin(value, skinStorage);
     },
 
     setInactivityMs(value) {

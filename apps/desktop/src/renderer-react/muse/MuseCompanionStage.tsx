@@ -7,6 +7,7 @@ import type { MuseMoodState, MuseStageMode } from "../../../../../packages/core/
 import { useShellStore } from "../app-state.ts";
 import { useMuseStore } from "../stores/muse-store.ts";
 import { MuseScene } from "./MuseScene.tsx";
+import { MusePetBar } from "./MusePetBar.tsx";
 import { MuseRadialRing } from "./MuseRadialRing.tsx";
 import { MuseStudioShell } from "./MuseStudioShell.tsx";
 import {
@@ -52,15 +53,19 @@ function viewportRect(mode: MuseStageMode): StageRect | null {
 
 export function MuseCompanionStage() {
   const activeTab = useShellStore((state) => state.activeTab);
+  const sidebarCollapsed = useShellStore((state) => state.sidebarCollapsed);
   const liveMood = useMuseStore((state) => state.mood);
   const lastTransition = useMuseStore((state) => state.lastTransition);
   const finish = useMuseStore((state) => state.finish);
   const reducedMotion = useMuseStore((state) => state.reducedMotion);
   const orbitLocked = useMuseStore((state) => state.orbitLocked);
+  const skin = useMuseStore((state) => state.skin);
+  const petImpulse = useMuseStore((state) => state.petImpulse);
   const dispatch = useMuseStore((state) => state.dispatch);
   const setFinish = useMuseStore((state) => state.setFinish);
   const setReducedMotion = useMuseStore((state) => state.setReducedMotion);
   const setOrbitLocked = useMuseStore((state) => state.setOrbitLocked);
+  const setSkin = useMuseStore((state) => state.setSkin);
   const poke = useMuseStore((state) => state.poke);
   const pet = useMuseStore((state) => state.pet);
 
@@ -92,10 +97,12 @@ export function MuseCompanionStage() {
       frame.style.setProperty("--muse-stage-y", `${Math.round(rect.top)}px`);
       frame.style.setProperty("--muse-stage-w", `${Math.round(rect.width)}px`);
       frame.style.setProperty("--muse-stage-h", `${Math.round(rect.height)}px`);
+      // Only the 180px floating corner (override or collapsed sidebar) is too
+      // narrow for the status caption; the 288px companion slot keeps it.
+      frame.dataset.museCompact = rect.width < 220 ? "true" : "false";
     };
 
-    const slotId = override === "hero" ? "today" : activeTab;
-    const measureSlot = () => {
+    const measureSlot = (slotId: string) => {
       const slot = document.querySelector<HTMLElement>(`[data-muse-slot-id="${slotId}"]`);
       if (!slot) return;
       const rect = slot.getBoundingClientRect();
@@ -103,25 +110,37 @@ export function MuseCompanionStage() {
       apply({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
     };
 
+    // The semantic stage mode still follows the pane (hero/dock/corner); the
+    // physical rect follows the persistent companion slot while the sidebar is
+    // open, and falls back to the viewport corner when it is collapsed.
+    const autoStage = (override === null || override === "hero") && !studioOpen;
+    const useCompanionSlot = autoStage && !sidebarCollapsed;
     const measure = () => {
       raf = 0;
-      // Tab-driven stages dock into their measured pane slot; only an explicit
-      // ring override (or Motion Studio) anchors to the viewport.
-      const fixed = studioOpen
-        ? viewportRect("studio")
-        : override && override !== "hero"
-          ? viewportRect(override)
-          : null;
-      if (fixed) apply(fixed);
-      else measureSlot();
+      if (studioOpen) {
+        const studio = viewportRect("studio");
+        if (studio) apply(studio);
+        return;
+      }
+      if (override && override !== "hero") {
+        const fixed = viewportRect(override);
+        if (fixed) apply(fixed);
+        return;
+      }
+      if (useCompanionSlot) {
+        measureSlot("companion");
+        return;
+      }
+      const corner = viewportRect("corner");
+      if (corner) apply(corner);
     };
     const scheduleMeasure = () => {
       if (raf === 0) raf = requestAnimationFrame(measure);
     };
 
     scheduleMeasure();
-    if (!studioOpen && (override === null || override === "hero")) {
-      const slot = document.querySelector<HTMLElement>(`[data-muse-slot-id="${slotId}"]`);
+    if (useCompanionSlot) {
+      const slot = document.querySelector<HTMLElement>('[data-muse-slot-id="companion"]');
       if (slot) {
         observer = new ResizeObserver(scheduleMeasure);
         observer.observe(slot);
@@ -135,7 +154,7 @@ export function MuseCompanionStage() {
       window.removeEventListener("resize", scheduleMeasure);
       window.removeEventListener("scroll", scheduleMeasure, true);
     };
-  }, [activeTab, override, studioOpen, mode]);
+  }, [activeTab, override, studioOpen, mode, sidebarCollapsed]);
 
   const showPreview = (mood: MuseMoodState) => {
     previewNonce.current += 1;
@@ -175,12 +194,15 @@ export function MuseCompanionStage() {
         data-muse-preview={previewMood ?? ""}
         data-muse-dock={override ?? "auto"}
         data-muse-finish={finish}
+        data-muse-skin={skin}
         data-muse-reduced-motion={reducedMotion ? "true" : "false"}
         data-muse-orbit-locked={orbitLocked ? "true" : "false"}
       >
         <MuseScene
           finish={finish}
           mood={renderedMood}
+          skin={skin}
+          impulse={petImpulse}
           reducedMotion={reducedMotion}
           orbitLocked={orbitLocked}
           onPoke={handlePoke}
@@ -192,26 +214,31 @@ export function MuseCompanionStage() {
               mood={liveMood}
               transition={lastTransition}
               finish={finish}
+              skin={skin}
               reducedMotion={reducedMotion}
               orbitLocked={orbitLocked}
               onTrigger={dispatch}
               onFinish={setFinish}
+              onSkin={setSkin}
               onToggleReducedMotion={() => setReducedMotion(!reducedMotion)}
               onToggleOrbitLock={() => setOrbitLocked(!orbitLocked)}
               onClose={closeStudio}
             />
           ) : (
-            <MuseRadialRing
-              mode={mode}
-              open={ringOpen}
-              previewMood={previewMood}
-              onToggleOpen={() => setRingOpen((value) => !value)}
-              onPreview={showPreview}
-              onOpenStudio={openStudio}
-              onPet={handlePet}
-              onPoke={handlePoke}
-              onCycleStage={() => setOverride(cycleStageMode(mode))}
-            />
+            <>
+              <MusePetBar mood={renderedMood} skin={skin} onSkin={setSkin} />
+              <MuseRadialRing
+                mode={mode}
+                open={ringOpen}
+                previewMood={previewMood}
+                onToggleOpen={() => setRingOpen((value) => !value)}
+                onPreview={showPreview}
+                onOpenStudio={openStudio}
+                onPet={handlePet}
+                onPoke={handlePoke}
+                onCycleStage={() => setOverride(cycleStageMode(mode))}
+              />
+            </>
           )}
         </MuseScene>
       </div>

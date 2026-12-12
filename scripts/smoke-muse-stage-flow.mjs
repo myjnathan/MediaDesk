@@ -1,7 +1,8 @@
-// Muse cross-pane stage E2E: one figurine canvas springs between the Today hero,
-// Workshop dock and Schedule/Accounts corner without remounting or losing mood,
-// and the radial action ring previews moods, pets/pokes, opens Motion Studio and
-// cycles the dock/minimize placement. Finishes with a Craft Floor audit.
+// Muse cross-pane stage E2E: the persistent left sidebar owns the companion
+// slot on all four tabs, so the one figurine canvas never remounts and keeps its
+// mood. The radial ring previews moods, pets/pokes, opens Motion Studio and
+// cycles the dock/minimize placement. The ChatPanel stays mounted across tabs
+// and the three fluffy skins repaint the canvas. Finishes with a Craft Floor audit.
 import { waitMuseHeroSettled } from "./smoke-muse-helpers.mjs";
 
 const FRAME = "[data-muse-companion]";
@@ -67,6 +68,34 @@ async function canvasStillMounted(page) {
   return page.evaluate((selector) => document.querySelector(selector) === window.__museCanvas, CANVAS);
 }
 
+async function canvasFingerprint(page) {
+  return page.evaluate(() => {
+    const canvas = document.querySelector("[data-muse-stage] canvas[data-muse-canvas]");
+    if (!canvas) return null;
+    const off = document.createElement("canvas");
+    off.width = 48;
+    off.height = 48;
+    const ctx = off.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(canvas, 0, 0, 48, 48);
+    const { data } = ctx.getImageData(0, 0, 48, 48);
+    let hash = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      hash = (hash * 31 + data[i] + data[i + 1] * 3 + data[i + 2] * 7) >>> 0;
+    }
+    return hash;
+  });
+}
+
+async function waitSkin(page, skin, timeoutMs = 6_000) {
+  await page.waitForFunction(
+    ({ selector, expected }) =>
+      document.querySelector(selector)?.getAttribute("data-muse-skin") === expected,
+    { selector: FRAME, expected: skin },
+    { timeout: timeoutMs },
+  );
+}
+
 export async function runMuseStageFlow({ page, problems }) {
   await openTab(page, "today");
   await waitMode(page, "hero");
@@ -78,14 +107,23 @@ export async function runMuseStageFlow({ page, problems }) {
     window.__museCanvas = document.querySelector(selector);
   }, CANVAS);
 
-  // 1. Spring between all four pane slots with the same canvas and mood.
+  // 1. The companion slot on every pane: same canvas, same semantic stage mode.
+  await page.evaluate(() => {
+    window.__chatLog = document.querySelector("#chat-log");
+  });
   for (const [tab, mode] of PANES) {
     await openTab(page, tab);
     await waitMode(page, mode);
-    await waitAligned(page, tab);
+    await waitAligned(page, "companion");
     if (!(await canvasStillMounted(page))) {
       problems.push(`Muse figurine remounted when switching to the ${tab} pane`);
     }
+    const chatMounted = await page.evaluate(
+      () =>
+        Boolean(document.querySelector("#chat-input")) &&
+        document.querySelector("#chat-log") === window.__chatLog,
+    );
+    if (!chatMounted) problems.push(`the sidebar ChatPanel remounted on the ${tab} pane`);
   }
 
   // 2. Editor typing enters writing and the mood survives every pane switch.
@@ -109,7 +147,7 @@ export async function runMuseStageFlow({ page, problems }) {
   // 3. Radial ring: 4 s mood preview that never mutates the live mood.
   await openTab(page, "today");
   await waitMode(page, "hero");
-  await waitAligned(page, "today");
+  await waitAligned(page, "companion");
   await page.click("[data-muse-ring-toggle]");
   const ringOpened = await page
     .waitForFunction(
@@ -156,7 +194,7 @@ export async function runMuseStageFlow({ page, problems }) {
   }
   await page.click("[data-muse-studio-close]");
   await waitMode(page, "hero");
-  await waitAligned(page, "today");
+  await waitAligned(page, "companion");
 
   // 6. Dock/minimize cycles hero -> dock -> corner -> automatic hero.
   await page.click("[data-muse-ring-toggle]");
@@ -177,7 +215,27 @@ export async function runMuseStageFlow({ page, problems }) {
   }
   await page.click('[data-muse-action="dock"]');
   await waitMode(page, "hero");
-  await waitAligned(page, "today");
+  await waitAligned(page, "companion");
+
+  // 6b. Every fluffy skin swaps through the pet bar and repaints the canvas.
+  const skins = ["red-panda", "sea-otter", "ragdoll-kitten"];
+  const prints = new Set();
+  for (const skin of skins) {
+    await page.click(`[data-muse-skin-option="${skin}"]`);
+    await waitSkin(page, skin);
+    await page.waitForTimeout(220);
+    const print = await canvasFingerprint(page);
+    if (print === null) {
+      problems.push(`could not fingerprint the canvas for the ${skin} skin`);
+      continue;
+    }
+    prints.add(print);
+  }
+  if (prints.size !== skins.length) {
+    problems.push(`skin swaps painted ${prints.size}/${skins.length} distinct canvases`);
+  }
+  await page.click('[data-muse-skin-option="red-panda"]');
+  await waitSkin(page, "red-panda");
 
   // 7. Craft Floor audit on the live stage.
   const audit = await page.evaluate((selector) => {
@@ -209,8 +267,9 @@ export async function runMuseStageFlow({ page, problems }) {
   await page.locator("#draft-list .draft-select", { hasText: "E2E 卡片草稿" }).first().click();
 
   console.log(
-    "Muse cross-pane stage: one persistent figurine (hero/dock/corner spring morph, mood preserved), " +
-      "radial ring mood preview 4 s, pet/poke, Motion Studio expand, dock/minimize cycle, Craft Floor clean",
+    "Muse companion sidebar: one persistent figurine on the companion slot for all four tabs " +
+      "(semantic hero/dock/corner preserved), persistent ChatPanel, radial ring mood preview 4 s, " +
+      "pet/poke, Motion Studio expand, dock/minimize cycle, three skin repaints, Craft Floor clean",
   );
   return { museStage: { previewMs: 4_000, ringActions: audit.ringButtons } };
 }
