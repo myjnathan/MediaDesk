@@ -9,19 +9,6 @@ import type {
 
 export type { MockupBackground, MockupCanvas, MockupFocus, MockupFrame } from "../../../../packages/core/src/studio/mockup.ts";
 
-export {
-  MOCKUP_FRAMES,
-  MOCKUP_CANVASES,
-  MOCKUP_BACKGROUNDS,
-  MOCKUP_PADDING_BOUNDS,
-  MOCKUP_RADIUS_BOUNDS,
-  MOCKUP_SHADOW_BOUNDS,
-  MOCKUP_TILT_BOUNDS,
-  MOCKUP_DEFAULT_PADDING,
-  MOCKUP_DEFAULT_RADIUS,
-  MOCKUP_DEFAULT_SHADOW,
-  MOCKUP_DEFAULT_TILT,
-} from "../../../../packages/core/src/studio/mockup.ts";
 
 export interface StudioMockupRequest {
   assetId: string;

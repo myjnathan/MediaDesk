@@ -17,7 +17,7 @@ import {
   type TokenMap,
 } from "./tokens.ts";
 
-export const CODE_CARD_RATIOS = {
+const CODE_CARD_RATIOS = {
   auto: { width: 0, label: "自适应" },
   medium: { width: 1080, label: "1080 宽" },
   wide: { width: 1440, label: "1440 宽" },
@@ -25,13 +25,13 @@ export const CODE_CARD_RATIOS = {
 
 export type CodeCardRatio = keyof typeof CODE_CARD_RATIOS;
 
-export const CODE_CARD_PADDING_BOUNDS = { min: 16, max: 120 } as const;
-export const CODE_CARD_PADDING_PRESETS = {
+const CODE_CARD_PADDING_BOUNDS = { min: 16, max: 120 } as const;
+const CODE_CARD_PADDING_PRESETS = {
   compact: 24,
   regular: 48,
   roomy: 80,
 } as const;
-export const CODE_CARD_DEFAULT_PADDING = CODE_CARD_PADDING_PRESETS.regular;
+const CODE_CARD_DEFAULT_PADDING = CODE_CARD_PADDING_PRESETS.regular;
 
 export const CODE_CARD_FONT_SIZE = 26;
 const CODE_CARD_LINE_HEIGHT = 40;

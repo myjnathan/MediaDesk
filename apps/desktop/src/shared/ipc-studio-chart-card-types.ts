@@ -26,11 +26,6 @@ export type {
   ChartType,
 };
 
-export {
-  CHART_RATIOS,
-  CHART_TYPES,
-  CHART_TYPE_LABELS,
-} from "../../../../packages/core/src/studio/chart-card.ts";
 
 export interface StudioChartCardOptions {
   data: string;

@@ -9,8 +9,14 @@ export function LlmSection() {
   const testLlmConnection = useAccountsStore((state) => state.testLlmConnection);
 
   return (
-    <details className="settings-disclosure">
-      <summary>BYOK LLM 配置</summary>
+    <section className="pane-section bento-card accounts-config-card">
+      <div className="section-head">
+        <div>
+          <h3>AI 模型（BYOK）</h3>
+          <p className="section-hint">密钥仅加密存于本机保险库，驱动 Pi 助手对话改稿与选题提炼。</p>
+        </div>
+      </div>
+
       <div className="llm-preset-row" role="group" aria-label="LLM 预设">
         <button id="llm-preset-deepseek" type="button" className="btn small" onClick={() => applyLlmPreset("deepseek")}>
           DeepSeek
@@ -28,6 +34,7 @@ export function LlmSection() {
           Ollama 本地
         </button>
       </div>
+
       <form
         id="llm-form"
         className="stack-form"
@@ -75,17 +82,17 @@ export function LlmSection() {
           value={form.temperature}
           onChange={(event) => setLlmField("temperature", event.target.value)}
         />
-        <button type="submit" className="btn primary">
-          保存配置
-        </button>
+        <div className="button-row">
+          <button type="submit" className="btn primary">
+            保存配置
+          </button>
+          <button id="btn-llm-test" type="button" className="btn" onClick={() => void testLlmConnection()}>
+            测试连接
+          </button>
+        </div>
       </form>
       <StatusLine id="llm-status" />
-      <div className="inline-controls">
-        <button id="btn-llm-test" type="button" className="btn" onClick={() => void testLlmConnection()}>
-          测试连接
-        </button>
-      </div>
       <StatusLine id="llm-test-status" />
-    </details>
+    </section>
   );
 }

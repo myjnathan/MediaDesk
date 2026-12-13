@@ -18,13 +18,13 @@ export const BULK_RATIOS = {
 
 export type BulkRatio = keyof typeof BULK_RATIOS;
 
-export const BULK_MAX_ROWS = 200;
+const BULK_MAX_ROWS = 200;
 export const BULK_MANIFEST_NAME = "manifest.json";
 
 // The fixed DOS timestamp keeps the archive byte-identical across runs.
 const BULK_ZIP_DATE = new Date(2000, 0, 1, 0, 0, 0);
 
-export const BULK_COLUMN_FIELDS = [
+const BULK_COLUMN_FIELDS = [
   { key: "title", label: "标题", required: true },
   { key: "body", label: "正文", required: true },
   { key: "byline", label: "署名", required: false },

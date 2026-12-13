@@ -48,8 +48,8 @@ export async function runCoverFlow({ page, app, problems }) {
   });
   const since = await app.evaluate(() => (globalThis.__mediadeskIpcCalls ?? []).length);
 
-  // Open the 封面 composer from the editor toolbar.
-  await page.click("#btn-open-cover");
+  // Open the 封面 composer from the Workshop right tool rail.
+  await page.click("#btn-rail-cover");
   await page.waitForSelector("#cover-panel", { timeout: 10_000 });
 
   await page.fill("#cover-title", TITLE);
@@ -97,11 +97,13 @@ export async function runCoverFlow({ page, app, problems }) {
   // Save both ratios into the media library and confirm the exact pixel sizes.
   await page.click("#btn-cover-save");
   await waitForText(page, "#cover-status", "已保存到素材库");
-  await page.waitForFunction(
-    () => document.getElementById("media-library-drawer")?.open === true,
-    undefined,
-    { timeout: 10_000 },
-  );
+  await page.click("#btn-cover-close");
+  await page.waitForFunction(() => !document.getElementById("cover-panel"), undefined, {
+    timeout: 10_000,
+  });
+
+  await page.click("#btn-rail-media");
+  await page.waitForSelector("#media-library-drawer", { timeout: 10_000 });
   await page.waitForFunction(() => {
     const dims = [...document.querySelectorAll("#media-grid .media-dims")].map(
       (node) => node.textContent || "",
@@ -128,16 +130,8 @@ export async function runCoverFlow({ page, app, problems }) {
     if (usedChannels.includes(channel)) problems.push(`cover flow invoked ${channel}`);
   }
 
-  await page.click("#btn-cover-close");
-  await page.waitForFunction(() => !document.getElementById("cover-panel"), undefined, {
-    timeout: 10_000,
-  });
-  await page.click("#media-library-drawer > summary");
-  await page.waitForFunction(
-    () => document.getElementById("media-library-drawer")?.open === false,
-    undefined,
-    { timeout: 10_000 },
-  );
+  await page.click("#btn-rail-export");
+  await page.waitForSelector("#btn-export-zip", { timeout: 10_000 });
 
   return { coverCardsSaved: 2 };
 }

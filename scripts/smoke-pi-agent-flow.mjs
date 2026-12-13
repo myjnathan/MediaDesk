@@ -19,15 +19,8 @@ async function waitForText(page, selector, needle, timeoutMs = 20_000) {
 async function configureStubLlm(page, stub, goodKey) {
   await page.click("#tab-accounts");
   await page.waitForSelector("#panel-accounts:not([hidden])", { timeout: 10_000 });
-  const open = await page.evaluate(
-    () => document.getElementById("llm-form")?.closest("details")?.open === true,
-  );
-  if (!open) await page.locator("summary", { hasText: "BYOK LLM 配置" }).click();
-  await page.waitForFunction(
-    () => document.getElementById("llm-form")?.closest("details")?.open === true,
-    undefined,
-    { timeout: 10_000 },
-  );
+  await page.click("#btn-accounts-tab-ai");
+  await page.waitForSelector("#llm-form", { timeout: 10_000 });
   await page.fill("#llm-base-url", stub.baseUrl);
   await page.fill("#llm-model", "e2e-model");
   await page.fill("#llm-api-key", goodKey);
@@ -38,12 +31,7 @@ async function configureStubLlm(page, stub, goodKey) {
     { timeout: 10_000 },
   );
   await waitForText(page, "#llm-status", "已配置");
-  // Leave the BYOK section collapsed like the initial shell state so the later
-  // Accounts flow can open it with a plain summary click.
-  await page.evaluate(() => {
-    const details = document.getElementById("llm-form")?.closest("details");
-    if (details) details.open = false;
-  });
+  await page.click("#btn-accounts-tab-platforms");
   await page.click("#tab-workshop");
   await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
 }
@@ -67,15 +55,8 @@ const PRESETS = [
 async function verifyLlmPresets(page, problems) {
   await page.click("#tab-accounts");
   await page.waitForSelector("#panel-accounts:not([hidden])", { timeout: 10_000 });
-  const open = await page.evaluate(
-    () => document.getElementById("llm-form")?.closest("details")?.open === true,
-  );
-  if (!open) await page.locator("summary", { hasText: "BYOK LLM 配置" }).click();
-  await page.waitForFunction(
-    () => document.getElementById("llm-form")?.closest("details")?.open === true,
-    undefined,
-    { timeout: 10_000 },
-  );
+  await page.click("#btn-accounts-tab-ai");
+  await page.waitForSelector("#llm-form", { timeout: 10_000 });
   for (const [id, baseUrl, model] of PRESETS) {
     if ((await page.locator(`#${id}`).count()) === 0) {
       problems.push(`Pi preset button #${id} is missing`);
@@ -108,12 +89,11 @@ export async function runPiAgentFlow({ page, stub, goodKey, problems }) {
 
   // The Pi loop only owns no-draft chat; close the editor so the prompt routes
   // to agent:prompt instead of the selected-draft studio:edit rewrite.
-  const closable = await page.evaluate(
-    () => document.getElementById("btn-editor-close")?.disabled === false,
-  );
-  if (closable) await page.click("#btn-editor-close");
+  if ((await page.locator("#btn-editor-close").count()) > 0) {
+    await page.click("#btn-editor-close");
+  }
   await page.waitForFunction(
-    () => document.getElementById("btn-editor-close")?.disabled === true,
+    () => !document.getElementById("btn-editor-close"),
     undefined,
     { timeout: 10_000 },
   );

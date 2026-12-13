@@ -70,11 +70,17 @@ async function expectToolStates(page, serverId, checks, problems) {
 }
 
 async function importDraft(page, { serverId, documentId, title, expectedTitle, marker }) {
+  await page.click("#tab-accounts");
+  await page.waitForSelector("#panel-accounts:not([hidden])", { timeout: 10_000 });
+  await page.click("#btn-accounts-tab-mcp");
+  await page.waitForSelector("#mcp-server-select", { timeout: 10_000 });
   await page.selectOption("#mcp-server-select", serverId);
   await page.fill("#mcp-document-id", documentId);
   await page.fill("#mcp-title", title);
   await page.click("#btn-mcp-import");
   await waitForText(page, "#mcp-status", "已导入为草稿。");
+  await page.click("#tab-workshop");
+  await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
   const draft = page.locator("#draft-list .draft-select", { hasText: expectedTitle }).first();
   await draft.waitFor({ timeout: 15_000 });
   await draft.click();
@@ -146,8 +152,10 @@ export async function runMcpPullOnlyFlow({ page, problems }) {
 
   const notion = await startNotionServer();
   try {
-    await page.click("#tab-workshop");
-    await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
+    await page.click("#tab-accounts");
+    await page.waitForSelector("#panel-accounts:not([hidden])", { timeout: 10_000 });
+    await page.click("#btn-accounts-tab-mcp");
+    await page.waitForSelector("#mcp-drawer", { timeout: 10_000 });
     await ensureDrawerOpen(page);
 
     // 1) Four-in-one paste: URL, npx-style command, JSONC, and `claude mcp add`.

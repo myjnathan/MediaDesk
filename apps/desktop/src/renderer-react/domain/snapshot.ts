@@ -2,20 +2,11 @@ import type {
   WorkspaceDraft,
   WorkspaceSnapshot,
   WorkspaceStyleView,
-  WorkspaceTodayView,
 } from "../../shared/ipc-workspace-types.ts";
 import type { RemoteSubagent } from "../../shared/ipc-contract.ts";
 
-export function todayOf(snapshot: WorkspaceSnapshot | null): WorkspaceTodayView | null {
-  return snapshot && typeof snapshot === "object" ? snapshot.today : null;
-}
-
 export function draftsOf(snapshot: WorkspaceSnapshot | null): WorkspaceDraft[] {
   return snapshot && Array.isArray(snapshot.drafts) ? snapshot.drafts : [];
-}
-
-export function subagentsOf(snapshot: WorkspaceSnapshot | null): RemoteSubagent[] {
-  return snapshot && Array.isArray(snapshot.subagents) ? snapshot.subagents : [];
 }
 
 export function styleOf(snapshot: WorkspaceSnapshot | null): WorkspaceStyleView {

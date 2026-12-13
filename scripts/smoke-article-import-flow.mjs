@@ -53,7 +53,7 @@ export async function runArticleImportFlow({ page, app, problems }) {
   try {
     await page.click("#tab-workshop");
     await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
-    await page.click("#btn-article-import");
+    await page.click("#btn-rail-import");
     await page.waitForSelector("#article-import-panel", { timeout: 10_000 });
     for (const id of ["article-import-html", "article-import-file", "btn-article-import-preview"]) {
       if ((await page.locator(`#${id}`).count()) === 0) {
@@ -178,6 +178,9 @@ export async function runArticleImportFlow({ page, app, problems }) {
     }
   } finally {
     page.off("request", onRequest);
+    if ((await page.locator("#btn-export-zip").count()) === 0) {
+      await page.click("#btn-rail-export").catch(() => undefined);
+    }
   }
 
   return { articleImports: 1 };

@@ -9,15 +9,6 @@ import type { MediaAssetView } from "../../../../packages/core/src/media/types.t
 export type { CodeLanguage, CodeTokenKind, CodeCardRatio };
 
 export {
-  CODE_LANGUAGES,
-  CODE_LANGUAGE_LABELS,
-} from "../../../../packages/core/src/studio/code-highlight.ts";
-export {
-  CODE_CARD_RATIOS,
-  CODE_CARD_PADDING_BOUNDS,
-  CODE_CARD_PADDING_PRESETS,
-  CODE_CARD_DEFAULT_PADDING,
-  parseCodeCardSelection,
   type CodeCardSelection,
 } from "../../../../packages/core/src/studio/code-card.ts";
 

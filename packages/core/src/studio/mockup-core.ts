@@ -78,7 +78,7 @@ export const MOCKUP_CANVASES = {
 
 export type MockupCanvas = keyof typeof MOCKUP_CANVASES;
 
-export const MOCKUP_BACKGROUNDS = ["gradient", "solid"] as const;
+const MOCKUP_BACKGROUNDS = ["gradient", "solid"] as const;
 export type MockupBackground = (typeof MOCKUP_BACKGROUNDS)[number];
 
 export const MOCKUP_PADDING_BOUNDS = { min: 0, max: 200 } as const;
@@ -86,9 +86,9 @@ export const MOCKUP_RADIUS_BOUNDS = { min: 0, max: 80 } as const;
 export const MOCKUP_SHADOW_BOUNDS = { min: 0, max: 1 } as const;
 export const MOCKUP_TILT_BOUNDS = { min: -15, max: 15 } as const;
 export const MOCKUP_DEFAULT_PADDING = 64;
-export const MOCKUP_DEFAULT_RADIUS = 24;
-export const MOCKUP_DEFAULT_SHADOW = 0.35;
-export const MOCKUP_DEFAULT_TILT = 0;
+const MOCKUP_DEFAULT_RADIUS = 24;
+const MOCKUP_DEFAULT_SHADOW = 0.35;
+const MOCKUP_DEFAULT_TILT = 0;
 
 const FOCUS_BOUNDS = { min: 0, max: 1 } as const;
 const DEFAULT_FOCUS: MockupFocus = { x: 0.5, y: 0.5 };

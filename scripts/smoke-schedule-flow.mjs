@@ -1,8 +1,9 @@
 export async function runScheduleFlow({ page, app, problems }) {
   // --- Schedule sleep/wake catch-up: single native notification + tab badge
-  const overdueDraftId = await page.evaluate(() => {
-    const select = document.getElementById("schedule-draft");
-    return select instanceof HTMLSelectElement ? select.value : "";
+  const overdueDraftId = await page.evaluate(async () => {
+    const result = await window.creatorhub.invoke("workspace:snapshot", undefined);
+    const drafts = result?.ok && Array.isArray(result.data?.drafts) ? result.data.drafts : [];
+    return drafts[0]?.id ?? "";
   });
   const overdue = await page.evaluate(
     (draftId) =>

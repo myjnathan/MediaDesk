@@ -3,11 +3,6 @@ import type { StudioTheme } from "../../../../packages/core/src/studio/tokens.ts
 import type { FollowCardOptions, FollowCardPreset } from "../../../../packages/core/src/studio/follow-card.ts";
 
 export type { FollowCardOptions, FollowCardPreset } from "../../../../packages/core/src/studio/follow-card.ts";
-export {
-  FOLLOW_CARD_PRESETS,
-  buildFollowCardLayout,
-  countDarkModules,
-} from "../../../../packages/core/src/studio/follow-card.ts";
 
 // The payload carries library asset ids; the main process resolves them to data
 // URLs so the renderer never has to read files from disk.

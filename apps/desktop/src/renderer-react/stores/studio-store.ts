@@ -33,7 +33,6 @@ import {
 import { useWorkspaceStore } from "./workspace-store.ts";
 import { useWorkshopStore } from "./workshop-store.ts";
 import { useMuseStore } from "./muse-store.ts";
-import { useWechatInteractiveStore } from "./wechat-interactive-store.ts";
 import { platformLabel } from "../domain/labels.ts";
 
 export interface BatchResultView {
@@ -203,7 +202,6 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         theme: get().theme,
         presetId: get().presetId,
         layout: get().layout,
-        interactive: useWechatInteractiveStore.getState().draftPayload(),
         footnotes: get().footnotes,
       });
       if (seq !== wechatRenderSeq) return;
@@ -248,7 +246,6 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         theme: get().theme,
         presetId: get().presetId,
         layout: get().layout,
-        interactive: useWechatInteractiveStore.getState().draftPayload(),
         footnotes: get().footnotes,
       });
       const status = wechatCopyStatus(result.warnings);

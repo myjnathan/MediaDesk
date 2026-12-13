@@ -26,8 +26,8 @@ export type CollageCanvasRatio = keyof typeof COLLAGE_CANVAS_RATIOS;
 
 export const COLLAGE_GUTTER_BOUNDS = { min: 0, max: 80 } as const;
 export const COLLAGE_PADDING_BOUNDS = { min: 0, max: 120 } as const;
-export const COLLAGE_DEFAULT_GUTTER = 16;
-export const COLLAGE_DEFAULT_PADDING = 24;
+const COLLAGE_DEFAULT_GUTTER = 16;
+const COLLAGE_DEFAULT_PADDING = 24;
 export const COLLAGE_MIN_IMAGES = 2;
 export const COLLAGE_MAX_IMAGES = 9;
 

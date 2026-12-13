@@ -3,7 +3,6 @@
 // card in 草稿 on return, then 排期 it into the next open EXP-001 slot. Strictly
 // Draft-First: no push/publish IPC is ever invoked.
 const IDEA_TITLE = "E2E 灵感：慢下来写作";
-const IDEA_NOTE = "从一个真实的慢写作场景出发，写一篇方法文。";
 const IDEA_TAG = "e2e灵感";
 const PUSH_CHANNELS = ["studio:push-drafts", "studio:push-drafts-batch", "schedule:queue-next-slot"];
 const ALL_WEEK = [1, 2, 3, 4, 5, 6, 7].map((dayOfWeek) => ({ dayOfWeek, hour: 9, minute: 0 }));
@@ -14,15 +13,6 @@ async function waitForText(page, selector, needle, timeoutMs = 10_000) {
       (document.querySelector(target)?.textContent || "").includes(text),
     { selector, needle },
     { timeout: timeoutMs },
-  );
-}
-
-function optionPresent(page, selectId, value) {
-  return page.waitForFunction(
-    ({ id, target }) =>
-      [...document.querySelectorAll(`#${id} option`)].some((option) => option.value === target),
-    { id: selectId, target: value },
-    { timeout: 10_000 },
   );
 }
 
@@ -52,41 +42,42 @@ export async function runIdeaInboxFlow({ page, app, problems }) {
 
   const since = await app.evaluate(() => (globalThis.__mediadeskIpcCalls ?? []).length);
 
-  // --- Today: capture an idea with a tag and see it land in 灵感.
+  // --- Today: capture an idea with a tag in the streamlined quick-capture bar.
   await page.click("#tab-today");
   await page.waitForSelector("#panel-today:not([hidden])", { timeout: 10_000 });
   await page.waitForSelector("#idea-inbox", { timeout: 10_000 });
   await page.fill("#idea-title", IDEA_TITLE);
-  await page.fill("#idea-note", IDEA_NOTE);
   await page.fill("#idea-tags", IDEA_TAG);
-  await page.click("#btn-idea-create");
+  await page.click("#btn-idea-save");
   await waitForText(page, "#idea-inbox-status", "已收进灵感");
 
-  const cardSelector = `#idea-column-inbox .idea-card[data-idea-title="${IDEA_TITLE}"]`;
-  await page.waitForSelector(cardSelector, { timeout: 10_000 });
-  const ideaId = await page.$eval(cardSelector, (card) => card.getAttribute("data-idea-id") ?? "");
-  if (!ideaId) {
-    problems.push("captured idea card has no data-idea-id");
-    return;
-  }
-  const tagChip = await page.$eval(cardSelector, (card) =>
-    (card.querySelector(".idea-tag")?.textContent || "").trim(),
-  );
-  if (tagChip !== IDEA_TAG) problems.push(`idea card tag chip "${tagChip}" !== "${IDEA_TAG}"`);
-
-  // --- Tag filter keeps the tagged card; a miss search empties the column.
-  await optionPresent(page, "idea-tag-filter", IDEA_TAG);
-  await page.selectOption("#idea-tag-filter", IDEA_TAG);
-  await page.waitForSelector(cardSelector, { timeout: 10_000 });
-  await page.fill("#idea-search", "不存在的搜索词xyz");
   await page.waitForFunction(
-    ({ selector }) => !document.querySelector(selector),
-    { selector: cardSelector },
+    (title) =>
+      [...document.querySelectorAll("#idea-list .idea-clean-row")].some(
+        (row) => (row.querySelector(".idea-clean-title")?.textContent || "").trim() === title,
+      ),
+    IDEA_TITLE,
     { timeout: 10_000 },
   );
-  await page.fill("#idea-search", "");
-  await page.selectOption("#idea-tag-filter", "");
-  await page.waitForSelector(cardSelector, { timeout: 10_000 });
+  const ideaMeta = await page.evaluate((title) => {
+    const row = [...document.querySelectorAll("#idea-list .idea-clean-row")].find(
+      (entry) => (entry.querySelector(".idea-clean-title")?.textContent || "").trim() === title,
+    );
+    return row
+      ? {
+          id: row.getAttribute("data-idea-id") ?? "",
+          tag: (row.querySelector(".idea-tag-pill")?.textContent || "").trim(),
+        }
+      : null;
+  }, IDEA_TITLE);
+  const ideaId = ideaMeta?.id ?? "";
+  if (!ideaId) {
+    problems.push("captured idea row has no data-idea-id");
+    return;
+  }
+  if (ideaMeta.tag !== IDEA_TAG) {
+    problems.push(`idea row tag chip "${ideaMeta.tag}" !== "${IDEA_TAG}"`);
+  }
 
   const beforeDrafts = await page.evaluate(async () => {
     const result = await window.creatorhub.invoke("workspace:snapshot");
@@ -94,17 +85,12 @@ export async function runIdeaInboxFlow({ page, app, problems }) {
   });
   if (!Array.isArray(beforeDrafts)) problems.push("workspace:snapshot failed before idea conversion");
 
-  // --- 转为草稿 opens the Workshop editor with the idea title/note prefilled.
-  await page.click(`.idea-card[data-idea-id="${ideaId}"] [data-action="idea-convert"]`);
+  // --- 写草稿 opens the Workshop editor with the idea title prefilled.
+  await page.click(`#idea-list .idea-clean-row[data-idea-id="${ideaId}"] [data-idea-action="convert"]`);
   await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
   await page.waitForFunction(
     (title) => (document.getElementById("draft-title")?.value ?? "") === title,
     IDEA_TITLE,
-    { timeout: 10_000 },
-  );
-  await page.waitForFunction(
-    (note) => (document.getElementById("draft-editor")?.value ?? "").includes(note),
-    IDEA_NOTE,
     { timeout: 10_000 },
   );
 
@@ -127,15 +113,11 @@ export async function runIdeaInboxFlow({ page, app, problems }) {
   }
   const draftId = created[0].id;
 
-  // --- Back on Today the card now sits in 草稿, inbox is empty of it.
+  // --- Back on Today, 排期 writes the next open EXP-001 slot; no auto-push.
   await page.click("#tab-today");
   await page.waitForSelector("#panel-today:not([hidden])", { timeout: 10_000 });
-  const draftCardSelector = `#idea-column-draft .idea-card[data-idea-id="${ideaId}"]`;
-  await page.waitForSelector(draftCardSelector, { timeout: 10_000 });
-  const stillInbox = await page.$(`#idea-column-inbox .idea-card[data-idea-id="${ideaId}"]`);
-  if (stillInbox) problems.push("converted idea still appears in the 灵感 column");
+  await page.waitForSelector(`#idea-list .idea-clean-row[data-idea-id="${ideaId}"]`, { timeout: 10_000 });
 
-  // --- 排期 writes the next open EXP-001 slot; no auto-push.
   const nextSlot = await page.evaluate(async () => {
     const result = await window.creatorhub.invoke("schedule:queue-state");
     if (!result?.ok) return null;
@@ -149,12 +131,8 @@ export async function runIdeaInboxFlow({ page, app, problems }) {
   });
   if (!Array.isArray(knownItems)) problems.push("schedule:list failed before idea scheduling");
 
-  await page.click(`#idea-column-draft .idea-card[data-idea-id="${ideaId}"] [data-action="idea-schedule"]`);
+  await page.click(`#idea-list .idea-clean-row[data-idea-id="${ideaId}"] [data-idea-action="schedule"]`);
   await waitForText(page, "#idea-inbox-status", "已排期");
-  await page.waitForSelector(
-    `#idea-column-scheduled .idea-card[data-idea-id="${ideaId}"]`,
-    { timeout: 10_000 },
-  );
 
   const scheduled = await page.evaluate(async (known) => {
     const result = await window.creatorhub.invoke("schedule:list");

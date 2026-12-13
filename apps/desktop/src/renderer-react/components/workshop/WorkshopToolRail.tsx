@@ -1,116 +1,60 @@
-import {
-  Download,
-  FileText,
-  Image,
-  Images,
-  Layers,
-  LayoutGrid,
-  MonitorSmartphone,
-  Plug,
-  Table2,
-  Workflow,
-} from "lucide-react";
+import { CheckCheck, Download, FileDown, Image, Images } from "lucide-react";
+import { useShellStore, type WorkshopDrawer } from "../../app-state.ts";
 import { useArticleImportStore } from "../../stores/article-import-store.ts";
-import { useBulkCreateStore } from "../../stores/bulk-create-store.ts";
-import { useCollageStore } from "../../stores/collage-store.ts";
 import { useCoverStore } from "../../stores/cover-store.ts";
-import { useDraftLibraryStore } from "../../stores/draft-library-store.ts";
-import { useMcpStore } from "../../stores/mcp-store.ts";
 import { useMediaStore } from "../../stores/media-store.ts";
-import { useMockupStore } from "../../stores/mockup-store.ts";
-import { useTypographyStore } from "../../stores/typography-store.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 
-interface Tool {
-  key: string;
+type DrawerKey = Exclude<WorkshopDrawer, null>;
+
+interface RailTool {
+  key: DrawerKey;
   label: string;
-  icon: typeof Table2;
-  run(): void;
+  icon: typeof Download;
 }
 
-function revealAutomation(): void {
-  document.getElementById("automation-panel")?.scrollIntoView({ block: "start" });
-}
-
-const TOOLS: readonly Tool[] = [
-  {
-    key: "drafts",
-    label: "草稿总表",
-    icon: Table2,
-    run: () => useDraftLibraryStore.getState().setOpen(true),
-  },
-  {
-    key: "media",
-    label: "素材库",
-    icon: Images,
-    run: () => useMediaStore.getState().openDrawer(),
-  },
-  {
-    key: "cover",
-    label: "封面",
-    icon: Image,
-    run: () => useCoverStore.getState().openPanel(useWorkshopStore.getState().editorTitle),
-  },
-  {
-    key: "collage",
-    label: "拼版",
-    icon: LayoutGrid,
-    run: () => useCollageStore.getState().openPanel(),
-  },
-  {
-    key: "mockup",
-    label: "样机",
-    icon: MonitorSmartphone,
-    run: () => useMockupStore.getState().openPanel(),
-  },
-  {
-    key: "article",
-    label: "导入文章",
-    icon: FileText,
-    run: () => useArticleImportStore.getState().setOpen(true),
-  },
-  {
-    key: "bulk",
-    label: "批量生成",
-    icon: Layers,
-    run: () => useBulkCreateStore.getState().openPanel(),
-  },
-  {
-    key: "mcp",
-    label: "MCP",
-    icon: Plug,
-    run: () => void useMcpStore.getState().openDrawer(),
-  },
-  {
-    key: "automation",
-    label: "自动化",
-    icon: Workflow,
-    run: revealAutomation,
-  },
-  {
-    key: "export",
-    label: "排版导出",
-    icon: Download,
-    run: () => useTypographyStore.getState().toggle(),
-  },
+const TOOLS: readonly RailTool[] = [
+  { key: "export", label: "排版与导出", icon: Download },
+  { key: "review", label: "一键审校", icon: CheckCheck },
+  { key: "cover", label: "封面制作", icon: Image },
+  { key: "media", label: "素材库", icon: Images },
+  { key: "import", label: "导入文章", icon: FileDown },
 ];
 
 export function WorkshopToolRail() {
+  const activeDrawer = useShellStore((state) => state.workshopDrawer);
+  const toggleWorkshopDrawer = useShellStore((state) => state.toggleWorkshopDrawer);
+
+  const selectTool = (key: DrawerKey) => {
+    const opening = activeDrawer !== key;
+    if (opening) {
+      if (key === "cover") useCoverStore.getState().openPanel(useWorkshopStore.getState().editorTitle);
+      else if (key === "media") void useMediaStore.getState().openDrawer();
+      else if (key === "import") useArticleImportStore.getState().setOpen(true);
+    }
+    toggleWorkshopDrawer(key);
+  };
+
   return (
     <nav className="workshop-tool-rail" aria-label="工坊工具">
-      {TOOLS.map(({ key, label, icon: Icon, run }) => (
-        <button
-          key={key}
-          type="button"
-          className="workshop-tool"
-          data-workshop-tool={key}
-          aria-label={label}
-          title={label}
-          onClick={run}
-        >
-          <Icon aria-hidden="true" size={18} strokeWidth={1.8} />
-        </button>
-      ))}
+      {TOOLS.map(({ key, label, icon: Icon }) => {
+        const active = activeDrawer === key;
+        return (
+          <button
+            key={key}
+            id={`btn-rail-${key}`}
+            type="button"
+            className={`workshop-tool${active ? " is-active" : ""}`}
+            data-workshop-tool={key}
+            aria-label={label}
+            aria-pressed={active}
+            title={label}
+            onClick={() => selectTool(key)}
+          >
+            <Icon aria-hidden="true" size={16} strokeWidth={1.8} />
+          </button>
+        );
+      })}
     </nav>
   );
 }

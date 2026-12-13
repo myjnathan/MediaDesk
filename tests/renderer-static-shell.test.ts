@@ -114,18 +114,12 @@ test("renderer-react/index.html keeps a strict CSP and local module entry", () =
   assert.ok(!/https?:\/\//i.test(html), "no remote URLs allowed");
 });
 
-test("React panes expose the full Workbench, Accounts and Today control surface", () => {
+test("React panes expose the streamlined Workbench, Accounts and Today control surface", () => {
   for (const id of [
-    "today-date",
-    "today-quota",
-    "today-snapshot-count",
-    "billing-status",
-    "briefing-output",
-    "btn-briefing",
-    "subagent-count",
-    "btn-subagent-toggle",
-    "subagent-list",
-    "style-capsule",
+    "today-goals",
+    "idea-inbox",
+    "viral-topics",
+    "today-recent-drafts",
     "style-editor",
     "style-input",
     "style-count",
@@ -178,8 +172,9 @@ test("React panes expose the full Workbench, Accounts and Today control surface"
     "btn-copy-wechat",
     "btn-copy-wechat-rich",
     "wechat-status",
+    "unified-review-panel",
+    "btn-unified-review",
     "guardrail-platform",
-    "btn-guardrail",
     "guardrail-summary",
     "guardrail-report",
     "push-platform",
@@ -188,20 +183,16 @@ test("React panes expose the full Workbench, Accounts and Today control surface"
     "platform-grid",
     "btn-sync-all",
     "status-line",
-    "btn-open-mcp-accounts",
     "session-alert",
     "session-grid",
-    "license-form",
-    "license-message",
     "llm-form",
     "llm-preset-deepseek",
     "llm-preset-openai",
     "llm-preset-ollama",
     "btn-llm-test",
     "llm-test-status",
-    "api-key-create",
-    "api-key-list",
-    "api-key-once",
+    "viral-key",
+    "btn-viral-save-key",
     "workspace",
     "root",
   ]) {
@@ -232,8 +223,8 @@ test("React shell keeps tabs, Chat, settings and Craft Floor conventions", () =>
   assert.ok(chatPanel.includes("hunk-${hunk.id}-accept"));
   assert.ok(chatPanel.includes("hunk-${hunk.id}-reject"));
   assert.ok(chatPanel.includes('data-tone={message.tone}'));
-  assert.ok(readShell("components/accounts/LlmSection.tsx").includes("settings-disclosure"));
-  assert.ok(readShell("components/accounts/LicenseSection.tsx").includes("settings-disclosure"));
+  assert.ok(readShell("components/accounts/LlmSection.tsx").includes("accounts-config-card"));
+  assert.ok(readShell("panes/AccountsPane.tsx").includes("segmented-control"));
   assert.ok(readShell("panes/AccountsPane.tsx").includes("accounts-pane"));
 });
 

@@ -14,8 +14,8 @@ const INTERACTIVE_TITLE_MAX = 60;
 const INTERACTIVE_BODY_MAX = 400;
 const INTERACTIVE_PADDING_BOUNDS = { min: 0, max: 48 } as const;
 const INTERACTIVE_RADIUS_BOUNDS = { min: 0, max: 32 } as const;
-export const INTERACTIVE_DEFAULT_PADDING = 16;
-export const INTERACTIVE_DEFAULT_RADIUS = 12;
+const INTERACTIVE_DEFAULT_PADDING = 16;
+const INTERACTIVE_DEFAULT_RADIUS = 12;
 
 export type InteractiveKind = "gallery" | "reveal" | "popup";
 

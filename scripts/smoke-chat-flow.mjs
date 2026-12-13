@@ -15,11 +15,8 @@ async function waitForText(page, selector, needle, timeoutMs = 20_000) {
 async function saveLlmKey(page, key) {
   await page.click("#tab-accounts");
   await page.waitForSelector("#panel-accounts:not([hidden])", { timeout: 10_000 });
-  await page.waitForFunction(
-    () => document.getElementById("llm-form")?.closest("details")?.open === true,
-    undefined,
-    { timeout: 10_000 },
-  );
+  await page.click("#btn-accounts-tab-ai");
+  await page.waitForSelector("#llm-form", { timeout: 10_000 });
   await page.fill("#llm-api-key", key);
   await page.click("#llm-form button[type=submit]");
   await page.waitForFunction(
@@ -55,11 +52,8 @@ export async function runChatFlow({ page, stub, goodKey, badKey, problems }) {
   //    without touching the draft.
   await page.click("#tab-accounts");
   await page.waitForSelector("#panel-accounts:not([hidden])", { timeout: 10_000 });
-  await page.waitForFunction(
-    () => document.getElementById("llm-form")?.closest("details")?.open === true,
-    undefined,
-    { timeout: 10_000 },
-  );
+  await page.click("#btn-accounts-tab-ai");
+  await page.waitForSelector("#llm-form", { timeout: 10_000 });
   await page.fill("#llm-base-url", stub.baseUrl);
   await saveLlmKey(page, badKey);
 

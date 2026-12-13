@@ -16,9 +16,6 @@ export {
   escapeAltText,
   insertImageAt,
 } from "../../../../packages/core/src/media/markdown.ts";
-export {
-  applyIllustrations,
-} from "../../../../packages/core/src/studio/illustration.ts";
 
 export interface MediaImportRequest {
   fileName: string;

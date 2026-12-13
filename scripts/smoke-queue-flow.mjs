@@ -16,8 +16,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function runQueueFlow({ page, app, problems }) {
   // --- Per-platform weekly slots: save a slot, one-click queue, week-view placement
-  await page.click("#btn-schedule-view-week");
-  await page.waitForFunction(() => document.getElementById("schedule-week-view")?.hidden === false);
+  await page.click("#btn-schedule-view-queue");
   await page.waitForSelector("#schedule-queue", { timeout: 10_000 });
   await page.waitForFunction(() => Boolean(document.getElementById("queue-draft")?.value), undefined, {
     timeout: 10_000,
@@ -97,6 +96,8 @@ export async function runQueueFlow({ page, app, problems }) {
         const pad = (value) => String(value).padStart(2, "0");
         return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
       }, firstPlannedAt);
+      await page.click("#btn-schedule-view-week");
+      await page.waitForFunction(() => document.getElementById("schedule-week-view")?.hidden === false);
       const selector = `.schedule-day[data-date="${dateKey}"] .schedule-item[data-schedule-id="${queued.item.id}"]`;
       let rendered = false;
       for (let attempt = 0; attempt < 2 && !rendered; attempt += 1) {
@@ -109,6 +110,8 @@ export async function runQueueFlow({ page, app, problems }) {
         }
       }
       if (!rendered) problems.push(`queued item did not render under week cell ${dateKey}`);
+      await page.click("#btn-schedule-view-queue");
+      await page.waitForSelector("#schedule-queue", { timeout: 10_000 });
     }
   }
 

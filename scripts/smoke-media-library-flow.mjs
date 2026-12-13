@@ -75,9 +75,11 @@ export async function runMediaLibraryFlow({ page, app, problems }) {
   await page.click("#btn-editor-save");
   await waitForText(page, "#editor-status", "已保存");
 
-  // --- Open the library drawer and import the local PNG fixture
-  await page.click("#media-library-drawer > summary");
-  await page.waitForFunction(() => document.getElementById("media-library-drawer")?.open === true);
+  // --- Open the library drawer from the tool rail and import the local PNG fixture
+  await page.click("#btn-rail-media");
+  await page.waitForFunction(() => document.getElementById("media-library-drawer")?.open === true, undefined, {
+    timeout: 10_000,
+  });
   for (const id of ["btn-media-import", "media-import-input", "media-search", "media-folder-filter", "media-tag-filter"]) {
     if ((await page.locator(`#${id}`).count()) === 0) problems.push(`media drawer is missing #${id}`);
   }
@@ -183,6 +185,9 @@ export async function runMediaLibraryFlow({ page, app, problems }) {
       if (button instanceof HTMLElement) button.click();
     }, priorDraftId);
   }
+
+  await page.click("#btn-rail-export");
+  await page.waitForSelector("#btn-export-zip", { timeout: 10_000 });
 
   return { assetInUseRefusals: 1 };
 }

@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, RotateCcw, Square } from "lucide-react";
+import { useShellStore, type TabId } from "../../app-state.ts";
 import { useWorkspaceStore } from "../../stores/workspace-store.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { chatContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
 
-const QUICK_PROMPTS = ["润色开头", "拆爆款结构", "提炼标题"] as const;
+const CONTEXT_PROMPTS: Record<TabId, readonly string[]> = {
+  today: ["挑爆款选题", "整理灵感", "今日计划"],
+  workshop: ["润色开头", "改更口语", "提炼标题"],
+  schedule: ["规划本周排期", "推荐发布时段"],
+  accounts: ["优化写作风格", "检查模型配置"],
+};
 
 export function ChatPanel() {
+  const activeTab = useShellStore((state) => state.activeTab);
   const messages = useWorkspaceStore((state) => state.messages);
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
   const editorTitle = useWorkshopStore((state) => state.editorTitle);
@@ -41,6 +48,8 @@ export function ChatPanel() {
     setValue(prompt);
     inputRef.current?.focus();
   };
+
+  const quickPrompts = CONTEXT_PROMPTS[activeTab];
 
   return (
     <section className="pane-section chat-panel" data-chat-panel>
@@ -81,7 +90,7 @@ export function ChatPanel() {
           <div className="chat-empty-state">
             <p className="chat-empty-heading">欢迎使用 MediaDesk</p>
             <p className="chat-empty-sub">
-              选中草稿可直接生成段落 Diff 修改建议，未选草稿时由对话子代理协作。
+              选中草稿可直接生成段落修改建议，随时也能帮你挑选题、列大纲、排档期。
             </p>
           </div>
         ) : (
@@ -204,7 +213,7 @@ export function ChatPanel() {
           className="text-area chat-input"
           rows={2}
           value={value}
-          placeholder="输入改稿要求或想法，回车发送…"
+          placeholder="给 Pi 助手发消息，回车发送…"
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -219,7 +228,7 @@ export function ChatPanel() {
         />
         <div className="chat-composer-bar">
           <div className="chat-quick-prompts" aria-label="快捷指令">
-            {QUICK_PROMPTS.map((prompt) => (
+            {quickPrompts.map((prompt) => (
               <button
                 key={prompt}
                 type="button"

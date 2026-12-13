@@ -58,9 +58,10 @@ function readGoals(page) {
 export async function runGoalsFlow({ page, app, problems }) {
   const ipcBefore = await countIpc(app);
 
-  // --- Today: set the daily target to 500.
+  // --- Today: toggle goal editor and set the daily target to 500.
   await page.click("#tab-today");
   await page.waitForSelector("#panel-today:not([hidden])", { timeout: 10_000 });
+  await page.click("#btn-goals-edit-toggle");
   await page.waitForSelector("#goals-daily-target", { timeout: 10_000 });
   await page.fill("#goals-daily-target", "500");
   await page.click("#btn-goals-save-target");
@@ -112,46 +113,42 @@ export async function runGoalsFlow({ page, app, problems }) {
     problems.push(`goals streak badge is missing the token class: "${after.streakClass}"`);
   }
 
-  // --- Workshop editor: set a per-draft target + deadline, assert the pace line.
+  // --- Backend deadline IPC: valid per-draft deadline succeeds, invalid target is refused.
   await page.click("#tab-workshop");
   await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
-  await page.waitForSelector("#goal-target-words", { timeout: 10_000 });
+  const activeDraftId = await page.evaluate(() => {
+    const button = document.querySelector("#draft-list .draft-item.selected .draft-select");
+    return button instanceof HTMLElement ? (button.dataset.draftId ?? null) : null;
+  });
   const deadlineDate = futureDateKey(7);
-  await page.fill("#goal-target-words", "3000");
-  await page.fill("#goal-deadline", deadlineDate);
-  await page.click("#btn-goal-save");
-  await page.waitForSelector("#goal-pace", { timeout: 10_000 });
-  const pace = (await page.textContent("#goal-pace")) || "";
-  if (!/剩余\s*\d+\s*字/.test(pace) || !/每日需\s*\d+\s*字/.test(pace)) {
-    problems.push(`goal pace line is not rendered: "${pace}"`);
+  if (activeDraftId) {
+    const validGoal = await page.evaluate(
+      ({ draftId, deadline }) =>
+        window.creatorhub.invoke("goals:set-deadline", {
+          draftId,
+          targetWords: 3000,
+          deadline,
+        }),
+      { draftId: activeDraftId, deadline: deadlineDate },
+    );
+    if (!validGoal?.ok) {
+      problems.push(`valid goals:set-deadline failed: ${JSON.stringify(validGoal)}`);
+    }
+    const invalidGoal = await page.evaluate(
+      ({ draftId, deadline }) =>
+        window.creatorhub.invoke("goals:set-deadline", {
+          draftId,
+          targetWords: 1,
+          deadline,
+        }),
+      { draftId: activeDraftId, deadline: deadlineDate },
+    );
+    if (invalidGoal?.ok || invalidGoal?.error?.code !== "GOAL_INVALID_PAYLOAD") {
+      problems.push(`invalid goals:set-deadline did not refuse: ${JSON.stringify(invalidGoal)}`);
+    }
+  } else {
+    problems.push("goals flow could not determine the active draft id");
   }
-
-  // --- Editing the open draft and saving lowers remaining words on the pace line
-  // without switching tabs (the store must refresh after every successful save).
-  const remainingBefore = Number((pace.match(/剩余\s*(\d+)\s*字/) || [])[1] ?? "0");
-  const extended = `${SEEDED}\n\n${"新增内容".repeat(20)}`;
-  await page.fill("#draft-editor", extended);
-  await waitForEditorValue(page, extended);
-  await page.click("#btn-editor-save");
-  await waitForText(page, "#editor-status", "已保存");
-  await page.waitForFunction(
-    (baseline) => {
-      const match = (document.getElementById("goal-pace")?.textContent || "").match(/剩余\s*(\d+)\s*字/);
-      return match ? Number(match[1]) < baseline : false;
-    },
-    remainingBefore,
-    { timeout: 10_000 },
-  );
-
-  // --- Invalid goal (target below current words) shows an error-toned status.
-  await page.fill("#goal-target-words", "1");
-  await page.fill("#goal-deadline", deadlineDate);
-  await page.click("#btn-goal-save");
-  await page.waitForFunction(
-    () => document.getElementById("goal-status")?.getAttribute("data-tone") === "error",
-    undefined,
-    { timeout: 10_000 },
-  );
 
   // --- Goals channels were exercised; no push/publish path is ever touched.
   const ipcAfter = await countIpc(app);

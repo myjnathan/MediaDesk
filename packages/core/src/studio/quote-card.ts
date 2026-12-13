@@ -10,7 +10,7 @@ import {
   type TokenMap,
 } from "./tokens.ts";
 
-export const QUOTE_CARD_RATIOS = {
+const QUOTE_CARD_RATIOS = {
   square: { width: 1080, height: 1080, label: "方形 1:1" },
   xhs: { width: 1080, height: 1440, label: "小红书 3:4" },
   portrait: { width: 1080, height: 1350, label: "竖版 4:5" },
@@ -20,16 +20,16 @@ export const QUOTE_CARD_RATIOS = {
 
 export type QuoteCardRatio = keyof typeof QUOTE_CARD_RATIOS;
 
-export const QUOTE_CARD_ALIGNS = ["left", "center", "right"] as const;
+const QUOTE_CARD_ALIGNS = ["left", "center", "right"] as const;
 export type QuoteCardAlign = (typeof QUOTE_CARD_ALIGNS)[number];
 
 export const QUOTE_CARD_PADDING_BOUNDS = { min: 48, max: 200 } as const;
-export const QUOTE_CARD_PADDING_PRESETS = {
+const QUOTE_CARD_PADDING_PRESETS = {
   compact: 56,
   regular: 96,
   roomy: 140,
 } as const;
-export const QUOTE_CARD_DEFAULT_PADDING = QUOTE_CARD_PADDING_PRESETS.regular;
+const QUOTE_CARD_DEFAULT_PADDING = QUOTE_CARD_PADDING_PRESETS.regular;
 
 export type QuoteCardErrorCode = "QUOTE_CARD_INVALID_OPTION" | "QUOTE_CARD_EMPTY_TEXT";
 

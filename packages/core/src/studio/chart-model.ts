@@ -8,14 +8,6 @@ import type { StudioTheme } from "./tokens.ts";
 export const CHART_TYPES = ["bar", "horizontal-bar", "line", "pie", "donut"] as const;
 export type ChartType = (typeof CHART_TYPES)[number];
 
-export const CHART_TYPE_LABELS: Record<ChartType, string> = {
-  bar: "柱状",
-  "horizontal-bar": "横向条形",
-  line: "折线",
-  pie: "饼图",
-  donut: "环形",
-};
-
 export const CHART_RATIOS = {
   xhs: { width: 1080, height: 1440, label: "小红书 3:4" },
   square: { width: 1080, height: 1080, label: "方形 1:1" },

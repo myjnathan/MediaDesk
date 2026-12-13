@@ -245,6 +245,7 @@
 }
 
 .chat-quick-prompts {
+  flex: 1;
   display: flex;
   flex-wrap: nowrap;
   gap: 4px;

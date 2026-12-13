@@ -14,12 +14,6 @@ export type {
   BulkManifestRow,
   BulkRatio,
 } from "../../../../packages/core/src/studio/bulk-create.ts";
-export {
-  BULK_COLUMN_FIELDS,
-  BULK_MAX_ROWS,
-  BULK_RATIOS,
-  parseBulkCsv,
-} from "../../../../packages/core/src/studio/bulk-create.ts";
 
 export interface StudioBulkPreviewRequest {
   csv: string;

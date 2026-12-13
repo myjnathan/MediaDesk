@@ -83,10 +83,13 @@ export async function runMuseBridgeFlow({ page, problems }) {
   await assertMood(page, "writing", problems, "retype");
   await page.click("#btn-editor-close");
   await page.waitForFunction(
-    () => document.getElementById("btn-editor-close")?.disabled === true,
+    () => !document.getElementById("btn-editor-close"),
     undefined,
     { timeout: 10_000 },
   );
+  if ((await page.locator("#btn-export-zip").count()) === 0) {
+    await page.click("#btn-rail-export");
+  }
   await page.click("#btn-export-zip");
   await assertMood(page, "alert", problems, "export error");
   await page.waitForTimeout(6_400);

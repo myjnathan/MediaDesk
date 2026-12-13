@@ -33,13 +33,6 @@ import type { IpcErrorCode } from "./ipc-channels.ts";
 
 export type { BacklinkMention, UnlinkedMention } from "../../../../packages/core/src/links/index.ts";
 export type { QuoteCardAlign, QuoteCardRatio } from "../../../../packages/core/src/studio/quote-card.ts";
-export {
-  QUOTE_CARD_RATIOS,
-  QUOTE_CARD_ALIGNS,
-  QUOTE_CARD_PADDING_BOUNDS,
-  QUOTE_CARD_PADDING_PRESETS,
-  QUOTE_CARD_DEFAULT_PADDING,
-} from "../../../../packages/core/src/studio/quote-card.ts";
 export * from "./ipc-studio-cover-types.ts";
 export * from "./ipc-studio-collage-types.ts";
 export * from "./ipc-studio-history-types.ts";

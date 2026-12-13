@@ -181,11 +181,9 @@ test("draft batch helpers summarize per-platform outcomes", () => {
   assert.deepEqual(draftBatchStatus("copy_required"), { text: "需复制到 X", tone: "muted" });
 });
 
-test("SchedulePane exposes the week/list, catch-up and create controls", () => {
+test("SchedulePane exposes the calendar-first segmented view, catch-up and create controls", () => {
   const pane = readShell("panes/SchedulePane.tsx");
   for (const id of [
-    "btn-schedule-view-week",
-    "btn-schedule-view-list",
     "schedule-week-view",
     "schedule-list-view",
     "schedule-week-label",
@@ -194,6 +192,7 @@ test("SchedulePane exposes the week/list, catch-up and create controls", () => {
     "schedule-week-grid",
     "schedule-list",
     "schedule-catchup",
+    "btn-schedule-toggle-create",
     "schedule-create-form",
     "schedule-draft",
     "schedule-platform",
@@ -202,11 +201,10 @@ test("SchedulePane exposes the week/list, catch-up and create controls", () => {
     "btn-schedule-save-draft",
     "schedule-status-line",
     "schedule-empty",
-    "schedule-draft-count",
-    "schedule-subagent-count",
   ]) {
     assert.ok(pane.includes(`id="${id}"`), `missing #${id}`);
   }
+  assert.ok(pane.includes("btn-schedule-view-${id}"), "missing segmented schedule view buttons");
   assert.match(pane, /role="alert"/);
   assert.match(pane, /type="datetime-local"/);
   for (const platform of ["wechat-mp", "xiaohongshu", "douyin", "x"]) {
@@ -242,10 +240,9 @@ test("schedule store wires every schedule channel and localizes its statuses", (
   assert.ok(!store.includes("fetch("), "renderer store must not call fetch directly");
 });
 
-test("StudioPanel exposes batch push and compliant X copy controls", () => {
+test("StudioPanel exposes pill batch push and compliant X copy controls", () => {
   const panel = readShell("components/workshop/StudioPanel.tsx");
   for (const id of [
-    "push-platforms",
     "btn-push-drafts-batch",
     "push-batch-status",
     "btn-copy-tweet",
@@ -255,6 +252,7 @@ test("StudioPanel exposes batch push and compliant X copy controls", () => {
   ]) {
     assert.ok(panel.includes(`id="${id}"`), `missing #${id}`);
   }
+  assert.ok(panel.includes("platform-pill-group"), "missing pill-based batch platform picker");
   assert.ok(panel.includes("draftBatchSummary"));
   assert.ok(panel.includes("draftBatchStatus"));
 

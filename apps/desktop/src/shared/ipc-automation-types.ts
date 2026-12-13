@@ -14,11 +14,6 @@ export type {
   AutomationRuleInput,
   AutomationTrigger,
 } from "../../../../packages/core/src/automation/types.ts";
-export {
-  AUTOMATION_ACTIONS,
-  AUTOMATION_ACTION_IDS,
-} from "../../../../packages/core/src/automation/types.ts";
-export { AUTOMATION_TRIGGER } from "../../../../packages/core/src/automation/rules.ts";
 
 import type {
   AutomationExecution,

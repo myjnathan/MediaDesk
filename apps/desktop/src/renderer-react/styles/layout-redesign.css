@@ -1,4 +1,4 @@
-/* Today Opal Glass visual system & workspace layout across all four tabs. */
+/* Today Opal Glass visual system & streamlined workspace layouts. */
 
 /* Unified translucent button & input controls (Today charcoal ink + frost) */
 
@@ -124,24 +124,61 @@
   color: var(--text-muted);
 }
 
-/* Unified Today Opal Glass cards across Today, Workshop, Schedule, Accounts */
+/* Segmented control shared by Schedule and Accounts */
 
-.today-bento-card,
+.segmented-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 0.5px solid var(--glass-pill-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-pill-bg);
+  box-shadow: var(--glass-inset-shadow);
+}
+
+.segmented-item {
+  padding: 5px 13px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.segmented-item:hover {
+  color: var(--text-primary);
+}
+
+.segmented-item.is-active {
+  background: var(--glass-pill-active);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--glass-pill-active-shadow);
+}
+
+/* Unified Today Opal Glass cards across all panes */
+
 .today-bento .pane-section,
 .workshop-main .side-block,
 .workshop-main .editor-panel.bento-card,
 .workshop-inspector .bento-card,
 .workshop-inspector .pane-section,
-.workshop-inspector .mcp-toolbar,
-.workshop-inspector .settings-disclosure,
+.workshop-inspector .side-block,
 .workshop-inspector .media-library-drawer,
-.schedule-pane .bento-card,
 .schedule-pane .pane-section,
-.schedule-pane .schedule-toolbar-card,
+.schedule-pane .bento-card,
 .schedule-pane .schedule-create-card,
-.schedule-pane .marketing-strip,
 .accounts-pane .platform-card,
 .accounts-pane .session-card,
+.accounts-pane .accounts-config-card,
 .accounts-pane .settings-disclosure {
   border: 0.5px solid var(--glass-card-border);
   border-radius: var(--radius-card);
@@ -151,7 +188,7 @@
   -webkit-backdrop-filter: blur(32px) saturate(135%);
 }
 
-/* Today Bento layout: balanced, airy, quiet glass surfaces */
+/* Today: focused 3-zone daily dashboard */
 
 .today-bento {
   display: flex;
@@ -162,7 +199,7 @@
 
 .today-bento-top {
   display: grid;
-  grid-template-columns: minmax(270px, 0.86fr) minmax(360px, 1.14fr);
+  grid-template-columns: minmax(250px, 0.78fr) minmax(360px, 1.22fr);
   gap: 14px;
   align-items: start;
 }
@@ -172,52 +209,228 @@
   min-width: 0;
 }
 
-.today-bento-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
-  gap: 14px;
-  align-items: start;
-}
-
-.today-bento-card,
 .today-bento .pane-section {
   padding: 16px 18px;
 }
 
-/* Declutter IdeaInbox inside Today top bento */
-
-.today-bento .idea-capture {
+.goals-stat-line {
+  display: flex;
+  align-items: baseline;
   gap: 8px;
 }
 
-.today-bento .idea-note-input {
-  min-height: 44px;
+.goals-big-num {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
 }
 
-.today-bento .idea-column {
+.goals-target-sub {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.goals-progress-native {
+  width: 100%;
+  height: 7px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  appearance: none;
+  background: var(--glass-muted-section);
+}
+
+.goals-progress-native::-webkit-progress-bar {
+  background: var(--glass-muted-section);
+  border-radius: var(--radius-pill);
+}
+
+.goals-progress-native::-webkit-progress-value {
+  background: var(--primary-ink);
+  border-radius: var(--radius-pill);
+}
+
+.goals-inline-edit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+/* Streamlined Quick Idea Capture */
+
+.idea-quick-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.idea-quick-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.idea-quick-tag {
+  width: 88px;
+  flex-shrink: 0;
+}
+
+.idea-clean-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.idea-clean-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0.5px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--glass-input-bg);
+}
+
+.idea-clean-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.idea-clean-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.idea-clean-tags {
+  display: inline-flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.idea-tag-pill {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-muted-section);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.idea-clean-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+/* Viral Topics decluttered action bar & collapsible params */
+
+.viral-action-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.viral-inline-quote {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.viral-params-disclosure {
+  padding: 8px 12px;
   border: 0.5px solid var(--border-soft);
   border-radius: 12px;
   background: var(--glass-muted-section);
-  padding: 10px;
 }
 
-/* Declutter ViralTopics inside Today */
+.viral-params-disclosure > summary {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
 
-.today-bento #viral-topics .viral-key-row {
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--glass-muted-section);
+.viral-params-disclosure[open] > summary {
+  margin-bottom: 10px;
+}
+
+/* Recent drafts quick-resume cards on Today */
+
+.recent-draft-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.recent-draft-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
   border: 0.5px solid var(--border-soft);
+  border-radius: 14px;
+  background: var(--glass-input-bg);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    transform 120ms ease;
 }
 
-/* Workshop: distraction-free editorial canvas + calm inspector + 44px rail */
+.recent-draft-card:hover {
+  background: var(--glass-elevated-bg);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.recent-draft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.recent-draft-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.recent-draft-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Workshop: distraction-free editor + single mutually-exclusive drawer + 44px rail */
 
 .workshop-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 316px 44px;
+  grid-template-columns: minmax(0, 1fr) 326px 44px;
   gap: 14px;
   align-items: start;
   min-width: 0;
+}
+
+.workshop-layout.is-inspector-closed {
+  grid-template-columns: minmax(0, 1fr) 44px;
 }
 
 .workshop-main {
@@ -227,24 +440,71 @@
   min-width: 0;
 }
 
-.workshop-main .side-block {
-  padding: 12px 14px;
+.workshop-main .draft-strip {
+  padding: 10px 14px;
+}
+
+.draft-pill-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+
+.draft-pill-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.draft-pill-strip .draft-item {
+  flex-shrink: 0;
+  max-width: 240px;
 }
 
 .workshop-main .editor-panel.bento-card {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  padding: 16px 18px;
+  padding: 18px 20px;
   background: var(--glass-elevated-bg);
   border-color: var(--glass-card-border);
   box-shadow: var(--glass-elevated-shadow);
 }
 
-.workshop-main #draft-title {
-  font-size: 16px;
+.editor-empty-canvas {
+  min-height: 460px;
+  justify-content: center;
+}
+
+.editor-empty-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px 20px;
+  text-align: center;
+}
+
+.editor-empty-title {
+  margin: 0;
+  font-size: 17px;
   font-weight: 600;
-  padding: 9px 12px;
+  color: var(--text-primary);
+}
+
+.editor-empty-hint {
+  margin: 0 0 6px;
+  max-width: 360px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.workshop-main #draft-title {
+  font-size: 17px;
+  font-weight: 600;
+  padding: 10px 12px;
   background: var(--glass-muted-section);
   border-color: transparent;
 }
@@ -255,23 +515,13 @@
 }
 
 .workshop-main #draft-editor {
-  min-height: 420px;
-  padding: 14px 14px;
+  min-height: 440px;
+  padding: 14px;
   font-size: 14.5px;
-  line-height: 1.75;
+  line-height: 1.78;
   background: var(--glass-input-bg);
   border-color: var(--border-soft);
   border-radius: 14px;
-}
-
-/* Editor toolbar: sleek primary bar + featherweight single-row ghost ribbon */
-
-.editor-toolbar {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
 }
 
 .editor-toolbar-primary {
@@ -281,66 +531,7 @@
   gap: 6px;
 }
 
-.editor-toolbar-secondary {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  padding: 3px 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  border: 0.5px solid var(--border-soft);
-  border-radius: 10px;
-  background: var(--glass-muted-section);
-}
-
-.editor-toolbar-secondary::-webkit-scrollbar {
-  display: none;
-}
-
-.editor-toolbar-group {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.editor-toolbar-group + .editor-toolbar-group {
-  padding-left: 8px;
-  border-left: 0.5px solid var(--border-strong);
-}
-
-.editor-toolbar-group-label {
-  padding: 0 5px 0 2px;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.editor-toolbar-secondary .btn.small {
-  flex-shrink: 0;
-  padding: 3px 8px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.editor-toolbar-secondary .btn.small:hover:not(:disabled) {
-  background: var(--glass-elevated-bg);
-  color: var(--text-primary);
-}
-
-/* Calm right inspector column & Today floating glass icon rail */
+/* Single Right Inspector Drawer & 44px Tool Rail */
 
 .workshop-inspector {
   position: sticky;
@@ -356,8 +547,8 @@
 
 .workshop-inspector .bento-card,
 .workshop-inspector .pane-section,
-.workshop-inspector .mcp-toolbar {
-  padding: 13px 14px;
+.workshop-inspector .side-block {
+  padding: 14px 15px;
 }
 
 .workshop-inspector .field-inline {
@@ -383,6 +574,65 @@
   background: var(--glass-input-bg);
   color: var(--text-primary);
   font-size: 12px;
+}
+
+.unified-review-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.unified-review-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 0.5px solid var(--border-soft);
+}
+
+.unified-review-group h4 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.studio-batch-disclosure {
+  padding: 8px 10px;
+  border: 0.5px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--glass-muted-section);
+}
+
+.studio-batch-disclosure > summary {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.platform-pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0;
+}
+
+.platform-pill {
+  padding: 3px 9px;
+  border: 0.5px solid var(--border-soft);
+  border-radius: var(--radius-pill);
+  background: var(--glass-input-bg);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.platform-pill.is-selected {
+  border-color: transparent;
+  background: var(--primary-ink);
+  color: var(--primary-ink-fg);
 }
 
 .workshop-tool-rail {
@@ -424,29 +674,67 @@
   color: var(--text-primary);
 }
 
-.workshop-tool:focus-visible {
-  outline: 2px solid var(--border-strong);
-  outline-offset: 1px;
+.workshop-tool.is-active {
+  background: var(--primary-ink);
+  color: var(--primary-ink-fg);
 }
 
-/* Schedule & Accounts refined spacing */
+/* Schedule: calendar-first layout */
+
+.schedule-top-bar,
+.accounts-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.schedule-pane .schedule-week-view,
+.schedule-pane .schedule-list-view,
+.schedule-pane .schedule-create-card {
+  padding: 16px 18px;
+}
+
+.schedule-pane .schedule-day {
+  min-height: 260px;
+}
+
+.schedule-count-pill {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Accounts: unified segmented settings center */
+
+.accounts-ai-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.accounts-config-card {
+  padding: 18px 20px;
+}
+
+.accounts-mcp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.style-full-textarea {
+  min-height: 280px;
+  line-height: 1.7;
+}
 
 .accounts-pane .platform-card {
   padding: 14px 16px;
 }
 
-.accounts-pane .settings-disclosure {
-  padding: 12px 16px;
-}
-
-.accounts-pane .settings-disclosure > summary {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-primary);
-  cursor: pointer;
-}
-
-/* Subtle macOS-style custom scrollbars */
+/* Subtle custom scrollbars */
 
 .companion-sidebar .chat-log::-webkit-scrollbar,
 .workshop-inspector::-webkit-scrollbar {
@@ -465,7 +753,7 @@
   }
 
   .workshop-layout {
-    grid-template-columns: minmax(0, 1fr) 290px 42px;
+    grid-template-columns: minmax(0, 1fr) 292px 42px;
   }
 }
 
@@ -484,6 +772,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .workshop-tool,
+  .segmented-item,
+  .recent-draft-card,
   .react-shell .btn,
   .react-shell .select,
   .react-shell .text-input,

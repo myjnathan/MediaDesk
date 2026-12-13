@@ -1,10 +1,3 @@
-export {
-  INTERACTIVE_MIN_SLIDES,
-  INTERACTIVE_MAX_SLIDES,
-  INTERACTIVE_MAX_BLOCKS,
-  INTERACTIVE_DEFAULT_PADDING,
-  INTERACTIVE_DEFAULT_RADIUS,
-} from "../../../../packages/core/src/studio/wechat-interactive.ts";
 
 export type StudioInteractiveKind = "gallery" | "reveal" | "popup";
 

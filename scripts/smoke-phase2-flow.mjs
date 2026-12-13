@@ -26,6 +26,10 @@ export async function runPhase2Flow({ page, problems }) {
   await page.click("#tab-workshop");
   await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
   await page.waitForSelector("#draft-list .draft-select", { timeout: 10_000 });
+  if ((await page.locator("#push-platform").count()) === 0) {
+    await page.click("#btn-rail-export");
+  }
+  await page.waitForSelector("#push-platform", { timeout: 10_000 });
 
   for (const platform of PHASE2) {
     await page.selectOption("#push-platform", platform.id);
@@ -45,7 +49,17 @@ export async function runPhase2Flow({ page, problems }) {
   }
 
   // Batch dispatch must route Phase-2 targets through the same driver pipeline.
-  await page.selectOption("#push-platforms", PHASE2.map((platform) => platform.id));
+  const batchOpen = await page.evaluate(
+    () => document.querySelector(".studio-batch-disclosure")?.hasAttribute("open") === true,
+  );
+  if (!batchOpen) await page.click(".studio-batch-disclosure > summary");
+  await page.waitForSelector(".studio-batch-disclosure .platform-pill", { timeout: 10_000 });
+  for (const platform of PHASE2) {
+    const pill = page.locator(".studio-batch-disclosure .platform-pill", { hasText: platform.label });
+    if ((await pill.getAttribute("aria-pressed")) !== "true") await pill.click();
+  }
+  const wechatPill = page.locator(".studio-batch-disclosure .platform-pill", { hasText: "公众号" });
+  if ((await wechatPill.getAttribute("aria-pressed")) === "true") await wechatPill.click();
   await page.click("#btn-push-drafts-batch");
   try {
     await page.waitForFunction(

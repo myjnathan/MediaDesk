@@ -12,7 +12,7 @@ import {
   type AutomationTrigger,
 } from "./types.ts";
 
-export const AUTOMATION_TRIGGER: AutomationTrigger = "draft-save";
+const AUTOMATION_TRIGGER: AutomationTrigger = "draft-save";
 const MAX_AUTOMATION_NAME = 80;
 const MAX_AUTOMATION_TERMS = 20;
 const MAX_RULE_ID = 128;

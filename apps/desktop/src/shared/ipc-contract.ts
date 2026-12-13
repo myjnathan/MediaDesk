@@ -74,7 +74,6 @@ export type {
   BulkImportColumnKey,
   BulkImportColumnMap,
 } from "../../../../packages/core/src/schedule/bulk-import-parse.ts";
-export { BULK_COLUMNS } from "../../../../packages/core/src/schedule/bulk-import-parse.ts";
 
 export * from "./ipc-channels.ts";
 export * from "./ipc-companion-types.ts";

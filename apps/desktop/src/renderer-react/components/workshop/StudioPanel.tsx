@@ -4,18 +4,10 @@ import { useStudioStore } from "../../stores/studio-store.ts";
 import { useVariantStore } from "../../stores/variant-store.ts";
 import { useWorkspaceStore } from "../../stores/workspace-store.ts";
 import { platformLabel } from "../../domain/labels.ts";
-import {
-  draftBatchStatus,
-  draftBatchSummary,
-} from "../../domain/schedule.ts";
-import { guardrailTone } from "../../domain/studio.ts";
+import { draftBatchStatus, draftBatchSummary } from "../../domain/schedule.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { ChannelVariantsSection } from "./ChannelVariantsSection.tsx";
-import { UtmPanel } from "./UtmPanel.tsx";
 import { WechatLayoutSection } from "./WechatLayoutSection.tsx";
-import { InteractiveBlocksPanel } from "./InteractiveBlocksPanel.tsx";
-import { NewsletterPanel } from "./NewsletterPanel.tsx";
-import { useNewsletterStore } from "../../stores/newsletter-store.ts";
 
 const PLATFORM_OPTIONS: DraftTargetPlatform[] = [
   "wechat-mp",
@@ -32,7 +24,6 @@ export function StudioPanel() {
   const theme = useStudioStore((state) => state.theme);
   const scale = useStudioStore((state) => state.scale);
   const cardPages = useStudioStore((state) => state.cardPages);
-  const guardrail = useStudioStore((state) => state.guardrail);
   const batchResults = useStudioStore((state) => state.batchResults);
   const exportPath = useStudioStore((state) => state.exportPath);
   const setTheme = useStudioStore((state) => state.setTheme);
@@ -40,19 +31,26 @@ export function StudioPanel() {
   const renderCard = useStudioStore((state) => state.renderCard);
   const exportCards = useStudioStore((state) => state.exportCards);
   const revealExport = useStudioStore((state) => state.revealExport);
-  const runGuardrail = useStudioStore((state) => state.runGuardrail);
   const pushToDrafts = useStudioStore((state) => state.pushToDrafts);
   const pushBatch = useStudioStore((state) => state.pushBatch);
   const copyCompliantTweet = useStudioStore((state) => state.copyCompliantTweet);
   const batchEntry = useWorkspaceStore((state) => state.statuses["push-batch-status"]);
   const variantValidation = useVariantStore((state) => state.validation);
-  const openNewsletter = useNewsletterStore((state) => state.openPanel);
 
-  const [guardrailPlatform, setGuardrailPlatform] = useState<DraftTargetPlatform>("wechat-mp");
   const [pushPlatform, setPushPlatform] = useState<DraftTargetPlatform>("wechat-mp");
-  const [batchPlatforms, setBatchPlatforms] = useState<DraftTargetPlatform[]>(["wechat-mp"]);
+  const [selectedBatch, setSelectedBatch] = useState<DraftTargetPlatform[]>(["wechat-mp"]);
 
   const pushBlocked = !variantValidation.ok && variantValidation.platform === pushPlatform;
+
+  const toggleBatchPlatform = (platform: DraftTargetPlatform) => {
+    setSelectedBatch((prev) =>
+      prev.includes(platform)
+        ? prev.length > 1
+          ? prev.filter((item) => item !== platform)
+          : prev
+        : [...prev, platform],
+    );
+  };
 
   return (
     <section className="pane-section studio-panel bento-card">
@@ -88,98 +86,50 @@ export function StudioPanel() {
       </div>
 
       <div className="button-row wrap">
-        <button id="btn-render-card" type="button" className="btn" onClick={() => void renderCard()}>
+        <button id="btn-render-card" type="button" className="btn small" onClick={() => void renderCard()}>
           预览卡片
         </button>
-        <button id="btn-export-png" type="button" className="btn" onClick={() => void exportCards("png")}>
+        <button id="btn-export-png" type="button" className="btn small" onClick={() => void exportCards("png")}>
           导出 PNG
         </button>
-        <button id="btn-export-zip" type="button" className="btn" onClick={() => void exportCards("zip")}>
+        <button id="btn-export-zip" type="button" className="btn small" onClick={() => void exportCards("zip")}>
           导出 ZIP
         </button>
         <button
           id="btn-open-export"
           type="button"
-          className="btn"
+          className="btn small ghost"
           disabled={!exportPath}
           onClick={() => void revealExport()}
         >
-          打开导出目录
-        </button>
-        <button
-          id="btn-newsletter"
-          type="button"
-          className="btn"
-          onClick={openNewsletter}
-        >
-          邮件通讯
+          打开目录
         </button>
       </div>
       <StatusLine id="card-status" />
       <StatusLine id="export-status" />
 
-      <div id="card-preview" className="card-pages">
-        {cardPages.map((page) =>
-          page.pngDataUrl ? (
-            <figure key={page.index} className="card-page-figure">
-              <img className="card-page" src={page.pngDataUrl} alt={`卡片第 ${page.index + 1} 页`} />
-            </figure>
-          ) : (
-            <div key={page.index} className="card-page-placeholder">
-              {`第 ${page.index + 1} 页（PNG 需桌面运行）`}
-            </div>
-          ),
-        )}
-      </div>
+      {cardPages.length > 0 ? (
+        <div id="card-preview" className="card-pages">
+          {cardPages.map((page) =>
+            page.pngDataUrl ? (
+              <figure key={page.index} className="card-page-figure">
+                <img className="card-page" src={page.pngDataUrl} alt={`卡片第 ${page.index + 1} 页`} />
+              </figure>
+            ) : (
+              <div key={page.index} className="card-page-placeholder">
+                {`第 ${page.index + 1} 页（PNG 需桌面运行）`}
+              </div>
+            ),
+          )}
+        </div>
+      ) : null}
 
       <WechatLayoutSection />
 
-      <InteractiveBlocksPanel />
-
-      <NewsletterPanel />
-
       <div className="studio-subhead">
-        <h4>合规预检</h4>
-        <div className="button-row">
-          <select
-            id="guardrail-platform"
-            className="select"
-            value={guardrailPlatform}
-            onChange={(event) => setGuardrailPlatform(event.target.value as DraftTargetPlatform)}
-          >
-            {PLATFORM_OPTIONS.map((platform) => (
-              <option key={platform} value={platform}>
-                {platformLabel(platform)}
-              </option>
-            ))}
-          </select>
-          <button
-            id="btn-guardrail"
-            type="button"
-            className="btn small"
-            onClick={() => void runGuardrail(guardrailPlatform)}
-          >
-            运行预检
-          </button>
-        </div>
+        <h4>推入平台草稿箱（不自动发布）</h4>
       </div>
-      <StatusLine id="guardrail-summary" />
-      <ul id="guardrail-report" className="guardrail-report">
-        {guardrail === null ? null : guardrail.findings.length === 0 ? (
-          <li className="guardrail-ok">未发现合规问题。</li>
-        ) : (
-          guardrail.findings.map((finding) => (
-            <li key={`${finding.code}-${finding.message ?? ""}`} className={`guardrail-finding ${guardrailTone(finding)}`}>
-              {finding.message || finding.code || "合规提示"}
-            </li>
-          ))
-        )}
-      </ul>
-
-      <div className="studio-subhead">
-        <h4>草稿箱推送（不自动发布）</h4>
-      </div>
-      <div className="button-row">
+      <div className="button-row wrap">
         <select
           id="push-platform"
           className="select"
@@ -195,72 +145,68 @@ export function StudioPanel() {
         <button
           id="btn-push-drafts"
           type="button"
-          className="btn small"
+          className="btn small primary"
           disabled={pushBlocked}
           onClick={() => void pushToDrafts(pushPlatform)}
         >
           推入草稿箱
         </button>
-        <button id="btn-copy-tweet" type="button" className="btn small" onClick={() => void copyCompliantTweet()}>
-          复制 X 合规文本
-        </button>
+        {pushPlatform === "x" ? (
+          <button id="btn-copy-tweet" type="button" className="btn small" onClick={() => void copyCompliantTweet()}>
+            复制 X 文本
+          </button>
+        ) : null}
       </div>
       <ChannelVariantsSection platform={pushPlatform} />
-      <UtmPanel />
       <StatusLine id="push-status" />
       <StatusLine id="tweet-status" />
 
-      <div className="button-row wrap">
-        <select
-          id="push-platforms"
-          className="select"
-          multiple
-          value={batchPlatforms}
-          onChange={(event) =>
-            setBatchPlatforms(
-              Array.from(event.currentTarget.selectedOptions).map(
-                (option) => option.value as DraftTargetPlatform,
-              ),
-            )
-          }
-        >
-          {PLATFORM_OPTIONS.map((platform) => (
-            <option key={platform} value={platform}>
-              {platformLabel(platform)}
-            </option>
-          ))}
-        </select>
+      <details className="studio-batch-disclosure">
+        <summary>多平台批量推入草稿箱</summary>
+        <div className="platform-pill-group" role="group" aria-label="选择批量推送平台">
+          {PLATFORM_OPTIONS.map((platform) => {
+            const active = selectedBatch.includes(platform);
+            return (
+              <button
+                key={platform}
+                type="button"
+                className={`platform-pill${active ? " is-selected" : ""}`}
+                aria-pressed={active}
+                onClick={() => toggleBatchPlatform(platform)}
+              >
+                {platformLabel(platform)}
+              </button>
+            );
+          })}
+        </div>
         <button
           id="btn-push-drafts-batch"
           type="button"
           className="btn small"
-          onClick={() => void pushBatch(batchPlatforms)}
+          onClick={() => void pushBatch(selectedBatch)}
         >
-          批量推入草稿箱
+          {`批量推入 (${selectedBatch.length})`}
         </button>
-      </div>
-      <div id="push-batch-status" className="batch-results" data-tone={batchEntry?.tone ?? ""}>
-        {batchResults.length === 0 ? (
-          <p className="status-line">{batchEntry?.text ?? "尚未批量推送。"}</p>
-        ) : (
-          <>
-            <p className="batch-summary">{draftBatchSummary(batchResults)}</p>
-            {batchResults.map((result) => {
-              const status = draftBatchStatus(result.status);
-              return (
-                <div key={result.platform} className="batch-result" data-status={result.status}>
-                  <span className="batch-platform">{platformLabel(result.platform)}</span>
-                  <span className={`batch-status ${status.tone}`}>{status.text}</span>
-                  {result.errorCode ? <span className="batch-code">{result.errorCode}</span> : null}
-                  {result.warningCount > 0 ? (
-                    <span className="batch-warning">{`提醒 ${result.warningCount} 项`}</span>
-                  ) : null}
-                </div>
-              );
-            })}
-          </>
-        )}
-      </div>
+        <div id="push-batch-status" className="batch-results" data-tone={batchEntry?.tone ?? ""}>
+          {batchResults.length === 0 ? (
+            batchEntry?.text ? <p className="status-line">{batchEntry.text}</p> : null
+          ) : (
+            <>
+              <p className="batch-summary">{draftBatchSummary(batchResults)}</p>
+              {batchResults.map((result) => {
+                const status = draftBatchStatus(result.status);
+                return (
+                  <div key={result.platform} className="batch-result" data-status={result.status}>
+                    <span className="batch-platform">{platformLabel(result.platform)}</span>
+                    <span className={`batch-status ${status.tone}`}>{status.text}</span>
+                    {result.errorCode ? <span className="batch-code">{result.errorCode}</span> : null}
+                  </div>
+                );
+              })}
+            </>
+          )}
+        </div>
+      </details>
     </section>
   );
 }

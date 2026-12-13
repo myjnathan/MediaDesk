@@ -80,9 +80,7 @@ export const useAccountsStore = create<AccountsState>((set, get) => ({
   async loadAll() {
     await Promise.all([
       get().loadPlatforms(),
-      get().loadBilling(),
       get().loadLlmConfig(),
-      get().loadApiKeys(),
     ]);
   },
 

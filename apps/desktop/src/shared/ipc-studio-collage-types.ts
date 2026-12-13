@@ -14,16 +14,6 @@ export type {
   CollagePreset,
 } from "../../../../packages/core/src/studio/collage.ts";
 
-export {
-  COLLAGE_PRESETS,
-  COLLAGE_CANVAS_RATIOS,
-  COLLAGE_GUTTER_BOUNDS,
-  COLLAGE_PADDING_BOUNDS,
-  COLLAGE_DEFAULT_GUTTER,
-  COLLAGE_DEFAULT_PADDING,
-  COLLAGE_MIN_IMAGES,
-  COLLAGE_MAX_IMAGES,
-} from "../../../../packages/core/src/studio/collage.ts";
 
 export interface StudioCollageImageInput {
   assetId: string;

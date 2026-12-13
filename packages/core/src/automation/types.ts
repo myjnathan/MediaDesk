@@ -31,7 +31,6 @@ export const AUTOMATION_ACTIONS = {
 
 export type AutomationActionId = keyof typeof AUTOMATION_ACTIONS;
 
-export const AUTOMATION_ACTION_IDS = Object.keys(AUTOMATION_ACTIONS) as AutomationActionId[];
 
 export interface AutomationConditions {
   platforms?: DraftTargetPlatform[];

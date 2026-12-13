@@ -50,6 +50,7 @@ async function reloadFeed(page) {
 export async function runFeedPlanFlow({ page, app, problems }) {
   await page.click("#tab-schedule");
   await page.waitForSelector("#panel-schedule:not([hidden])", { timeout: 10_000 });
+  await page.click("#btn-schedule-view-feed");
   await page.waitForSelector("#schedule-feed-preview", { timeout: 10_000 });
 
   const callsBefore = await app.evaluate(() => (globalThis.__mediadeskIpcCalls ?? []).length);
@@ -223,6 +224,8 @@ export async function runFeedPlanFlow({ page, app, problems }) {
   await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
   await page.click("#tab-schedule");
   await page.waitForSelector("#panel-schedule:not([hidden])", { timeout: 10_000 });
+  await page.click("#btn-schedule-view-feed");
+  await page.waitForSelector("#schedule-feed-preview", { timeout: 10_000 });
   await reloadFeed(page);
   await page.waitForFunction(
     ({ id, asset }) =>

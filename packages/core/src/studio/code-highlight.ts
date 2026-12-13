@@ -3,7 +3,7 @@
 // comment/string rules, and every token carries an exact [start, end) span so
 // the caller can prove `code.slice` and the token text agree.
 
-export const CODE_LANGUAGES = [
+const CODE_LANGUAGES = [
   "ts",
   "js",
   "json",
@@ -16,18 +16,6 @@ export const CODE_LANGUAGES = [
 ] as const;
 
 export type CodeLanguage = (typeof CODE_LANGUAGES)[number];
-
-export const CODE_LANGUAGE_LABELS: Record<CodeLanguage, string> = {
-  ts: "TypeScript",
-  js: "JavaScript",
-  json: "JSON",
-  css: "CSS",
-  html: "HTML",
-  shell: "Shell",
-  python: "Python",
-  go: "Go",
-  plain: "纯文本",
-};
 
 export type CodeTokenKind =
   | "keyword"
