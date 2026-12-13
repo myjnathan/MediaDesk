@@ -112,29 +112,36 @@ test("renderer detects the platform and wires Cmd+1..4 and Cmd+S shortcuts", () 
   assert.ok(workshop.includes('submitEditorAction("save")'));
 });
 
-test("LlmSection exposes BYOK presets, save and test controls", () => {
-  const section = readShell("components/accounts/LlmSection.tsx");
+test("LlmSection exposes CC Switch multi-provider hub, presets, speedtest, model fetch and test controls", () => {
+  const hub = [
+    readShell("components/accounts/LlmSection.tsx"),
+    readShell("components/accounts/ProviderEditorForm.tsx"),
+    readShell("components/accounts/ProviderPresetPicker.tsx"),
+    readShell("components/accounts/EndpointSpeedTestPanel.tsx"),
+    readShell("components/accounts/ProviderImportPanel.tsx"),
+    readShell("components/accounts/ProviderCardList.tsx"),
+  ].join("\n");
   for (const id of [
-    "llm-preset-deepseek",
-    "llm-preset-openai",
-    "llm-preset-ollama",
+    "llm-switcher-hub",
+    "btn-llm-new-provider",
+    "btn-llm-open-import",
     "llm-form",
+    "llm-provider-name",
+    "llm-api-format",
     "llm-api-key",
     "llm-model",
     "llm-base-url",
     "llm-temperature",
     "btn-llm-test",
+    "btn-llm-fetch-models",
+    "btn-llm-speedtest-run",
     "llm-test-status",
   ]) {
-    assert.ok(section.includes(`id="${id}"`), `missing #${id}`);
+    assert.ok(hub.includes(`id="${id}"`), `missing #${id}`);
   }
-  for (const label of ["DeepSeek", "OpenAI", "Ollama 本地", "测试连接"]) {
-    assert.ok(section.includes(label), `missing label ${label}`);
-  }
-  assert.ok(section.includes('applyLlmPreset("deepseek")'));
-  assert.ok(section.includes('applyLlmPreset("openai")'));
-  assert.ok(section.includes('applyLlmPreset("ollama")'));
-  assert.ok(section.includes('type="password"'));
+  assert.ok(hub.includes("id={`llm-preset-${preset.id}`}"), "preset buttons must render dynamic preset IDs");
+  assert.ok(hub.includes("测试连接"), "missing 测试连接 button");
+  assert.ok(hub.includes("password"), "API key input must default to masked password mode");
 });
 
 test("accounts store creates local drafts, tests the LLM and opens the X composer", () => {

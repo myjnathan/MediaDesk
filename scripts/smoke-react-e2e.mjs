@@ -217,6 +217,46 @@ async function main() {
     logStage("chat");
     await runChatFlow({ page, stub, goodKey: GOOD_KEY, badKey: BAD_KEY, problems });
 
+    logStage("cc-switch-hub");
+    await page.click("#tab-accounts");
+    await page.waitForSelector("#panel-accounts:not([hidden])", { timeout: 10_000 });
+    await page.click("#btn-accounts-tab-ai");
+    await page.waitForSelector("#llm-switcher-hub", { timeout: 10_000 });
+    await page.click("#btn-llm-open-import");
+    await page.waitForSelector("#llm-import-input", { timeout: 10_000 });
+    await page.fill(
+      "#llm-import-input",
+      `ccswitch://v1/import?resource=provider&app=openai&name=StubRelay&endpoint=${encodeURIComponent(stub.baseUrl)}&apiKey=${GOOD_KEY}&model=stub-chat-pro`,
+    );
+    await page.click("#btn-llm-import-parse");
+    await page.waitForFunction(
+      () => document.getElementById("llm-provider-name")?.value === "StubRelay",
+      undefined,
+      { timeout: 10_000 },
+    );
+    await page.click("#llm-speedtest-panel > summary");
+    await page.click("#btn-llm-speedtest-run");
+    await waitForText(page, "#llm-test-status", "测速完成");
+    await page.click("#btn-llm-fetch-models");
+    await page.waitForSelector('#llm-fetched-model-list [data-model-id="stub-writer-fast"]', {
+      timeout: 10_000,
+    });
+    await page.click('[data-use-model="stub-writer-fast"]');
+    await page.waitForFunction(
+      () => document.getElementById("llm-model")?.value === "stub-writer-fast",
+      undefined,
+      { timeout: 10_000 },
+    );
+    await page.click("#llm-form button[type=submit]");
+    await waitForText(page, "#llm-status", "StubRelay");
+    const providerCards = await page.locator("#llm-provider-list .llm-provider-card").count();
+    if (providerCards < 2) {
+      problems.push(`expected >= 2 saved providers in CC Switch hub, found ${providerCards}`);
+    }
+    const inactiveBtn = page.locator('#llm-provider-list .llm-provider-card [data-provider-action="activate"]').first();
+    await inactiveBtn.click();
+    await waitForText(page, "#llm-test-status", "已切换至");
+
     logStage("mcp");
     await runMcpPullOnlyFlow({ page, problems });
 

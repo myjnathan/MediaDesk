@@ -7,6 +7,13 @@ export interface BriefingByokConfig {
    * custom). When omitted the provider is inferred from baseUrl and model id.
    */
   provider?: string;
+  /**
+   * Explicit pi-ai wire protocol (CC Switch `api` field), so third-party relays
+   * speaking Anthropic / Responses / Gemini protocols over custom URLs work reliably.
+   */
+  apiFormat?: "openai-completions" | "openai-responses" | "anthropic-messages" | "google-generative-ai";
+  /** Optional custom HTTP headers forwarded to the upstream provider. */
+  headers?: Record<string, string>;
   temperature?: number;
   maxTokens?: number;
   timeoutMs?: number;

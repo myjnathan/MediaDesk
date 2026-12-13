@@ -3,6 +3,15 @@ import type { PlanTier } from "../billing/quota-ledger.ts";
 import type { DailyBriefing } from "../core/briefing-engine.ts";
 import type { LlmProbeResult } from "../core/llm-connection.ts";
 import type { LicenseClaims } from "../../../license-server/src/server.ts";
+import type {
+  EndpointLatency,
+  FetchedModel,
+  LlmProviderSaveInput,
+  LlmProvidersListResponse,
+  LlmProviderView,
+  ParsedCcSwitchImport,
+  PiApiFormat,
+} from "../../../../packages/core/src/llm/index.ts";
 import type { IpcErrorCode } from "./ipc-channels.ts";
 
 export interface PlatformsSyncRequest {
@@ -53,12 +62,40 @@ export type BriefingGenerateRequest = { requestId?: string };
 export type BriefingResponse = DailyBriefing & { remainingQuota: number; id?: string };
 
 export interface LlmTestConnectionRequest {
+  providerId?: string;
   apiKey?: string;
   model?: string;
   baseUrl?: string;
+  apiFormat?: PiApiFormat;
+  customHeaders?: Record<string, string>;
 }
 
 export type LlmTestConnectionResponse = LlmProbeResult;
+
+export type {
+  EndpointLatency,
+  FetchedModel,
+  LlmProviderSaveInput,
+  LlmProvidersListResponse,
+  LlmProviderView,
+  ParsedCcSwitchImport,
+  PiApiFormat,
+};
+
+export interface LlmProviderSaveResponse {
+  provider: LlmProviderView;
+  state: LlmProvidersListResponse;
+}
+
+export interface LlmFetchModelsResponse {
+  models: FetchedModel[];
+  endpoint: string;
+}
+
+export interface LlmSpeedtestResponse {
+  results: EndpointLatency[];
+  fastestUrl: string | null;
+}
 
 export interface OpenComposerRequest {
   text: string;

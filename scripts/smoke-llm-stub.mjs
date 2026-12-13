@@ -47,6 +47,23 @@ export async function startLlmStub() {
       }
       const authorization = request.headers.authorization ?? "";
       const key = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+      if (request.method === "GET" && (request.url === "/v1/models" || request.url === "/models")) {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(
+          JSON.stringify({
+            data: [
+              { id: "stub-chat-pro", owned_by: "e2e-stub" },
+              { id: "stub-writer-fast", owned_by: "e2e-stub" },
+            ],
+          }),
+        );
+        return;
+      }
+      if (request.method === "GET") {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ ok: true }));
+        return;
+      }
       requests.push({ url: request.url, body });
       if (key === GOOD_KEY) {
         if (body && body.stream === true) {

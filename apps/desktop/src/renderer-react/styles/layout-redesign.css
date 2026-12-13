@@ -709,10 +709,9 @@
 /* Accounts: unified segmented settings center */
 
 .accounts-ai-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 14px;
-  align-items: start;
 }
 
 .accounts-config-card {

@@ -9,6 +9,8 @@ export interface LlmProbeConfig {
   apiKey: string;
   model: string;
   baseUrl?: string;
+  apiFormat?: "openai-completions" | "openai-responses" | "anthropic-messages" | "google-generative-ai";
+  headers?: Record<string, string>;
 }
 
 export interface LlmProbeResult {
@@ -62,6 +64,8 @@ export async function probeLlmConnection(
         apiKey,
         model,
         ...(config.baseUrl && config.baseUrl.trim().length > 0 ? { baseUrl: config.baseUrl } : {}),
+        ...(config.apiFormat ? { apiFormat: config.apiFormat } : {}),
+        ...(config.headers && Object.keys(config.headers).length > 0 ? { headers: config.headers } : {}),
         maxTokens: 8,
         timeoutMs,
       });

@@ -149,12 +149,17 @@ export class AgentRuntimeCache {
     if (settings.model.trim().length === 0) {
       throw new AgentSetupError("INVALID_LLM_CONFIG", "LLM model is not configured");
     }
-    const resolution = resolvePiModel(settings);
+    const resolution = resolvePiModel({
+      ...settings,
+      ...(settings.customHeaders ? { headers: settings.customHeaders } : {}),
+    });
     const signature = [
       resolution.provider,
+      resolution.model.api,
       resolution.model.id,
       resolution.model.baseUrl,
       String(settings.temperature),
+      JSON.stringify(settings.customHeaders ?? {}),
     ].join("|");
     if (this.#runtime && this.#resolution && this.#signature === signature) {
       return { runtime: this.#runtime, resolution: this.#resolution };

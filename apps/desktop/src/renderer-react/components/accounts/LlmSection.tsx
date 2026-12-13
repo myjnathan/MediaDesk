@@ -1,98 +1,64 @@
-import { useAccountsStore } from "../../stores/accounts-store.ts";
-import { StatusLine } from "../StatusLine.tsx";
+import { useEffect } from "react";
+import { Download, Plus } from "lucide-react";
+import { useLlmProvidersStore } from "../../stores/llm-providers-store.ts";
+import { ProviderCardList } from "./ProviderCardList.tsx";
+import { ProviderEditorForm } from "./ProviderEditorForm.tsx";
+import { ProviderImportPanel } from "./ProviderImportPanel.tsx";
 
 export function LlmSection() {
-  const form = useAccountsStore((state) => state.llmForm);
-  const setLlmField = useAccountsStore((state) => state.setLlmField);
-  const applyLlmPreset = useAccountsStore((state) => state.applyLlmPreset);
-  const saveLlmConfig = useAccountsStore((state) => state.saveLlmConfig);
-  const testLlmConnection = useAccountsStore((state) => state.testLlmConnection);
+  const providers = useLlmProvidersStore((state) => state.providers);
+  const activeId = useLlmProvidersStore((state) => state.activeId);
+  const importOpen = useLlmProvidersStore((state) => state.importOpen);
+  const loadProviders = useLlmProvidersStore((state) => state.loadProviders);
+  const startNewProvider = useLlmProvidersStore((state) => state.startNewProvider);
+  const setImportOpen = useLlmProvidersStore((state) => state.setImportOpen);
+
+  useEffect(() => {
+    void loadProviders();
+  }, [loadProviders]);
+
+  const active = providers.find((item) => item.id === activeId) ?? null;
 
   return (
-    <section className="pane-section bento-card accounts-config-card">
+    <section id="llm-switcher-hub" className="pane-section bento-card accounts-config-card llm-switcher-hub">
       <div className="section-head">
         <div>
-          <h3>AI 模型（BYOK）</h3>
-          <p className="section-hint">密钥仅加密存于本机保险库，驱动 Pi 助手对话改稿与选题提炼。</p>
+          <h3>AI 供应商切换中心</h3>
+          <p className="section-hint">
+            多供应商管理、一键切换、多端点并发测速、自动拉取上游模型与 CC Switch 链接导入，密钥仅加密存于本机保险库。
+          </p>
         </div>
-      </div>
-
-      <div className="llm-preset-row" role="group" aria-label="LLM 预设">
-        <button id="llm-preset-deepseek" type="button" className="btn small" onClick={() => applyLlmPreset("deepseek")}>
-          DeepSeek
-        </button>
-        <button id="llm-preset-openai" type="button" className="btn small" onClick={() => applyLlmPreset("openai")}>
-          OpenAI
-        </button>
-        <button id="llm-preset-anthropic" type="button" className="btn small" onClick={() => applyLlmPreset("anthropic")}>
-          Anthropic Claude
-        </button>
-        <button id="llm-preset-google" type="button" className="btn small" onClick={() => applyLlmPreset("google")}>
-          Google Gemini
-        </button>
-        <button id="llm-preset-ollama" type="button" className="btn small" onClick={() => applyLlmPreset("ollama")}>
-          Ollama 本地
-        </button>
-      </div>
-
-      <form
-        id="llm-form"
-        className="stack-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void saveLlmConfig();
-        }}
-      >
-        <label htmlFor="llm-api-key">API Key</label>
-        <input
-          id="llm-api-key"
-          className="text-input"
-          type="password"
-          autoComplete="off"
-          placeholder="只写入本地加密保险库"
-          value={form.apiKey}
-          onChange={(event) => setLlmField("apiKey", event.target.value)}
-        />
-        <label htmlFor="llm-model">模型</label>
-        <input
-          id="llm-model"
-          className="text-input"
-          type="text"
-          placeholder="例如 gpt-4o-mini"
-          value={form.model}
-          onChange={(event) => setLlmField("model", event.target.value)}
-        />
-        <label htmlFor="llm-base-url">Base URL（可选）</label>
-        <input
-          id="llm-base-url"
-          className="text-input"
-          type="text"
-          placeholder="自定义兼容端点"
-          value={form.baseUrl}
-          onChange={(event) => setLlmField("baseUrl", event.target.value)}
-        />
-        <label htmlFor="llm-temperature">Temperature</label>
-        <input
-          id="llm-temperature"
-          className="text-input"
-          type="number"
-          step="0.1"
-          min="0"
-          max="2"
-          value={form.temperature}
-          onChange={(event) => setLlmField("temperature", event.target.value)}
-        />
         <div className="button-row">
-          <button type="submit" className="btn primary">
-            保存配置
+          {active ? (
+            <span id="llm-active-badge" className="llm-active-pill">
+              {`当前：${active.name} · ${active.model}`}
+            </span>
+          ) : null}
+          <button
+            id="btn-llm-open-import"
+            type="button"
+            className="btn small"
+            aria-expanded={importOpen}
+            onClick={() => setImportOpen(!importOpen)}
+          >
+            <Download aria-hidden="true" size={12} strokeWidth={2} />
+            导入配置
           </button>
-          <button id="btn-llm-test" type="button" className="btn" onClick={() => void testLlmConnection()}>
-            测试连接
+          <button
+            id="btn-llm-new-provider"
+            type="button"
+            className="btn small primary"
+            onClick={startNewProvider}
+          >
+            <Plus aria-hidden="true" size={13} strokeWidth={2} />
+            新增供应商
           </button>
         </div>
-      </form>
-      <StatusLine id="llm-status" />
-      <StatusLine id="llm-test-status" />
+      </div>
+
+      <ProviderImportPanel />
+      <ProviderCardList />
+      <ProviderEditorForm />
     </section>
   );
 }

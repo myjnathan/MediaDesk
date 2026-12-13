@@ -92,14 +92,17 @@ function synthesizeModel(
   provider: PiProviderKind,
   modelId: string,
   baseUrl: string,
+  explicitApi?: Api,
+  headers?: Record<string, string>,
 ): Model<Api> {
   const id = modelId.length > 0 ? modelId : "default";
   return {
     id,
     name: id,
-    api: PROVIDER_DEFAULTS[provider].api,
+    api: explicitApi ?? PROVIDER_DEFAULTS[provider].api,
     provider,
     baseUrl,
+    ...(headers && Object.keys(headers).length > 0 ? { headers } : {}),
     reasoning: false,
     input: ["text"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -110,9 +113,9 @@ function synthesizeModel(
 
 /**
  * Resolve MediaDesk BYOK config to a pi-ai Model. Known registry entries keep
- * their API/compat metadata; an explicit baseUrl always wins so custom
- * gateways and local OpenAI-compatible servers keep working. The API key is
- * never stored on the model.
+ * their API/compat metadata; an explicit baseUrl, apiFormat, or headers always win
+ * so custom gateways, CC-Switch relays, and local OpenAI-compatible servers keep
+ * working. The API key is never stored on the model.
  */
 export function resolvePiModel(config: BriefingByokConfig): PiModelResolution {
   const provider = inferPiProvider(config);
@@ -120,8 +123,15 @@ export function resolvePiModel(config: BriefingByokConfig): PiModelResolution {
   const explicitBaseUrl = (config.baseUrl ?? "").trim().replace(/\/+$/, "");
   const baseUrl = explicitBaseUrl.length > 0 ? explicitBaseUrl : PROVIDER_DEFAULTS[provider].baseUrl;
   const known = lookupRegistryModel(provider, modelId);
+  const customHeaders =
+    config.headers && Object.keys(config.headers).length > 0 ? config.headers : undefined;
   const model = known
-    ? ({ ...known, baseUrl } as Model<Api>)
-    : synthesizeModel(provider, modelId, baseUrl);
+    ? ({
+        ...known,
+        baseUrl,
+        ...(config.apiFormat ? { api: config.apiFormat } : {}),
+        ...(customHeaders ? { headers: { ...known.headers, ...customHeaders } } : {}),
+      } as Model<Api>)
+    : synthesizeModel(provider, modelId, baseUrl, config.apiFormat, customHeaders);
   return { provider, label: piProviderLabel(provider), model };
 }

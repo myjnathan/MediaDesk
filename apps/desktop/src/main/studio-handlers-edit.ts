@@ -127,6 +127,8 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
           apiKey: settings.apiKey,
           model: settings.model,
           baseUrl: settings.baseUrl.length > 0 ? settings.baseUrl : undefined,
+          ...(settings.apiFormat ? { apiFormat: settings.apiFormat } : {}),
+          ...(settings.customHeaders ? { headers: settings.customHeaders } : {}),
           temperature: settings.temperature,
         };
         let completion: string;
