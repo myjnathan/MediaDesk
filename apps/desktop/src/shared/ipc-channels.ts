@@ -180,6 +180,14 @@ export const IPC_CHANNELS = [
   "viral:collect",
   "viral:synthesize",
   "viral:generate-cover",
+  "tailremote:status",
+  "tailremote:install",
+  "tailremote:start",
+  "tailremote:stop",
+  "tailremote:open-app",
+  "tailremote:direct",
+  "tailremote:display",
+  "tailremote:wake",
 ] as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number];

@@ -12,6 +12,16 @@ import type {
   ParsedCcSwitchImport,
   PiApiFormat,
 } from "../../../../packages/core/src/llm/index.ts";
+import type {
+  TailRemoteDirectInput,
+  TailRemoteDisplay,
+  TailRemoteDisplayInput,
+  TailRemoteInstallResult,
+  TailRemoteQrView,
+  TailRemoteSession,
+  TailRemoteStatus,
+  TailRemoteWakeResult,
+} from "../../../../packages/core/src/tailremote/index.ts";
 import type { IpcErrorCode } from "./ipc-channels.ts";
 
 export interface PlatformsSyncRequest {
@@ -96,6 +106,17 @@ export interface LlmSpeedtestResponse {
   results: EndpointLatency[];
   fastestUrl: string | null;
 }
+
+export type {
+  TailRemoteDirectInput,
+  TailRemoteDisplay,
+  TailRemoteDisplayInput,
+  TailRemoteInstallResult,
+  TailRemoteQrView,
+  TailRemoteSession,
+  TailRemoteStatus,
+  TailRemoteWakeResult,
+};
 
 export interface OpenComposerRequest {
   text: string;

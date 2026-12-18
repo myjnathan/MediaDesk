@@ -257,6 +257,18 @@ async function main() {
     await inactiveBtn.click();
     await waitForText(page, "#llm-test-status", "已切换至");
 
+    logStage("tailremote");
+    await page.click("#btn-accounts-tab-remote");
+    await page.waitForSelector("#tailremote-panel", { timeout: 10_000 });
+    await page.waitForSelector("#tailremote-run-badge", { timeout: 10_000 });
+    for (const id of ["tailremote-direct-port", "tailremote-wake-target", "btn-tailremote-wake"]) {
+      if ((await page.locator(`#${id}`).count()) === 0) {
+        problems.push(`TailRemote panel is missing #${id}`);
+      }
+    }
+    await page.click("#btn-tailremote-wake");
+    await waitForText(page, "#tailremote-status", "请输入要唤醒的");
+
     logStage("mcp");
     await runMcpPullOnlyFlow({ page, problems });
 

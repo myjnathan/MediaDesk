@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 export type TabId = "today" | "workshop" | "schedule" | "accounts";
-export type AccountsSection = "platforms" | "ai" | "style" | "mcp";
+export type AccountsSection = "platforms" | "ai" | "style" | "mcp" | "remote";
 export type WorkshopDrawer = "export" | "review" | "cover" | "media" | "import" | null;
 
 interface ShellState {

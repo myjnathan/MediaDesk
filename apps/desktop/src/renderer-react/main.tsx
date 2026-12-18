@@ -12,6 +12,7 @@ import "./styles/focus-mode.css";
 import "./styles/proofread.css";
 import "./styles/viral-topics.css";
 import "./styles/llm-switcher.css";
+import "./styles/tailremote.css";
 import "./styles/companion-sidebar.css";
 import "./styles/layout-redesign.css";
 import { App } from "./App.tsx";

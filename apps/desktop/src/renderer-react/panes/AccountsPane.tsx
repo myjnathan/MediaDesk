@@ -8,6 +8,7 @@ import { useMcpStore } from "../stores/mcp-store.ts";
 import { styleOf } from "../domain/snapshot.ts";
 import { PlatformGrid, SessionGrid } from "../components/accounts/PlatformGrid.tsx";
 import { LlmSection } from "../components/accounts/LlmSection.tsx";
+import { TailRemoteSection } from "../components/accounts/TailRemoteSection.tsx";
 import { McpDrawer } from "../components/workshop/McpDrawer.tsx";
 import { McpImportForm } from "../components/workshop/McpImportForm.tsx";
 import { StatusLine } from "../components/StatusLine.tsx";
@@ -19,6 +20,7 @@ const SECTIONS: readonly [AccountsSection, string][] = [
   ["ai", "AI 与密钥"],
   ["style", "写作风格"],
   ["mcp", "MCP 数据源"],
+  ["remote", "远程桌面"],
 ];
 
 function MonidKeySection() {
@@ -194,6 +196,8 @@ export function AccountsPane() {
           <McpDrawer />
         </div>
       ) : null}
+
+      {section === "remote" ? <TailRemoteSection /> : null}
     </div>
   );
 }

@@ -1,0 +1,35 @@
+export type {
+  TailRemoteDirectInput,
+  TailRemoteDirectState,
+  TailRemoteDisplay,
+  TailRemoteDisplayInput,
+  TailRemoteInstallResult,
+  TailRemoteQrView,
+  TailRemoteSession,
+  TailRemoteStatus,
+  TailRemoteWakeResult,
+} from "./types.ts";
+export {
+  fetchLocalTailRemoteStatus,
+  isTailRemoteSupportedPlatform,
+  manageTailRemoteDisplayApi,
+  normalizeTailRemoteStatus,
+  TAILREMOTE_LOCAL_API,
+  tailRemoteInstallHint,
+  updateTailRemoteDirectApi,
+  type TailRemoteHttpOptions,
+  type TailRemoteStatusContext,
+} from "./client.ts";
+export {
+  defaultCliRunner,
+  installTailRemoteMac,
+  isValidWakeTarget,
+  parseSha256File,
+  resolveTailRemoteBinary,
+  TAILREMOTE_MAC_DMG,
+  TAILREMOTE_MAC_SHA256,
+  TAILREMOTE_RELEASE_BASES,
+  verifySha256,
+  type CliRunner,
+  type InstallTailRemoteOptions,
+} from "./cli.ts";
