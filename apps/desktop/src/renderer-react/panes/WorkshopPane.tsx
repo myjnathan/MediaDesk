@@ -17,6 +17,10 @@ import { ArticleImportPanel } from "../components/workshop/ArticleImportPanel.ts
 
 export function WorkshopPane() {
   const snapshot = useWorkspaceStore((state) => state.snapshot);
+  const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
+  const editorDirty = useWorkshopStore((state) => state.editorDirty);
+  const editorContent = useWorkshopStore((state) => state.editorContent);
+  const editorTitle = useWorkshopStore((state) => state.editorTitle);
   const syncEditor = useWorkshopStore((state) => state.syncEditor);
   const submitEditorAction = useWorkshopStore((state) => state.submitEditorAction);
   const activeDrawer = useShellStore((state) => state.workshopDrawer);
@@ -50,6 +54,16 @@ export function WorkshopPane() {
   useEffect(() => {
     syncEditor();
   }, [snapshot, syncEditor]);
+
+  // Debounced auto-save: 3.5s after the last edit settles so typing pauses never thrash disk.
+  useEffect(() => {
+    if (!selectedDraftId || !editorDirty) return;
+    const timer = window.setTimeout(() => {
+      const store = useWorkshopStore.getState();
+      if (store.selectedDraftId && store.editorDirty) void store.submitEditorAction("save");
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [selectedDraftId, editorDirty, editorContent, editorTitle]);
 
   // Keep drawer synced when stores open or close programmatically.
   useEffect(() => {

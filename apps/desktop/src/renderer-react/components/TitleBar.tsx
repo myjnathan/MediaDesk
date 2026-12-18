@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { PanelLeft } from "lucide-react";
+import { PanelLeft, Search } from "lucide-react";
 import { useWorkspaceStore } from "../stores/workspace-store.ts";
 import { useShellStore } from "../app-state.ts";
+import { useCommandPaletteStore } from "../stores/command-palette-store.ts";
 import { INTERRUPTED_TEXT } from "../domain/labels.ts";
 
 export function TitleBar({ children }: { children?: ReactNode }) {
@@ -27,6 +28,18 @@ export function TitleBar({ children }: { children?: ReactNode }) {
       </div>
       <div className="shell-titlebar-center">{children}</div>
       <div className="shell-titlebar-status">
+        <button
+          id="btn-command-palette"
+          type="button"
+          className="command-palette-trigger"
+          aria-label="打开命令面板"
+          title="命令面板 (⌘K)"
+          onClick={() => useCommandPaletteStore.getState().toggle()}
+        >
+          <Search aria-hidden="true" size={13} strokeWidth={1.8} />
+          <span className="command-palette-trigger-label">命令 / CLI</span>
+          <kbd>⌘K</kbd>
+        </button>
         <span
           id="global-connection-status"
           className="connection-indicator"

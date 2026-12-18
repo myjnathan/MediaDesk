@@ -75,6 +75,34 @@ async function verifyLlmPresets(page, problems) {
   }
 }
 
+async function verifyCommandPalette(page, problems) {
+  await page.click("#btn-command-palette");
+  await page.waitForSelector("#command-palette", { timeout: 10_000 });
+  await page.fill("#command-palette-input", "status");
+  await page.waitForFunction(
+    () =>
+      (document.querySelector("#command-palette .command-palette-item.is-active")?.textContent ?? "").includes(
+        "status",
+      ),
+    undefined,
+    { timeout: 10_000 },
+  );
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(
+    () => (document.getElementById("command-palette-output")?.textContent ?? "").includes("draftsCount"),
+    undefined,
+    { timeout: 20_000 },
+  );
+  const output = await page.textContent("#command-palette-output");
+  if (!(output ?? "").includes("draftFirstPolicy")) {
+    problems.push(`command palette status output is missing draftFirstPolicy: ${output}`);
+  }
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.getElementById("command-palette"), undefined, {
+    timeout: 10_000,
+  });
+}
+
 export async function runPiAgentFlow({ page, stub, goodKey, problems }) {
   await page.click("#tab-workshop");
   await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
@@ -192,4 +220,7 @@ export async function runPiAgentFlow({ page, stub, goodKey, problems }) {
     undefined,
     { timeout: 10_000 },
   );
+
+  // 5. ⌘K palette bridges to the MediaDesk CLI, runs `status`, and closes with Escape.
+  await verifyCommandPalette(page, problems);
 }

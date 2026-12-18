@@ -8,6 +8,7 @@ import { TabBar } from "./components/TabBar.tsx";
 import { Panel } from "./components/Panel.tsx";
 import { TitleBar } from "./components/TitleBar.tsx";
 import { CompanionSidebar } from "./components/CompanionSidebar.tsx";
+import { CommandPalette } from "./components/CommandPalette.tsx";
 import { TodayPane } from "./panes/TodayPane.tsx";
 import { WorkshopPane } from "./panes/WorkshopPane.tsx";
 import { SchedulePane } from "./panes/SchedulePane.tsx";
@@ -103,6 +104,7 @@ export function App() {
         </div>
         <MuseCompanionStage />
       </main>
+      <CommandPalette />
     </div>
   );
 }

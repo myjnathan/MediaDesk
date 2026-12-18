@@ -26,6 +26,7 @@ export const IPC_CHANNELS = [
   "apikeys:issue",
   "apikeys:revoke",
   "workspace:snapshot",
+  "cli:exec",
   "subagents:start",
   "subagents:cancel",
   "mcp:import-draft",

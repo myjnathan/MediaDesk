@@ -79,6 +79,7 @@ export * from "./ipc-channels.ts";
 export * from "./ipc-companion-types.ts";
 export * from "./ipc-platform-types.ts";
 export * from "./ipc-workspace-types.ts";
+export * from "./ipc-cli-types.ts";
 export * from "./ipc-studio-types.ts";
 export * from "./ipc-schedule-types.ts";
 export * from "./ipc-content-mix-types.ts";

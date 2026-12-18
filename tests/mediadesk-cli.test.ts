@@ -8,7 +8,10 @@ import {
   runMediaDeskCli,
   tokenizeCliCommand,
   type CliHost,
+  type CliResult,
 } from "../packages/core/src/cli/index.ts";
+import { createCliHandlers } from "../apps/desktop/src/main/handlers-cli.ts";
+import type { DesktopIpcDependencies } from "../apps/desktop/src/main/ipc-types.ts";
 import { MediaDeskRuntime } from "../packages/core/src/facade/media-desk-runtime.ts";
 import { WritingGoalsStore } from "../packages/core/src/goals/index.ts";
 import { IdeaStore } from "../packages/core/src/ideas/index.ts";
@@ -258,4 +261,40 @@ test("CLI covers draft, idea, style, schedule, goals, llm, remote, status & help
   const toolOut = await tool.execute("call-1", { command: "draft list" });
   assert.equal(toolOut.details.ok, true);
   assert.equal((toolOut.details.data as { total: number }).total, 2);
+});
+
+test("cli:exec IPC handler round-trips commands and refuses publish", async () => {
+  const storage = new MemoryStorageDriver();
+  const runtime = new MediaDeskRuntime({ storage });
+  const deps = {
+    vault: {
+      getSecret: () => null,
+      setSecret: () => undefined,
+      flush: async () => {},
+    },
+    runtime,
+    storage,
+  } as unknown as DesktopIpcDependencies;
+  const exec = createCliHandlers(deps)["cli:exec"];
+  assert.equal(typeof exec, "function");
+
+  const status = await exec!({ command: "status" });
+  assert.equal(status.ok, true);
+  const result = status.ok ? (status.data as CliResult) : null;
+  assert.ok(result);
+  assert.equal(result.ok, true);
+  assert.equal((result.data as { draftsCount: number }).draftsCount, 0);
+
+  const help = await exec!({ command: "mediadesk help" });
+  assert.equal(help.ok, true);
+  assert.equal((help.ok ? (help.data as CliResult) : null)?.ok, true);
+
+  const publish = await exec!({ command: "publish --draft d1" });
+  const refusal = publish.ok ? (publish.data as CliResult) : null;
+  assert.equal(refusal?.ok, false);
+  assert.equal(refusal?.error?.code, "DRAFT_FIRST_VIOLATION");
+
+  assert.equal((await exec!({ command: "   " })).ok, false);
+  assert.equal((await exec!(null)).ok, false);
+  assert.equal((await exec!({ command: "x".repeat(4_001) })).ok, false);
 });

@@ -54,7 +54,7 @@ export function ViralTopicsSection() {
               className="btn small ghost"
               onClick={() => openAccountsSection("ai")}
             >
-              配置 Monid Key
+              配置热榜采集源
               <ArrowRight aria-hidden="true" size={12} strokeWidth={1.8} />
             </button>
           )}

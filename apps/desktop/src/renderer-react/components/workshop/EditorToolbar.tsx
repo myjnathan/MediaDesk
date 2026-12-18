@@ -1,6 +1,7 @@
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { useOutlineStore } from "../../stores/outline-store.ts";
 import { useFocusModeStore } from "../../stores/focus-mode-store.ts";
+import { useShellStore } from "../../app-state.ts";
 
 export function EditorToolbar() {
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
@@ -15,7 +16,10 @@ export function EditorToolbar() {
   const focusMode = useFocusModeStore((state) => state.mode);
   const toggleFocusMode = useFocusModeStore((state) => state.toggle);
   const setFocusMode = useFocusModeStore((state) => state.setMode);
+  const workshopDrawer = useShellStore((state) => state.workshopDrawer);
+  const setWorkshopDrawer = useShellStore((state) => state.setWorkshopDrawer);
   const selected = selectedDraftId !== null;
+  const wide = workshopDrawer === null;
 
   return (
     <div className="editor-toolbar">
@@ -46,6 +50,17 @@ export function EditorToolbar() {
           onClick={() => void submitEditorAction("redo")}
         >
           重做
+        </button>
+        <button
+          id="btn-editor-wide"
+          type="button"
+          className="btn small"
+          aria-pressed={wide}
+          aria-label={wide ? "退出宽画布，展开工具抽屉" : "宽画布，收起工具抽屉"}
+          title="宽画布：收起右侧工具抽屉"
+          onClick={() => setWorkshopDrawer(wide ? "export" : null)}
+        >
+          宽画布
         </button>
         <button
           id="btn-focus-mode"

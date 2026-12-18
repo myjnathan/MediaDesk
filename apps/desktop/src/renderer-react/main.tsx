@@ -16,6 +16,7 @@ import "./styles/tailremote.css";
 import "./styles/companion-sidebar.css";
 import "./styles/chat-markdown.css";
 import "./styles/layout-redesign.css";
+import "./styles/command-palette.css";
 import { App } from "./App.tsx";
 
 function platformId(): "darwin" | "win32" | "linux" {
