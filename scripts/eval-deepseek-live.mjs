@@ -1,58 +1,17 @@
 #!/usr/bin/env node
 // Live DeepSeek Golden Eval for the MediaDesk Pi Harness. Requires
 // DEEPSEEK_API_KEY (env or untracked .env.local); the key is never printed.
-// Runs 5 creator scenarios against real local stores and exits non-zero if any
+// Runs 8 creator scenarios against real local stores and exits non-zero if any
 // scenario fails. Everything stays Draft-First / pull-only.
 
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { MediaDeskRuntime } from "../packages/core/src/facade/media-desk-runtime.ts";
-import { MemoryStorageDriver } from "../packages/core/src/storage/storage-driver.ts";
-import { WritingGoalsStore } from "../packages/core/src/goals/index.ts";
-import { IdeaStore } from "../packages/core/src/ideas/index.ts";
-import { ScheduleQueueStore, ScheduleStore } from "../packages/core/src/schedule/index.ts";
+import { findPlaybookById, getPlaybooksForTab } from "../packages/core/src/agent/playbooks.ts";
 import {
-  createMediaDeskTools,
-  searchDraftsInStorage,
-} from "../packages/core/src/agent/mediadesk-tools.ts";
-import { createMediaDeskCliTool } from "../packages/core/src/agent/mediadesk-cli-tool.ts";
-import { PiAgentRuntime } from "../packages/core/src/agent/pi-agent-runtime.ts";
-import { resolvePiModel } from "../packages/core/src/agent/pi-model.ts";
-import { buildHarnessSystemPrompt } from "../packages/core/src/agent/harness-prompt.ts";
-import { normalizeAssistantReply } from "../packages/core/src/agent/output-normalizer.ts";
-import { getPlaybooksForTab } from "../packages/core/src/agent/playbooks.ts";
-import { LLM_PROVIDER_PRESETS } from "../packages/core/src/llm/index.ts";
-import { parseChatMarkdown } from "../apps/desktop/src/renderer-react/domain/chat-markdown.ts";
+  extractSuggestedTitle,
+  parseChatMarkdown,
+} from "../apps/desktop/src/renderer-react/domain/chat-markdown.ts";
+import { createEvalHarness, loadDeepSeekEnv } from "./eval-deepseek-host.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const STYLE_KEY = "style/STYLE.md";
-
-function loadEnvLocal() {
-  const file = path.join(ROOT, ".env.local");
-  if (!fs.existsSync(file)) return;
-  for (const raw of fs.readFileSync(file, "utf8").split("\n")) {
-    const line = raw.trim();
-    if (!line || line.startsWith("#")) continue;
-    const eq = line.indexOf("=");
-    if (eq <= 0) continue;
-    const key = line.slice(0, eq).trim();
-    let value = line.slice(eq + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    }
-    if (!(key in process.env)) process.env[key] = value;
-  }
-}
-
-loadEnvLocal();
-
-const apiKey = (process.env.DEEPSEEK_API_KEY ?? "").trim();
-const baseUrl = (process.env.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com").trim();
-const modelId = (process.env.DEEPSEEK_MODEL ?? "deepseek-chat").trim();
+const { apiKey, baseUrl, modelId } = loadDeepSeekEnv();
 
 if (!apiKey) {
   console.log(
@@ -61,141 +20,8 @@ if (!apiKey) {
   process.exit(0);
 }
 
-const redact = (value) => String(value).split(apiKey).join("[REDACTED]");
-const now = () => new Date();
-const storage = new MemoryStorageDriver();
-const writingGoals = new WritingGoalsStore({ storage, now, timeZone: "UTC" });
-const runtime = new MediaDeskRuntime({ storage, now, writingGoals });
-const scheduleStore = new ScheduleStore(storage, { now });
-const scheduleQueue = new ScheduleQueueStore({ storage, scheduleStore, now });
-const ideasStore = new IdeaStore({
-  storage,
-  now,
-  createDraft: async ({ title, markdown }) => {
-    const created = await runtime.createDraft({ title, markdown });
-    return { id: created.id };
-  },
-  queueNextSlot: async ({ draftId, platform }) => {
-    const slot = (await scheduleQueue.preview(platform, 1))[0];
-    const item = await scheduleStore.create({
-      draftId,
-      platform,
-      plannedAt: slot?.plannedAt ?? new Date().toISOString(),
-    });
-    return { item };
-  },
-});
-
-const nowIso = now().toISOString();
-const provider = {
-  id: "deepseek-live",
-  presetId: "deepseek",
-  name: "DeepSeek",
-  category: "official",
-  apiFormat: "openai-completions",
-  baseUrl,
-  endpoints: [baseUrl],
-  model: modelId,
-  models: [modelId],
-  temperature: 0.3,
-  customHeaders: {},
-  notes: "golden eval",
-  hasApiKey: true,
-  apiKeyPreview: "sk-***",
-  isActive: true,
-  sortOrder: 0,
-  createdAt: nowIso,
-  updatedAt: nowIso,
-};
-const llmState = { activeId: provider.id, providers: [provider] };
-const llm = {
-  listProviders: () => llmState,
-  listPresets: () => LLM_PROVIDER_PRESETS,
-  saveProvider: async () => ({ provider, state: llmState }),
-  activateProvider: async () => llmState,
-  deleteProvider: async () => null,
-};
-const cliHost = {
-  runtime,
-  storage,
-  styleKey: STYLE_KEY,
-  ideasStore,
-  scheduleStore,
-  scheduleQueue,
-  writingGoals,
-  now,
-  llm,
-};
-
-async function listDraftSummaries() {
-  return (await runtime.listDrafts()).map((draft) => ({
-    id: draft.id,
-    title: draft.title,
-    status: draft.status,
-    updatedAt: draft.updatedAt,
-  }));
-}
-
-const toolHost = {
-  listDrafts: listDraftSummaries,
-  async getDraft(draftId) {
-    const draft = (await runtime.listDrafts()).find((item) => item.id === draftId);
-    if (!draft) return null;
-    return {
-      id: draft.id,
-      title: draft.title,
-      markdown: draft.markdown,
-      status: draft.status,
-      updatedAt: draft.updatedAt,
-    };
-  },
-  async searchDrafts(query, limit) {
-    return searchDraftsInStorage(storage, await listDraftSummaries(), query, limit);
-  },
-  async readStyle() {
-    return (await storage.readText(STYLE_KEY)) ?? "";
-  },
-  async listSchedule() {
-    return (await scheduleStore.list()).map((item) => ({
-      id: item.id,
-      draftId: item.draftId,
-      platform: item.platform,
-      plannedAt: item.plannedAt,
-      status: item.status,
-    }));
-  },
-  async suggestNextSlot(platform) {
-    const slot = (await scheduleQueue.preview(platform, 1))[0];
-    if (!slot) return null;
-    return { plannedAt: slot.plannedAt, platform, timezone: slot.timezone };
-  },
-  async listMcpSources() {
-    return [];
-  },
-  async pullMcpDocument() {
-    throw new Error("MCP sources are not configured for golden eval");
-  },
-};
-
-const resolution = resolvePiModel({ provider: "deepseek", baseUrl, model: modelId });
-const tools = [...createMediaDeskTools(toolHost), createMediaDeskCliTool(cliHost)];
-const agent = new PiAgentRuntime({
-  storage,
-  model: resolution.model,
-  tools,
-  systemPrompt: buildHarnessSystemPrompt({ cliAvailable: true }),
-  getApiKey: () => apiKey,
-});
-
-function baseSystemPrompt(extra = {}) {
-  return buildHarnessSystemPrompt({ now: now(), cliAvailable: true, ...extra });
-}
-
-async function ask(sessionId, message, systemPrompt) {
-  const result = await agent.prompt(sessionId, message, { systemPrompt });
-  const normalized = normalizeAssistantReply(result.reply);
-  return { raw: result.reply, reply: normalized.reply };
-}
+const { agent, runtime, ideasStore, writingGoals, redact, baseSystemPrompt, ask } =
+  createEvalHarness({ apiKey, baseUrl, modelId });
 
 const check = (name, pass, detail) => ({ name, pass, ...(detail ? { detail } : {}) });
 const FILLER_OPENING =
@@ -235,6 +61,8 @@ async function runScenario(spec) {
 }
 
 const pickViral = getPlaybooksForTab("today").find((playbook) => playbook.id === "pick-viral");
+const polish = findPlaybookById("polish-opening");
+let pickViralReply = "";
 
 await runScenario({
   id: "pick-viral",
@@ -245,6 +73,7 @@ await runScenario({
       pickViral?.instruction ?? "给我 5 个爆款选题，用 Markdown 表格对比。",
       baseSystemPrompt({ activeTab: "today" }),
     );
+    pickViralReply = result.reply;
     return [
       check("合法 Markdown 表格", hasMarkdownTable(result.reply)),
       check("零 <think> 泄漏", !result.reply.includes("<think") && !result.raw.includes("</think>")),
@@ -362,6 +191,58 @@ await runScenario({
     return [
       check("解析到标题", types.has("heading")),
       check("解析到列表/代码块/引用块", types.has("list") || types.has("code") || types.has("blockquote")),
+    ];
+  },
+});
+
+await runScenario({
+  id: "narrow-table",
+  name: "窄栏表格适配：pick-viral 表格列数 ≤ 4",
+  async run() {
+    const table = parseChatMarkdown(pickViralReply).find((block) => block.type === "table");
+    const columns = table ? table.headers.length : 0;
+    return [check("表格存在且列数 ≤ 4", table !== undefined && columns > 0 && columns <= 4, `${columns} 列`)];
+  },
+});
+
+await runScenario({
+  id: "smart-title",
+  name: "智能标题提取：无元说明前缀、无半词截断",
+  async run() {
+    const title = extractSuggestedTitle(pickViralReply);
+    return [
+      check("标题长度 4–48", title.length >= 4 && title.length <= 48, `${title.length} 字`),
+      check("无「工作区为空」前缀", !title.startsWith("工作区为空")),
+      check("结尾无逗号/顿号截断", !/[，,、]$/u.test(title)),
+    ];
+  },
+});
+
+await runScenario({
+  id: "polish-opening-safe",
+  name: "工坊润色开头：不走全稿替换 Diff，输出多角度开头建议",
+  async run() {
+    if (!polish) return [check("找到 polish-opening playbook", false)];
+    const routeSafe = polish?.route !== "rewrite" && polish?.rewriteInStudio !== true;
+    const result = await ask(
+      "golden-polish-opening",
+      polish.instruction,
+      baseSystemPrompt({
+        activeTab: "workshop",
+        selectedDraft: {
+          id: seededDraft.id,
+          title: seededDraft.title,
+          wordCount: 45,
+          excerpt: seededDraft.markdown,
+        },
+      }),
+    );
+    const blocks = parseChatMarkdown(result.reply);
+    return [
+      check("不走全稿替换 Diff", routeSafe),
+      check("零 <think> 泄漏", !result.reply.includes("<think") && !result.raw.includes("</think>")),
+      check("回复 ≥ 120 字", result.reply.trim().length >= 120, `${result.reply.trim().length} 字`),
+      check("解析到 ≥ 2 个内容块", blocks.length >= 2, `${blocks.length} 块`),
     ];
   },
 });

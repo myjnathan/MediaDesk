@@ -103,6 +103,87 @@ async function verifyCommandPalette(page, problems) {
   });
 }
 
+async function readSidebarWidth(page) {
+  return page.evaluate(
+    () => document.querySelector(".companion-sidebar")?.getBoundingClientRect().width ?? 0,
+  );
+}
+
+async function verifyLayoutAndResizeGuards(page, problems) {
+  // Dock-right: the handle sits on the left edge, so a leftward drag must widen.
+  await page.click("#btn-sidebar-side");
+  await page.waitForFunction(
+    () => document.querySelector(".companion-sidebar")?.getAttribute("data-sidebar-mode") === "dock-right",
+    undefined,
+    { timeout: 10_000 },
+  );
+  const initialWidth = await readSidebarWidth(page);
+  const handle = page.locator("#sidebar-resize-handle");
+  const box = await handle.boundingBox();
+  if (!box) {
+    problems.push("Sidebar resize handle missing for dock-right pull test");
+  } else {
+    const midY = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width / 2, midY);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 140, midY, { steps: 6 });
+    await page.mouse.up();
+    const resizedWidth = await readSidebarWidth(page);
+    if (resizedWidth < initialWidth + 80) {
+      problems.push(`Dock-right leftward pull did not widen: ${initialWidth} -> ${resizedWidth}`);
+    }
+    await handle.dblclick();
+  }
+  await page.click("#btn-sidebar-side");
+  await page.waitForFunction(
+    () => document.querySelector(".companion-sidebar")?.getAttribute("data-sidebar-mode") === "dock-left",
+    undefined,
+    { timeout: 10_000 },
+  );
+
+  // Pet collapse swaps the hero for a status pill, then expands back.
+  await page.click("#btn-pet-collapse");
+  await page.waitForSelector("#pet-collapsed-pill", { timeout: 10_000 });
+  const collapsed = await page.evaluate(
+    () => document.querySelector('[data-muse-collapsed="true"]') !== null,
+  );
+  if (!collapsed) problems.push("Muse stage did not set data-muse-collapsed=true after collapse");
+  await page.click("#btn-pet-expand");
+  await page.waitForSelector("#pet-collapsed-pill", { state: "detached", timeout: 10_000 });
+
+  // Anti-wrap guards: header, chat actions and draft pills stay single-row compact.
+  const issues = await page.evaluate(() => {
+    const found = [];
+    const title = document.querySelector(".chat-header-title h3");
+    const titleHeight = title ? title.getBoundingClientRect().height : 0;
+    if (!title || titleHeight > 28) found.push(`.chat-header-title h3 height ${titleHeight}`);
+    for (const el of document.querySelectorAll(".chat-msg-action-btn")) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 28) found.push(`.chat-msg-action-btn height ${rect.height}`);
+    }
+    for (const el of document.querySelectorAll("#draft-list .draft-select")) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 38) found.push(`.draft-select height ${rect.height}`);
+    }
+    return found;
+  });
+  for (const issue of issues) problems.push(`Anti-wrap layout guard failed: ${issue}`);
+}
+
+async function verifyLocalVideoReel(page, problems) {
+  if ((await page.locator("#btn-generate-video").count()) === 0) {
+    await page.click("#btn-rail-export");
+    await page.waitForSelector("#btn-generate-video", { timeout: 10_000 });
+  }
+  await page.click("#btn-generate-video");
+  await page.waitForSelector("#video-reel-preview", { timeout: 25_000 });
+  const meta = (await page.textContent("#video-reel-meta")) ?? "";
+  if (!meta.includes("720×1280")) problems.push(`Video reel meta missing 720×1280: ${meta}`);
+  if (!meta.includes("KB")) problems.push(`Video reel meta missing KB size: ${meta}`);
+  const href = await page.getAttribute("#btn-download-video", "href");
+  if (!(href ?? "").startsWith("blob:")) problems.push(`Video download href not a blob URL: ${href}`);
+}
+
 export async function runPiAgentFlow({ page, stub, goodKey, problems }) {
   await page.click("#tab-workshop");
   await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
@@ -221,6 +302,10 @@ export async function runPiAgentFlow({ page, stub, goodKey, problems }) {
     { timeout: 10_000 },
   );
 
-  // 5. ⌘K palette bridges to the MediaDesk CLI, runs `status`, and closes with Escape.
+  // 5. Layout guards (dock-right leftward pull, pet collapse, anti-wrap) and local reel export.
+  await verifyLayoutAndResizeGuards(page, problems);
+  await verifyLocalVideoReel(page, problems);
+
+  // 6. ⌘K palette bridges to the MediaDesk CLI, runs `status`, and closes with Escape.
   await verifyCommandPalette(page, problems);
 }

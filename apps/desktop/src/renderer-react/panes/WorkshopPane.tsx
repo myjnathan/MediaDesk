@@ -55,13 +55,13 @@ export function WorkshopPane() {
     syncEditor();
   }, [snapshot, syncEditor]);
 
-  // Debounced auto-save: 3.5s after the last edit settles so typing pauses never thrash disk.
+  // Debounced auto-save: 10s after the last edit settles so transient edits and exports never thrash disk.
   useEffect(() => {
     if (!selectedDraftId || !editorDirty) return;
     const timer = window.setTimeout(() => {
       const store = useWorkshopStore.getState();
       if (store.selectedDraftId && store.editorDirty) void store.submitEditorAction("save");
-    }, 3500);
+    }, 10_000);
     return () => window.clearTimeout(timer);
   }, [selectedDraftId, editorDirty, editorContent, editorTitle]);
 

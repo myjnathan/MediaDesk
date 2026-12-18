@@ -711,8 +711,15 @@
 .schedule-pane .schedule-day-head {
   flex-direction: row;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.schedule-today-badge,
+.schedule-weekday,
+.schedule-day-date {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .schedule-day.is-today {
@@ -731,6 +738,7 @@
 
 .schedule-day-add {
   margin-left: auto;
+  flex-shrink: 0;
   width: 20px;
   height: 20px;
   border: 0.5px solid var(--border-soft);
