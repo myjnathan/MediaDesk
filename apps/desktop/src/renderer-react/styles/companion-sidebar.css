@@ -17,6 +17,24 @@
   display: none;
 }
 
+/* Right dock: mirror the grid so the panel comes first and the rail last. */
+
+.shell-body.is-sidebar-right {
+  grid-template-columns: minmax(0, 1fr) var(--sidebar-width, 320px);
+}
+
+.shell-body.is-sidebar-right.is-sidebar-collapsed {
+  grid-template-columns: minmax(0, 1fr) 0;
+}
+
+.shell-body.is-sidebar-right .companion-sidebar {
+  order: 2;
+}
+
+.shell-body.is-sidebar-right .shell-panels {
+  order: 1;
+}
+
 .companion-sidebar {
   position: sticky;
   top: 62px;
@@ -471,7 +489,8 @@
 }
 
 @media (max-width: 980px) {
-  .shell-body {
+  .shell-body,
+  .shell-body.is-sidebar-right {
     grid-template-columns: minmax(0, 1fr);
   }
 

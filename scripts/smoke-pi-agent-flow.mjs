@@ -209,8 +209,8 @@ export async function runPiAgentFlow({ page, stub, goodKey, problems }) {
   }
   await page.click("#btn-sidebar-float");
   const dockedMode = await page.getAttribute(".companion-sidebar", "data-sidebar-mode");
-  if (dockedMode !== "docked") {
-    problems.push(`Expected docked sidebar mode after restore, got ${dockedMode}`);
+  if (dockedMode !== "dock-left") {
+    problems.push(`Expected dock-left sidebar mode after restore, got ${dockedMode}`);
   }
 
   // Restore the shared draft selection for the following Phase-2 push flow.

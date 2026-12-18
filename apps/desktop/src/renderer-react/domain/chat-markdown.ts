@@ -199,16 +199,52 @@ export function parseChatMarkdown(source: string): MarkdownBlock[] {
   return blocks;
 }
 
+const GENERIC_TITLE_PATTERNS = [/^选题对比表/, /^工作台状态/, /^执行结果/];
+
+function cleanTitleText(raw: string): string {
+  return raw.replace(/[*_`~#>]/g, "").trim();
+}
+
+function isGenericTitle(title: string): boolean {
+  return GENERIC_TITLE_PATTERNS.some((pattern) => pattern.test(title));
+}
+
 export function extractSuggestedTitle(markdown: string): string {
-  for (const line of markdown.split("\n")) {
-    const trimmed = line.trim();
+  const lines = markdown.replace(/\r\n?/g, "\n").split("\n").map((line) => line.trim());
+
+  // 1) ATX headings (#..####), skipping generic meta section titles.
+  for (const trimmed of lines) {
     const heading = /^#{1,4}\s+(.+)$/.exec(trimmed);
-    if (heading) {
-      return heading[1]!.replace(/[*_`~]/g, "").trim().slice(0, 48);
-    }
-    if (trimmed.length >= 6) {
-      return trimmed.replace(/[*_`~>]/g, "").trim().slice(0, 36);
+    if (!heading) continue;
+    const title = cleanTitleText(heading[1]!);
+    if (title.length >= 2 && !isGenericTitle(title)) return title.slice(0, 48);
+  }
+
+  // 2) Chinese book-title quotes 《...》 (4..42 chars).
+  for (const trimmed of lines) {
+    const match = /《([^《》\n]{4,42})》/.exec(trimmed);
+    if (match) return match[1]!.trim();
+  }
+
+  // 3) Bold lead-in **...** (4..42 chars).
+  for (const trimmed of lines) {
+    const match = /^\*\*([^*\n]{4,42})\*\*/.exec(trimmed);
+    if (match) {
+      const title = cleanTitleText(match[1]!);
+      if (title.length >= 4 && !isGenericTitle(title)) return title;
     }
   }
+
+  // 4) Clean fallback: skip meta/structural lines, cut at sentence punctuation.
+  for (const trimmed of lines) {
+    if (trimmed.length < 4) continue;
+    if (trimmed.startsWith("工作区为空")) continue;
+    if (/^[|>]|^```|^[-*+]\s|^\d+\.\s/.test(trimmed)) continue;
+    const cleaned = cleanTitleText(trimmed);
+    if (cleaned.length < 4 || isGenericTitle(cleaned)) continue;
+    const sentence = cleaned.split(/[。！？!?；;]/)[0]!.trim();
+    return (sentence.length >= 4 ? sentence : cleaned).slice(0, 36);
+  }
+
   return "Pi 助手生成草稿";
 }

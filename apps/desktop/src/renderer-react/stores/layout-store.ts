@@ -4,7 +4,7 @@
 
 import { create } from "zustand";
 
-export type SidebarMode = "docked" | "floating";
+export type SidebarMode = "dock-left" | "dock-right" | "floating";
 
 export interface FloatingRect {
   x: number;
@@ -91,7 +91,7 @@ function readStoredLayout(): PersistedLayout {
     petHeight: DEFAULT_PET_HEIGHT,
     petCollapsed: false,
     inspectorWidth: DEFAULT_INSPECTOR_WIDTH,
-    sidebarMode: "docked",
+    sidebarMode: "dock-left",
     floatRect: { ...DEFAULT_FLOAT_RECT },
   };
   if (typeof window === "undefined" || !window.localStorage) return fallback;
@@ -112,9 +112,11 @@ function readStoredLayout(): PersistedLayout {
       typeof parsed.inspectorWidth === "number"
         ? clampInspectorWidth(parsed.inspectorWidth)
         : fallback.inspectorWidth;
-    // Always launch cleanly docked so a floating HUD never covers workspace
-    // controls on cold start; floatRect is still preserved for the next toggle.
-    const sidebarMode: SidebarMode = "docked";
+    // Restore left/right dock safely; migrate any legacy "docked" and default a
+    // stored "floating" back to "dock-left" so a cold start never blocks the
+    // workspace; floatRect is still preserved for the next toggle.
+    const sidebarMode: SidebarMode =
+      parsed.sidebarMode === "dock-right" ? "dock-right" : "dock-left";
     const floatRect =
       parsed.floatRect && typeof parsed.floatRect === "object"
         ? clampFloatRect({
@@ -149,6 +151,7 @@ interface LayoutState extends PersistedLayout {
   togglePetCollapsed(): void;
   setInspectorWidth(width: number): void;
   resetInspectorWidth(): void;
+  toggleSidebarSide(): void;
   toggleSidebarFloat(): void;
   setFloatRect(rect: FloatingRect): void;
   resetLayout(): void;
@@ -211,11 +214,30 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     get().setInspectorWidth(DEFAULT_INSPECTOR_WIDTH);
   },
 
+  toggleSidebarSide() {
+    const sidebarMode: SidebarMode =
+      get().sidebarMode === "dock-right" ? "dock-left" : "dock-right";
+    set({ sidebarMode });
+    persistLayout({ ...snapshotOf(get()), sidebarMode });
+  },
+
   toggleSidebarFloat() {
-    const nextMode: SidebarMode = get().sidebarMode === "floating" ? "docked" : "floating";
-    const floatRect = clampFloatRect(get().floatRect);
-    set({ sidebarMode: nextMode, floatRect });
-    persistLayout({ ...snapshotOf(get()), sidebarMode: nextMode, floatRect });
+    if (get().sidebarMode === "floating") {
+      const sidebarMode: SidebarMode = "dock-left";
+      set({ sidebarMode });
+      persistLayout({ ...snapshotOf(get()), sidebarMode });
+      return;
+    }
+    const vw = typeof window === "undefined" ? 1280 : window.innerWidth;
+    const base = clampFloatRect(get().floatRect);
+    // Spawn toward the right half the first time (or when parked too far left)
+    // so dragging the LEFT edge leftward has the full screen width to grow into.
+    const floatRect =
+      base.x < 80
+        ? clampFloatRect({ ...base, x: Math.max(24, vw - base.width - 28) })
+        : base;
+    set({ sidebarMode: "floating", floatRect });
+    persistLayout({ ...snapshotOf(get()), sidebarMode: "floating", floatRect });
   },
 
   setFloatRect(rect) {
@@ -230,7 +252,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       petHeight: DEFAULT_PET_HEIGHT,
       petCollapsed: false,
       inspectorWidth: DEFAULT_INSPECTOR_WIDTH,
-      sidebarMode: "docked",
+      sidebarMode: "dock-left",
       floatRect: clampFloatRect(DEFAULT_FLOAT_RECT),
     };
     set(next);

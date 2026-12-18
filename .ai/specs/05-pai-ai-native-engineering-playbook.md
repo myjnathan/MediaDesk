@@ -88,3 +88,26 @@
 - `./scripts/verify.sh` 8/8 全绿；
 - Playwright 实操验证：`⌘K` 面板唤出与 CLI 执行、工坊宽画布与自动保存、去术语文案；
 - 最终提交推送 `origin/main`，重打 macOS arm64 + x64 `.dmg` 并更新 `/Applications/MediaDesk.app`，跑一次打包后真机应用冒烟检查。
+
+
+---
+
+## 3. 第二轮实操审计与演进切片（P3 → P4 → P5）
+
+基于 2026-12-19 真机实操新版 `/Applications/MediaDesk.app`（连接真实 DeepSeek API）的截图审计，追加第二轮高价值垂直切片：
+
+### Phase P3 — 改稿防误删、左右停靠/向左拉宽、窄栏表格与按钮排版修复
+1. **双向可拉伸停靠 + 向左拉宽**：支持 `dock-left`（右侧显性分隔手柄向右拉宽）、`dock-right`（一键停靠右侧，左侧显性分隔手柄**向左拉宽**）与 `floating`（默认靠右出生，左侧 12px 手柄可自由**向左拉宽**）。
+2. **根治「润色开头误删全文」**：建议类 Playbook（`polish-opening`、`headline-matrix`、`style-audit`）统一走 Pi Agent 对话，绝不触发全稿替换 Diff；`studio:edit` 补齐 `chatBusy` 加载态与大篇幅删减风险提示；`#chat-diff` 仅在工坊 Tab 显示，切页不挤占聊天区。
+3. **窄栏阅读质感修复**：消息操作按钮 `flex-wrap: wrap + white-space: nowrap` 彻底防折行；工具调用芯片压缩为紧凑单行横向药丸（隐藏冗长原始 JSON，悬停看详情）；Markdown 表格表头不单字折行且支持横向平滑滚动，Playbook 表格精简为 ≤ 4 列；`extractSuggestedTitle()` 优先提取标题与 `《...》` 且按句截断，顶部草稿胶囊单行省略。
+
+### Phase P4 — 苹果级减负 + 图文/封面/短视频真机能力闭环
+1. **AI 配置页首屏即完成**：默认显示 6 个高频预设（DeepSeek / Claude / OpenAI / Gemini / Kimi / Ollama）+ 折叠「展开全部 20 个预设」，让 Key + 模型 + 保存按钮 100% 位于首屏内。
+2. **工坊右抽屉减负 + 排期周历可操作化**：默认折叠空占位预览框；排期周历高亮「今天」列并支持单日一键 `+ 排入这天`。
+3. **图片导出 & 本地短视频生成闭环**：
+   - 真机实测验证卡片 PNG 导出、多比例封面 PNG 渲染（2.35:1 / 1:1 / 3:4）与素材库；
+   - 新增「草稿一键生成短视频（`.webm`）」能力（基于原生 Canvas + MediaRecorder，将草稿卡片合成为带柔和缩放转场的竖屏/横屏图文短视频，100% 本地可用，无伪造 stub），并纳入 E2E 真实文件大小与帧率验收。
+
+### Phase P5 — 自动化防折行布局门禁 + 8 场景 DeepSeek Golden Eval
+1. **Playwright 布局硬门禁**：自动断言聊天头部、消息操作按钮、草稿胶囊零单字竖排折行；切 Tab 后 `#chat-diff` 不遮挡 `#chat-log`；局部 Playbook 不删减正文；左/右停靠及浮窗均可拖拽拉宽；生成封面 PNG 与短视频 `.webm` 文件真实非空。
+2. **扩展 `scripts/eval-deepseek-live.mjs` 至 8 场景**：新增窄栏表格列数检查、智能标题提取质量检查、局部润色保留正文检查。

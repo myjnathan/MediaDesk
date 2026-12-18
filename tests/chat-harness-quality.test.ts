@@ -19,6 +19,7 @@ import {
   clampPetHeight,
   clampSidebarWidth,
   LAYOUT_STORAGE_KEY,
+  useLayoutStore,
 } from "../apps/desktop/src/renderer-react/stores/layout-store.ts";
 
 test("buildHarnessSystemPrompt injects DeepSeek-style formatting rules, CLI guide, STYLE.md & draft context", () => {
@@ -162,6 +163,60 @@ test("parseChatMarkdown parses headings, lists, tables, blockquotes, code blocks
   assert.ok(!inline.some((t) => t.type === "link" && t.href.startsWith("javascript:")));
 
   assert.equal(extractSuggestedTitle(md), "标题对比");
+});
+
+test("extractSuggestedTitle skips meta lines, prefers headings & 《...》 quotes, cuts cleanly", () => {
+  // Generic meta heading is skipped; the real heading wins.
+  assert.equal(
+    extractSuggestedTitle("# 选题对比表\n\n工作区为空，先写一篇草稿吧。\n\n### 真正的标题"),
+    "真正的标题",
+  );
+  // Chinese book-title quote when no real heading exists.
+  assert.equal(
+    extractSuggestedTitle("推荐标题：《凌晨三点的创作者》\n后续说明"),
+    "凌晨三点的创作者",
+  );
+  // Bold lead-in.
+  assert.equal(
+    extractSuggestedTitle("**一句能抓住人的开头**\n\n正文"),
+    "一句能抓住人的开头",
+  );
+  // Fallback skips the meta line and cuts at sentence punctuation.
+  assert.equal(
+    extractSuggestedTitle("工作区为空，请先创建草稿。\n今天想聊聊稳定输出的方法。后面还有内容"),
+    "今天想聊聊稳定输出的方法",
+  );
+  // Empty / structure-only input still yields a usable label.
+  assert.equal(extractSuggestedTitle("| a | b |\n| --- | --- |"), "Pi 助手生成草稿");
+});
+
+test("advice playbooks route through the agent loop, never a full-draft rewrite", () => {
+  for (const id of ["polish-opening", "title-ideas", "compliance-check"]) {
+    const playbook = findPlaybookById(id);
+    assert.ok(playbook, id);
+    assert.notEqual(playbook.rewriteInStudio, true, `${id} must not replace the whole draft`);
+  }
+  assert.equal(findPlaybookById("more-colloquial")?.rewriteInStudio, true);
+});
+
+test("layout store toggles left/right docks and spawns floating toward the right half", () => {
+  assert.equal(useLayoutStore.getState().sidebarMode, "dock-left");
+  useLayoutStore.getState().toggleSidebarSide();
+  assert.equal(useLayoutStore.getState().sidebarMode, "dock-right");
+  useLayoutStore.getState().toggleSidebarSide();
+  assert.equal(useLayoutStore.getState().sidebarMode, "dock-left");
+
+  // Entering floating mode parks the HUD toward the right so its left edge has room.
+  useLayoutStore.getState().toggleSidebarFloat();
+  assert.equal(useLayoutStore.getState().sidebarMode, "floating");
+  assert.ok(useLayoutStore.getState().floatRect.x >= 80);
+  // Exiting floating returns to a dock instead of a legacy "docked" value.
+  useLayoutStore.getState().toggleSidebarFloat();
+  assert.equal(useLayoutStore.getState().sidebarMode, "dock-left");
+
+  // Left-edge drag (negative dx) widens up to the 680px ceiling.
+  assert.equal(clampSidebarWidth(-999), 260);
+  assert.equal(clampSidebarWidth(9999), 680);
 });
 
 test("layout store clamping enforces safe macOS resize bounds", () => {

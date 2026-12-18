@@ -462,6 +462,13 @@
   max-width: 240px;
 }
 
+.draft-pill-strip .draft-select {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .workshop-main .editor-panel.bento-card {
   min-width: 0;
   max-width: 100%;

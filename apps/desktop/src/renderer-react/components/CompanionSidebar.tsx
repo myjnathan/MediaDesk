@@ -48,10 +48,13 @@ export function CompanionSidebar() {
   const toggleSidebarFloat = useLayoutStore((state) => state.toggleSidebarFloat);
 
   const isFloating = sidebarMode === "floating";
+  const isDockRight = sidebarMode === "dock-right";
 
   const onSidebarResizeDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const originWidth = sidebarWidth;
-    startPointerDrag(event, (dx) => setSidebarWidth(originWidth + dx), "col");
+    // Left handle (dock-right) widens on a leftward drag, so invert dx.
+    const direction = isDockRight ? -1 : 1;
+    startPointerDrag(event, (dx) => setSidebarWidth(originWidth + dx * direction), "col");
   };
 
   const onPetResizeDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -186,13 +189,12 @@ export function CompanionSidebar() {
           onPointerDown={onSidebarResizeDown}
           onDoubleClick={resetSidebarWidth}
           onKeyDown={(event) => {
-            if (event.key === "ArrowLeft") {
-              event.preventDefault();
-              setSidebarWidth(sidebarWidth - 24);
-            } else if (event.key === "ArrowRight") {
-              event.preventDefault();
-              setSidebarWidth(sidebarWidth + 24);
-            }
+            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            event.preventDefault();
+            const widen = isDockRight
+              ? event.key === "ArrowLeft"
+              : event.key === "ArrowRight";
+            setSidebarWidth(sidebarWidth + (widen ? 24 : -24));
           }}
         />
       ) : (

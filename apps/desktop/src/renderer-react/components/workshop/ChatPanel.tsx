@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Maximize2, Minimize2, PictureInPicture2, PanelLeft, RotateCcw, Square } from "lucide-react";
+import { ArrowUp, Maximize2, Minimize2, PictureInPicture2, PanelLeft, PanelRight, RotateCcw, Square } from "lucide-react";
 import { getPlaybooksForTab } from "../../../../../../packages/core/src/agent/playbooks.ts";
 import { useShellStore } from "../../app-state.ts";
 import { useLayoutStore } from "../../stores/layout-store.ts";
@@ -34,6 +34,7 @@ export function ChatPanel() {
   const sidebarMode = useLayoutStore((state) => state.sidebarMode);
   const sidebarWidth = useLayoutStore((state) => state.sidebarWidth);
   const toggleSidebarWide = useLayoutStore((state) => state.toggleSidebarWide);
+  const toggleSidebarSide = useLayoutStore((state) => state.toggleSidebarSide);
   const toggleSidebarFloat = useLayoutStore((state) => state.toggleSidebarFloat);
 
   const [value, setValue] = useState("");
@@ -84,6 +85,17 @@ export function ChatPanel() {
   const playbooks = getPlaybooksForTab(activeTab);
   const isWide = sidebarWidth >= 430;
   const isFloating = sidebarMode === "floating";
+  const isDockRight = sidebarMode === "dock-right";
+  const showDiff = activeTab === "workshop" && Boolean(pendingDiff && pendingDiff.hunks.length > 0);
+  const deletedChars = pendingDiff
+    ? pendingDiff.hunks.reduce((sum, hunk) => sum + hunk.oldLines.join("").length, 0)
+    : 0;
+  const baseLength = pendingDiff?.base.length ?? 0;
+  const showShrinkWarning =
+    showDiff &&
+    baseLength > 0 &&
+    deletedChars > baseLength * 0.5 &&
+    (pendingDiff?.proposed.length ?? 0) < baseLength * 0.45;
 
   return (
     <section className="pane-section chat-panel" data-chat-panel>
@@ -108,6 +120,23 @@ export function ChatPanel() {
                 <Minimize2 aria-hidden="true" size={12} strokeWidth={1.8} />
               ) : (
                 <Maximize2 aria-hidden="true" size={12} strokeWidth={1.8} />
+              )}
+            </button>
+          ) : null}
+          {!isFloating ? (
+            <button
+              id="btn-sidebar-side"
+              type="button"
+              className="chat-header-action"
+              title={isDockRight ? "停靠左侧" : "停靠右侧（可向左拉宽）"}
+              aria-label={isDockRight ? "停靠左侧" : "停靠右侧"}
+              aria-pressed={isDockRight}
+              onClick={toggleSidebarSide}
+            >
+              {isDockRight ? (
+                <PanelLeft aria-hidden="true" size={12} strokeWidth={1.8} />
+              ) : (
+                <PanelRight aria-hidden="true" size={12} strokeWidth={1.8} />
               )}
             </button>
           ) : null}
@@ -234,7 +263,7 @@ export function ChatPanel() {
 
       <StatusLine id="chat-status" className="status-line chat-status" />
 
-      {pendingDiff && pendingDiff.hunks.length > 0 ? (
+      {showDiff && pendingDiff ? (
         <div id="chat-diff" className="chat-diff" aria-label="段落修改建议">
           <div className="chat-diff-head">
             <span className="chat-diff-title">修改建议 · {pendingDiff.hunks.length} 处</span>
@@ -247,6 +276,11 @@ export function ChatPanel() {
               放弃
             </button>
           </div>
+          {showShrinkWarning ? (
+            <p className="chat-diff-warn" role="alert">
+              注意：此修改删减篇幅较大，请逐条核对后再应用。
+            </p>
+          ) : null}
           <ul className="chat-diff-list">
             {pendingDiff.hunks.map((hunk) => {
               const accepted = Boolean(acceptedHunks[hunk.id]);

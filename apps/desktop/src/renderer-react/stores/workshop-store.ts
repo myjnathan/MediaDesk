@@ -265,6 +265,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       !isCliPrompt(trimmed) &&
       options?.forceAgent !== true;
     if (allowStudio && selectedDraftId) {
+      set({ chatBusy: true });
       try {
         const result = await call<StudioEditResponse>("studio:edit", {
           draftId: selectedDraftId,
@@ -295,6 +296,8 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
         await workspace.refreshSnapshot();
       } catch (error) {
         workspace.appendChat(errorChatMessage(error));
+      } finally {
+        set({ chatBusy: false });
       }
       return;
     }

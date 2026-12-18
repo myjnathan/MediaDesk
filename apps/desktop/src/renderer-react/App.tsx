@@ -90,8 +90,8 @@ export function App() {
       <main id="workspace" className="shell-workspace">
         <div
           className={`shell-body${sidebarCollapsed ? " is-sidebar-collapsed" : ""}${
-            sidebarMode === "floating" ? " is-sidebar-floating" : ""
-          }`}
+            sidebarMode === "dock-right" ? " is-sidebar-right" : ""
+          }${sidebarMode === "floating" ? " is-sidebar-floating" : ""}`}
         >
           <CompanionSidebar />
           <div className="shell-panels">
