@@ -423,7 +423,7 @@
 
 .workshop-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 326px 44px;
+  grid-template-columns: minmax(0, 1fr) var(--inspector-width, 326px) 44px;
   gap: 14px;
   align-items: start;
   min-width: 0;
@@ -543,6 +543,7 @@
   max-height: calc(100vh - 82px);
   padding-right: 2px;
   overflow-y: auto;
+  overflow-x: visible;
 }
 
 .workshop-inspector .bento-card,

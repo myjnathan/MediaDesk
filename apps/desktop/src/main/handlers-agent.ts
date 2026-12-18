@@ -3,8 +3,12 @@
 // tool trace back as compact chips. Draft proposals are returned as review-only
 // diff hunks; nothing here writes, publishes or pushes.
 
+import { buildHarnessSystemPrompt, type HarnessDraftContext } from "../../../../packages/core/src/agent/harness-prompt.ts";
+import { MEDIADESK_CLI_TOOL_NAME } from "../../../../packages/core/src/agent/mediadesk-cli-tool.ts";
+import { normalizeAssistantReply } from "../../../../packages/core/src/agent/output-normalizer.ts";
 import { PiAgentError } from "../../../../packages/core/src/agent/pi-agent-runtime.ts";
 import type { PiAgentProgressEvent } from "../../../../packages/core/src/agent/pi-agent-runtime.ts";
+import { countWords } from "../../../../packages/core/src/goals/index.ts";
 import { applyParagraphHunks } from "../../../../packages/core/src/studio/diff.ts";
 import type { ParagraphHunk } from "../../../../packages/core/src/studio/diff.ts";
 import type { MediaDeskRuntime } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
@@ -19,8 +23,10 @@ import type {
   StudioDiffProposal,
 } from "../shared/ipc-contract.ts";
 import { AgentRuntimeCache, AgentSetupError } from "./agent-bootstrap.ts";
+import { createDesktopCliHost } from "./cli-host.ts";
 import type { DesktopIpcDependencies, IpcHandlers } from "./ipc-types.ts";
 import { fail, isRecord, nonEmptyString, ok } from "./ipc-result.ts";
+import { STUDIO_STYLE_KEY } from "./studio-support.ts";
 
 const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const MAX_PROMPT_LENGTH = 8_000;
@@ -135,13 +141,68 @@ function agentFailure(error: unknown) {
   return fail("EDIT_FAILED");
 }
 
+function didMutateWorkspace(events: readonly PiAgentProgressEvent[]): boolean {
+  for (const event of events) {
+    if (event.type !== "tool_end" || event.isError) continue;
+    if (event.toolName !== MEDIADESK_CLI_TOOL_NAME) continue;
+    const details = toolDetails(event.result);
+    if (isRecord(details) && details.mutated === true) return true;
+  }
+  return false;
+}
+
+async function resolveTurnSystemPrompt(
+  deps: DesktopIpcDependencies,
+  payload: Record<string, unknown>,
+  cliAvailable: boolean,
+): Promise<string> {
+  let styleMarkdown = "";
+  try {
+    styleMarkdown = (await deps.storage?.readText(STUDIO_STYLE_KEY)) ?? "";
+  } catch {
+    styleMarkdown = "";
+  }
+  const rawContext = isRecord(payload.context) ? payload.context : null;
+  const activeTab =
+    rawContext && typeof rawContext.activeTab === "string" ? rawContext.activeTab : undefined;
+  const draftId =
+    rawContext && typeof rawContext.selectedDraftId === "string" && rawContext.selectedDraftId.length > 0
+      ? rawContext.selectedDraftId
+      : null;
+
+  let selectedDraft: HarnessDraftContext | null = null;
+  if (draftId && deps.runtime) {
+    try {
+      const draft = await deps.runtime.getDraft(draftId);
+      selectedDraft = {
+        id: draft.id,
+        title: draft.title,
+        wordCount: countWords(draft.markdown),
+        excerpt: draft.markdown,
+      };
+    } catch {
+      selectedDraft = null;
+    }
+  }
+
+  return buildHarnessSystemPrompt({
+    now: deps.now ? deps.now() : new Date(),
+    ...(activeTab ? { activeTab } : {}),
+    selectedDraft,
+    styleMarkdown,
+    cliAvailable,
+  });
+}
+
 export function createAgentHandlers(deps: DesktopIpcDependencies): Partial<IpcHandlers> {
+  const cliHost = createDesktopCliHost(deps);
   const cache =
     deps.runtime && deps.storage
       ? new AgentRuntimeCache({
           vault: deps.vault,
           storage: deps.storage,
           runtime: deps.runtime,
+          cliHost,
           ...(deps.mcp ? { mcp: deps.mcp } : {}),
           ...(deps.scheduleStore ? { scheduleStore: deps.scheduleStore } : {}),
           ...(deps.scheduleQueue ? { scheduleQueue: deps.scheduleQueue } : {}),
@@ -166,34 +227,55 @@ export function createAgentHandlers(deps: DesktopIpcDependencies): Partial<IpcHa
       } catch (error) {
         return agentFailure(error);
       }
+      const systemPrompt = await resolveTurnSystemPrompt(deps, payload, Boolean(cliHost));
       const controller = new AbortController();
       inFlight.set(sessionId, controller);
       const events: PiAgentProgressEvent[] = [];
-      let streamSignalled = false;
+      let pendingDelta = "";
+      let lastFlushAt = 0;
+      const flushDelta = () => {
+        if (pendingDelta.length === 0) return;
+        const chunk = pendingDelta;
+        pendingDelta = "";
+        lastFlushAt = Date.now();
+        deps.emitAgentProgress?.({ sessionId, kind: "stream", delta: chunk });
+      };
       try {
         const result = await runtime.prompt(sessionId, message, {
           signal: controller.signal,
+          systemPrompt,
           onProgress: (event) => {
             events.push(event);
-            if (event.type === "turn_start") streamSignalled = false;
-            if (event.type === "text_delta" && !streamSignalled) {
-              streamSignalled = true;
-              deps.emitAgentProgress?.({ sessionId, kind: "stream" });
+            if (event.type === "turn_start") {
+              pendingDelta = "";
+              lastFlushAt = 0;
+            } else if (event.type === "text_delta") {
+              pendingDelta += event.delta;
+              if (lastFlushAt === 0 || Date.now() - lastFlushAt >= 48) {
+                flushDelta();
+              }
             } else if (event.type === "tool_start") {
+              flushDelta();
               deps.emitAgentProgress?.({
                 sessionId,
                 kind: "tool",
                 toolName: event.toolName,
               });
+            } else if (event.type === "turn_end" || event.type === "agent_end") {
+              flushDelta();
             }
           },
         });
+        flushDelta();
+        const normalized = normalizeAssistantReply(result.reply);
         const response: AgentPromptResponse = {
           sessionId: result.sessionId,
-          reply: result.reply,
+          reply: normalized.reply,
           stopReason: result.stopReason,
           trace: buildTrace(events),
         };
+        if (normalized.reasoning) response.reasoning = normalized.reasoning;
+        if (didMutateWorkspace(events)) response.mutated = true;
         if (result.errorMessage !== undefined) response.errorMessage = result.errorMessage;
         const diff = await extractProposal(deps.runtime!, events);
         if (diff) response.diff = diff;

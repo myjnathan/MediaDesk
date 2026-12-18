@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, RotateCcw, Square } from "lucide-react";
+import { ArrowUp, Maximize2, Minimize2, PictureInPicture2, PanelLeft, RotateCcw, Square } from "lucide-react";
 import { useShellStore, type TabId } from "../../app-state.ts";
+import { useLayoutStore } from "../../stores/layout-store.ts";
 import { useWorkspaceStore } from "../../stores/workspace-store.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { chatContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
+import { ChatMessageBody } from "./ChatMessageBody.tsx";
 
 const CONTEXT_PROMPTS: Record<TabId, readonly string[]> = {
-  today: ["挑爆款选题", "整理灵感", "今日计划"],
+  today: ["挑爆款选题", "查看工作台状态", "今日计划"],
   workshop: ["润色开头", "改更口语", "提炼标题"],
   schedule: ["规划本周排期", "推荐发布时段"],
   accounts: ["优化写作风格", "检查模型配置"],
@@ -19,6 +21,7 @@ export function ChatPanel() {
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
   const editorTitle = useWorkshopStore((state) => state.editorTitle);
   const submitChat = useWorkshopStore((state) => state.submitChat);
+  const saveReplyAsDraft = useWorkshopStore((state) => state.saveReplyAsDraft);
   const pendingDiff = useWorkshopStore((state) => state.pendingDiff);
   const acceptedHunks = useWorkshopStore((state) => state.acceptedHunks);
   const acceptHunk = useWorkshopStore((state) => state.acceptHunk);
@@ -26,16 +29,53 @@ export function ChatPanel() {
   const applyPendingDiff = useWorkshopStore((state) => state.applyPendingDiff);
   const discardPendingDiff = useWorkshopStore((state) => state.discardPendingDiff);
   const chatBusy = useWorkshopStore((state) => state.chatBusy);
+  const streamingText = useWorkshopStore((state) => state.streamingText);
+  const activeToolName = useWorkshopStore((state) => state.activeToolName);
   const stopChat = useWorkshopStore((state) => state.stopChat);
   const resetChat = useWorkshopStore((state) => state.resetChat);
+
+  const sidebarMode = useLayoutStore((state) => state.sidebarMode);
+  const sidebarWidth = useLayoutStore((state) => state.sidebarWidth);
+  const toggleSidebarWide = useLayoutStore((state) => state.toggleSidebarWide);
+  const toggleSidebarFloat = useLayoutStore((state) => state.toggleSidebarFloat);
+
   const [value, setValue] = useState("");
   const logRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const lastMessageCountRef = useRef(0);
 
   useEffect(() => {
     const log = logRef.current;
-    if (log) log.scrollTop = log.scrollHeight;
-  }, [messages.length]);
+    if (!log) return;
+    const previousCount = lastMessageCountRef.current;
+    lastMessageCountRef.current = messages.length;
+    if (messages.length === 0) return;
+    const latestMessage = messages[messages.length - 1];
+    if (messages.length > previousCount && latestMessage.role === "assistant") {
+      const assistants = log.querySelectorAll<HTMLElement>(
+        ".chat-message.assistant:not(.chat-message-streaming)",
+      );
+      const latestAssistant = assistants[assistants.length - 1];
+      if (latestAssistant) {
+        const top =
+          latestAssistant.getBoundingClientRect().top -
+          log.getBoundingClientRect().top +
+          log.scrollTop -
+          8;
+        log.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+        return;
+      }
+    }
+    log.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
+  }, [messages]);
+
+  useEffect(() => {
+    const log = logRef.current;
+    if (!log) return;
+    if (log.scrollHeight - log.scrollTop - log.clientHeight <= 96) {
+      log.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
+    }
+  }, [streamingText, activeToolName, chatBusy]);
 
   const submit = () => {
     const text = value.trim();
@@ -50,6 +90,8 @@ export function ChatPanel() {
   };
 
   const quickPrompts = CONTEXT_PROMPTS[activeTab];
+  const isWide = sidebarWidth >= 430;
+  const isFloating = sidebarMode === "floating";
 
   return (
     <section className="pane-section chat-panel" data-chat-panel>
@@ -57,71 +99,138 @@ export function ChatPanel() {
         <div className="chat-header-title">
           <h3>Pi 助手</h3>
           <span className="chat-context-pill" id="chat-context">
-            {chatContextLabel(selectedDraftId, editorTitle)}
+            {chatContextLabel(activeTab === "workshop" ? selectedDraftId : null, editorTitle)}
           </span>
         </div>
         <div className="chat-toolbar">
+          {!isFloating ? (
+            <button
+              id="btn-sidebar-widen"
+              type="button"
+              className="chat-header-action"
+              title={isWide ? "恢复标准宽度" : "展开更宽对话区"}
+              aria-label={isWide ? "恢复标准宽度" : "展开更宽对话区"}
+              onClick={toggleSidebarWide}
+            >
+              {isWide ? (
+                <Minimize2 aria-hidden="true" size={12} strokeWidth={1.8} />
+              ) : (
+                <Maximize2 aria-hidden="true" size={12} strokeWidth={1.8} />
+              )}
+            </button>
+          ) : null}
+          <button
+            id="btn-sidebar-float"
+            type="button"
+            className="chat-header-action"
+            title={isFloating ? "停靠到左侧" : "切换为自由浮窗（可任意拖动位置与大小）"}
+            aria-label={isFloating ? "停靠到左侧" : "切换自由浮窗"}
+            aria-pressed={isFloating}
+            onClick={toggleSidebarFloat}
+          >
+            {isFloating ? (
+              <PanelLeft aria-hidden="true" size={12} strokeWidth={1.8} />
+            ) : (
+              <PictureInPicture2 aria-hidden="true" size={12} strokeWidth={1.8} />
+            )}
+          </button>
           <button
             id="btn-chat-reset"
             type="button"
             className="chat-header-action"
             title="新会话"
+            aria-label="新会话"
             onClick={() => void resetChat()}
           >
             <RotateCcw aria-hidden="true" size={12} strokeWidth={1.8} />
-            <span>新会话</span>
           </button>
           <button
             id="btn-chat-stop"
             type="button"
             className="chat-header-action"
             title={chatBusy ? "停止中…" : "停止生成"}
+            aria-label={chatBusy ? "停止中…" : "停止生成"}
             onClick={() => void stopChat()}
             disabled={!chatBusy}
           >
             <Square aria-hidden="true" size={11} strokeWidth={1.8} />
-            <span>{chatBusy ? "停止中…" : "停止"}</span>
           </button>
         </div>
       </div>
 
       <div id="chat-log" className="chat-log" ref={logRef}>
-        {messages.length === 0 ? (
+        {messages.length === 0 && !chatBusy ? (
           <div className="chat-empty-state">
             <p className="chat-empty-heading">欢迎使用 MediaDesk</p>
             <p className="chat-empty-sub">
-              选中草稿可直接生成段落修改建议，随时也能帮你挑选题、列大纲、排档期。
+              向右拖动右侧边线可扩展阅读区；支持直接调用内置 CLI 管理草稿、灵感、排期与模型配置。
             </p>
           </div>
         ) : (
-          messages.map((message, index) => (
-            <div
-              key={`${index}-${message.role}`}
-              className={`chat-message ${message.role}${
-                message.tone === "error" ? " chat-message-error" : ""
-              }`}
-              data-tone={message.tone}
-              role={message.tone === "error" ? "alert" : undefined}
-            >
-              {message.text}
-              {message.trace && message.trace.length > 0 ? (
-                <ul className="chat-trace" aria-label="工具调用">
-                  {message.trace.map((tool) => (
-                    <li
-                      key={tool.toolCallId}
-                      className={`chat-tool-chip${tool.status === "error" ? " is-error" : ""}`}
-                      data-tool={tool.toolName}
-                    >
-                      <span className="chat-tool-name">{tool.toolName}</span>
-                      <span className="chat-tool-summary" title={tool.summary}>
-                        {tool.summary}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          ))
+          <>
+            {messages.map((message, index) => (
+              <div
+                key={`${index}-${message.role}`}
+                className={`chat-message ${message.role}${
+                  message.tone === "error" ? " chat-message-error" : ""
+                }`}
+                data-tone={message.tone}
+                role={message.tone === "error" ? "alert" : undefined}
+              >
+                <ChatMessageBody
+                  text={message.text}
+                  reasoning={message.reasoning}
+                  isAssistant={message.role === "assistant"}
+                  isError={message.tone === "error"}
+                  onSaveAsDraft={(markdown) => void saveReplyAsDraft(markdown)}
+                />
+                {message.action ? (
+                  <button
+                    id="btn-chat-open-ai"
+                    type="button"
+                    className="chat-message-action"
+                    onClick={() => useShellStore.getState().openAccountsSection("ai")}
+                  >
+                    {message.action.label}
+                  </button>
+                ) : null}
+                {message.trace && message.trace.length > 0 ? (
+                  <ul className="chat-trace" aria-label="工具调用">
+                    {message.trace.map((tool) => (
+                      <li
+                        key={tool.toolCallId}
+                        className={`chat-tool-chip${tool.status === "error" ? " is-error" : ""}`}
+                        data-tool={tool.toolName}
+                      >
+                        <span className="chat-tool-name">{tool.toolName}</span>
+                        <span className="chat-tool-summary" title={tool.summary}>
+                          {tool.summary}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ))}
+            {chatBusy ? (
+              <div className="chat-message assistant chat-message-streaming" aria-live="polite">
+                {activeToolName ? (
+                  <div className="chat-live-tool">
+                    <span className="chat-live-dot" aria-hidden="true" />
+                    <span>正在执行 {activeToolName}…</span>
+                  </div>
+                ) : null}
+                {streamingText.length > 0 ? (
+                  <ChatMessageBody text={streamingText} isAssistant isStreaming />
+                ) : !activeToolName ? (
+                  <div className="chat-live-tool">
+                    <span className="chat-live-dot" aria-hidden="true" />
+                    <span>Pi 助手正在思考…</span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </>
         )}
       </div>
 
@@ -213,7 +322,7 @@ export function ChatPanel() {
           className="text-area chat-input"
           rows={2}
           value={value}
-          placeholder="给 Pi 助手发消息，回车发送…"
+          placeholder="给 Pi 助手发消息，或输入 /cli status …"
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || event.keyCode === 229) return;

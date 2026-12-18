@@ -90,7 +90,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     ...createCompanionHandlers(deps),
     ...createContentMixHandlers(deps),
     ...createLibraryHandlers(deps),
-    ...createAgentHandlers(deps),
+    ...createAgentHandlers(ideasStore ? { ...deps, ideasStore } : deps),
     ...createMuseHandlers(deps),
     ...createTailRemoteHandlers(deps),
     ...createViralTopicsHandlers(deps),

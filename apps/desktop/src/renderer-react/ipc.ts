@@ -33,6 +33,20 @@ export function errorText(error: unknown): string {
   return FALLBACK_TEXT;
 }
 
+const LLM_CONFIG_CODES = new Set(["MISSING_API_KEY", "INVALID_LLM_CONFIG"]);
+const LLM_CONFIG_MESSAGE_RE = /llm api key is not configured|invalid llm config/i;
+
+export function isLlmConfigError(error: unknown): boolean {
+  if (error instanceof IpcCallError) {
+    if (LLM_CONFIG_CODES.has(error.code)) return true;
+    return LLM_CONFIG_MESSAGE_RE.test(error.message);
+  }
+  if (error && typeof error === "object" && typeof (error as { message?: unknown }).message === "string") {
+    return LLM_CONFIG_MESSAGE_RE.test((error as { message: string }).message);
+  }
+  return false;
+}
+
 export async function call<T>(channel: IpcChannel, payload?: unknown): Promise<T> {  const bridge = typeof window !== "undefined" ? window.creatorhub : undefined;
   if (!bridge) throw new IpcCallError("UNKNOWN_CHANNEL", FALLBACK_TEXT);
   const result = await bridge.invoke(channel, payload);

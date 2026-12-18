@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, type PointerEvent as ReactPointerEvent } from "react";
 import { useShellStore } from "../app-state.ts";
+import { useLayoutStore } from "../stores/layout-store.ts";
 import { useWorkspaceStore } from "../stores/workspace-store.ts";
 import { useWorkshopStore } from "../stores/workshop-store.ts";
 import { useCoverStore } from "../stores/cover-store.ts";
@@ -22,6 +23,29 @@ export function WorkshopPane() {
   const setWorkshopDrawer = useShellStore((state) => state.setWorkshopDrawer);
   const coverOpen = useCoverStore((state) => state.open);
   const importOpen = useArticleImportStore((state) => state.open);
+  const inspectorWidth = useLayoutStore((state) => state.inspectorWidth);
+  const setInspectorWidth = useLayoutStore((state) => state.setInspectorWidth);
+  const resetInspectorWidth = useLayoutStore((state) => state.resetInspectorWidth);
+
+  const onInspectorResizeDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const originWidth = inspectorWidth;
+    document.body.dataset.layoutDrag = "col";
+    const onMove = (moveEvent: PointerEvent) => {
+      setInspectorWidth(originWidth - (moveEvent.clientX - startX));
+    };
+    const onUp = () => {
+      delete document.body.dataset.layoutDrag;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
 
   useEffect(() => {
     syncEditor();
@@ -63,6 +87,27 @@ export function WorkshopPane() {
 
       {activeDrawer !== null ? (
         <aside className="workshop-inspector" aria-label="工坊工具抽屉" data-drawer={activeDrawer}>
+          <div
+            id="inspector-resize-handle"
+            className="inspector-resize-handle"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="拖动调整右侧工具栏宽度"
+            aria-valuenow={inspectorWidth}
+            tabIndex={0}
+            title="左右拖动调整右侧栏宽度，双击重置"
+            onPointerDown={onInspectorResizeDown}
+            onDoubleClick={resetInspectorWidth}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                setInspectorWidth(inspectorWidth + 24);
+              } else if (event.key === "ArrowRight") {
+                event.preventDefault();
+                setInspectorWidth(inspectorWidth - 24);
+              }
+            }}
+          />
           {activeDrawer === "export" ? <StudioPanel /> : null}
           {activeDrawer === "review" ? <UnifiedReviewDrawer /> : null}
           {activeDrawer === "cover" ? <CoverPanel /> : null}

@@ -10,24 +10,11 @@ import type {
   StyleStats,
 } from "../../shared/ipc-studio-types.ts";
 import { call, errorText } from "../ipc.ts";
-import {
-  clearDraftSelection,
-  markEditorSaved,
-  selectDraft,
-  setEditorContent,
-  type DraftLike,
-} from "../domain/editor.ts";
+import { clearDraftSelection, markEditorSaved, selectDraft, setEditorContent, type DraftLike } from "../domain/editor.ts";
 import { draftsOf, styleOf } from "../domain/snapshot.ts";
-import {
-  createHistoryActions,
-  type HistoryActions,
-  type HistoryState,
-} from "./workshop-history-slice.ts";
-import {
-  createAgentActions,
-  type AgentChatActions,
-  type AgentChatState,
-} from "./workshop-agent-slice.ts";
+import { createHistoryActions, type HistoryActions, type HistoryState } from "./workshop-history-slice.ts";
+import { createAgentActions, errorChatMessage, isCliPrompt, type AgentChatActions, type AgentChatState } from "./workshop-agent-slice.ts";
+import { useShellStore } from "../app-state.ts";
 import { useGoalsStore } from "./goals-store.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
 import { useMuseStore } from "./muse-store.ts";
@@ -113,6 +100,8 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
   historyPreview: null,
   historyLoading: false,
   chatBusy: false,
+  streamingText: "",
+  activeToolName: null,
 
   chooseDraft(draft) {
     const next = selectDraft(
@@ -213,10 +202,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       applyEditResult(result);
       setStatus("editor-status", "已保存。", "ok");
       await useWorkspaceStore.getState().refreshSnapshot();
-      // A save triggers automation; bump after the append lands so the log refreshes.
       set((state) => ({ saveEpoch: state.saveEpoch + 1 }));
-      // A save records the draft's positive word delta, so today's goals and the
-      // open draft's pace line must follow without a tab switch.
       await useGoalsStore.getState().loadSummary();
     } catch (error) {
       setStatus("editor-status", errorText(error), "error");
@@ -272,7 +258,8 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       .map((message) => ({ role: message.role, content: message.text }));
     workspace.appendChat({ role: "user", text: trimmed });
     const { selectedDraftId } = get();
-    if (selectedDraftId) {
+    const activeTab = useShellStore.getState().activeTab;
+    if (selectedDraftId && activeTab === "workshop" && !isCliPrompt(trimmed)) {
       try {
         const result = await call<StudioEditResponse>("studio:edit", {
           draftId: selectedDraftId,
@@ -302,7 +289,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
         workspace.appendChat({ role: "assistant", text: result.reply ?? "已根据你的要求改写草稿。" });
         await workspace.refreshSnapshot();
       } catch (error) {
-        workspace.appendChat({ role: "assistant", text: errorText(error), tone: "error" });
+        workspace.appendChat(errorChatMessage(error));
       }
       return;
     }

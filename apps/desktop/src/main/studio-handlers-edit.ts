@@ -15,6 +15,7 @@ import {
   diffParagraphs,
 } from "../../../../packages/core/src/studio/diff.ts";
 import { compileWechatHtml } from "../../../../packages/core/src/studio/wechat-theme.ts";
+import { normalizeAssistantReply } from "../../../../packages/core/src/agent/output-normalizer.ts";
 import { resolveInteractiveBlocks } from "./studio-handlers-interactive.ts";
 import { runStyleCheck } from "../../../../packages/core/src/studio/style-check.ts";
 import { buildDraftContext } from "../../../../packages/core/src/automation/rules.ts";
@@ -140,7 +141,7 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
           const failure = mapLlmError(error);
           return fail(failure.code, failure.message);
         }
-        const proposed = completion.trim();
+        const proposed = normalizeAssistantReply(completion).reply;
         if (proposed.length === 0) return fail("EDIT_FAILED");
         const hunks = diffParagraphs(status.content, proposed);
         return ok({

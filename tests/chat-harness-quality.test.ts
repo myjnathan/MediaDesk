@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildHarnessSystemPrompt } from "../packages/core/src/agent/harness-prompt.ts";
+import { normalizeAssistantReply } from "../packages/core/src/agent/output-normalizer.ts";
+import {
+  extractSuggestedTitle,
+  parseChatMarkdown,
+  parseInlineMarkdown,
+} from "../apps/desktop/src/renderer-react/domain/chat-markdown.ts";
+import {
+  clampFloatRect,
+  clampInspectorWidth,
+  clampPetHeight,
+  clampSidebarWidth,
+  LAYOUT_STORAGE_KEY,
+} from "../apps/desktop/src/renderer-react/stores/layout-store.ts";
+
+test("buildHarnessSystemPrompt injects DeepSeek-style formatting rules, CLI guide, STYLE.md & draft context", () => {
+  const prompt = buildHarnessSystemPrompt({
+    now: new Date("2026-06-15T09:30:00.000Z"),
+    activeTab: "workshop",
+    selectedDraft: {
+      id: "draft_42",
+      title: "如何打造高质量创作者工作流",
+      wordCount: 1280,
+      excerpt: "第一段：不要把写作工具和发布工具混为一谈。",
+    },
+    styleMarkdown: "语气克制、多用短句、结论先行。",
+    cliAvailable: true,
+  });
+
+  assert.ok(prompt.includes("结论先行，拒绝废话"));
+  assert.ok(prompt.includes("结构化 Markdown 排版"));
+  assert.ok(prompt.includes("mediadesk_cli"));
+  assert.ok(prompt.includes("draft_42"));
+  assert.ok(prompt.includes("如何打造高质量创作者工作流"));
+  assert.ok(prompt.includes("语气克制、多用短句、结论先行。"));
+  assert.ok(prompt.includes("交付前自检"));
+});
+
+test("normalizeAssistantReply separates <think> reasoning, strips filler, fixes headings & unclosed fences", () => {
+  const raw = [
+    "<think>先检查草稿结构，再给三个改进建议。</think>",
+    "好的，当然可以！我很乐意为您整理以下方案：",
+    "",
+    "###核心结论",
+    "- 第一条：压缩开场白",
+    "```ts",
+    "const ok = true;",
+  ].join("\n");
+
+  const normalized = normalizeAssistantReply(raw);
+  assert.equal(normalized.reasoning, "先检查草稿结构，再给三个改进建议。");
+  assert.ok(!normalized.reply.includes("<think>"));
+  assert.ok(!normalized.reply.startsWith("好的，当然可以"));
+  assert.ok(normalized.reply.includes("### 核心结论"));
+  assert.ok(normalized.reply.endsWith("```"));
+
+  // Short direct system replies are preserved untouched
+  const short = normalizeAssistantReply("已停止生成。");
+  assert.equal(short.reply, "已停止生成。");
+  assert.equal(short.reasoning, undefined);
+});
+
+test("parseChatMarkdown parses headings, lists, tables, blockquotes, code blocks and sanitizes unsafe links", () => {
+  const md = [
+    "### 标题对比",
+    "",
+    "| 方案 | 预估点击率 |",
+    "| --- | --- |",
+    "| **数据型** | 高 |",
+    "| 故事型 | 中 |",
+    "",
+    "> 结论先行能让前 3 秒留存提升 30%。",
+    "",
+    "- 使用 `mediadesk status` 查看工作台",
+    "- 参考 [安全链接](https://example.com) 与 [恶意链接](javascript:alert(1))",
+    "",
+    "```bash",
+    "mediadesk draft list --json",
+    "```",
+  ].join("\n");
+
+  const blocks = parseChatMarkdown(md);
+  assert.equal(blocks[0]?.type, "heading");
+  assert.equal(blocks[1]?.type, "table");
+  assert.equal(blocks[2]?.type, "blockquote");
+  assert.equal(blocks[3]?.type, "list");
+  assert.equal(blocks[4]?.type, "code");
+
+  const inline = parseInlineMarkdown("访问 [OK](https://apple.com) 和 [BAD](javascript:void(0))");
+  assert.ok(inline.some((t) => t.type === "link" && t.href === "https://apple.com"));
+  assert.ok(!inline.some((t) => t.type === "link" && t.href.startsWith("javascript:")));
+
+  assert.equal(extractSuggestedTitle(md), "标题对比");
+});
+
+test("layout store clamping enforces safe macOS resize bounds", () => {
+  assert.equal(LAYOUT_STORAGE_KEY, "mediadesk.layout.v1");
+  assert.equal(clampSidebarWidth(100), 260);
+  assert.equal(clampSidebarWidth(999), 680);
+  assert.equal(clampPetHeight(20), 104);
+  assert.equal(clampPetHeight(999), 248);
+  assert.equal(clampInspectorWidth(100), 272);
+  assert.equal(clampInspectorWidth(999), 560);
+
+  const clamped = clampFloatRect({ x: -50, y: 10, width: 120, height: 100 });
+  assert.equal(clamped.x, 12);
+  assert.equal(clamped.y, 56);
+  assert.equal(clamped.width, 300);
+  assert.equal(clamped.height, 420);
+});

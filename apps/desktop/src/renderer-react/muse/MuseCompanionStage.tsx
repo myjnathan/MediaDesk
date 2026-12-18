@@ -3,6 +3,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { useShellStore } from "../app-state.ts";
+import { LAYOUT_CHANGE_EVENT, useLayoutStore } from "../stores/layout-store.ts";
 import { useMuseStore } from "../stores/muse-store.ts";
 import { MuseScene } from "./MuseScene.tsx";
 import { MusePetBar } from "./MusePetBar.tsx";
@@ -30,6 +31,8 @@ function collapsedCornerRect(): StageRect {
 export function MuseCompanionStage() {
   const activeTab = useShellStore((state) => state.activeTab);
   const sidebarCollapsed = useShellStore((state) => state.sidebarCollapsed);
+  const sidebarMode = useLayoutStore((state) => state.sidebarMode);
+  const petCollapsed = useLayoutStore((state) => state.petCollapsed);
   const mood = useMuseStore((state) => state.mood);
   const finish = useMuseStore((state) => state.finish);
   const skin = useMuseStore((state) => state.skin);
@@ -43,6 +46,7 @@ export function MuseCompanionStage() {
   const [compact, setCompact] = useState(false);
   const frameRef = useRef<HTMLDivElement | null>(null);
   const mode = sidebarCollapsed ? "corner" : "hero";
+  const stageCollapsed = petCollapsed && !sidebarCollapsed;
 
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -60,6 +64,7 @@ export function MuseCompanionStage() {
 
     const measure = () => {
       raf = 0;
+      if (stageCollapsed) return;
       if (sidebarCollapsed) {
         apply(collapsedCornerRect());
         return;
@@ -82,7 +87,7 @@ export function MuseCompanionStage() {
     };
 
     scheduleMeasure();
-    if (!sidebarCollapsed) {
+    if (!petCollapsed && !sidebarCollapsed) {
       const slot = document.querySelector<HTMLElement>('[data-muse-slot-id="companion"]');
       if (slot) {
         observer = new ResizeObserver(scheduleMeasure);
@@ -91,20 +96,26 @@ export function MuseCompanionStage() {
     }
     window.addEventListener("resize", scheduleMeasure);
     window.addEventListener("scroll", scheduleMeasure, true);
+    window.addEventListener(LAYOUT_CHANGE_EVENT, scheduleMeasure);
     return () => {
       if (raf !== 0) cancelAnimationFrame(raf);
       observer?.disconnect();
       window.removeEventListener("resize", scheduleMeasure);
       window.removeEventListener("scroll", scheduleMeasure, true);
+      window.removeEventListener(LAYOUT_CHANGE_EVENT, scheduleMeasure);
     };
-  }, [activeTab, sidebarCollapsed]);
+  }, [activeTab, sidebarCollapsed, sidebarMode, petCollapsed]);
 
   return (
     <div
       ref={frameRef}
-      className={`muse-companion muse-companion--${mode}`}
+      className={`muse-companion muse-companion--${mode}${
+        sidebarMode === "floating" && !sidebarCollapsed ? " is-floating" : ""
+      }`}
       data-muse-companion
       data-muse-stage-mode={mode}
+      data-muse-collapsed={stageCollapsed ? "true" : "false"}
+      data-muse-floating={sidebarMode === "floating" ? "true" : "false"}
       data-muse-live-mood={mood}
       data-muse-finish={finish}
       data-muse-skin={skin}

@@ -16,6 +16,9 @@ import type {
   MediaDeskScheduleEntry,
   MediaDeskToolHost,
 } from "../../../../packages/core/src/agent/mediadesk-tools.ts";
+import { buildHarnessSystemPrompt } from "../../../../packages/core/src/agent/harness-prompt.ts";
+import { createMediaDeskCliTool } from "../../../../packages/core/src/agent/mediadesk-cli-tool.ts";
+import type { CliHost } from "../../../../packages/core/src/cli/index.ts";
 import { PiAgentRuntime } from "../../../../packages/core/src/agent/pi-agent-runtime.ts";
 import { resolvePiModel } from "../../../../packages/core/src/agent/pi-model.ts";
 import type { PiModelResolution } from "../../../../packages/core/src/agent/pi-model.ts";
@@ -52,6 +55,7 @@ export interface AgentBootstrapDeps {
   };
   now?: () => Date;
   tools?: AgentTool<any>[];
+  cliHost?: CliHost | null;
 }
 
 function createToolHost(deps: AgentBootstrapDeps): MediaDeskToolHost {
@@ -165,11 +169,16 @@ export class AgentRuntimeCache {
       return { runtime: this.#runtime, resolution: this.#resolution };
     }
     if (this.#runtime) void this.#runtime.close();
-    const tools = this.#deps.tools ?? createMediaDeskTools(createToolHost(this.#deps));
+    const baseTools = this.#deps.tools ?? createMediaDeskTools(createToolHost(this.#deps));
+    const tools =
+      !this.#deps.tools && this.#deps.cliHost
+        ? [...baseTools, createMediaDeskCliTool(this.#deps.cliHost)]
+        : baseTools;
     const runtime = new PiAgentRuntime({
       storage: this.#deps.storage,
       model: resolution.model,
       tools,
+      systemPrompt: buildHarnessSystemPrompt({ cliAvailable: Boolean(this.#deps.cliHost) }),
       getApiKey: () => readLlmSettings(this.#deps.vault)?.apiKey,
     });
     this.#runtime = runtime;

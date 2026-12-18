@@ -67,7 +67,18 @@ async function runBuild() {
     path.join(pwaDist, "design-tokens.css"),
   );
 
-  console.log("Built dist/packages cleanly (server, dsh-plugin, iPhone PWA).");
+  await build({
+    entryPoints: [path.join(ROOT, "apps/desktop/src/main/cli-bin.ts")],
+    outfile: path.join(DIST_PACKAGES, "cli/mediadesk.mjs"),
+    bundle: true,
+    packages: "external",
+    platform: "node",
+    format: "esm",
+    target: "node22",
+    sourcemap: true,
+  });
+
+  console.log("Built dist/packages cleanly (server, dsh-plugin, cli, iPhone PWA).");
 }
 
 if (!fs.existsSync(path.join(ROOT, "apps/desktop/src/main/index.ts"))) {

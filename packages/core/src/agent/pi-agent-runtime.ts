@@ -69,6 +69,7 @@ export interface PiAgentPromptResult {
 export interface PiAgentPromptOptions {
   signal?: AbortSignal;
   onProgress?: (event: PiAgentProgressEvent) => void;
+  systemPrompt?: string;
 }
 
 export interface PiAgentRuntimeOptions {
@@ -169,6 +170,10 @@ export class PiAgentRuntime {
         errorMessage: "aborted before start",
         messages: entry.agent.state.messages.slice(),
       };
+    }
+
+    if (typeof options.systemPrompt === "string" && options.systemPrompt.trim().length > 0) {
+      entry.agent.state.systemPrompt = options.systemPrompt;
     }
 
     const onAbort = () => entry.agent.abort();

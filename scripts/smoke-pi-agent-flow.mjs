@@ -153,6 +153,38 @@ export async function runPiAgentFlow({ page, stub, goodKey, problems }) {
   );
   await waitForText(page, "#chat-log", "已停止生成。");
 
+  // 4. Verify macOS-style sidebar drag-resize, wide toggle, and floating HUD mode.
+  const initialWidth = await page.evaluate(
+    () => document.querySelector(".companion-sidebar")?.getBoundingClientRect().width ?? 0,
+  );
+  const handle = page.locator("#sidebar-resize-handle");
+  const handleBox = await handle.boundingBox();
+  if (!handleBox) {
+    problems.push("Sidebar resize handle #sidebar-resize-handle is missing");
+  } else {
+    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handleBox.x + 140, handleBox.y + handleBox.height / 2, { steps: 6 });
+    await page.mouse.up();
+    const resizedWidth = await page.evaluate(
+      () => document.querySelector(".companion-sidebar")?.getBoundingClientRect().width ?? 0,
+    );
+    if (resizedWidth < initialWidth + 80) {
+      problems.push(`Sidebar did not widen on drag: ${initialWidth} -> ${resizedWidth}`);
+    }
+    await handle.dblclick();
+  }
+  await page.click("#btn-sidebar-float");
+  const floatMode = await page.getAttribute(".companion-sidebar", "data-sidebar-mode");
+  if (floatMode !== "floating") {
+    problems.push(`Expected floating sidebar mode after toggle, got ${floatMode}`);
+  }
+  await page.click("#btn-sidebar-float");
+  const dockedMode = await page.getAttribute(".companion-sidebar", "data-sidebar-mode");
+  if (dockedMode !== "docked") {
+    problems.push(`Expected docked sidebar mode after restore, got ${dockedMode}`);
+  }
+
   // Restore the shared draft selection for the following Phase-2 push flow.
   await page.locator("#draft-list .draft-select", { hasText: "E2E 卡片草稿" }).first().click();
   await page.waitForFunction(

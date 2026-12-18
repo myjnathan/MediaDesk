@@ -72,6 +72,8 @@ interface ElectronModuleLike {
   };
   BrowserWindow: new (options: Record<string, unknown>) => {
     loadFile(filePath: string, options?: { query?: Record<string, string> }): Promise<void>;
+    getBounds?: () => { x: number; y: number; width: number; height: number };
+    on?: (event: string, listener: () => void) => void;
     webContents?: {
       send(channel: string, payload?: unknown): void;
       isDestroyed?(): boolean;
@@ -131,6 +133,44 @@ function defaultPreloadPath(): string {
 
 function defaultRendererPath(): string {
   return fileURLToPath(new URL("../renderer/index.html", import.meta.url));
+}
+
+function windowBoundsPath(dataDir: string): string {
+  return path.join(dataDir, "window-bounds.json");
+}
+
+function loadSavedWindowBounds(
+  dataDir: string,
+): { x?: number; y?: number; width: number; height: number } | null {
+  try {
+    const raw = fs.readFileSync(windowBoundsPath(dataDir), "utf8");
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const width = typeof parsed.width === "number" && parsed.width >= 960 ? Math.round(parsed.width) : null;
+    const height = typeof parsed.height === "number" && parsed.height >= 640 ? Math.round(parsed.height) : null;
+    if (!width || !height) return null;
+    const x = typeof parsed.x === "number" && Number.isFinite(parsed.x) ? Math.round(parsed.x) : undefined;
+    const y = typeof parsed.y === "number" && Number.isFinite(parsed.y) ? Math.round(parsed.y) : undefined;
+    return {
+      width,
+      height,
+      ...(x !== undefined && y !== undefined ? { x, y } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveWindowBounds(
+  dataDir: string,
+  bounds: { x: number; y: number; width: number; height: number },
+): void {
+  if (bounds.width < 960 || bounds.height < 640) return;
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(windowBoundsPath(dataDir), JSON.stringify(bounds, null, 2), "utf8");
+  } catch {
+    // Non-fatal: ignore write permission issues when saving window geometry.
+  }
 }
 
 export async function launchDesktopApp(
@@ -225,8 +265,17 @@ export async function launchDesktopApp(
     globals.__mediadeskWakeCatchUp = () =>
       scheduleServices ? scheduleServices.scheduler.tick() : Promise.resolve(null);
   }
+  const boundsDataDir = deps.dataDir ?? resolveDataDir();
+  const savedBounds = !e2eMode && !options.window ? loadSavedWindowBounds(boundsDataDir) : null;
   const bounds =
-    options.window ?? { width: 1200, height: 800, show: !e2eMode };
+    options.window ?? {
+      width: savedBounds?.width ?? 1280,
+      height: savedBounds?.height ?? 840,
+      ...(savedBounds?.x !== undefined && savedBounds?.y !== undefined
+        ? { x: savedBounds.x, y: savedBounds.y }
+        : {}),
+      show: !e2eMode,
+    };
 
   scheduleServices?.scheduler.start();
   if (scheduleServices) {
@@ -240,6 +289,27 @@ export async function launchDesktopApp(
     minHeight: 640,
     webPreferences: secureWebPreferences(preloadPath),
   });
+
+  if (!e2eMode && !options.window && typeof window.on === "function" && typeof window.getBounds === "function") {
+    let boundsTimer: ReturnType<typeof setTimeout> | null = null;
+    const persistBounds = () => {
+      if (boundsTimer) clearTimeout(boundsTimer);
+      boundsTimer = setTimeout(() => {
+        boundsTimer = null;
+        if (typeof window.getBounds === "function") {
+          saveWindowBounds(boundsDataDir, window.getBounds());
+        }
+      }, 250);
+    };
+    window.on("resize", persistBounds);
+    window.on("move", persistBounds);
+    window.on("close", () => {
+      if (boundsTimer) clearTimeout(boundsTimer);
+      if (typeof window.getBounds === "function") {
+        saveWindowBounds(boundsDataDir, window.getBounds());
+      }
+    });
+  }
 
   const contents = window.webContents;
   if (contents && typeof contents.send === "function") {

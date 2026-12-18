@@ -11,17 +11,25 @@ export interface AgentToolTrace {
 
 export type AgentStopReason = "stop" | "length" | "toolUse" | "error" | "aborted" | "none";
 
+export interface AgentPromptContext {
+  activeTab?: string;
+  selectedDraftId?: string | null;
+}
+
 export interface AgentPromptRequest {
   sessionId?: string;
   message: string;
+  context?: AgentPromptContext;
 }
 
 export interface AgentPromptResponse {
   sessionId: string;
   reply: string;
+  reasoning?: string;
   stopReason: AgentStopReason;
   trace: AgentToolTrace[];
   diff?: StudioDiffProposal;
+  mutated?: boolean;
   errorMessage?: string;
 }
 
@@ -51,6 +59,7 @@ export interface AgentProgressEvent {
   sessionId: string;
   kind: AgentProgressKind;
   toolName?: string;
+  delta?: string;
 }
 
 export const AGENT_PROGRESS_CHANNEL = "agent:progress";

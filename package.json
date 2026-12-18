@@ -8,6 +8,7 @@
   "description": "Standalone multi-platform creator management desktop client with local encrypted vault, quota billing, and local open API.",
   "main": "dist/electron-vite/main/index.mjs",
   "bin": {
+    "mediadesk": "dist/packages/cli/mediadesk.mjs",
     "mediadesk-dsh-install": "scripts/mediadesk-dsh-install.mjs"
   },
   "scripts": {

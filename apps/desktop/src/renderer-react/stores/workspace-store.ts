@@ -37,6 +37,14 @@ interface WorkspaceState {
 
 const replied = new Set<string>();
 let poller: Poller | null = null;
+let chatStatusTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearChatStatusTimer(): void {
+  if (chatStatusTimer !== null) {
+    clearTimeout(chatStatusTimer);
+    chatStatusTimer = null;
+  }
+}
 
 function seedFinishedReplies(records: RemoteSubagent[]): void {
   for (const record of records) {
@@ -57,6 +65,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     set((state) => ({ statuses: { ...state.statuses, [key]: { text, tone } } }));
     if (tone === "error") {
       useMuseStore.getState().dispatch({ type: "alert", reason: text });
+    }
+    if (key === "chat-status") {
+      clearChatStatusTimer();
+      if (text.length > 0 && tone !== "error") {
+        chatStatusTimer = setTimeout(() => {
+          chatStatusTimer = null;
+          set((state) => ({
+            statuses: { ...state.statuses, "chat-status": { text: "", tone: "" } },
+          }));
+        }, 3200);
+      }
     }
   },
 

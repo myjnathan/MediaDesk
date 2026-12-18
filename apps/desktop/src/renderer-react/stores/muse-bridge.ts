@@ -9,6 +9,7 @@ import {
 } from "../../shared/ipc-contract.ts";
 import { subscribe } from "../ipc.ts";
 import { useMuseStore } from "./muse-store.ts";
+import { useWorkshopStore } from "./workshop-store.ts";
 import type { MuseInteractionEvent } from "../../../../../packages/core/src/muse-3d/index.ts";
 
 export function museEventForAgentProgress(
@@ -35,6 +36,7 @@ export function startMuseBridge(): () => void {
 
   const unsubscribe = subscribe(AGENT_PROGRESS_CHANNEL, (payload) => {
     if (!isAgentProgressEvent(payload)) return;
+    useWorkshopStore.getState().handleAgentProgress(payload);
     const event = museEventForAgentProgress(payload);
     if (event) useMuseStore.getState().dispatch(event);
   });

@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { TabId } from "./app-state.ts";
 import { useShellStore } from "./app-state.ts";
+import { useLayoutStore } from "./stores/layout-store.ts";
 import { useTabShortcuts } from "./use-tab-shortcuts.ts";
 import { TAB_DEFINITIONS } from "./tab-config.ts";
 import { TabBar } from "./components/TabBar.tsx";
@@ -29,7 +30,25 @@ export function App() {
   const setActiveTab = useShellStore((state) => state.setActiveTab);
   const sidebarCollapsed = useShellStore((state) => state.sidebarCollapsed);
   const toggleSidebar = useShellStore((state) => state.toggleSidebar);
+  const sidebarWidth = useLayoutStore((state) => state.sidebarWidth);
+  const petHeight = useLayoutStore((state) => state.petHeight);
+  const inspectorWidth = useLayoutStore((state) => state.inspectorWidth);
+  const sidebarMode = useLayoutStore((state) => state.sidebarMode);
+  const floatRect = useLayoutStore((state) => state.floatRect);
+  const shellRef = useRef<HTMLDivElement | null>(null);
   useTabShortcuts(setActiveTab, toggleSidebar);
+
+  useLayoutEffect(() => {
+    const el = shellRef.current;
+    if (!el) return;
+    el.style.setProperty("--sidebar-width", `${sidebarWidth}px`);
+    el.style.setProperty("--pet-height", `${petHeight}px`);
+    el.style.setProperty("--inspector-width", `${inspectorWidth}px`);
+    el.style.setProperty("--float-x", `${floatRect.x}px`);
+    el.style.setProperty("--float-y", `${floatRect.y}px`);
+    el.style.setProperty("--float-w", `${floatRect.width}px`);
+    el.style.setProperty("--float-h", `${floatRect.height}px`);
+  }, [sidebarWidth, petHeight, inspectorWidth, floatRect]);
 
   useEffect(() => {
     const stopMuse = startMuseBridge();
@@ -62,13 +81,17 @@ export function App() {
   }, [activeTab]);
 
   return (
-    <div className="app-shell react-shell">
+    <div ref={shellRef} className="app-shell react-shell">
       <div className="liquid-surface ambient-canvas" aria-hidden="true" />
       <TitleBar>
         <TabBar activeTab={activeTab} onSelect={setActiveTab} />
       </TitleBar>
       <main id="workspace" className="shell-workspace">
-        <div className={`shell-body${sidebarCollapsed ? " is-sidebar-collapsed" : ""}`}>
+        <div
+          className={`shell-body${sidebarCollapsed ? " is-sidebar-collapsed" : ""}${
+            sidebarMode === "floating" ? " is-sidebar-floating" : ""
+          }`}
+        >
           <CompanionSidebar />
           <div className="shell-panels">
             {TAB_DEFINITIONS.map((tab) => (
