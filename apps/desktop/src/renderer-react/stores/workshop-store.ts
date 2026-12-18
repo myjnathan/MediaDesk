@@ -13,7 +13,7 @@ import { call, errorText } from "../ipc.ts";
 import { clearDraftSelection, markEditorSaved, selectDraft, setEditorContent, type DraftLike } from "../domain/editor.ts";
 import { draftsOf, styleOf } from "../domain/snapshot.ts";
 import { createHistoryActions, type HistoryActions, type HistoryState } from "./workshop-history-slice.ts";
-import { createAgentActions, errorChatMessage, isCliPrompt, type AgentChatActions, type AgentChatState } from "./workshop-agent-slice.ts";
+import { createAgentActions, errorChatMessage, isCliPrompt, type AgentChatActions, type AgentChatState, type ChatSubmitOptions } from "./workshop-agent-slice.ts";
 import { useShellStore } from "../app-state.ts";
 import { useGoalsStore } from "./goals-store.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
@@ -45,7 +45,7 @@ interface WorkshopState extends HistoryState, HistoryActions, AgentChatState, Ag
   toggleStyle(): void;
   setStyleDraft(value: string): void;
   saveStyle(): Promise<void>;
-  submitChat(text: string): Promise<void>;
+  submitChat(text: string, options?: ChatSubmitOptions): Promise<void>;
   acceptHunk(id: string): void;
   rejectHunk(id: string): void;
   applyPendingDiff(): Promise<void>;
@@ -248,7 +248,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
     }
   },
 
-  async submitChat(text) {
+  async submitChat(text, options) {
     const trimmed = text.trim();
     if (trimmed.length === 0) return;
     const workspace = useWorkspaceStore.getState();
@@ -256,10 +256,15 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       .filter((message) => message.tone !== "error")
       .slice(-12)
       .map((message) => ({ role: message.role, content: message.text }));
-    workspace.appendChat({ role: "user", text: trimmed });
+    workspace.appendChat({ role: "user", text: options?.displayText ?? trimmed });
     const { selectedDraftId } = get();
     const activeTab = useShellStore.getState().activeTab;
-    if (selectedDraftId && activeTab === "workshop" && !isCliPrompt(trimmed)) {
+    const allowStudio =
+      Boolean(selectedDraftId) &&
+      activeTab === "workshop" &&
+      !isCliPrompt(trimmed) &&
+      options?.forceAgent !== true;
+    if (allowStudio && selectedDraftId) {
       try {
         const result = await call<StudioEditResponse>("studio:edit", {
           draftId: selectedDraftId,

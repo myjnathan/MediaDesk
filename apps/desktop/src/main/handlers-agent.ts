@@ -27,6 +27,7 @@ import { createDesktopCliHost } from "./cli-host.ts";
 import type { DesktopIpcDependencies, IpcHandlers } from "./ipc-types.ts";
 import { fail, isRecord, nonEmptyString, ok } from "./ipc-result.ts";
 import { STUDIO_STYLE_KEY } from "./studio-support.ts";
+import { buildWorkspaceSummary } from "./agent-workspace-summary.ts";
 
 const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const MAX_PROMPT_LENGTH = 8_000;
@@ -169,28 +170,29 @@ async function resolveTurnSystemPrompt(
     rawContext && typeof rawContext.selectedDraftId === "string" && rawContext.selectedDraftId.length > 0
       ? rawContext.selectedDraftId
       : null;
-
-  let selectedDraft: HarnessDraftContext | null = null;
-  if (draftId && deps.runtime) {
-    try {
-      const draft = await deps.runtime.getDraft(draftId);
-      selectedDraft = {
+  const now = deps.now ? deps.now() : new Date();
+  const [draftResult, summaryResult] = await Promise.allSettled([
+    draftId && deps.runtime ? deps.runtime.getDraft(draftId) : Promise.resolve(null),
+    buildWorkspaceSummary(deps, now),
+  ]);
+  const draft = draftResult.status === "fulfilled" ? draftResult.value : null;
+  const selectedDraft: HarnessDraftContext | null = draft
+    ? {
         id: draft.id,
         title: draft.title,
         wordCount: countWords(draft.markdown),
         excerpt: draft.markdown,
-      };
-    } catch {
-      selectedDraft = null;
-    }
-  }
+      }
+    : null;
+  const workspaceSummary = summaryResult.status === "fulfilled" ? summaryResult.value : undefined;
 
   return buildHarnessSystemPrompt({
-    now: deps.now ? deps.now() : new Date(),
+    now,
     ...(activeTab ? { activeTab } : {}),
     selectedDraft,
     styleMarkdown,
     cliAvailable,
+    ...(workspaceSummary ? { workspaceSummary } : {}),
   });
 }
 

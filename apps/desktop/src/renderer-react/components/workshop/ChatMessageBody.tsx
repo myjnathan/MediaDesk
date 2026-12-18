@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import { Check, Copy, FilePlus2 } from "lucide-react";
+import { Check, Copy, FilePlus2, Lightbulb, Plus } from "lucide-react";
 import {
   parseChatMarkdown,
   type InlineToken,
@@ -13,6 +13,8 @@ interface ChatMessageBodyProps {
   isError?: boolean;
   isStreaming?: boolean;
   onSaveAsDraft?: (markdown: string) => void;
+  onSaveAsIdea?: (markdown: string) => void;
+  onAppendToDraft?: (markdown: string) => void;
 }
 
 function renderInline(tokens: readonly InlineToken[], keyPrefix: string) {
@@ -152,6 +154,8 @@ export function ChatMessageBody({
   isError = false,
   isStreaming = false,
   onSaveAsDraft,
+  onSaveAsIdea,
+  onAppendToDraft,
 }: ChatMessageBodyProps) {
   const [copied, setCopied] = useState(false);
 
@@ -199,6 +203,26 @@ export function ChatMessageBody({
             >
               <FilePlus2 size={11} aria-hidden="true" />
               <span>存为草稿</span>
+            </button>
+          ) : null}
+          {onSaveAsIdea && text.trim().length >= 30 ? (
+            <button
+              type="button"
+              className="chat-msg-action-btn"
+              onClick={() => onSaveAsIdea(text)}
+            >
+              <Lightbulb size={11} aria-hidden="true" />
+              <span>记入灵感</span>
+            </button>
+          ) : null}
+          {onAppendToDraft ? (
+            <button
+              type="button"
+              className="chat-msg-action-btn"
+              onClick={() => onAppendToDraft(text)}
+            >
+              <Plus size={11} aria-hidden="true" />
+              <span>追加到草稿</span>
             </button>
           ) : null}
         </div>

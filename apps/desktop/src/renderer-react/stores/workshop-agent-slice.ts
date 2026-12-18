@@ -15,6 +15,7 @@ import { call, errorText, isLlmConfigError } from "../ipc.ts";
 import type { ChatMessage } from "../domain/chat.ts";
 import { extractSuggestedTitle } from "../domain/chat-markdown.ts";
 import type { DraftLike } from "../domain/editor.ts";
+import { findPlaybookById } from "../../../../../packages/core/src/agent/playbooks.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
 import { useMuseStore } from "./muse-store.ts";
 import { useGoalsStore } from "./goals-store.ts";
@@ -28,16 +29,28 @@ export interface AgentChatState {
   activeToolName: string | null;
 }
 
+export interface ChatSubmitOptions {
+  displayText?: string;
+  forceAgent?: boolean;
+}
+
 export interface AgentChatActions {
   sendAgentChat(text: string): Promise<void>;
   handleAgentProgress(event: AgentProgressEvent): void;
   saveReplyAsDraft(markdown: string): Promise<void>;
+  saveReplyAsIdea(markdown: string): Promise<void>;
+  appendReplyToDraft(markdown: string): Promise<void>;
+  runPlaybook(id: string): Promise<void>;
   stopChat(): Promise<void>;
   resetChat(): Promise<void>;
 }
 
 interface AgentHostState extends AgentChatState, AgentChatActions {
   selectedDraftId: string | null;
+  editorContent: string;
+  editorTitle: string;
+  updateEditor(content: string, title?: string): void;
+  submitChat(text: string, options?: ChatSubmitOptions): Promise<void>;
   pendingDiff: StudioDiffProposal | null;
   acceptedHunks: Record<string, boolean>;
   chooseDraft(draft: DraftLike): void;
@@ -172,6 +185,43 @@ export function createAgentActions<S extends AgentHostState>(
       } catch (error) {
         workspace.setStatus("chat-status", errorText(error), "error");
       }
+    },
+
+    async saveReplyAsIdea(markdown) {
+      const workspace = useWorkspaceStore.getState();
+      const text = markdown.trim();
+      if (text.length < 30) return;
+      const title = extractSuggestedTitle(text);
+      const note = text.length > 300 ? `${text.slice(0, 299)}…` : text;
+      const created = await useIdeasStore.getState().create({ title, note, tags: ["Pi助手"] });
+      workspace.setStatus(
+        "chat-status",
+        created ? `已记入灵感「${title}」。` : "记入灵感失败，请稍后重试。",
+        created ? "ok" : "error",
+      );
+    },
+
+    async appendReplyToDraft(markdown) {
+      const text = markdown.trim();
+      if (text.length === 0 || !get().selectedDraftId) return;
+      const current = get().editorContent;
+      const next = current.trim().length > 0 ? `${current.trimEnd()}\n\n${text}` : text;
+      get().updateEditor(next, get().editorTitle);
+      useWorkspaceStore.getState().setStatus("chat-status", "已追加到当前草稿，保存后生效。", "ok");
+    },
+
+    async runPlaybook(id) {
+      const playbook = findPlaybookById(id);
+      if (!playbook || get().chatBusy) return;
+      const rewrite = Boolean(
+        playbook.rewriteInStudio &&
+          get().selectedDraftId &&
+          useShellStore.getState().activeTab === "workshop",
+      );
+      await get().submitChat(playbook.instruction, {
+        displayText: playbook.displayPrompt,
+        forceAgent: !rewrite,
+      });
     },
 
     async stopChat() {

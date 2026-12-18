@@ -3,6 +3,12 @@ import test from "node:test";
 import { buildHarnessSystemPrompt } from "../packages/core/src/agent/harness-prompt.ts";
 import { normalizeAssistantReply } from "../packages/core/src/agent/output-normalizer.ts";
 import {
+  CREATOR_PLAYBOOKS,
+  findPlaybookById,
+  getPlaybooksForTab,
+  type CreatorPlaybook,
+} from "../packages/core/src/agent/playbooks.ts";
+import {
   extractSuggestedTitle,
   parseChatMarkdown,
   parseInlineMarkdown,
@@ -36,6 +42,69 @@ test("buildHarnessSystemPrompt injects DeepSeek-style formatting rules, CLI guid
   assert.ok(prompt.includes("如何打造高质量创作者工作流"));
   assert.ok(prompt.includes("语气克制、多用短句、结论先行。"));
   assert.ok(prompt.includes("交付前自检"));
+});
+
+test("buildHarnessSystemPrompt renders a compact live workspace snapshot when provided", () => {
+  const prompt = buildHarnessSystemPrompt({
+    workspaceSummary: {
+      goals: { todayWords: 320, dailyTarget: 1500, streak: 4 },
+      recentDrafts: [
+        { id: "draft_a", title: "种子草稿标题", words: 820, status: "draft" },
+      ],
+      recentIdeas: [
+        { id: "idea-0001", title: "种子灵感标题", tags: ["增长", "选题"] },
+      ],
+      upcomingSchedule: [
+        {
+          id: "sch-1",
+          draftId: "draft_a",
+          platform: "wechat-mp",
+          plannedAt: "2026-06-16T09:00:00.000Z",
+          status: "scheduled",
+        },
+      ],
+      activeLlm: { name: "DeepSeek", model: "deepseek-chat" },
+    },
+  });
+
+  assert.ok(prompt.includes("## 实时工作区快照（可直接引用，无需重复查询）"));
+  assert.ok(prompt.includes("320/1500 字"));
+  assert.ok(prompt.includes("连续达标 4 天"));
+  assert.ok(prompt.includes("draft_a"));
+  assert.ok(prompt.includes("种子草稿标题"));
+  assert.ok(prompt.includes("种子灵感标题"));
+  assert.ok(prompt.includes("wechat-mp"));
+  assert.ok(prompt.includes("DeepSeek · deepseek-chat"));
+  assert.ok(!buildHarnessSystemPrompt({}).includes("实时工作区快照"));
+});
+
+test("CREATOR_PLAYBOOKS covers all four tabs with clean labels and structured briefs", () => {
+  const tabs = ["today", "workshop", "schedule", "accounts"] as const;
+  for (const tab of tabs) {
+    const playbooks: CreatorPlaybook[] = getPlaybooksForTab(tab);
+    assert.ok(playbooks.length >= 2, `${tab} needs at least two playbooks`);
+    for (const playbook of playbooks) {
+      assert.equal(playbook.tab, tab);
+      assert.ok(playbook.label.length > 0 && playbook.label.length <= 12, playbook.label);
+      assert.ok(playbook.displayPrompt.length >= 12, playbook.id);
+      assert.ok(
+        playbook.instruction.includes("Markdown") ||
+          playbook.instruction.includes("表格") ||
+          playbook.instruction.includes("改写"),
+        playbook.id,
+      );
+      assert.equal(findPlaybookById(playbook.id), playbook);
+    }
+  }
+
+  const ids = CREATOR_PLAYBOOKS.map((playbook) => playbook.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(
+    CREATOR_PLAYBOOKS.some(
+      (playbook) => playbook.tab === "workshop" && playbook.rewriteInStudio === true,
+    ),
+  );
+  assert.equal(findPlaybookById("missing-playbook"), undefined);
 });
 
 test("normalizeAssistantReply separates <think> reasoning, strips filler, fixes headings & unclosed fences", () => {

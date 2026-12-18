@@ -10,12 +10,27 @@ export interface HarnessDraftContext {
   excerpt?: string;
 }
 
+export interface HarnessWorkspaceSummary {
+  goals?: { todayWords: number; dailyTarget: number; streak: number };
+  recentDrafts?: Array<{ id: string; title: string; words: number; status?: string }>;
+  recentIdeas?: Array<{ id: string; title: string; tags: string[] }>;
+  upcomingSchedule?: Array<{
+    id: string;
+    draftId: string;
+    platform: string;
+    plannedAt: string | null;
+    status: string;
+  }>;
+  activeLlm?: { name: string; model: string } | null;
+}
+
 export interface HarnessPromptContext {
   now?: Date;
   activeTab?: string;
   selectedDraft?: HarnessDraftContext | null;
   styleMarkdown?: string;
   cliAvailable?: boolean;
+  workspaceSummary?: HarnessWorkspaceSummary;
 }
 
 const MAX_STYLE_CHARS = 1400;
@@ -32,6 +47,58 @@ function clipText(value: string, max: number): string {
   const trimmed = value.trim();
   if (trimmed.length <= max) return trimmed;
   return `${trimmed.slice(0, max - 1)}…`;
+}
+
+function renderWorkspaceSummary(summary: HarnessWorkspaceSummary): string | null {
+  const lines: string[] = [];
+  if (summary.goals) {
+    const { todayWords, dailyTarget, streak } = summary.goals;
+    const target =
+      dailyTarget > 0 ? `${todayWords}/${dailyTarget} 字` : `今日 ${todayWords} 字（未设目标）`;
+    lines.push(`- 今日写作：${target}；连续达标 ${streak} 天`);
+  }
+  if (summary.recentDrafts && summary.recentDrafts.length > 0) {
+    const drafts = summary.recentDrafts
+      .map(
+        (draft) =>
+          `\`${draft.id}\`《${clipText(draft.title, 30)}》${draft.words} 字${
+            draft.status ? `（${draft.status}）` : ""
+          }`,
+      )
+      .join("；");
+    lines.push(`- 最近草稿（${summary.recentDrafts.length}）：${drafts}`);
+  }
+  if (summary.recentIdeas && summary.recentIdeas.length > 0) {
+    const ideas = summary.recentIdeas
+      .map((idea) => {
+        const tags = idea.tags.length > 0 ? `［${idea.tags.slice(0, 4).join("、")}］` : "";
+        return `\`${idea.id}\`《${clipText(idea.title, 30)}》${tags}`;
+      })
+      .join("；");
+    lines.push(`- 最近灵感（${summary.recentIdeas.length}）：${ideas}`);
+  }
+  if (summary.upcomingSchedule && summary.upcomingSchedule.length > 0) {
+    const items = summary.upcomingSchedule
+      .map(
+        (item) =>
+          `\`${item.id}\` ${item.draftId} → ${item.platform} @ ${
+            item.plannedAt ? item.plannedAt.slice(0, 16).replace("T", " ") : "待定"
+          }（${item.status}）`,
+      )
+      .join("；");
+    lines.push(`- 未来 7 天排期（${summary.upcomingSchedule.length}）：${items}`);
+  }
+  if (summary.activeLlm) {
+    lines.push(`- 当前模型：${summary.activeLlm.name} · ${summary.activeLlm.model}`);
+  } else if (summary.activeLlm === null) {
+    lines.push("- 当前模型：尚未配置");
+  }
+  if (lines.length === 0) return null;
+  return [
+    "## 实时工作区快照（可直接引用，无需重复查询）",
+    ...lines,
+    "（以上为实时真实数据，可直接引用；除非需要更细内容，否则不要重复查询草稿、灵感或排期列表。）",
+  ].join("\n");
 }
 
 export function buildHarnessSystemPrompt(context: HarnessPromptContext = {}): string {
@@ -93,6 +160,11 @@ export function buildHarnessSystemPrompt(context: HarnessPromptContext = {}): st
   }
   if (envLines.length > 0) {
     sections.push(`## 当前工作区上下文\n${envLines.join("\n")}`);
+  }
+
+  if (context.workspaceSummary) {
+    const summary = renderWorkspaceSummary(context.workspaceSummary);
+    if (summary) sections.push(summary);
   }
 
   const style = (context.styleMarkdown ?? "").trim();

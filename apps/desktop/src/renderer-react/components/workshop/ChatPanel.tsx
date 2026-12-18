@@ -1,19 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Maximize2, Minimize2, PictureInPicture2, PanelLeft, RotateCcw, Square } from "lucide-react";
-import { useShellStore, type TabId } from "../../app-state.ts";
+import { getPlaybooksForTab } from "../../../../../../packages/core/src/agent/playbooks.ts";
+import { useShellStore } from "../../app-state.ts";
 import { useLayoutStore } from "../../stores/layout-store.ts";
 import { useWorkspaceStore } from "../../stores/workspace-store.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { chatContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { ChatMessageBody } from "./ChatMessageBody.tsx";
-
-const CONTEXT_PROMPTS: Record<TabId, readonly string[]> = {
-  today: ["挑爆款选题", "查看工作台状态", "今日计划"],
-  workshop: ["润色开头", "改更口语", "提炼标题"],
-  schedule: ["规划本周排期", "推荐发布时段"],
-  accounts: ["优化写作风格", "检查模型配置"],
-};
 
 export function ChatPanel() {
   const activeTab = useShellStore((state) => state.activeTab);
@@ -22,6 +16,9 @@ export function ChatPanel() {
   const editorTitle = useWorkshopStore((state) => state.editorTitle);
   const submitChat = useWorkshopStore((state) => state.submitChat);
   const saveReplyAsDraft = useWorkshopStore((state) => state.saveReplyAsDraft);
+  const saveReplyAsIdea = useWorkshopStore((state) => state.saveReplyAsIdea);
+  const appendReplyToDraft = useWorkshopStore((state) => state.appendReplyToDraft);
+  const runPlaybook = useWorkshopStore((state) => state.runPlaybook);
   const pendingDiff = useWorkshopStore((state) => state.pendingDiff);
   const acceptedHunks = useWorkshopStore((state) => state.acceptedHunks);
   const acceptHunk = useWorkshopStore((state) => state.acceptHunk);
@@ -84,12 +81,7 @@ export function ChatPanel() {
     void submitChat(text);
   };
 
-  const usePrompt = (prompt: string) => {
-    setValue(prompt);
-    inputRef.current?.focus();
-  };
-
-  const quickPrompts = CONTEXT_PROMPTS[activeTab];
+  const playbooks = getPlaybooksForTab(activeTab);
   const isWide = sidebarWidth >= 430;
   const isFloating = sidebarMode === "floating";
 
@@ -183,6 +175,12 @@ export function ChatPanel() {
                   isAssistant={message.role === "assistant"}
                   isError={message.tone === "error"}
                   onSaveAsDraft={(markdown) => void saveReplyAsDraft(markdown)}
+                  onSaveAsIdea={(markdown) => void saveReplyAsIdea(markdown)}
+                  onAppendToDraft={
+                    activeTab === "workshop" && selectedDraftId
+                      ? (markdown) => void appendReplyToDraft(markdown)
+                      : undefined
+                  }
                 />
                 {message.action ? (
                   <button
@@ -336,15 +334,17 @@ export function ChatPanel() {
           }}
         />
         <div className="chat-composer-bar">
-          <div className="chat-quick-prompts" aria-label="快捷指令">
-            {quickPrompts.map((prompt) => (
+          <div className="chat-quick-prompts" aria-label="任务快捷指令">
+            {playbooks.map((playbook) => (
               <button
-                key={prompt}
+                key={playbook.id}
                 type="button"
                 className="chat-quick-prompt"
-                onClick={() => usePrompt(prompt)}
+                title={playbook.displayPrompt}
+                disabled={chatBusy}
+                onClick={() => void runPlaybook(playbook.id)}
               >
-                {prompt}
+                {playbook.label}
               </button>
             ))}
           </div>
