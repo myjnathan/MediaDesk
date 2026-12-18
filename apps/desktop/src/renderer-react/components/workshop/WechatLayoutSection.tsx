@@ -209,6 +209,7 @@ export function WechatLayoutSection() {
         ref={previewRef}
         className={`wechat-preview studio-theme-${theme}`}
         data-preset={preset.id}
+        data-empty={blocks.length === 0 ? "true" : "false"}
       >
         {blocks.length === 0 ? (
           <p className="wechat-preview-empty">生成后在此预览排版效果。</p>
@@ -236,6 +237,7 @@ export function WechatLayoutSection() {
         className="text-area code-area"
         readOnly
         value={wechatHtml}
+        data-empty={wechatHtml.length === 0 ? "true" : "false"}
         placeholder="生成后可复制带内联样式的公众号 HTML。"
       />
       <StatusLine id="wechat-status" />

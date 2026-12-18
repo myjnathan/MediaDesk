@@ -132,6 +132,9 @@ export function SchedulePane() {
   const catchUpCount = Math.max(Number(scan?.catchUpCount) || 0, derived.count);
   const catchUpText = scan?.message || derived.message || `您有 ${catchUpCount} 条定时创作计划已到时间`;
 
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
   const submitCreate = (withTime: boolean) => {
     if (draftId.length === 0) {
       setStatus("schedule-status-line", "请先选择草稿。", "error");
@@ -306,12 +309,34 @@ export function SchedulePane() {
           <span className="schedule-count-pill">{`共 ${items.length} 条排期`}</span>
         </div>
         <div id="schedule-week-grid" className="schedule-week-grid">
-          {week.days.map((day) => (
-            <section key={day.dateKey} className="schedule-day" data-date={day.dateKey}>
-              <div className="schedule-day-head">
-                <span className="schedule-weekday">{day.weekday}</span>
-                <span className="schedule-day-date">{day.dateLabel}</span>
-              </div>
+          {week.days.map((day) => {
+            const isToday = day.dateKey === todayKey;
+            return (
+              <section
+                key={day.dateKey}
+                className={`schedule-day${isToday ? " is-today" : ""}`}
+                data-date={day.dateKey}
+                data-today={isToday ? "true" : "false"}
+              >
+                <div className="schedule-day-head">
+                  <span className="schedule-weekday">{day.weekday}</span>
+                  <span className="schedule-day-date">{day.dateLabel}</span>
+                  {isToday ? <span className="schedule-today-badge">今天</span> : null}
+                  <button
+                    type="button"
+                    className="schedule-day-add"
+                    data-action="quick-schedule-day"
+                    data-date={day.dateKey}
+                    aria-label={`排入 ${day.dateLabel}`}
+                    title="排入这一天"
+                    onClick={() => {
+                      setPlannedAt(`${day.dateKey}T10:00`);
+                      setCreateOpen(true);
+                    }}
+                  >
+                    +
+                  </button>
+                </div>
               {day.items.length === 0 ? (
                 <p className="schedule-day-empty">无排期</p>
               ) : (
@@ -327,8 +352,9 @@ export function SchedulePane() {
                   ))}
                 </ul>
               )}
-            </section>
-          ))}
+              </section>
+            );
+          })}
         </div>
       </section>
 

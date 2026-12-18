@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Search } from "lucide-react";
 import {
   LLM_PROVIDER_CATEGORIES,
@@ -6,6 +7,8 @@ import {
 } from "../../../../../../packages/core/src/llm/index.ts";
 import { useLlmProvidersStore } from "../../stores/llm-providers-store.ts";
 
+const FEATURED_PRESET_IDS = ["deepseek", "anthropic", "openai", "google", "kimi", "qwen", "ollama", "custom"] as const;
+
 export function ProviderPresetPicker() {
   const activePresetId = useLlmProvidersStore((state) => state.draft.presetId);
   const presetQuery = useLlmProvidersStore((state) => state.presetQuery);
@@ -13,12 +16,18 @@ export function ProviderPresetPicker() {
   const setPresetQuery = useLlmProvidersStore((state) => state.setPresetQuery);
   const setPresetCategory = useLlmProvidersStore((state) => state.setPresetCategory);
   const applyPreset = useLlmProvidersStore((state) => state.applyPreset);
+  const [showAllPresets, setShowAllPresets] = useState(false);
 
-  const visible = LLM_PROVIDER_PRESETS.filter(
-    (preset) =>
-      (presetCategory === "all" || preset.category === presetCategory) &&
-      matchProviderPreset(preset, presetQuery),
-  );
+  const browsingAll = presetCategory === "all" && presetQuery.trim().length === 0;
+  const visible = LLM_PROVIDER_PRESETS.filter((preset) => {
+    const matchesCategory = presetCategory === "all" || preset.category === presetCategory;
+    const matchesQuery = matchProviderPreset(preset, presetQuery);
+    if (!matchesCategory || !matchesQuery) return false;
+    if (browsingAll && !showAllPresets) {
+      return (FEATURED_PRESET_IDS as readonly string[]).includes(preset.id) || preset.id === activePresetId;
+    }
+    return true;
+  });
 
   return (
     <div className="llm-preset-picker">
@@ -74,6 +83,17 @@ export function ProviderPresetPicker() {
           })
         )}
       </div>
+
+      {browsingAll ? (
+        <button
+          id="btn-llm-presets-expand"
+          type="button"
+          className="btn small ghost llm-presets-toggle"
+          onClick={() => setShowAllPresets((prev) => !prev)}
+        >
+          {showAllPresets ? "收起更多预设" : `展开全部 ${LLM_PROVIDER_PRESETS.length} 个预设`}
+        </button>
+      ) : null}
     </div>
   );
 }

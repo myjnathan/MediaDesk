@@ -7,6 +7,7 @@ import { platformLabel } from "../../domain/labels.ts";
 import { draftBatchStatus, draftBatchSummary } from "../../domain/schedule.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { ChannelVariantsSection } from "./ChannelVariantsSection.tsx";
+import { VideoReelSection } from "./VideoReelSection.tsx";
 import { WechatLayoutSection } from "./WechatLayoutSection.tsx";
 
 const PLATFORM_OPTIONS: DraftTargetPlatform[] = [
@@ -123,6 +124,8 @@ export function StudioPanel() {
           )}
         </div>
       ) : null}
+
+      <VideoReelSection />
 
       <WechatLayoutSection />
 

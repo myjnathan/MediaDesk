@@ -708,6 +708,106 @@
   min-height: 260px;
 }
 
+.schedule-pane .schedule-day-head {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.schedule-day.is-today {
+  border-color: var(--brand-blue);
+  background: var(--glass-elevated-bg);
+}
+
+.schedule-today-badge {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-blue-soft);
+  color: var(--brand-blue-strong);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.schedule-day-add {
+  margin-left: auto;
+  width: 20px;
+  height: 20px;
+  border: 0.5px solid var(--border-soft);
+  border-radius: var(--radius-pill);
+  background: var(--glass-input-bg);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.schedule-day-add:hover {
+  background: var(--primary-ink);
+  color: var(--primary-ink-fg);
+  border-color: transparent;
+}
+
+/* Workshop: local short-video reel export */
+
+.video-reel-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 0.5px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  background: var(--glass-elevated-bg);
+}
+
+.video-reel-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.video-reel-controls h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.video-reel-output {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.video-reel-player {
+  width: 100%;
+  max-width: 260px;
+  border-radius: var(--radius-control);
+  background: var(--studio-bg);
+}
+
+.video-reel-meta {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.video-reel-status {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.video-reel-status.is-error {
+  color: var(--status-danger);
+}
+
 .schedule-count-pill {
   margin-left: auto;
   font-size: 12px;

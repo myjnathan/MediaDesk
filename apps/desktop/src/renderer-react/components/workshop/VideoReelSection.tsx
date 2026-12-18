@@ -1,0 +1,122 @@
+import { useEffect, useRef, useState } from "react";
+import { useStudioStore } from "../../stores/studio-store.ts";
+import {
+  renderCardsToVideoReel,
+  type VideoAspectId,
+  type VideoReelResult,
+} from "../../domain/video-reel.ts";
+
+const ASPECT_OPTIONS: Array<{ id: VideoAspectId; label: string }> = [
+  { id: "9:16", label: "9:16 竖屏" },
+  { id: "3:4", label: "3:4 小红书" },
+  { id: "16:9", label: "16:9 横屏" },
+];
+
+function cardImageUrls(): string[] {
+  return useStudioStore
+    .getState()
+    .cardPages.map((page) => page.pngDataUrl)
+    .filter((url): url is string => typeof url === "string" && url.length > 0);
+}
+
+export function VideoReelSection() {
+  const [aspect, setAspect] = useState<VideoAspectId>("9:16");
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [result, setResult] = useState<VideoReelResult | null>(null);
+  const [error, setError] = useState("");
+  const resultRef = useRef<VideoReelResult | null>(null);
+
+  const replaceResult = (next: VideoReelResult | null) => {
+    if (resultRef.current !== null) URL.revokeObjectURL(resultRef.current.blobUrl);
+    resultRef.current = next;
+    setResult(next);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (resultRef.current !== null) URL.revokeObjectURL(resultRef.current.blobUrl);
+    };
+  }, []);
+
+  const generate = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setProgress(0);
+    replaceResult(null);
+    try {
+      let urls = cardImageUrls();
+      if (urls.length === 0) {
+        await useStudioStore.getState().renderCard();
+        urls = cardImageUrls();
+      }
+      const video = await renderCardsToVideoReel(urls, aspect, setProgress);
+      replaceResult(video);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "短视频合成失败，请稍后再试。");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="video-reel-box" id="video-reel-section">
+      <div className="video-reel-controls">
+        <h4>图文短视频（.webm）</h4>
+        <label className="field-inline">
+          比例
+          <select
+            id="video-reel-aspect"
+            className="select"
+            value={aspect}
+            disabled={busy}
+            onChange={(event) => setAspect(event.target.value as VideoAspectId)}
+          >
+            {ASPECT_OPTIONS.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          id="btn-generate-video"
+          type="button"
+          className="btn small"
+          disabled={busy}
+          onClick={() => void generate()}
+        >
+          {busy ? `合成中 ${Math.round(progress * 100)}%…` : "生成短视频"}
+        </button>
+      </div>
+
+      {error.length > 0 ? (
+        <p id="video-reel-status" className="video-reel-status is-error">
+          {error}
+        </p>
+      ) : null}
+
+      {result !== null ? (
+        <div className="video-reel-output">
+          <video
+            id="video-reel-preview"
+            className="video-reel-player"
+            controls
+            playsInline
+            muted
+            src={result.blobUrl}
+          />
+          <p id="video-reel-meta" className="video-reel-meta">
+            {`${result.width}×${result.height} · ${Math.max(1, Math.round(result.bytes / 1024))} KB · ${(
+              result.durationMs / 1000
+            ).toFixed(1)} 秒 · ${result.slideCount} 张卡片`}
+          </p>
+          <a id="btn-download-video" className="btn small" href={result.blobUrl} download="mediadesk-reel.webm">
+            下载 .webm
+          </a>
+        </div>
+      ) : null}
+    </section>
+  );
+}
