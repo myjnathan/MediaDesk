@@ -1,131 +1,108 @@
 import { create } from "zustand";
-import type { ChannelVariantValidation, DraftTargetPlatform } from "../../shared/ipc-contract.ts";
-import { validateChannelVariant } from "../../shared/ipc-contract.ts";
-import type {
-  StudioVariantResponse,
-  StudioVariantSaveResponse,
-} from "../../shared/ipc-studio-types.ts";
+import { validateChannelVariant, type ChannelVariantValidation, type DraftTargetPlatform } from "../../shared/ipc-contract.ts";
+import type { StudioVariantResponse } from "../../shared/ipc-studio-types.ts";
 import { call, errorText } from "../ipc.ts";
-import { draftsOf } from "../domain/snapshot.ts";
 import { platformLabel } from "../domain/labels.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
+import { useWorkshopStore } from "./workshop-store.ts";
 
-interface VariantState {
+type Copy = { title: string; body: string };
+type Override = Partial<Copy>;
+interface VariantState extends Copy {
+  draftId: string | null;
   platform: DraftTargetPlatform;
-  title: string;
-  body: string;
-  masterTitle: string;
-  masterBody: string;
+  overrides: Override;
+  pending: Record<string, Override>;
   validation: ChannelVariantValidation;
-  saved: boolean;
+  busy: boolean;
+  failed: boolean;
   sync(draftId: string | null, platform: DraftTargetPlatform): Promise<void>;
-  setTitle(value: string): void;
-  setBody(value: string): void;
-  save(draftId: string | null): Promise<void>;
-  restore(draftId: string | null): Promise<void>;
+  edit(field: keyof Copy, value?: string): void;
+  save(draftId: string | null, reset?: boolean): Promise<void>;
 }
 
-function setStatus(key: string, text: string, tone = ""): void {
-  useWorkspaceStore.getState().setStatus(key, text, tone);
+const keyOf = (draftId: string | null, platform: DraftTargetPlatform) => JSON.stringify([draftId, platform]);
+function status(text: string, tone = "") {
+  useWorkspaceStore.getState().setStatus("variant-status", text, tone);
 }
 
-function check(
-  platform: DraftTargetPlatform,
-  title: string,
-  body: string,
-): ChannelVariantValidation {
-  return validateChannelVariant({ platform, title, body });
+function display(platform: DraftTargetPlatform, overrides: Override) {
+  const editor = useWorkshopStore.getState();
+  const title = overrides.title ?? editor.editorTitle;
+  const body = overrides.body ?? editor.editorContent;
+  return { title, body, overrides, validation: validateChannelVariant({ platform, title, body }) };
 }
 
-function masterFor(draftId: string | null): { title: string; body: string } {
-  if (!draftId) return { title: "", body: "" };
-  const draft = draftsOf(useWorkspaceStore.getState().snapshot).find((item) => item.id === draftId);
-  return { title: draft?.title ?? "", body: draft?.markdown ?? "" };
-}
-
+let revision = 0;
 export const useVariantStore = create<VariantState>((set, get) => ({
-  platform: "wechat-mp",
-  title: "",
-  body: "",
-  masterTitle: "",
-  masterBody: "",
-  validation: check("wechat-mp", "", ""),
-  saved: false,
-
+  draftId: null, platform: "wechat-mp", pending: {}, busy: false, failed: false,
+  ...display("wechat-mp", {}),
   async sync(draftId, platform) {
-    const master = masterFor(draftId);
-    set({ platform, masterTitle: master.title, masterBody: master.body });
-    if (!draftId) {
-      set({
-        title: master.title,
-        body: master.body,
-        validation: check(platform, master.title, master.body),
-        saved: false,
-      });
-      return;
-    }
+    const ticket = ++revision;
+    const cached = get().pending[keyOf(draftId, platform)];
+    set({ draftId, platform, failed: false, busy: Boolean(draftId && !cached), ...display(platform, cached ?? {}) });
+    status(cached ? "平台改动尚未保存，保存后才能推入草稿箱。" : "", cached ? "warn" : "");
+    if (!draftId || cached) return;
     try {
-      const data = await call<StudioVariantResponse>("studio:get-variant", { draftId, platform });
-      const variant = data.variant;
-      const title = variant?.title ?? master.title;
-      const body = variant?.body ?? master.body;
-      set({ title, body, validation: check(platform, title, body), saved: variant !== null });
-    } catch {
-      set({
-        title: master.title,
-        body: master.body,
-        validation: check(platform, master.title, master.body),
-        saved: false,
-      });
-    }
-  },
-
-  setTitle(value) {
-    const { platform, body } = get();
-    set({ title: value, validation: check(platform, value, body), saved: false });
-  },
-
-  setBody(value) {
-    const { platform, title } = get();
-    set({ body: value, validation: check(platform, title, value), saved: false });
-  },
-
-  async save(draftId) {
-    if (!draftId) return;
-    const { platform, title, body } = get();
-    try {
-      const data = await call<StudioVariantSaveResponse>("studio:save-variant", {
-        draftId,
-        platform,
-        title,
-        body,
-      });
-      set({
-        saved: true,
-        title: data.variant.title,
-        body: data.variant.body,
-        validation: check(platform, data.variant.title, data.variant.body),
-      });
-      setStatus("variant-status", `已保存 ${platformLabel(platform)} 平台版本。`, "ok");
+      const { variant } = await call<StudioVariantResponse>("studio:get-variant", { draftId, platform });
+      if (ticket !== revision) return;
+      const overrides: Override = {};
+      if (variant && variant.inheritTitle !== true) overrides.title = variant.title;
+      if (variant && variant.inheritBody !== true) overrides.body = variant.body;
+      set({ busy: false, ...display(platform, overrides) });
     } catch (error) {
-      setStatus("variant-status", errorText(error), "error");
+      if (ticket !== revision) return;
+      set({ busy: false, failed: true });
+      status(errorText(error), "error");
     }
   },
 
-  async restore(draftId) {
-    if (!draftId) return;
-    const { platform, masterTitle, masterBody } = get();
-    set({
-      title: masterTitle,
-      body: masterBody,
-      validation: check(platform, masterTitle, masterBody),
-      saved: false,
-    });
+  edit(field, value) {
+    const { draftId, platform, overrides, pending, busy, failed } = get();
+    if (!draftId || busy || failed) return;
+    const next = { ...overrides };
+    if (value === undefined) delete next[field];
+    else next[field] = value;
+    set({ ...display(platform, next), pending: { ...pending, [keyOf(draftId, platform)]: next } });
+    status("平台改动尚未保存，保存后才能推入草稿箱。", "warn");
+  },
+
+  async save(draftId, reset = false) {
+    const state = get();
+    if (!draftId || draftId !== state.draftId || state.busy || state.failed || (!reset && !state.validation.ok)) return;
+    const { platform, overrides, title, body } = state;
+    const ticket = ++revision;
+    const key = keyOf(draftId, platform);
+    set({ busy: true });
     try {
-      await call("studio:remove-variant", { draftId, platform });
-      setStatus("variant-status", "已恢复主稿。", "ok");
+      if (reset || (overrides.title === undefined && overrides.body === undefined)) {
+        await call("studio:remove-variant", { draftId, platform });
+      } else {
+        await call("studio:save-variant", {
+          draftId, platform, title, body,
+          inheritTitle: overrides.title === undefined, inheritBody: overrides.body === undefined,
+        });
+      }
+      const pending = { ...get().pending };
+      if (pending[key] === state.pending[key]) delete pending[key];
+      set({ pending });
+      if (ticket !== revision) return;
+      set({ busy: false, ...display(platform, reset ? {} : overrides) });
+      status(reset ? "已恢复主稿。" : `已保存 ${platformLabel(platform)} 平台版本。`, "ok");
     } catch (error) {
-      setStatus("variant-status", errorText(error), "error");
+      if (ticket !== revision) return;
+      set({ busy: false });
+      status(errorText(error), "error");
     }
   },
 }));
+
+export function hasPendingVariant(state: VariantState, draftId: string | null, platform: DraftTargetPlatform) {
+  return Boolean(state.pending[keyOf(draftId, platform)]);
+}
+
+useWorkshopStore.subscribe((next, prev) => {
+  if (next.editorTitle === prev.editorTitle && next.editorContent === prev.editorContent) return;
+  const state = useVariantStore.getState();
+  if (state.draftId === next.selectedDraftId) useVariantStore.setState(display(state.platform, state.overrides));
+});

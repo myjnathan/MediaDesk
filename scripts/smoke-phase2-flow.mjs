@@ -31,6 +31,13 @@ export async function runPhase2Flow({ page, problems }) {
   }
   await page.waitForSelector("#push-platform", { timeout: 10_000 });
 
+  await page.selectOption("#push-platform", "x");
+  await page.waitForSelector("#btn-copy-tweet");
+  if (await page.locator("#btn-push-drafts").count()) problems.push("X must be copy-only");
+  if (await page.locator("#platform-capabilities [data-capability]").count() !== 8) {
+    problems.push("Missing target capability rows");
+  }
+
   for (const platform of PHASE2) {
     await page.selectOption("#push-platform", platform.id);
     await page.click("#btn-push-drafts");

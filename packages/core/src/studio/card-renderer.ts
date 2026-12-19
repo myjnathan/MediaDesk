@@ -40,9 +40,54 @@ export interface BuildCardPagesOptions {
 
 export interface RenderCardPageOptions {
   total: number;
+  imageSources?: ReadonlyMap<string, string>;
   theme: StudioTheme;
   tokens: TokenMap;
   fonts?: { title?: string; body?: string };
+}
+
+// One grammar for both desktop authorization and HTML generation.
+export function cardPhotoPattern(): RegExp {
+  return /!\[((?:\\.|[^\]\\])*)\]\(\s*([^\n)]*?)\s*\)/g;
+}
+
+const PHOTO = cardPhotoPattern();
+
+function cardInline(text: string, images?: ReadonlyMap<string, string>): string {
+  let result = "";
+  let start = 0;
+  for (const match of text.matchAll(PHOTO)) {
+    result += renderInlineHtml(text.slice(start, match.index));
+    const source = images?.get(match[2]!.trim());
+    result += source && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(source)
+      ? `<img class="card-photo" src="${source}" alt="${escapeHtml(match[1]!)}">`
+      : '<span class="card-missing">请从素材库重新插入图片</span>';
+    start = match.index! + match[0].length;
+  }
+  return result + renderInlineHtml(text.slice(start));
+}
+
+function cardBlocks(markdown: string): MarkdownBlock[] {
+  const blocks: MarkdownBlock[] = [];
+  for (const block of parseMarkdown(markdown)) {
+    if (block.type !== "paragraph") { blocks.push(block); continue; }
+    const prev = blocks.at(-1);
+    if (prev?.type === "paragraph" && prev.text.match(PHOTO) && /^图[一二三四五六七八九十0-9]+/.test(block.text)) {
+      prev.text += "\n" + block.text;
+      continue;
+    }
+    let start = 0;
+    let seen = false;
+    for (const m of block.text.matchAll(PHOTO)) {
+      if (seen) {
+        blocks.push({ type: "paragraph", text: block.text.slice(start, m.index).trim() });
+        start = m.index!;
+      }
+      seen = true;
+    }
+    blocks.push({ type: "paragraph", text: block.text.slice(start) });
+  }
+  return blocks;
 }
 
 function blockWeight(block: MarkdownBlock): number {
@@ -52,6 +97,7 @@ function blockWeight(block: MarkdownBlock): number {
     case "heading":
       return 2 + Math.ceil(countChars(block.text) / 18);
     case "paragraph":
+      if (block.text.match(PHOTO)) return 8 + Math.ceil(countChars(block.text.replace(PHOTO, "")) / 20);
       return 1 + Math.ceil(countChars(block.text) / 20);
     case "quote":
       return 2 + Math.ceil(countChars(block.text) / 22);
@@ -90,13 +136,15 @@ export function buildCardPages(options: BuildCardPagesOptions): CardPage[] {
     weight = 0;
   };
 
-  for (const block of parseMarkdown(options.markdown)) {
-    const blockWeightValue = blockWeight(block);
-    if (current.length > 0 && weight + blockWeightValue > CARD_PAGE_CAPACITY) {
-      flush();
-    }
-    current.push(block);
-    weight += blockWeightValue;
+  const blocks = cardBlocks(options.markdown);
+  for (let i = 0; i < blocks.length;) {
+    const start = i;
+    while (blocks[i]?.type === "heading" && i + 1 < blocks.length) i++;
+    const group = blocks.slice(start, ++i);
+    const cost = group.reduce((sum, block) => sum + blockWeight(block), 0);
+    if (current.length && weight + cost > CARD_PAGE_CAPACITY) flush();
+    current.push(...group);
+    weight += cost;
   }
   flush();
 
@@ -114,18 +162,18 @@ function tokenDeclaration(tokens: TokenMap): string {
   return `:root { ${declarations.join(" ")} }`;
 }
 
-function renderBlock(block: MarkdownBlock): string {
+function renderBlock(block: MarkdownBlock, images?: ReadonlyMap<string, string>): string {
   switch (block.type) {
     case "heading":
-      return `<h${block.level} class="card-heading">${renderInlineHtml(block.text)}</h${block.level}>`;
+      return `<h${block.level} class="card-heading">${cardInline(block.text, images)}</h${block.level}>`;
     case "paragraph":
-      return `<p class="card-paragraph">${renderInlineHtml(block.text)}</p>`;
+      return `<p class="card-paragraph">${cardInline(block.text, images)}</p>`;
     case "quote":
-      return `<blockquote class="card-quote">${renderInlineHtml(block.text)}</blockquote>`;
+      return `<blockquote class="card-quote">${cardInline(block.text, images)}</blockquote>`;
     case "list": {
       const tag = block.ordered ? "ol" : "ul";
       const items = block.items
-        .map((item) => `<li class="card-list-item">${renderInlineHtml(item)}</li>`)
+        .map((item) => `<li class="card-list-item">${cardInline(item, images)}</li>`)
         .join("");
       return `<${tag} class="card-list">${items}</${tag}>`;
     }
@@ -137,7 +185,7 @@ function renderBlock(block: MarkdownBlock): string {
 }
 
 export function renderBlockListHtml(blocks: MarkdownBlock[]): string {
-  return blocks.map(renderBlock).join("\n");
+  return blocks.map(block => renderBlock(block)).join("\n");
 }
 
 const THEME_BADGES: Record<StudioTheme, string> = {
@@ -157,13 +205,13 @@ export function renderCardPageHtml(page: CardPage, options: RenderCardPageOption
   if (page.kind === "cover") {
     content.push(`<span class="card-badge">${escapeHtml(THEME_BADGES[options.theme])}</span>`);
     if (page.title !== undefined) {
-      content.push(`<h1 class="card-title">${renderInlineHtml(page.title)}</h1>`);
+      content.push(`<h1 class="card-title">${cardInline(page.title)}</h1>`);
     }
     if (page.subtitle !== undefined) {
-      content.push(`<p class="card-subtitle">${renderInlineHtml(page.subtitle)}</p>`);
+      content.push(`<p class="card-subtitle">${cardInline(page.subtitle)}</p>`);
     }
   } else {
-    content.push(...page.blocks.map(renderBlock));
+    content.push(...page.blocks.map(block => renderBlock(block, options.imageSources)));
   }
 
   const mainClass = page.kind === "cover" ? "card card-cover" : "card";
@@ -194,6 +242,9 @@ export function renderCardPageHtml(page: CardPage, options: RenderCardPageOption
     `.card-title { margin: 0 0 ${px(12)}; color: var(--studio-title); font-family: ${titleFont}; font-size: ${px(84)}; line-height: 1.2; }`,
     `.card-subtitle { margin: 0; color: var(--studio-muted); font-size: ${px(36)}; line-height: 1.5; }`,
     `.card-heading { margin: ${px(12)} 0 0; color: var(--studio-accent); font-size: ${px(52)}; line-height: 1.25; }`,
+    ".card > * { overflow-wrap:anywhere; }",
+    `.card-photo { display:block; width:100%; height:${px(430)}; object-fit:contain; margin:0 auto; }`,
+    `.card-paragraph:has(.card-photo) { font-size:${px(32)}; color:var(--studio-muted); text-align:center; }`,
     `.card-paragraph { margin: 0; color: var(--studio-fg); font-size: ${px(40)}; line-height: 1.55; white-space: pre-wrap; }`,
     `.card-list { margin: 0; padding-left: ${px(52)}; color: var(--studio-fg); font-size: ${px(40)}; line-height: 1.55; }`,
     `.card-list-item { margin: ${px(8)} 0; }`,
@@ -218,9 +269,9 @@ export function renderCardPageHtml(page: CardPage, options: RenderCardPageOption
 
 export function renderCardHtmlPages(
   pages: CardPage[],
-  options: { theme: StudioTheme; tokens: TokenMap },
+  options: Omit<RenderCardPageOptions, "total">,
 ): string[] {
   return pages.map((page) =>
-    renderCardPageHtml(page, { total: pages.length, theme: options.theme, tokens: options.tokens }),
+    renderCardPageHtml(page, { ...options, total: pages.length }),
   );
 }

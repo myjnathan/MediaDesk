@@ -32,6 +32,9 @@ export function wechatSourceStatus(_result: StudioWechatRenderResponse): { text:
 
 export function wechatCopyStatus(warnings: unknown[]): { text: string; tone: string } {
   const count = Array.isArray(warnings) ? warnings.length : 0;
+  const missing = Array.isArray(warnings) ? warnings.filter(item => item && typeof item === "object" &&
+    "code" in item && item.code === "IMAGE_UNRESOLVED").length : 0;
+  if (missing) return { text: `已复制公众号排版，仍有 ${missing} 张图片需在公众号编辑器中补齐。`, tone: "warn" };
   return {
     text:
       count > 0

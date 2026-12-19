@@ -94,11 +94,6 @@ export function computeSlideFrame(
   return { slideIndex, nextIndex: null, fadeAlpha: 0, scale };
 }
 
-function readBackdropColor(): string {
-  const value = getComputedStyle(document.documentElement).getPropertyValue("--studio-bg").trim();
-  return value.length > 0 ? value : "transparent";
-}
-
 async function loadImage(src: string): Promise<HTMLImageElement> {
   const image = new Image();
   image.src = src;
@@ -115,8 +110,9 @@ function drawSlide(
 ): void {
   if (image.width === 0 || image.height === 0) return;
   const fit = Math.min(spec.width / image.width, spec.height / image.height);
-  const drawWidth = image.width * fit * scale;
-  const drawHeight = image.height * fit * scale;
+  const zoom = Math.min(1, scale / (1 + spec.zoomRange));
+  const drawWidth = image.width * fit * zoom;
+  const drawHeight = image.height * fit * zoom;
   const x = (spec.width - drawWidth) / 2;
   const y = (spec.height - drawHeight) / 2;
   ctx.globalAlpha = alpha;
@@ -129,11 +125,10 @@ function drawFrame(
   images: HTMLImageElement[],
   elapsedMs: number,
   spec: VideoReelSpec,
-  backdrop: string,
 ): void {
   const frame = computeSlideFrame(elapsedMs, images.length, spec);
-  ctx.fillStyle = backdrop;
-  ctx.fillRect(0, 0, spec.width, spec.height);
+  // Full-bleed background sampled from the card margin, independent of the shell theme.
+  ctx.drawImage(images[0]!, 0, 0, 1, 1, 0, 0, spec.width, spec.height);
   const current = images[frame.slideIndex];
   if (current) drawSlide(ctx, current, frame.scale, 1, spec);
   if (frame.nextIndex !== null) {
@@ -146,6 +141,7 @@ export async function renderCardsToVideoReel(
   pngDataUrls: readonly string[],
   aspect: VideoAspectId,
   onProgress?: (ratio: number) => void,
+  secondsPerSlide = VIDEO_REEL_SPECS[aspect].secondsPerSlide,
 ): Promise<VideoReelResult> {
   if (pngDataUrls.length === 0) {
     throw new Error("请先生成至少 1 张草稿卡片");
@@ -153,7 +149,8 @@ export async function renderCardsToVideoReel(
   if (typeof MediaRecorder === "undefined") {
     throw new Error("当前环境不支持 MediaRecorder 视频录制");
   }
-  const spec = VIDEO_REEL_SPECS[aspect];
+  if (!Number.isFinite(secondsPerSlide) || secondsPerSlide <= 0) throw new Error("每页停留时间无效。");
+  const spec = { ...VIDEO_REEL_SPECS[aspect], secondsPerSlide };
   const images = await Promise.all(pngDataUrls.map((src) => loadImage(src)));
   const canvas = document.createElement("canvas");
   canvas.width = spec.width;
@@ -162,7 +159,6 @@ export async function renderCardsToVideoReel(
   if (ctx === null) {
     throw new Error("当前环境不支持 Canvas 绘制");
   }
-  const backdrop = readBackdropColor();
   const stream = canvas.captureStream(spec.fps);
   const mimeType = resolveVideoMimeType();
   const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: spec.bitrate });
@@ -181,7 +177,7 @@ export async function renderCardsToVideoReel(
   await new Promise<void>((resolve) => {
     const tick = () => {
       const elapsed = performance.now() - startedAt;
-      drawFrame(ctx, images, elapsed, spec, backdrop);
+      drawFrame(ctx, images, elapsed, spec);
       onProgress?.(Math.min(1, elapsed / totalDurationMs));
       if (elapsed >= totalDurationMs) {
         resolve();

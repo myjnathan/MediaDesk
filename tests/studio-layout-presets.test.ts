@@ -239,7 +239,8 @@ test("non-numeric layout settings return structured INVALID_LAYOUT_SETTINGS with
 
 test("switching preset and settings leaves plain text and guardrail unchanged", () => {
   const baseline = compiled();
-  const expectedText = plainText(parseMarkdown(MARKDOWN));
+  const expectedText = plainText(parseMarkdown(MARKDOWN)).replace("![本地](./a.png)", "[图片：本地]");
+  assert.doesNotMatch(baseline.text, /a\.png/);
   assert.equal(baseline.text, expectedText);
 
   for (const presetId of LAYOUT_PRESET_IDS) {

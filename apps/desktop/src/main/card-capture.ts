@@ -36,6 +36,7 @@ export interface OffscreenWindow {
   loadURL(url: string): Promise<void>;
   webContents: {
     capturePage(): Promise<CapturedImage>;
+    executeJavaScript?(code: string): Promise<unknown>;
   };
   destroy(): void;
 }
@@ -62,6 +63,16 @@ export function createElectronCardCapture(electron: ElectronCaptureModule): Card
     });
     try {
       await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+      // Only generated, local image cards need this check. Never interpolate
+      // draft text into the script. Fail before a broken image reaches disk.
+      if (html.includes("<img") && html.includes('class="card"') && window.webContents.executeJavaScript) {
+        const ready = await window.webContents.executeJavaScript(`(async () => {
+          const images = Array.from(document.images);
+          await Promise.all(images.map(image => image.decode()));
+          return images.every(image => image.naturalWidth > 0 && image.naturalHeight > 0);
+        })()`);
+        if (!ready) throw new Error("Card image did not decode");
+      }
       let image = await window.webContents.capturePage();
       // Retina display scale can inflate the captured bitmap; the caller asked
       // for exact page pixels, so pin the image to those dimensions.

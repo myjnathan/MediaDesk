@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { planReel } from "../../domain/reel-plan.ts";
+import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { useStudioStore } from "../../stores/studio-store.ts";
 import {
   renderCardsToVideoReel,
@@ -12,15 +14,11 @@ const ASPECT_OPTIONS: Array<{ id: VideoAspectId; label: string }> = [
   { id: "16:9", label: "16:9 横屏" },
 ];
 
-function cardImageUrls(): string[] {
-  return useStudioStore
-    .getState()
-    .cardPages.map((page) => page.pngDataUrl)
-    .filter((url): url is string => typeof url === "string" && url.length > 0);
-}
-
 export function VideoReelSection() {
   const [aspect, setAspect] = useState<VideoAspectId>("9:16");
+  const pages = useStudioStore(state => state.cardPages);
+  const [seconds, setSeconds] = useState(1.6);
+  const revision = useRef(0);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [result, setResult] = useState<VideoReelResult | null>(null);
@@ -33,30 +31,50 @@ export function VideoReelSection() {
     setResult(next);
   };
 
+  const invalidate = () => {
+    revision.current++;
+    replaceResult(null);
+    setBusy(false);
+    setError("");
+    setProgress(0);
+  };
+
   useEffect(() => {
+    const editor = useWorkshopStore.subscribe((next, previous) => {
+      if (next.selectedDraftId !== previous.selectedDraftId || next.editorContent !== previous.editorContent ||
+          next.editorTitle !== previous.editorTitle) invalidate();
+    });
+    const theme = useStudioStore.subscribe((next, previous) => {
+      if (next.theme !== previous.theme) invalidate();
+    });
     return () => {
+      revision.current++;
+      editor();
+      theme();
       if (resultRef.current !== null) URL.revokeObjectURL(resultRef.current.blobUrl);
     };
   }, []);
 
   const generate = async () => {
     if (busy) return;
+    const ticket = ++revision.current;
     setBusy(true);
     setError("");
     setProgress(0);
     replaceResult(null);
     try {
-      let urls = cardImageUrls();
-      if (urls.length === 0) {
-        await useStudioStore.getState().renderCard();
-        urls = cardImageUrls();
-      }
-      const video = await renderCardsToVideoReel(urls, aspect, setProgress);
-      replaceResult(video);
+      if (!pages.length) await useStudioStore.getState().renderCard();
+      if (ticket !== revision.current) return;
+      const plan = planReel(useStudioStore.getState().cardPages, seconds);
+      const video = await renderCardsToVideoReel(plan.map(item => item.src), aspect, value => {
+        if (ticket === revision.current) setProgress(value);
+      }, seconds);
+      if (ticket !== revision.current) URL.revokeObjectURL(video.blobUrl);
+      else replaceResult(video);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "短视频合成失败，请稍后再试。");
+      if (ticket === revision.current) setError(caught instanceof Error ? caught.message : "短视频合成失败，请稍后再试。");
     } finally {
-      setBusy(false);
+      if (ticket === revision.current) setBusy(false);
     }
   };
 
@@ -71,13 +89,20 @@ export function VideoReelSection() {
             className="select"
             value={aspect}
             disabled={busy}
-            onChange={(event) => setAspect(event.target.value as VideoAspectId)}
+            onChange={(event) => { invalidate(); setAspect(event.target.value as VideoAspectId); }}
           >
             {ASPECT_OPTIONS.map((option) => (
               <option key={option.id} value={option.id}>
                 {option.label}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="field-inline">
+          每页
+          <select id="reel-seconds" className="select" value={seconds} disabled={busy}
+            onChange={event => { invalidate(); setSeconds(Number(event.target.value)); }}>
+            {[1.6, 4, 6].map(value => <option key={value} value={value}>{value} 秒</option>)}
           </select>
         </label>
         <button
@@ -91,6 +116,18 @@ export function VideoReelSection() {
         </button>
       </div>
 
+      <p className="video-reel-meta">本地合成无声视频，文字来自卡片。长段落建议每页停留 4–6 秒。</p>
+      {pages.length > 0 && (
+        <details id="reel-plan">
+          <summary>核对分镜 · {pages.length} 页 · {(pages.length * seconds).toFixed(1)} 秒</summary>
+          {[...pages].sort((a, b) => a.index - b.index).map(page => (
+            <p key={page.index}>
+              <strong>{(page.index * seconds).toFixed(1)}–{((page.index + 1) * seconds).toFixed(1)} 秒 · 第 {page.index + 1} 页</strong>
+              <br />{page.sourceText || "无文字，请核对画面"}
+            </p>
+          ))}
+        </details>
+      )}
       {error.length > 0 ? (
         <p id="video-reel-status" className="video-reel-status is-error">
           {error}

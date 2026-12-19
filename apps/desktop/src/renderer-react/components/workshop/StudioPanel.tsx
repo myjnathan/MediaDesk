@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { DraftTargetPlatform, StudioTheme } from "../../../shared/ipc-contract.ts";
 import { useShellStore } from "../../app-state.ts";
 import { useStudioStore } from "../../stores/studio-store.ts";
-import { useVariantStore } from "../../stores/variant-store.ts";
+import { hasPendingVariant, useVariantStore } from "../../stores/variant-store.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { useScheduleStore } from "../../stores/schedule-store.ts";
 import { useWorkspaceStore } from "../../stores/workspace-store.ts";
@@ -10,6 +10,8 @@ import { platformLabel } from "../../domain/labels.ts";
 import { draftBatchStatus, draftBatchSummary } from "../../domain/schedule.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { ChannelVariantsSection } from "./ChannelVariantsSection.tsx";
+import { PlatformCapabilities } from "./PlatformCapabilities.tsx";
+import { LocalVideoCheck } from "./LocalVideoCheck.tsx";
 import { VideoReelSection } from "./VideoReelSection.tsx";
 import { WechatLayoutSection } from "./WechatLayoutSection.tsx";
 
@@ -28,6 +30,7 @@ export function StudioPanel() {
   const theme = useStudioStore((state) => state.theme);
   const scale = useStudioStore((state) => state.scale);
   const cardPages = useStudioStore((state) => state.cardPages);
+  const batchBusy = useStudioStore(state => state.batchBusy);
   const batchResults = useStudioStore((state) => state.batchResults);
   const exportPath = useStudioStore((state) => state.exportPath);
   const setTheme = useStudioStore((state) => state.setTheme);
@@ -48,7 +51,10 @@ export function StudioPanel() {
 
   const [selectedBatch, setSelectedBatch] = useState<DraftTargetPlatform[]>(["wechat-mp"]);
 
-  const pushBlocked = !variantValidation.ok && variantValidation.platform === pushPlatform;
+  const pending = useVariantStore(state => hasPendingVariant(state, selectedDraftId, pushPlatform));
+  const batchPending = useVariantStore(state => selectedBatch.some(target => hasPendingVariant(state, selectedDraftId, target)));
+  const unavailable = useVariantStore(state => state.failed || state.busy || state.platform !== pushPlatform || state.draftId !== selectedDraftId);
+  const pushBlocked = unavailable || pending || !variantValidation.ok;
 
   const scheduleCurrentDraft = async (): Promise<void> => {
     if (!selectedDraftId) return;
@@ -138,6 +144,7 @@ export function StudioPanel() {
         </div>
       ) : null}
 
+      <LocalVideoCheck />
       <VideoReelSection />
 
       <WechatLayoutSection />
@@ -145,12 +152,17 @@ export function StudioPanel() {
       <div className="studio-subhead">
         <h4>推入平台草稿箱（不自动发布）</h4>
       </div>
+      <PlatformCapabilities targets={PLATFORM_OPTIONS} />
       <div className="button-row wrap">
         <select
           id="push-platform"
           className="select"
           value={pushPlatform}
-          onChange={(event) => setPushPlatform(event.target.value as DraftTargetPlatform)}
+          onChange={(event) => {
+            setStatus("push-status", "");
+            setStatus("tweet-status", "");
+            setPushPlatform(event.target.value as DraftTargetPlatform);
+          }}
         >
           {PLATFORM_OPTIONS.map((platform) => (
             <option key={platform} value={platform}>
@@ -158,15 +170,15 @@ export function StudioPanel() {
             </option>
           ))}
         </select>
-        <button
+        {pushPlatform !== "x" && <button
           id="btn-push-drafts"
           type="button"
           className="btn small primary"
-          disabled={pushBlocked}
+          disabled={batchBusy || pushBlocked}
           onClick={() => void pushToDrafts(pushPlatform)}
         >
           推入草稿箱
-        </button>
+        </button>}
         <button id="btn-workshop-schedule" type="button" className="btn small" disabled={!selectedDraftId} onClick={() => void scheduleCurrentDraft()}>
           加入排期
         </button>
@@ -174,7 +186,7 @@ export function StudioPanel() {
           查看排期
         </button>
         {pushPlatform === "x" ? (
-          <button id="btn-copy-tweet" type="button" className="btn small" onClick={() => void copyCompliantTweet()}>
+          <button id="btn-copy-tweet" disabled={pushBlocked} type="button" className="btn small" onClick={() => void copyCompliantTweet()}>
             复制 X 文本
           </button>
         ) : null}
@@ -205,10 +217,12 @@ export function StudioPanel() {
           id="btn-push-drafts-batch"
           type="button"
           className="btn small"
+          disabled={batchBusy || batchPending || unavailable}
           onClick={() => void pushBatch(selectedBatch)}
         >
-          {`批量推入 (${selectedBatch.length})`}
+          {batchBusy ? "正在推入…" : `批量推入 (${selectedBatch.length})`}
         </button>
+        {batchPending && <p className="status-line">请先保存所选平台的改动。</p>}
         <div id="push-batch-status" className="batch-results" data-tone={batchEntry?.tone ?? ""}>
           {batchResults.length === 0 ? (
             batchEntry?.text ? <p className="status-line">{batchEntry.text}</p> : null

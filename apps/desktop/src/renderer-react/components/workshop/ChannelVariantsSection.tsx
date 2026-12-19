@@ -21,10 +21,14 @@ export function ChannelVariantsSection({ platform }: { platform: DraftTargetPlat
   const title = useVariantStore((state) => state.title);
   const body = useVariantStore((state) => state.body);
   const validation = useVariantStore((state) => state.validation);
-  const setTitle = useVariantStore((state) => state.setTitle);
-  const setBody = useVariantStore((state) => state.setBody);
+  const edit = useVariantStore((state) => state.edit);
+  const overrides = useVariantStore((state) => state.overrides);
+  const masterTitle = useWorkshopStore((state) => state.editorTitle);
+  const masterBody = useWorkshopStore((state) => state.editorContent);
+  const disabled = useVariantStore((state) => !selectedDraftId || state.busy || state.failed ||
+    state.platform !== platform || state.draftId !== selectedDraftId);
   const save = useVariantStore((state) => state.save);
-  const restore = useVariantStore((state) => state.restore);
+  const failed = useVariantStore((state) => state.failed);
 
   useEffect(() => {
     void useVariantStore.getState().sync(selectedDraftId, platform);
@@ -42,7 +46,7 @@ export function ChannelVariantsSection({ platform }: { platform: DraftTargetPlat
             id="btn-save-variant"
             type="button"
             className="btn small"
-            disabled={!selectedDraftId || !validation.ok}
+            disabled={disabled || !validation.ok}
             onClick={() => void save(selectedDraftId)}
           >
             保存版本
@@ -51,8 +55,8 @@ export function ChannelVariantsSection({ platform }: { platform: DraftTargetPlat
             id="btn-restore-master-variant"
             type="button"
             className="btn small"
-            disabled={!selectedDraftId}
-            onClick={() => void restore(selectedDraftId)}
+            disabled={disabled}
+            onClick={() => void save(selectedDraftId, true)}
           >
             恢复主稿
           </button>
@@ -60,15 +64,23 @@ export function ChannelVariantsSection({ platform }: { platform: DraftTargetPlat
       </div>
 
       <label className="variant-field" htmlFor="variant-title">
-        <span>标题</span>
+        <span>标题 · {overrides.title === undefined ? "跟随主稿" : "平台改写"}</span>
         <input
           id="variant-title"
           className="text-input"
           type="text"
           value={title}
-          onChange={(event) => setTitle(event.target.value)}
+          disabled={disabled}
+          onChange={(event) => edit("title", event.target.value)}
         />
       </label>
+      {overrides.title !== undefined && (
+        <div className="variant-field">
+          <details><summary>对照主稿标题</summary><div>{masterTitle || "（空）"}</div></details>
+          <button type="button" className="btn small" disabled={disabled} id="reset-variant-title"
+            onClick={() => edit("title")}>标题跟随主稿</button>
+        </div>
+      )}
       <span
         id="variant-title-count"
         className="variant-counter"
@@ -78,14 +90,22 @@ export function ChannelVariantsSection({ platform }: { platform: DraftTargetPlat
       </span>
 
       <label className="variant-field" htmlFor="variant-body">
-        <span>正文</span>
+        <span>正文 · {overrides.body === undefined ? "跟随主稿" : "平台改写"}</span>
         <textarea
           id="variant-body"
           className="text-area"
           value={body}
-          onChange={(event) => setBody(event.target.value)}
+          disabled={disabled}
+          onChange={(event) => edit("body", event.target.value)}
         />
       </label>
+      {overrides.body !== undefined && (
+        <div className="variant-field">
+          <details><summary>对照主稿正文</summary><div>{masterBody || "（空）"}</div></details>
+          <button type="button" className="btn small" disabled={disabled} id="reset-variant-body"
+            onClick={() => edit("body")}>正文跟随主稿</button>
+        </div>
+      )}
       <span
         id="variant-body-count"
         className="variant-counter"
@@ -94,6 +114,8 @@ export function ChannelVariantsSection({ platform }: { platform: DraftTargetPlat
         {counterText(bodyField)}
       </span>
 
+      {failed && <button className="btn small" type="button"
+        onClick={() => void useVariantStore.getState().sync(selectedDraftId, platform)}>重新加载平台版本</button>}
       <StatusLine id="variant-status" />
       {validation.ok ? null : (
         <p id="variant-error" className="variant-error" role="alert">

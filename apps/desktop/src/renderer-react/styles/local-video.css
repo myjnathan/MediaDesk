@@ -1,0 +1,28 @@
+.local-video-frame {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
+.local-video-player, #local-cover-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 340px;
+  border-radius: var(--radius-control);
+}
+.local-video-guide {
+  position: absolute;
+  inset: 10% 10% 20%;
+  border: 1px dashed var(--qr-light);
+  box-shadow: 0 0 0 1px var(--qr-dark);
+  pointer-events: none;
+}
+#local-video-input {
+  max-width: 100%;
+  font-size: 12px;
+}
+#local-cover-preview { max-height: 155px; }
+
+#platform-capabilities { font-size: 12px; line-height: 1.6; }
+.delivery-table { width: 100%; border-collapse: collapse; text-align: left; }
+.delivery-table th, .delivery-table td { padding: 5px 2px; border-bottom: 1px solid var(--border-soft); }

@@ -1,5 +1,5 @@
 import type { GuardrailFinding } from "./guardrail.ts";
-import { scanMarkdownImages } from "./images.ts";
+import { prepareWechatMedia, describeWechatMedia } from "./wechat-media.ts";
 import {
   DEFAULT_LAYOUT_SETTINGS,
   resolveLayoutPreset,
@@ -208,7 +208,7 @@ function compileBlock(
 }
 
 export function compileWechatHtml(options: WechatCompileOptions): WechatCompiledDocument {
-  const blocks = parseMarkdown(options.markdown);
+  const { blocks, pending } = prepareWechatMedia(parseMarkdown(options.markdown));
   const preset = resolveLayoutPreset(options.presetId);
   const layout = options.layout ?? DEFAULT_LAYOUT_SETTINGS;
   const footnoteState = options.footnotes ? createFootnoteState() : null;
@@ -240,22 +240,20 @@ export function compileWechatHtml(options: WechatCompileOptions): WechatCompiled
     parts.push(renderFootnoteList(footnotes, options.tokens));
   }
 
-  const warnings: GuardrailFinding[] = scanMarkdownImages(options.markdown)
-    .filter((image) => !image.resolved)
-    .map((image) => ({
-      code: "IMAGE_UNRESOLVED",
-      severity: "warn",
-      message: "检测到本地或非 HTTPS 图片，粘贴到公众号后需手动拖入或配置图床",
-      url: image.src,
-    }));
-
-  const text = footnotes.length > 0 ? appendFootnoteListText(plainText(blocks), footnotes) : plainText(blocks);
+  const warnings: GuardrailFinding[] = pending.map(label => ({
+    code: "IMAGE_UNRESOLVED",
+    severity: "warn",
+    message: `检测到本地或非 HTTPS 图片：${label}，请在公众号编辑器中补图。`,
+  }));
+  const preview = describeWechatMedia(blocks);
+  const plain = plainText(preview);
+  const text = footnotes.length > 0 ? appendFootnoteListText(plain, footnotes) : plain;
 
   return {
     html: parts.join("\n"),
     text,
     warnings,
-    blocks,
+    blocks: preview,
     presetId: preset.id,
     layout,
     footnotes,

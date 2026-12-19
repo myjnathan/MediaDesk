@@ -1,6 +1,9 @@
+import { plainText } from "../../../../packages/core/src/studio/markdown.ts";
+import { CardImageError, resolveCardImages } from "./card-images.ts";
 import type { BriefingByokConfig } from "../core/briefing-engine.ts";
 import {
   buildCardPages,
+  cardPhotoPattern,
   renderCardHtmlPages,
 } from "../../../../packages/core/src/studio/card-renderer.ts";
 import {
@@ -189,6 +192,7 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
     if (!isTheme(payload.theme)) return fail("INVALID_PAYLOAD");
     try {
       const source = await resolveDraftSource(context.runtime, payload);
+      const imageSources = await resolveCardImages(context, source.markdown);
       const theme = payload.theme;
       const tokens = loadThemeTokens(context.rendererDir, theme);
       const pages = buildCardPages({
@@ -196,17 +200,22 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
         title: source.title,
         theme,
       });
-      const htmls = renderCardHtmlPages(pages, { theme, tokens });
+      const htmls = renderCardHtmlPages(pages, { theme, tokens, imageSources });
       const views = [];
       for (const [index, page] of pages.entries()) {
         const html = htmls[index]!;
+        const sourceText = (page.kind === "cover" ? page.title ?? "" : plainText(page.blocks))
+          .replace(cardPhotoPattern(), "【图片】")
+          .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+          .replace(/\*\*([^*]+)\*\*/g, "$1");
         const view: {
+          sourceText: string;
           index: number;
           width: number;
           height: number;
           html: string;
           pngDataUrl?: string;
-        } = { index: page.index, width: page.width, height: page.height, html };
+        } = { index: page.index, width: page.width, height: page.height, html, sourceText };
         if (context.captureCardHtml) {
           view.pngDataUrl = await context.captureCardHtml(html, {
             index: page.index,
@@ -222,6 +231,7 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
         captured: context.captureCardHtml !== undefined,
       });
     } catch (error) {
+      if (error instanceof CardImageError) return fail("MEDIA_ASSET_MISSING", error.message);
       if (error instanceof StudioRequestError) return fail(error.code);
       return fail("RENDER_FAILED");
     }

@@ -39,7 +39,9 @@ export function createVariantHandlers(
   const saveVariant: StudioHandler = async (payload) => {
     if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
     const draftId = nonEmptyString(payload.draftId);
-    const { title, body } = payload;
+    const { title, body, inheritTitle, inheritBody } = payload;
+    if ((inheritTitle !== undefined && typeof inheritTitle !== "boolean") ||
+        (inheritBody !== undefined && typeof inheritBody !== "boolean")) return fail("INVALID_PAYLOAD");
     if (!draftId || typeof title !== "string" || typeof body !== "string") {
       return fail("INVALID_PAYLOAD");
     }
@@ -48,7 +50,8 @@ export function createVariantHandlers(
     const store = context.runtime.variantStore;
     if (!store) return fail("INTERNAL_ERROR");
     try {
-      const variant = await store.save({ draftId, platform: validation.platform, title, body });
+      const variant = await store.save({ draftId, platform: validation.platform, title, body,
+        inheritTitle: inheritTitle === true, inheritBody: inheritBody === true });
       return ok({ variant });
     } catch (error) {
       return mapVariantError(error);

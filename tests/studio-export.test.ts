@@ -248,3 +248,21 @@ test("createZipArchive rejects empty, traversal, absolute and duplicate names", 
   );
   assert.equal(createZipArchive([]).length, 22);
 });
+
+test("WeChat pending images retain document order without exposing private media in any output", () => {
+  const markdown = [
+    "![首图](https://example.org/cover.png)",
+    "![北门](file:///Users/private/alice(1)private.png)",
+    "- ![](asset://private-id)",
+    "- ![file:///private/name](http://private/other)",
+    "`![示例](sample.png)`",
+    "```", "![代码](sample.png)", "```",
+  ].join("\n\n");
+  const result = compileWechatHtml({ markdown, title: "标题", theme: "apple", tokens: TOKENS, footnotes: true });
+  assert.equal(result.warnings.length, 3);
+  assert.match(result.warnings[0].message, /第 2 张 · 北门/);
+  assert.match(result.warnings[2].message, /第 4 张 · 未命名/);
+  assert.match(result.html, /src="https:\/\/example.org\/cover.png"/);
+  assert.match(result.text, /图片：北门/);
+  assert.doesNotMatch(JSON.stringify(result), /private|alice|asset:|file:|pending:/);
+});

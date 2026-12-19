@@ -178,6 +178,12 @@ async function verifyLocalVideoReel(page, problems) {
     await page.click("#btn-rail-export");
     await page.waitForSelector("#btn-generate-video", { timeout: 10_000 });
   }
+  await page.setInputFiles("#local-video-input", {
+    name: "broken.webm", mimeType: "video/webm", buffer: Buffer.from("broken"),
+  });
+  await page.waitForSelector("#local-video-error", { timeout: 5000 });
+  await page.click("#close-local-video");
+  await page.waitForSelector("#local-video-player", { state: "detached" });
   await page.click("#btn-generate-video");
   await page.waitForSelector("#video-reel-preview", { timeout: 25_000 });
   const meta = (await page.textContent("#video-reel-meta")) ?? "";
@@ -185,6 +191,9 @@ async function verifyLocalVideoReel(page, problems) {
   if (!meta.includes("KB")) problems.push(`Video reel meta missing KB size: ${meta}`);
   const href = await page.getAttribute("#btn-download-video", "href");
   if (!(href ?? "").startsWith("blob:")) problems.push(`Video download href not a blob URL: ${href}`);
+  await page.waitForSelector("#reel-plan");
+  await page.selectOption("#video-reel-aspect", "16:9");
+  if (await page.locator("#btn-download-video").count()) problems.push("Old reel remained downloadable after aspect change");
 }
 
 export async function runPiAgentFlow({ page, stub, goodKey, problems }) {

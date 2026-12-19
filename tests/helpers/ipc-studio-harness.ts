@@ -57,6 +57,7 @@ export interface StudioHarness {
 export interface StudioHarnessOptions {
   withApiKey?: boolean;
   withTransport?: boolean;
+  draftTransport?: DraftPushTransport;
   llmClient?: LlmClient;
   captureCardHtml?: (
     html: string,
@@ -158,7 +159,7 @@ export async function makeStudioHarness(
     storage,
     mcp: source,
     now: () => new Date("2026-12-06T00:00:00.000Z"),
-    draftTransport: transport,
+    draftTransport: options.draftTransport ?? transport,
     variantStore: new ChannelVariantStore({ storage }),
   });
   registerGuardrailSubagent(runtime);

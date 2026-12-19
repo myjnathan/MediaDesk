@@ -22,6 +22,8 @@ export interface ChannelVariant {
   platform: DraftTargetPlatform;
   title: string;
   body: string;
+  inheritTitle?: boolean;
+  inheritBody?: boolean;
   updatedAt: string;
 }
 
@@ -30,6 +32,8 @@ interface ChannelVariantInput {
   platform: DraftTargetPlatform;
   title: string;
   body: string;
+  inheritTitle?: boolean;
+  inheritBody?: boolean;
 }
 
 export type ChannelVariantValidation =
@@ -131,16 +135,17 @@ export function resolveChannelVariant(input: {
 }): ResolvedChannelVariant {
   const variant = input.variant;
   if (variant) {
-    const validation = validateChannelVariant({
-      platform: input.platform,
-      title: variant.title,
-      body: variant.body,
-    });
+    const title = variant.inheritTitle === true ? input.masterTitle : variant.title;
+    const body = variant.inheritBody === true ? input.masterMarkdown : variant.body;
+    const validation = validateChannelVariant({ platform: input.platform, title, body });
+    if (!validation.ok && (variant.inheritTitle || variant.inheritBody)) {
+      throw new ChannelVariantError("INVALID_VARIANT", validation.message);
+    }
     if (validation.ok) {
       return {
         platform: input.platform,
-        title: variant.title,
-        markdown: variant.body,
+        title,
+        markdown: body,
         source: "variant",
       };
     }
@@ -224,6 +229,8 @@ export class ChannelVariantStore {
       platform: input.platform,
       title: input.title,
       body: input.body,
+      ...(input.inheritTitle ? { inheritTitle: true } : {}),
+      ...(input.inheritBody ? { inheritBody: true } : {}),
       updatedAt: this.#now().toISOString(),
     };
     return this.#exclusive(async () => {

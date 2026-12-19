@@ -13,20 +13,87 @@ export function TodayPane() {
   const setActiveTab = useShellStore((state) => state.setActiveTab);
   const chooseDraft = useWorkshopStore((state) => state.chooseDraft);
   const createDraft = useWorkshopStore((state) => state.createDraft);
+  const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
+  const editorDirty = useWorkshopStore((state) => state.editorDirty);
   const recentDrafts = draftsOf(snapshot).slice(0, 6);
+  const canResume = Boolean(selectedDraftId) || recentDrafts.length > 0;
+
+  const openMediaDrawer = () => {
+    setActiveTab("workshop");
+    useShellStore.getState().setWorkshopDrawer("media");
+  };
+
+  const openExportDrawer = () => {
+    setActiveTab("workshop");
+    useShellStore.getState().setWorkshopDrawer("export");
+  };
 
   const openDraft = (draft: (typeof recentDrafts)[number]) => {
-    chooseDraft(draft);
-    setActiveTab("workshop");
+    if (draft.id !== selectedDraftId) {
+      if (editorDirty) return;
+      chooseDraft(draft);
+    }
+    openExportDrawer();
+  };
+
+  const resumeDraft = () => {
+    if (!selectedDraftId) {
+      const draft = recentDrafts[0];
+      if (!draft || editorDirty) return;
+      chooseDraft(draft);
+    }
+    openExportDrawer();
   };
 
   const startNewDraft = async () => {
+    if (editorDirty) return;
     await createDraft();
-    setActiveTab("workshop");
+    openExportDrawer();
   };
 
   return (
     <div className="today-bento">
+      <section className="pane-section today-quick-actions">
+        <div className="section-head">
+          <h3>开始创作</h3>
+          <div className="button-row wrap">
+            <button
+              id="btn-today-media"
+              type="button"
+              className="btn small"
+              onClick={openMediaDrawer}
+            >
+              导入素材
+            </button>
+            {canResume ? (
+              <button
+                id="btn-today-resume"
+                type="button"
+                className="btn small primary"
+                onClick={resumeDraft}
+              >
+                继续创作
+              </button>
+            ) : null}
+            <button
+              id="btn-today-new-draft"
+              type="button"
+              className="btn small"
+              disabled={editorDirty}
+              onClick={() => void startNewDraft()}
+            >
+              <Plus aria-hidden="true" size={13} strokeWidth={2} />
+              新建草稿
+            </button>
+          </div>
+        </div>
+        {editorDirty ? (
+          <p className="empty-line" role="status">
+            当前草稿尚未保存。点「继续创作」返回编辑，保存后可新建或切换草稿。
+          </p>
+        ) : null}
+      </section>
+
       <TodayHealthBanner />
       <div className="today-bento-top">
         <WritingGoalsPanel />
@@ -40,19 +107,10 @@ export function TodayPane() {
       <section className="pane-section today-recent-drafts" id="today-recent-drafts">
         <div className="section-head">
           <h3>最近草稿</h3>
-          <button
-            id="btn-today-new-draft"
-            type="button"
-            className="btn small"
-            onClick={() => void startNewDraft()}
-          >
-            <Plus aria-hidden="true" size={13} strokeWidth={2} />
-            新建草稿
-          </button>
         </div>
 
         {recentDrafts.length === 0 ? (
-          <p className="empty-line">还没有草稿，点右上角「新建草稿」或从上方爆款选题一键生成。</p>
+          <p className="empty-line">还没有草稿，点顶部「新建草稿」或从上方爆款选题一键生成。</p>
         ) : (
           <div className="recent-draft-grid">
             {recentDrafts.map((draft) => (
@@ -60,6 +118,7 @@ export function TodayPane() {
                 key={draft.id}
                 type="button"
                 className="recent-draft-card"
+                disabled={editorDirty && draft.id !== selectedDraftId}
                 onClick={() => openDraft(draft)}
               >
                 <div className="recent-draft-head">

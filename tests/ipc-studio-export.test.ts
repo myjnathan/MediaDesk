@@ -410,3 +410,26 @@ test("studio:copy-wechat writes the preset-styled html to the clipboard", async 
   assert.ok(result.html.includes("line-height:2;"));
 });
 
+
+test("card export identifies the failed stage and never exposes raw errors", async () => {
+  for (const step of ["选择目录", "截取第 2 页", "解码第 2 页", "写入 ZIP"]) {
+    let writes = 0;
+    const crash = (): never => { throw new Error("/private/secret-user/title"); };
+    const harness = await makeStudioHarness({
+      chooseDirectory: async () => step === "选择目录" ? crash() : os.tmpdir(),
+      captureCardHtml: async (_html, page) => {
+        if (page.index === 1 && step.startsWith("截取")) crash();
+        if (page.index === 1 && step.startsWith("解码")) return "data:,";
+        return PNG_DATA_URL;
+      },
+      writeFile: async () => { writes += 1; crash(); },
+    });
+    const error = expectError(await harness.handlers["studio:export-cards"]({
+      markdown: "正文", title: "标题", theme: "apple", scale: 1, format: "zip",
+    }));
+    assert.equal(error.code, "EXPORT_FAILED");
+    assert.ok(error.message.includes(step), error.message);
+    assert.doesNotMatch(error.message, /secret-user/);
+    assert.equal(writes, step === "写入 ZIP" ? 1 : 0);
+  }
+});

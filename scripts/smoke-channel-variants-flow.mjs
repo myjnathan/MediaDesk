@@ -157,6 +157,38 @@ export async function runChannelVariantsFlow({ page, app, problems }) {
     if (last.platform !== "wechat-channels") problems.push(`variant push platform mismatch: ${JSON.stringify(last.platform)}`);
   }
 
+  // Rejoin the master body while retaining the platform title, then change the master.
+  await page.click("#reset-variant-body");
+  await waitForValue(page, "#variant-body", MASTER_BODY);
+  if (!(await page.isDisabled("#btn-push-drafts"))) problems.push("unsaved variant allowed push");
+  await page.selectOption("#push-platform", "wechat-mp");
+  await waitForValue(page, "#variant-title", MASTER_TITLE);
+  await page.selectOption("#push-platform", "wechat-channels");
+  await waitForValue(page, "#variant-title", VARIANT_TITLE);
+  await waitForValue(page, "#variant-body", MASTER_BODY);
+  await page.click("#btn-save-variant");
+  await waitForText(page, "#variant-status", "已保存");
+  const revised = "时间改为周五下午三点。";
+  await page.fill("#draft-editor", revised);
+  await page.click("#btn-editor-save");
+  await waitForText(page, "#editor-status", "已保存");
+  await waitForValue(page, "#variant-body", revised);
+  await page.click("#btn-push-drafts");
+  await page.waitForFunction(() => document.querySelector("#push-status")?.textContent.includes("未发布"),
+    undefined, { timeout: 10_000 });
+  const deliveries = await app.evaluate(async (offset) => {
+    const until = Date.now() + 5000;
+    while ((globalThis.__mediadeskDraftPushes ?? []).length < offset + 2 && Date.now() < until) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    return globalThis.__mediadeskDraftPushes ?? [];
+  }, pushCount);
+  const latest = deliveries.at(-1);
+  if (deliveries.length !== pushCount + 2 || latest?.title !== VARIANT_TITLE ||
+      latest?.markdown !== revised || latest?.platform !== "wechat-channels") {
+    problems.push("title-only platform copy did not deliver revised master body");
+  }
+
   // Drop the saved variant and hand the previously selected draft back to the
   // flows that run after this one.
   await page.click("#btn-restore-master-variant");

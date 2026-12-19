@@ -57,6 +57,7 @@ const DRAFT_BATCH_TEXT: Record<string, string> = {
   session_not_ready: "会话未就绪",
   push_not_configured: "未配置草稿箱",
   draft_unsupported: "平台不支持",
+  unknown: "送达未确认，请先核对平台草稿箱，勿重复提交",
   failed: "失败",
 };
 
@@ -69,6 +70,7 @@ const DRAFT_BATCH_TONE: Record<string, string> = {
   session_not_ready: "error",
   push_not_configured: "error",
   draft_unsupported: "error",
+  unknown: "error",
   failed: "error",
 };
 

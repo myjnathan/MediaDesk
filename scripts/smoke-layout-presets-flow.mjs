@@ -68,6 +68,8 @@ export async function runLayoutPresetsFlow({ page, app, problems }) {
     problems.push("copied WeChat source is missing the preset signature or layout values");
   }
 
+  await checkRevision(page, app);
+
   // Per-draft persistence: a new draft falls back to defaults, then switching back restores.
   await page.click("#btn-new-draft");
   await page.waitForFunction(
@@ -75,6 +77,9 @@ export async function runLayoutPresetsFlow({ page, app, problems }) {
     undefined,
     { timeout: 10_000 },
   );
+  if (await page.inputValue("#wechat-output") || (await page.locator("#wechat-preview").getAttribute("data-empty")) !== "true") {
+    problems.push("new draft inherited the prior WeChat preview");
+  }
   const defaultChecked = await page.getAttribute("#wechat-preset-minimal", "aria-checked");
   if (defaultChecked !== "true") problems.push("new draft did not reset to the default minimal preset");
 
@@ -89,4 +94,35 @@ export async function runLayoutPresetsFlow({ page, app, problems }) {
   );
   const restoredPreset = await page.getAttribute("#wechat-preview", "data-preset");
   if (restoredPreset !== "magazine") problems.push(`restored preview preset is ${restoredPreset}`);
+}
+
+async function checkRevision(page, app) {
+  const original = await page.inputValue("#draft-editor");
+  await page.fill("#draft-editor", "限 12 人");
+  await page.click("#btn-render-wechat");
+  await waitForOutput(page, "限 12 人");
+  await page.fill("#draft-editor", "限 8 人");
+  await waitForOutput(page, "限 8 人");
+  const html = await page.inputValue("#wechat-output");
+  const preview = await page.innerText("#wechat-preview");
+  if (!preview.includes("限 8 人") || preview.includes("限 12 人") || html.includes("限 12 人")) {
+    throw new Error("WeChat preview retained a stale revision");
+  }
+  for (const rich of [false, true]) {
+    await page.click(rich ? "#btn-copy-wechat-rich" : "#btn-copy-wechat");
+    const start = Date.now();
+    while (true) {
+      const { text, markup } = await app.evaluate(({ clipboard }) => ({
+        text: clipboard.readText(), markup: clipboard.readHTML(),
+      }));
+      const ok = rich
+        ? [text, markup].every(value => value.includes("限 8 人") && !value.includes("限 12 人"))
+        : text === html;
+      if (ok) break;
+      if (Date.now() - start > 5000) throw new Error("Stale WeChat clipboard: " + (rich ? "rich" : "source"));
+      await page.waitForTimeout(50);
+    }
+  }
+  await page.fill("#draft-editor", original);
+  await waitForOutput(page, "第一段正文。");
 }

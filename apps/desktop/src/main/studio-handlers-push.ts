@@ -5,6 +5,7 @@ import type { DraftTargetPlatform } from "../../../../packages/core/src/studio/d
 import { runGuardrail } from "../../../../packages/core/src/studio/guardrail.ts";
 import type { GuardrailCardPage } from "../../../../packages/core/src/studio/guardrail.ts";
 import {
+  ChannelVariantError,
   resolveChannelVariant,
   type ResolvedChannelVariant,
 } from "../../../../packages/core/src/studio/channel-variants.ts";
@@ -147,7 +148,11 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
       if (pushed.url !== undefined) response.url = pushed.url;
       return ok(response);
     } catch (error) {
+      if (error instanceof ChannelVariantError && error.code === "INVALID_VARIANT") return fail("INVALID_VARIANT");
       if (error instanceof StudioRequestError) return fail(error.code);
+      if (error instanceof StudioError && error.code === "delivery_unknown") {
+        return ok({ draftId, platform: payload.platform, mode: "drafts", autoPublish: false, status: "unknown" });
+      }
       if (error instanceof StudioError && error.code === "push_not_configured") {
         return fail("PUSH_NOT_CONFIGURED");
       }
@@ -249,7 +254,7 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
           const mapped = mapBatchPushError(error);
           const result: StudioPushBatchResult = {
             platform,
-            status: mapped.status,
+            status: mapped.errorCode === "INTERNAL_ERROR" ? "unknown" : mapped.status,
             errorCode: mapped.errorCode,
           };
           if (warnings) result.warnings = warnings;
@@ -268,13 +273,38 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
 
     const response: StudioPushBatchResponse = {
       draftId,
-      results: run.results.map((entry) => entry.result.value!),
+      results: run.results.map(({ item, result }): StudioPushBatchResult => {
+        if (result.ok && result.value) return result.value;
+        if (result.error instanceof ChannelVariantError && result.error.code === "INVALID_VARIANT") {
+          return { platform: item, status: "guardrail_blocked", errorCode: "INVALID_VARIANT" };
+        }
+        return { platform: item, status: "failed", errorCode: "INTERNAL_ERROR" };
+      }),
     };
     return ok(response);
   };
 
+  // Reserve the complete selection before the first await, including queued targets.
+  const active = new Set<string>();
+  const protect = (handler: StudioHandler, batch: boolean): StudioHandler => async payload => {
+    if (!isRecord(payload)) return handler(payload);
+    const id = nonEmptyString(payload.draftId);
+    const targets = batch ? payload.platforms : [payload.platform];
+    if (!id || !Array.isArray(targets) || !targets.every(isPlatform)) return handler(payload);
+    const keys = targets.map(target => JSON.stringify([id, target]));
+    if (keys.some(key => active.has(key))) {
+      return fail("REQUEST_CONFLICT", "所选平台正在接收这篇草稿，本次未重复提交。");
+    }
+    keys.forEach(key => active.add(key));
+    try {
+      return await handler(payload);
+    } finally {
+      keys.forEach(key => active.delete(key));
+    }
+  };
+
   return {
-    "studio:push-drafts": pushDrafts,
-    "studio:push-drafts-batch": pushDraftsBatch,
+    "studio:push-drafts": protect(pushDrafts, false),
+    "studio:push-drafts-batch": protect(pushDraftsBatch, true),
   };
 }

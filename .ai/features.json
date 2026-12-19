@@ -7,6 +7,154 @@
   },
   "features": [
     {
+      "id": "MD-00",
+      "milestone": "0.1.1xx",
+      "title": "Diagnose export failures and verify real ZIP pages across repeated exports",
+      "description": "Keep Muse smoke edits isolated. Identify the failing export step without exposing draft text or paths.",
+      "depends_on": [],
+      "e2e_checks": ["Verify three consecutive archives including page order, PNG dimensions and CRC", "Exercise Muse success and error recovery, then run ./scripts/verify.sh"],
+      "passes": true,
+      "verified_by": "2026-12-19 verify.sh 8/8, 1170 tests, three consecutive checked ZIPs plus Muse recovery; intermittent cause not established"
+    },
+    {
+      "id": "MD-01",
+      "milestone": "0.1.1xx",
+      "title": "Keep WeChat preview and both copy actions on the active revision",
+      "description": "Invalidate on input changes, reject late renders, and check clipboard output.",
+      "depends_on": ["MD-00"],
+      "e2e_checks": ["Edit 12 to 8, inspect both clipboard formats, switch drafts, and reject stale responses"],
+      "passes": true,
+      "verified_by": "2026-12-19 verify.sh 8/8, 1171 tests, out-of-order render test and Electron clipboard/preview 12 to 8, new draft clear"
+    },
+    {
+      "id": "MD-02",
+      "milestone": "0.1.1xx",
+      "title": "Keep approved photos, captions and headings together in card preview and exports",
+      "description": "Resolve only library images. Refuse unknown images before writing any artifact and show an actionable position.",
+      "depends_on": ["MD-01"],
+      "e2e_checks": ["Compare actual card preview, PNG and ZIP with two imported photos", "Check missing media, caption order and heading boundaries"],
+      "passes": true,
+      "verified_by": "2026-12-19 verify.sh 8/8, 1179 tests, Electron 3 pages with both images and captions, pixel-checked PNG and ZIP, unknown image blocked"
+    },
+    {
+      "id": "MD-03",
+      "milestone": "0.1.1xx",
+      "title": "Show missing WeChat images before copy and keep local references private",
+      "description": "Separate local preparation from actual platform acceptance. No uploads.",
+      "depends_on": ["MD-02"],
+      "e2e_checks": ["Compare pending list, preview, source and clipboard without leaking local paths", "Preserve HTTPS and the original draft"],
+      "passes": true,
+      "verified_by": "2026-12-19 verify.sh 8/8, 1180 tests; Electron pending list, source, text and rich clipboard, unchanged draft. No live platform check."
+    },
+    {
+      "id": "MD-04A",
+      "milestone": "0.1.1xx",
+      "title": "Open media import or resume a draft from the first screen",
+      "description": "Keep existing four tabs, workshop and unsaved edits. First slice of experiment 03A.",
+      "depends_on": ["MD-03"],
+      "e2e_checks": ["Reach media picker entry in one click from Today", "Resume current unsaved draft without losing text and reach preview"],
+      "passes": true,
+      "verified_by": "2026-12-19 verify.sh 8/8, 1180 tests, isolated cold launch, PNG import, preserved unsaved edits through Today and preview"
+    },
+    {
+      "id": "MD-04B",
+      "milestone": "0.1.1xx",
+      "title": "Create or extend a draft with a library image and preview beside chat",
+      "description": "Create or extend a draft with a library image and preview beside chat",
+      "depends_on": [
+        "MD-04A"
+      ],
+      "e2e_checks": [
+        "Verify new and existing drafts, late render rejection and draft switching"
+      ],
+      "passes": true,
+      "verified_by": "2026-12-19 verify.sh 8/8, 1181 tests; isolated PNG to preview next to chat, new and existing drafts, stale response rejected."
+    },
+    {
+      "id": "MD-05",
+      "milestone": "0.1.1xx",
+      "title": "Track per-platform title and body independently and preserve old versions",
+      "description": "Track per-platform title and body independently and preserve old versions",
+      "depends_on": [
+        "MD-04B"
+      ],
+      "e2e_checks": [
+        "Verify title-only edits, later master updates, platform isolation, reset and simulated transport"
+      ],
+      "passes": true,
+      "verified_by": "2026-12-19 verify.sh 8/8, 1186 tests; title-only copy kept revised master body at mock transport, legacy and reset validated."
+    },
+    {
+      "id": "MD-06",
+      "milestone": "0.1.1xx",
+      "title": "Exercise safe draft delivery with simulated accounts and prevent overlapping requests",
+      "description": "Exercise safe draft delivery with simulated accounts and prevent overlapping requests",
+      "depends_on": [
+        "MD-05"
+      ],
+      "e2e_checks": [
+        "Verify duplicate clicks, per-platform failures, uncertain receipts, restart and explicit reconciliation with no live transport"
+      ],
+      "passes": true,
+      "verified_by": "2026-12-19 verify.sh 8/8, 1195 tests. Concurrent actions blocked; disk-backed deduplication and reconciliation on simulated accounts only. Live identity unavailable."
+    },
+    {
+      "id": "MD-08",
+      "milestone": "0.1.1xx",
+      "title": "Inspect local video files and capture a cover without uploading",
+      "description": "Inspect local video files and capture a cover without uploading",
+      "depends_on": [
+        "MD-04B"
+      ],
+      "e2e_checks": [
+        "Check landscape and portrait, duration, sound, caption placement, framing and invalid media"
+      ],
+      "passes": true,
+      "verified_by": "2026-12-19 verify.sh 8/8, 1195 tests. Local landscape and portrait playback, captions, guides, covers, invalid file and independent audio stream checks."
+    },
+    {
+      "id": "MD-09",
+      "milestone": "0.1.1xx",
+      "title": "Bind video and timed storyboard to the current card revision",
+      "description": "Bind video and timed storyboard to the current card revision",
+      "depends_on": [
+        "MD-08"
+      ],
+      "e2e_checks": [
+        "Check output order, source numbers and negation, stale download invalidation, independent decode"
+      ],
+      "passes": true,
+      "verified_by": "2026-12-19 verify.sh 8/8, 1197 tests. Independent VP9 decode 720x1280, 11.96 s, three ordered frames, revised count and cancellation condition intact."
+    },
+    {
+      "id": "MD-10",
+      "milestone": "0.1.1xx",
+      "title": "Display session and delivery evidence without claiming unconfirmed drafts",
+      "description": "Display session and delivery evidence without claiming unconfirmed drafts",
+      "depends_on": [
+        "MD-06"
+      ],
+      "e2e_checks": [
+        "Check eight destinations, X copy only, missing receipt, stale URL and session labels"
+      ],
+      "passes": true,
+      "verified_by": "2026-12-19 verify.sh 8/8, 1199 tests. Checked eight targets, X copy only, missing receipt and stale editor ID. Live accounts unverified."
+    },
+    {
+      "id": "MD-11A",
+      "milestone": "0.1.1xx",
+      "title": "Build a local ad hoc signed macOS candidate and check cold restart with isolated data",
+      "description": "Build a local ad hoc signed macOS candidate and check cold restart with isolated data",
+      "depends_on": [
+        "MD-10"
+      ],
+      "e2e_checks": [
+        "Verify saved draft survives candidate restart without replacing installed app or using real accounts"
+      ],
+      "passes": true,
+      "verified_by": "2026-12-19 verify.sh 8/8 and 1199 tests on packaged source; ad hoc signature verified, two isolated launches and offline resume with per-platform override passed. No installed app replacement."
+    },
+    {
       "id": "GC-001",
       "milestone": "0.1.103",
       "title": "Split monolithic main process & api-server files under 400 LOC",

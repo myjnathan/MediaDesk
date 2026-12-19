@@ -109,6 +109,7 @@ export interface StudioApplyDiffRequest {
 }
 
 export interface StudioCardPageView {
+  sourceText?: string;
   index: number;
   width: number;
   height: number;
@@ -173,7 +174,7 @@ export interface StudioPushResponse {
   platform: DraftTargetPlatform;
   mode: "drafts";
   autoPublish: false;
-  status?: "pushed" | "copy_required";
+  status?: "pushed" | "copy_required" | "unknown";
   remoteDraftId?: string;
   url?: string;
 }
@@ -207,6 +208,7 @@ export interface StudioRevealExportResponse {
 }
 
 export type DraftBatchStatus =
+  | "unknown"
   | "pushed"
   | "copy_required"
   | "guardrail_blocked"
@@ -256,6 +258,8 @@ export interface StudioVariantRequest {
 }
 
 export interface StudioVariantSaveRequest {
+  inheritTitle?: boolean;
+  inheritBody?: boolean;
   draftId: string;
   platform: DraftTargetPlatform;
   title: string;

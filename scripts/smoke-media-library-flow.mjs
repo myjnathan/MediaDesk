@@ -149,6 +149,18 @@ export async function runMediaLibraryFlow({ page, app, problems }) {
   await page.click("#btn-editor-save");
   await waitForText(page, "#editor-status", "已保存");
 
+  // Render the exact text produced by click-to-insert, including inline images.
+  const card = await page.evaluate((markdown) => window.creatorhub.invoke("studio:render-card", {
+    markdown, title: "素材库草稿", theme: "apple",
+  }), expectedBody);
+  if (!card.ok) throw new Error("Library photo preview failed: " + card.error.code);
+  const photo = card.data.pages.find(view => view.html.includes(FIXTURE_BASE64));
+  if (!photo?.pngDataUrl || !photo.html.includes("<img") ||
+      !photo.html.includes("开头") || !photo.html.includes("结尾") ||
+      card.data.pages.some(view => /asset:\/\/|file:\/\//.test(view.html))) {
+    throw new Error("Library insertion lost the photo, exposed a path or dropped adjacent prose");
+  }
+
   // --- Switching drafts and back keeps the library loaded
   await page.click("#btn-new-draft");
   await waitForText(page, "#draft-status-line", "已新建草稿");
@@ -178,6 +190,14 @@ export async function runMediaLibraryFlow({ page, app, problems }) {
   if ((await pushCallCount(app)) !== pushesBefore) {
     problems.push("media library actions must never trigger studio:push-drafts");
   }
+
+  const priorText = await page.inputValue("#draft-editor");
+  await page.click(`[data-preview-asset="${FIXTURE_ID}"]`);
+  await page.waitForSelector("#card-preview img", { timeout: 10_000 });
+  const edited = await page.inputValue("#draft-editor");
+  if (edited.length !== priorText.length + IMAGE.length) problems.push("Asset preview replaced existing text");
+  if ((await pushCallCount(app)) !== pushesBefore) problems.push("Asset preview pushed a draft");
+  await page.click("#btn-rail-media");
 
   if (priorDraftId) {
     await page.evaluate((id) => {

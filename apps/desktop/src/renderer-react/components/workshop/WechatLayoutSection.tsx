@@ -1,3 +1,5 @@
+import { prepareWechatMedia } from "../../../../../../packages/core/src/studio/wechat-media.ts";
+import { parseMarkdown } from "../../../../../../packages/core/src/studio/markdown.ts";
 import { useEffect, useMemo, useRef } from "react";
 import {
   LAYOUT_BOUNDS,
@@ -81,6 +83,8 @@ function PreviewBlock({
 }
 
 export function WechatLayoutSection() {
+  const markdown = useWorkshopStore((state) => state.editorContent);
+  const pending = useMemo(() => markdown.includes("![") ? prepareWechatMedia(parseMarkdown(markdown)).pending : [], [markdown]);
   const theme = useStudioStore((state) => state.theme);
   const presetId = useStudioStore((state) => state.presetId);
   const layout = useStudioStore((state) => state.layout);
@@ -124,6 +128,13 @@ export function WechatLayoutSection() {
 
   return (
     <div className="wechat-layout" data-preset={preset.id}>
+      {pending.length > 0 && (
+        <aside className="wechat-pending" role="status">
+          <strong>待补图 · {pending.length} 张</strong>
+          <div>{pending.join("　")}</div>
+          <div>复制后，请在公众号编辑器里用原图替换对应占位。图片未上传。</div>
+        </aside>
+      )}
       <div className="studio-subhead">
         <h4>公众号排版</h4>
         <div className="button-row wrap">

@@ -249,6 +249,7 @@ export function createPageContextDraftTransport(
                 buildXhsPublishDraftScript({ title: input.title, body: input.markdown }),
               ),
             );
+            if (raw.savedAsDraft !== true) throw new HumanActionRequiredError("xiaohongshu");
             return {
               remoteDraftId: readRemoteDraftId(raw.remoteDraftId),
               url: XHS_PUBLISH_URL,
@@ -262,6 +263,7 @@ export function createPageContextDraftTransport(
                 buildDouyinDraftScript({ title: input.title, body: input.markdown }),
               ),
             );
+            if (raw.savedAsDraft !== true) throw new HumanActionRequiredError("douyin");
             return {
               remoteDraftId: readRemoteDraftId(raw.remoteDraftId),
               url: DOUYIN_UPLOAD_URL,

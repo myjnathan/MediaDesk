@@ -1,3 +1,4 @@
+import { checkCardZip } from "./check-card-zip.mjs";
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
 import os from "node:os";
@@ -138,6 +139,13 @@ async function main() {
       if ((await page.locator(`#${id}`).count()) === 0) problems.push(`Today pane is missing #${id}`);
     }
 
+    await page.click("#btn-today-media");
+    await page.waitForSelector("#btn-media-import", { timeout: 10_000 });
+    await page.click("#tab-today");
+    if (await page.locator("#btn-today-resume").count()) {
+      await page.click("#btn-today-resume");
+      await page.waitForSelector("#btn-render-card", { timeout: 10_000 });
+    }
     logStage("workshop");
     await page.click("#tab-workshop");
     await page.waitForSelector("#panel-workshop:not([hidden])", { timeout: 10_000 });
@@ -146,6 +154,9 @@ async function main() {
     await page.waitForSelector("#draft-list .draft-select", { timeout: 10_000 });
     await page.fill("#draft-title", "E2E 卡片草稿");
     await page.fill("#draft-editor", "# E2E 标题\n\n第一段正文。\n\n---\n\n第二页正文。");
+    await page.click("#tab-today");
+    await page.click("#btn-today-resume");
+    if ((await page.inputValue("#draft-title")) !== "E2E 卡片草稿") throw new Error("Resume lost unsaved title");
     await page.click("#btn-editor-save");
     await waitForText(page, "#editor-status", "已保存");
 
@@ -158,7 +169,15 @@ async function main() {
     await page.click("#btn-export-zip");
     await waitForText(page, "#export-status", "已导出", 30_000);
     const zipFile = await waitForFile(exportDir, /-cards\.zip$/);
-    if (!zipFile) problems.push(`ZIP export was not written under ${exportDir}`);
+    if (!zipFile) throw new Error("ZIP export missing");
+    checkCardZip(await fs.readFile(zipFile), 2, 1080, 1440);
+    // Delete only the previous test artifact so stale UI status cannot pass a retry.
+    for (let attempt = 2; attempt <= 3; attempt++) {
+      await fs.unlink(zipFile);
+      await page.click("#btn-export-zip");
+      await waitForText(page, "#export-status", "已导出", 30_000);
+      checkCardZip(await fs.readFile(zipFile), 2, 1080, 1440);
+    }
 
     logStage("workshop-flows");
     const workshopFlow = await runWorkshopFlows({ page, app, problems, stub });

@@ -1,3 +1,4 @@
+import { CardImageError, resolveCardImages } from "./card-images.ts";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -76,11 +77,14 @@ export function createExportHandlers(context: StudioInputContext): Record<string
     if (payload.subtitle !== undefined && typeof payload.subtitle !== "string") {
       return fail("INVALID_PAYLOAD");
     }
+    let step = "准备文稿";
     try {
       const source = await resolveDraftSource(context.runtime, payload);
+      const imageSources = await resolveCardImages(context, source.markdown);
       const theme = payload.theme;
       const scale: CardPageScale = payload.scale;
       const tokens = loadThemeTokens(context.rendererDir, theme);
+      step = "生成页面";
       const pages = buildCardPages({
         markdown: source.markdown,
         title: source.title,
@@ -88,9 +92,10 @@ export function createExportHandlers(context: StudioInputContext): Record<string
         theme,
         scale,
       });
-      if (pages.length > MAX_EXPORT_PAGES) return fail("EXPORT_FAILED");
-      if (!context.chooseDirectory || !context.captureCardHtml) return fail("EXPORT_FAILED");
+      if (pages.length > MAX_EXPORT_PAGES) return fail("EXPORT_FAILED", `超过 ${MAX_EXPORT_PAGES} 页，请拆分文稿。`);
+      if (!context.chooseDirectory || !context.captureCardHtml) return fail("EXPORT_FAILED", "当前环境无法导出卡片，请在桌面应用中重试。");
 
+      step = "选择目录";
       const directory = await context.chooseDirectory();
       if (directory === null) return ok({ cancelled: true });
 
@@ -101,21 +106,26 @@ export function createExportHandlers(context: StudioInputContext): Record<string
       const names = buildCardFileNames(slug, pages.length);
       const outputs: Uint8Array[] = [];
       for (const page of pages) {
-        const html = renderCardPageHtml(page, { total: pages.length, theme, tokens });
+        step = `排版第 ${page.index + 1} 页`;
+        const html = renderCardPageHtml(page, { total: pages.length, theme, tokens, imageSources });
+        step = `截取第 ${page.index + 1} 页`;
         const dataUrl = await context.captureCardHtml(html, {
           index: page.index,
           width: page.width,
           height: page.height,
         });
+        step = `解码第 ${page.index + 1} 页`;
         outputs.push(decodePngDataUrl(dataUrl));
       }
 
       const resolvedDir = path.resolve(directory);
       if (payload.format === "zip") {
         const zipPath = path.join(resolvedDir, `${slug}-cards.zip`);
+        step = "打包 ZIP";
         const archive = createZipArchive(
           pages.map((page, index) => ({ name: names[index]!, data: outputs[index]! })),
         );
+        step = "写入 ZIP";
         await writer(zipPath, archive);
         rememberExportDirectory(resolvedDir);
         return ok({
@@ -131,6 +141,7 @@ export function createExportHandlers(context: StudioInputContext): Record<string
       const files: string[] = [];
       for (const [index, name] of names.entries()) {
         const filePath = path.join(resolvedDir, name);
+        step = `写入第 ${index + 1} 页`;
         await writer(filePath, outputs[index]!);
         files.push(filePath);
       }
@@ -143,8 +154,12 @@ export function createExportHandlers(context: StudioInputContext): Record<string
         scale,
       });
     } catch (error) {
+      if (error instanceof CardImageError) return fail("MEDIA_ASSET_MISSING", error.message);
       if (error instanceof StudioRequestError) return fail(error.code);
-      return fail("EXPORT_FAILED");
+      const hint = step.startsWith("写入") || step === "选择目录"
+        ? "请检查目录权限和磁盘空间后重试。"
+        : "请重试，若仍失败请记录此步骤。";
+      return fail("EXPORT_FAILED", `${step}失败。${hint}`);
     }
   };
 

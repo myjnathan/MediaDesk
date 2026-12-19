@@ -18,6 +18,7 @@ import {
 } from "../subagents/subagent-coordinator.ts";
 import {
   pushToDrafts,
+  StudioError,
   type DraftPushTransport,
   type DraftTargetPlatform,
 } from "../studio/draft-first.ts";
@@ -285,6 +286,9 @@ export class MediaDeskRuntime {
       },
       this.#draftTransport,
     );
+    if (!pushed.remoteDraftId?.trim()) {
+      throw new StudioError("delivery_unknown", "No draft receipt returned");
+    }
     return this.#locks.run(DRAFTS_KEY, async () => {
       const drafts = await this.listDrafts();
       const index = drafts.findIndex((item) => item.id === draftId);
@@ -300,6 +304,7 @@ export class MediaDeskRuntime {
       };
       if (pushed.remoteDraftId !== undefined) updated.remoteDraftId = pushed.remoteDraftId;
       if (pushed.url !== undefined) updated.url = pushed.url;
+      else delete updated.url;
       drafts[index] = updated;
       await this.#storage.writeJson(DRAFTS_KEY, drafts);
       return updated;

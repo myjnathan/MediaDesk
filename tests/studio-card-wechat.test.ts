@@ -107,11 +107,11 @@ test("buildCardPages paginates by the documented weight rules and keeps 3:4 page
   assert.equal(pages[0]!.kind, "cover");
   assert.deepEqual(
     pages[1]!.blocks.map((block) => block.type),
-    ["heading", "paragraph", "divider", "heading"],
+    ["heading", "paragraph", "divider"],
   );
   assert.deepEqual(
     pages[2]!.blocks.map((block) => block.type),
-    ["paragraph"],
+    ["heading", "paragraph"],
   );
   assert.equal(pages[0]!.title, "卡片标题");
   assert.equal(pages[1]!.title, undefined);

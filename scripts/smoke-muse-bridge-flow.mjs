@@ -69,8 +69,10 @@ export async function runMuseBridgeFlow({ page, problems }) {
 
   // 2. Editor typing drives writing; a ZIP export drives celebrating.
   await openWorkshop(page);
-  await page.locator("#draft-list .draft-select", { hasText: "E2E 卡片草稿" }).first().click();
-  await page.waitForSelector("#draft-editor", { timeout: 10_000 });
+  // Automatic saves during slow renders must never overwrite the shared fixture.
+  await page.click("#btn-new-draft");
+  await page.waitForFunction(() => document.querySelector("#draft-editor")?.value === "");
+  await page.fill("#draft-title", "Muse ZIP 独立样稿");
   await page.fill("#draft-editor", "Muse 桥接打字测试正文。");
   await assertMood(page, "writing", problems, "editor typing");
   await page.click("#btn-export-zip");

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import type { MediaAssetView } from "../../../shared/ipc-contract.ts";
 import { formatBytes, useMediaStore } from "../../stores/media-store.ts";
+import { PreviewAssetButton } from "./PreviewAssetButton.tsx";
 import { StatusLine } from "../StatusLine.tsx";
 
 function currentSelection(): { start: number; end: number } {
@@ -138,6 +139,7 @@ export function MediaLibraryDrawer() {
                   </span>
                 ) : null}
               </div>
+              <PreviewAssetButton asset={asset} />
               <div className="media-tile-actions">
                 <button
                   type="button"
