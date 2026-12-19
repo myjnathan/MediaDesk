@@ -1,13 +1,15 @@
 import {
   CREATOR_PROFILE_KEY, createEmptyCreatorProfile, isCreatorProfileConfigured,
   mergeCreatorProfilePatch, readCreatorProfile, summarizeCreatorProfile, writeCreatorProfile,
-  type ComplianceProfile, type ContentPillar, type CreatorProfilePatch, type GoldenVoiceSample,
+  type ComplianceProfile, type ContentPillar, type CreatorProfilePatch, type CreatorStage,
+  type GoldenVoiceSample,
 } from "../agent/creator-profile.ts";
 import { resolvePlatformIds } from "../agent/platform-rules.ts";
 import { flagBool, flagList, flagString } from "./argv.ts";
 import { cliErr, cliOk, type CliHost, type CliResult, type ParsedCliArgs } from "./types.ts";
 
 const VALID_COMPLIANCE = new Set<ComplianceProfile>(["general", "finance", "medical", "education", "ecommerce"]);
+const VALID_STAGES = new Set<CreatorStage>(["zero-to-one", "one-to-n"]);
 const profileKeyOf = (host: CliHost): string => (host as { profileKey?: string }).profileKey ?? CREATOR_PROFILE_KEY;
 
 function parseAddPillar(raw: string, existingCount: number): ContentPillar | null {
@@ -44,8 +46,12 @@ export async function runProfileCommand(sub: string, args: ParsedCliArgs, host: 
       const map: Record<string, unknown> = {
         identity: profile.identity, audience: profile.audience, pillars: profile.contentPillars,
         voice: profile.voice, taboo: profile.tabooGuardrails, platforms: profile.platformStrategy,
+        stage: {
+          creatorStage: profile.creatorStage, monetizationMvp: profile.monetizationMvp,
+          opponentBenchmarks: profile.opponentBenchmarks,
+        },
       };
-      if (!(section in map)) return cliErr(command, "INVALID_ARGS", `无效 section：${section}（可选 identity|audience|pillars|voice|taboo|platforms）`);
+      if (!(section in map)) return cliErr(command, "INVALID_ARGS", `无效 section：${section}（可选 identity|audience|pillars|voice|taboo|platforms|stage）`);
       return cliOk(command, { section, configured, value: map[section] });
     }
     return cliOk(command, { profile, configured, digest: summarizeCreatorProfile(profile) });
@@ -75,6 +81,18 @@ export async function runProfileCommand(sub: string, args: ParsedCliArgs, host: 
   }
 
   const patch: CreatorProfilePatch = {};
+  const stageRaw = f("stage");
+  if (stageRaw !== undefined && !VALID_STAGES.has(stageRaw as CreatorStage)) {
+    return cliErr(command, "INVALID_ARGS", `无效阶段：${stageRaw}（可选 zero-to-one|one-to-n）`);
+  }
+  const mvpRaw = f("mvp");
+  const opponentsRaw = f("opponents");
+  if (stageRaw !== undefined) patch.creatorStage = stageRaw as CreatorStage;
+  if (mvpRaw !== undefined) patch.monetizationMvp = mvpRaw;
+  if (opponentsRaw !== undefined) {
+    patch.opponentBenchmarks = opponentsRaw.split(/[,，、;；]+/).map((item) => item.trim()).filter(Boolean);
+  }
+  if (stageRaw !== undefined || mvpRaw !== undefined || opponentsRaw !== undefined) hasMutation = true;
   const [name, brand, role, niche, positioning] = [f("name"), f("brand"), f("role"), f("niche"), f("positioning")];
   if (name !== undefined || brand !== undefined || role !== undefined || niche !== undefined || positioning !== undefined) {
     patch.identity = {

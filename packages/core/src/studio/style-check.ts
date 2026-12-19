@@ -3,6 +3,12 @@
 // the editor can select the matched prose span. Fenced code, inline code, URLs
 // and image syntax are excluded from analysis.
 
+import { evaluateOpeningHook, HOOK_WINDOW_CHARS } from "./hook-check.ts";
+import type { HookVerdict, OpeningHookReport } from "./hook-check.ts";
+
+export { evaluateOpeningHook, HOOK_WINDOW_CHARS };
+export type { HookVerdict, OpeningHookReport };
+
 export type StyleCheckCode =
   | "CLICHE"
   | "FILLER"
@@ -32,6 +38,7 @@ export interface StyleStats {
 export interface StyleCheckReport {
   findings: StyleFinding[];
   stats: StyleStats;
+  hookSummary?: OpeningHookReport;
 }
 
 /** A sentence with more than this many non-whitespace characters is flagged. */
@@ -255,7 +262,7 @@ export function runStyleCheck(markdown: string): StyleCheckReport {
 
   const characters = nonWhitespaceLength(prose);
   const sentenceCount = sentences.length;
-  return {
+  const report: StyleCheckReport = {
     findings: findings.slice(0, MAX_STYLE_FINDINGS),
     stats: {
       characters,
@@ -265,4 +272,6 @@ export function runStyleCheck(markdown: string): StyleCheckReport {
       longSentenceRatio: sentenceCount === 0 ? 0 : longSentences / sentenceCount,
     },
   };
+  if (characters > 0) report.hookSummary = evaluateOpeningHook(markdown);
+  return report;
 }

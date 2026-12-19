@@ -11,6 +11,7 @@ export type VoicePerspective = "first-person-singular" | "first-person-plural" |
 export type SentenceRhythm = "punchy-short" | "mixed-asymmetrical" | "analytical-measured";
 export type ComplianceProfile = "general" | "finance" | "medical" | "education" | "ecommerce";
 export type PillarGoal = "reach" | "trust" | "conversion";
+export type CreatorStage = "zero-to-one" | "one-to-n";
 
 export interface CreatorIdentity {
   creatorName: string; brandName: string; role: string; niche: string; positioning: string;
@@ -40,11 +41,13 @@ export interface PlatformStrategy {
   perPlatform: Partial<Record<EditorialPlatformId, PlatformMatrixNote>>;
 }
 export interface CreatorProfile {
-  schemaVersion: 1; updatedAt: string; identity: CreatorIdentity; audience: CreatorAudience;
+  schemaVersion: 1; updatedAt: string; creatorStage: CreatorStage; monetizationMvp: string;
+  opponentBenchmarks: string[]; identity: CreatorIdentity; audience: CreatorAudience;
   contentPillars: ContentPillar[]; voice: CreatorVoice; tabooGuardrails: TabooGuardrails;
   platformStrategy: PlatformStrategy;
 }
 export interface CreatorProfilePatch {
+  creatorStage?: CreatorStage; monetizationMvp?: string; opponentBenchmarks?: string[];
   identity?: Partial<CreatorIdentity>; audience?: Partial<CreatorAudience>;
   contentPillars?: ContentPillar[]; voice?: Partial<CreatorVoice>;
   tabooGuardrails?: Partial<TabooGuardrails>; platformStrategy?: Partial<PlatformStrategy>;
@@ -68,6 +71,10 @@ const COMPLIANCES: Record<ComplianceProfile, string> = {
   education: "教育培训严控（禁保过夸大）", ecommerce: "电商种草严控（禁极限词）",
 };
 const PILLAR_GOALS = new Set<PillarGoal>(["reach", "trust", "conversion"]);
+const CREATOR_STAGE_LABELS: Record<CreatorStage, string> = {
+  "zero-to-one": "0→1 冷启动验证（保质量与付费闭环，抑制低质日更铺量）",
+  "one-to-n": "1→100 超级个体放大（人 20% 决策 + AI 80% 复用提效）",
+};
 
 const asRec = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -144,6 +151,7 @@ function normalizePerPlatform(value: unknown): Partial<Record<EditorialPlatformI
 export function createEmptyCreatorProfile(now: Date = new Date()): CreatorProfile {
   return {
     schemaVersion: CREATOR_PROFILE_SCHEMA_VERSION, updatedAt: now.toISOString(),
+    creatorStage: "zero-to-one", monetizationMvp: "", opponentBenchmarks: [],
     identity: { creatorName: "", brandName: "", role: "", niche: "", positioning: "", credibilityProofs: [], signatureViewpoints: [] },
     audience: { primaryPersona: "", sophistication: "mixed", corePainPoints: [], desiredOutcomes: [], readerContext: "" },
     contentPillars: [],
@@ -163,6 +171,9 @@ export function normalizeCreatorProfile(raw: unknown, now: Date = new Date()): C
   return {
     schemaVersion: CREATOR_PROFILE_SCHEMA_VERSION,
     updatedAt: typeof root.updatedAt === "string" && root.updatedAt.trim() ? root.updatedAt.trim() : now.toISOString(),
+    creatorStage: pickEnum(root.creatorStage, CREATOR_STAGE_LABELS, "zero-to-one"),
+    monetizationMvp: cleanStr(root.monetizationMvp, 120),
+    opponentBenchmarks: cleanList(root.opponentBenchmarks, 5, 60),
     identity: {
       creatorName: cleanStr(id.creatorName, 60), brandName: cleanStr(id.brandName, 60), role: cleanStr(id.role, 60),
       niche: cleanStr(id.niche, 80), positioning: cleanStr(id.positioning, 160),
@@ -195,13 +206,17 @@ export function isCreatorProfileConfigured(profile: CreatorProfile): boolean {
   return Boolean(
     profile.identity.creatorName || profile.identity.brandName || profile.identity.niche || profile.identity.positioning ||
     profile.audience.primaryPersona || profile.contentPillars.length > 0 || profile.platformStrategy.primaryPlatforms.length > 0 ||
-    profile.voice.comparativeAnchors.length > 0 || profile.tabooGuardrails.bannedWords.length > 0,
+    profile.voice.comparativeAnchors.length > 0 || profile.tabooGuardrails.bannedWords.length > 0 ||
+    profile.monetizationMvp.length > 0 || profile.opponentBenchmarks.length > 0,
   );
 }
 
 export function mergeCreatorProfilePatch(base: CreatorProfile, patch: CreatorProfilePatch, now: Date = new Date()): CreatorProfile {
   return normalizeCreatorProfile({
     ...base, updatedAt: now.toISOString(),
+    creatorStage: patch.creatorStage !== undefined ? patch.creatorStage : base.creatorStage,
+    monetizationMvp: patch.monetizationMvp !== undefined ? patch.monetizationMvp : base.monetizationMvp,
+    opponentBenchmarks: patch.opponentBenchmarks !== undefined ? patch.opponentBenchmarks : base.opponentBenchmarks,
     identity: { ...base.identity, ...patch.identity },
     audience: { ...base.audience, ...patch.audience },
     contentPillars: patch.contentPillars !== undefined ? patch.contentPillars : base.contentPillars,
@@ -225,6 +240,9 @@ export function summarizeCreatorProfile(profile: CreatorProfile): CreatorProfile
 export function renderCreatorProfileSection(profile: CreatorProfile, maxChars = 1200): string | null {
   if (!isCreatorProfileConfigured(profile)) return null;
   const lines: string[] = ["## 创作者档案与人设红线（必须严格对齐）"];
+  lines.push(`- 商业阶段：${CREATOR_STAGE_LABELS[profile.creatorStage]}`);
+  if (profile.monetizationMvp) lines.push(`- 变现 MVP：${profile.monetizationMvp}`);
+  if (profile.opponentBenchmarks.length > 0) lines.push(`- 对标对手：${profile.opponentBenchmarks.join(" / ")}`);
   const { identity: id, audience: aud, voice, tabooGuardrails: taboo, platformStrategy: ps } = profile;
   const idParts = [id.creatorName, id.brandName && id.brandName !== id.creatorName ? `品牌「${id.brandName}」` : "", id.role, id.niche ? `赛道：${id.niche}` : ""].filter(Boolean);
   if (idParts.length > 0) lines.push(`- **身份定位**：${idParts.join(" · ")}`);

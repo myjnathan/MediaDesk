@@ -15,6 +15,8 @@ import { useWorkspaceStore } from "../../stores/workspace-store.ts";
 import { StatusLine } from "../StatusLine.tsx";
 
 interface ProfileRecord {
+  creatorStage?: "zero-to-one" | "one-to-n";
+  monetizationMvp?: string;
   identity?: { creatorName?: string; niche?: string; positioning?: string };
   audience?: { primaryPersona?: string; corePainPoints?: string[] };
   voice?: { comparativeAnchors?: string[] };
@@ -35,6 +37,8 @@ interface ProfileForm {
   platforms: string;
   voiceAnchor: string;
   bannedWords: string;
+  creatorStage: "zero-to-one" | "one-to-n";
+  monetizationMvp: string;
 }
 
 const LIST_SEPARATOR = "，";
@@ -42,6 +46,7 @@ const LIST_SEPARATOR = "，";
 const EMPTY_FORM: ProfileForm = {
   name: "", niche: "", positioning: "", audience: "",
   painPoints: "", platforms: "", voiceAnchor: "", bannedWords: "",
+  creatorStage: "zero-to-one", monetizationMvp: "",
 };
 
 function platformLabel(id: string): string {
@@ -114,6 +119,8 @@ export function CreatorProfileCard() {
       platforms: (record?.platformStrategy?.primaryPlatforms ?? []).map(platformLabel).join(LIST_SEPARATOR),
       voiceAnchor: (record?.voice?.comparativeAnchors ?? []).join(LIST_SEPARATOR),
       bannedWords: (record?.tabooGuardrails?.bannedWords ?? []).join(LIST_SEPARATOR),
+      creatorStage: record?.creatorStage === "one-to-n" ? "one-to-n" : "zero-to-one",
+      monetizationMvp: record?.monetizationMvp ?? "",
     });
   };
 
@@ -153,6 +160,8 @@ export function CreatorProfileCard() {
       push("platforms", form.platforms);
       push("tone", form.voiceAnchor);
       push("banned-words", form.bannedWords);
+      push("stage", form.creatorStage);
+      push("mvp", form.monetizationMvp);
       const response = await call<CliExecResponse>("cli:exec", { command: args.join(" ") });
       if (!response.ok) {
         status("error", `保存失败：${response.error?.message ?? "未知错误"}`);
@@ -199,6 +208,21 @@ export function CreatorProfileCard() {
         <ProfileField id="profile-audience" label="目标读者" placeholder="例：想用 AI 提效的产品经理" {...bind("audience")} />
         <ProfileField id="profile-pain-points" label="读者痛点" placeholder="多个用「，」分隔" {...bind("painPoints")} />
         <ProfileField id="profile-platforms" label="主攻平台" placeholder="例：小红书，微信公众号" {...bind("platforms")} />
+        <label className="profile-field" htmlFor="profile-stage">
+          <span>商业阶段</span>
+          <select
+            id="profile-stage"
+            className="text-input"
+            value={form.creatorStage}
+            onChange={(event) =>
+              setForm((prev) => ({ ...prev, creatorStage: event.target.value as ProfileForm["creatorStage"] }))
+            }
+          >
+            <option value="zero-to-one">0→1 冷启动验证（保精品、防盲目日更）</option>
+            <option value="one-to-n">1→100 超级个体（AI Skill 规模放大）</option>
+          </select>
+        </label>
+        <ProfileField id="profile-mvp" label="变现 MVP" placeholder="例：1v1 咨询 ¥199 / 专栏资料包" {...bind("monetizationMvp")} />
         <ProfileField id="profile-voice-anchor" label="声音参照" placeholder="例：少数派，晚点 LatePost" {...bind("voiceAnchor")} />
         <ProfileField id="profile-banned-words" label="禁用词红线" placeholder="多个用「，」分隔" {...bind("bannedWords")} />
       </div>

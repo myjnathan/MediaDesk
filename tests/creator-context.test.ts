@@ -416,21 +416,25 @@ test("CLI help advertises the profile command family", async () => {
   assert.ok(typeof help.message === "string" && help.message.includes("mediadesk profile get | set | reset"));
 });
 
-test("playbooks: all 13 resolve by id and by tab", () => {
-  assert.equal(CREATOR_PLAYBOOKS.length, 13);
+test("playbooks: all 17 resolve by id and by tab", () => {
+  assert.equal(CREATOR_PLAYBOOKS.length, 17);
   const ids = new Set(CREATOR_PLAYBOOKS.map((playbook) => playbook.id));
-  assert.equal(ids.size, 13);
+  assert.equal(ids.size, 17);
   for (const playbook of CREATOR_PLAYBOOKS) {
     assert.equal(findPlaybookById(playbook.id)?.id, playbook.id);
     assert.ok(playbook.label.length > 0);
     assert.ok(playbook.instruction.length > 60);
     assert.ok(getPlaybooksForTab(playbook.tab).some((item) => item.id === playbook.id));
   }
-  assert.equal(getPlaybooksForTab("workshop").length, 6);
-  assert.equal(getPlaybooksForTab("today").length, 3);
+  assert.equal(getPlaybooksForTab("workshop").length, 8);
+  assert.equal(getPlaybooksForTab("today").length, 5);
   assert.equal(getPlaybooksForTab("schedule").length, 2);
   assert.equal(getPlaybooksForTab("accounts").length, 2);
   assert.ok(findPlaybookById("repurpose-multiplatform"));
   assert.ok(findPlaybookById("make-visual-cards"));
+  assert.ok(findPlaybookById("opponent-scorecard"));
+  assert.ok(findPlaybookById("funnel-diagnosis"));
+  assert.ok(findPlaybookById("polish-7day-10x"));
+  assert.ok(findPlaybookById("consult-poster"));
   assert.equal(findPlaybookById("missing"), undefined);
 });

@@ -8,6 +8,7 @@ import {
   renderCreatorProfileSection,
   type CreatorProfile,
   type CreatorProfileDigest,
+  type CreatorStage,
 } from "./creator-profile.ts";
 import {
   ANTI_AI_SLOP_BANNED_PHRASES,
@@ -81,6 +82,13 @@ export interface HarnessPromptContext {
 const MAX_STYLE_CHARS_DEFAULT = 1400;
 const MAX_STYLE_CHARS_WITH_PROFILE = 800;
 const MAX_EXCERPT_CHARS = 500;
+
+const SOLO_SOP_STAGE_GATE: Record<CreatorStage, string> = {
+  "zero-to-one":
+    "阶段门禁（0→1）：严守内容不可能三角与幂律涨粉规律；若用户要求高频盲目日更，优先提醒放弃低质铺量，聚焦单条 10x 高密度精品与 1v1 付费需求验证，不跳步过度自动化。",
+  "one-to-n":
+    "阶段门禁（1→100）：已跑通 0→1 闭环，聚焦人 20% 核心判断 + AI 80% 结构化复制（多平台改写、配图卡片、排期节奏），始终保留人工最终发布把关（Draft-First）。",
+};
 
 const TAB_LABELS: Record<string, string> = {
   today: "今日工作台（写作目标、灵感、爆款选题）",
@@ -201,6 +209,10 @@ export function buildHarnessSystemPrompt(context: HarnessPromptContext = {}): st
   const hasProfile = Boolean(context.creatorProfile && isCreatorProfileConfigured(context.creatorProfile));
   const profileSection = context.creatorProfile ? renderCreatorProfileSection(context.creatorProfile, 1200) : null;
   if (profileSection) sections.push(profileSection);
+  const creatorStage = context.creatorProfile?.creatorStage;
+  if (context.creatorProfile && (hasProfile || creatorStage)) {
+    sections.push(`## Solo SOP 阶段门禁\n${SOLO_SOP_STAGE_GATE[creatorStage ?? "zero-to-one"]}`);
+  }
 
   const scopedRules = selectPlatformRulesForTurn({
     explicitPlatform: context.targetPlatform,
