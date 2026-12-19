@@ -7,6 +7,7 @@ import { useViralTopicsStore } from "../stores/viral-topics-store.ts";
 import { useMcpStore } from "../stores/mcp-store.ts";
 import { styleOf } from "../domain/snapshot.ts";
 import { CreatorProfileCard } from "../components/accounts/CreatorProfileCard.tsx";
+import { DoctorHealthCard } from "../components/accounts/DoctorHealthCard.tsx";
 import { PlatformGrid, SessionGrid } from "../components/accounts/PlatformGrid.tsx";
 import { LlmSection } from "../components/accounts/LlmSection.tsx";
 import { TailRemoteSection } from "../components/accounts/TailRemoteSection.tsx";
@@ -142,6 +143,7 @@ export function AccountsPane() {
       {section === "platforms" ? (
         <>
           <StatusLine id="status-line" />
+          <DoctorHealthCard />
           <PlatformGrid />
           <SessionGrid />
         </>

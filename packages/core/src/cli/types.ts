@@ -41,6 +41,7 @@ export interface CliHost {
   mcp?: McpClientManager;
   llm?: CliLlmHost;
   remote?: CliRemoteHost;
+  dataDir?: string;
   now?: () => Date;
 }
 

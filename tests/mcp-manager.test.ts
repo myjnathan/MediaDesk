@@ -163,7 +163,7 @@ test("server presets expose four transports and secret flags", () => {
   const byId = new Map(MCP_SERVER_PRESETS.map((preset) => [preset.id, preset]));
   assert.deepEqual(
     MCP_SERVER_PRESETS.map((preset) => preset.id),
-    ["notion-remote", "notion-stdio", "google-docs", "filesystem"],
+    ["notion-remote", "notion-stdio", "google-docs", "filesystem", "videohot"],
   );
   assert.equal(byId.get("notion-remote")?.transport, "streamableHttp");
   assert.equal(

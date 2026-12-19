@@ -79,6 +79,20 @@ export const MCP_SERVER_PRESETS: readonly McpServerPresetView[] = [
       },
     ],
   },
+  {
+    id: "videohot",
+    label: "VideoHot（本地对标雷达 · 只读）",
+    transport: "stdio",
+    fields: [
+      {
+        key: "binaryPath",
+        label: "VideoHot 可执行文件路径",
+        kind: "path",
+        required: true,
+        placeholder: "C:\\Program Files\\VideoHot\\VideoHot.exe",
+      },
+    ],
+  },
 ];
 
 export function listServerPresets(): McpServerPresetView[] {

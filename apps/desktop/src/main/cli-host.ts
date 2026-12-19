@@ -31,6 +31,7 @@ export function createDesktopCliHost(deps: DesktopIpcDependencies): CliHost | nu
     ...(deps.scheduleQueue ? { scheduleQueue: deps.scheduleQueue } : {}),
     ...(deps.writingGoals ? { writingGoals: deps.writingGoals } : {}),
     ...(deps.mcp ? { mcp: deps.mcp } : {}),
+    ...(deps.dataDir ? { dataDir: deps.dataDir } : {}),
     ...(deps.now ? { now: deps.now } : {}),
     llm: {
       listProviders: () => listLlmProviders(deps.vault),

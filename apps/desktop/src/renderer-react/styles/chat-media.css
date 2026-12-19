@@ -224,3 +224,83 @@
 .profile-status {
   margin: 0;
 }
+
+/* Accounts → platforms: environment health & storage hygiene card. */
+
+.doctor-health-card {
+  gap: 12px;
+}
+
+.doctor-checks-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px 14px;
+}
+
+.doctor-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  background: var(--bg-chip-subtle);
+}
+
+.doctor-check-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--text-muted);
+}
+
+.doctor-check-badge[data-status="ok"] {
+  color: var(--status-green);
+}
+
+.doctor-check-badge[data-status="warn"] {
+  color: var(--brand-blue-strong);
+}
+
+.doctor-check-badge[data-status="fail"] {
+  color: var(--status-danger);
+}
+
+.doctor-check-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.doctor-check-label {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.doctor-check-detail {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.doctor-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.doctor-media-stats {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.doctor-prune-status {
+  color: var(--text-secondary);
+  font-size: 12px;
+}

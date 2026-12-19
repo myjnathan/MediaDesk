@@ -23,6 +23,9 @@ export function buildPresetConfig(
   } else if (preset.id === "filesystem") {
     config.command = "npx";
     config.args = ["-y", "@modelcontextprotocol/server-filesystem", values.path ?? ""];
+  } else if (preset.id === "videohot") {
+    config.command = (values.binaryPath ?? "").trim() || "VideoHot.exe";
+    config.args = ["--mcp"];
   }
   return config;
 }

@@ -56,6 +56,7 @@ export function classifyCliCommand(command: string): CliCommandClassification {
   let level: CliCommandAccessLevel = "write";
   if (READ_DOMAINS.has(domain) || READ_SUBCOMMANDS.has(subcommand)) level = "read";
   else if (DESTRUCTIVE_SUBCOMMANDS.has(subcommand)) level = "destructive";
+  if (domain === "media") level = subcommand === "stats" ? "read" : "write";
   return { level, domain, subcommand };
 }
 
