@@ -1,4 +1,21 @@
+import type {
+  AgentAttachment,
+  AgentImageAttachment,
+  AgentImageSource,
+  AgentStoryboardAttachment,
+  AgentStoryboardSlide,
+  AgentVideoAspectId,
+} from "../../../../packages/core/src/agent/multimodal-tools.ts";
 import type { StudioDiffProposal } from "./ipc-studio-types.ts";
+
+export type {
+  AgentAttachment,
+  AgentImageAttachment,
+  AgentImageSource,
+  AgentStoryboardAttachment,
+  AgentStoryboardSlide,
+  AgentVideoAspectId,
+};
 
 export type AgentTraceStatus = "ok" | "error";
 
@@ -14,6 +31,7 @@ export type AgentStopReason = "stop" | "length" | "toolUse" | "error" | "aborted
 export interface AgentPromptContext {
   activeTab?: string;
   selectedDraftId?: string | null;
+  targetPlatform?: string | null;
 }
 
 export interface AgentPromptRequest {
@@ -31,6 +49,7 @@ export interface AgentPromptResponse {
   diff?: StudioDiffProposal;
   mutated?: boolean;
   errorMessage?: string;
+  attachments?: AgentAttachment[];
 }
 
 export interface AgentAbortRequest {

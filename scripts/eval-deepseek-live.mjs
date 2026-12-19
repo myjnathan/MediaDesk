@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Live DeepSeek Golden Eval for the MediaDesk Pi Harness. Requires
 // DEEPSEEK_API_KEY (env or untracked .env.local); the key is never printed.
-// Runs 8 creator scenarios against real local stores and exits non-zero if any
+// Runs 10 creator scenarios against real local stores and exits non-zero if any
 // scenario fails. Everything stays Draft-First / pull-only.
 
 import { findPlaybookById, getPlaybooksForTab } from "../packages/core/src/agent/playbooks.ts";
@@ -20,8 +20,18 @@ if (!apiKey) {
   process.exit(0);
 }
 
-const { agent, runtime, ideasStore, writingGoals, redact, baseSystemPrompt, ask } =
-  createEvalHarness({ apiKey, baseUrl, modelId });
+const {
+  agent,
+  runtime,
+  ideasStore,
+  writingGoals,
+  redact,
+  extractAttachments,
+  readProfile,
+  cleanup,
+  baseSystemPrompt,
+  ask,
+} = createEvalHarness({ apiKey, baseUrl, modelId });
 
 const check = (name, pass, detail) => ({ name, pass, ...(detail ? { detail } : {}) });
 const FILLER_OPENING =
@@ -247,6 +257,87 @@ await runScenario({
   },
 });
 
+await runScenario({
+  id: "creator-profile-xiaohongshu",
+  name: "创作者档案：profile CLI 持久化 + 小红书标题 ≤20 字、零禁用词",
+  async run() {
+    await ask(
+      "golden-profile-set",
+      [
+        "请严格用 mediadesk_cli 工具执行下面这一条命令，不要改动任何参数：",
+        'profile set --name "林深" --niche "AI 效率工具实测" --positioning "只用一手实测替代空谈" --platforms "小红书" --banned-words "赋能,闭环" --compliance finance',
+        "执行完用一句话确认即可。",
+      ].join("\n"),
+      baseSystemPrompt({ activeTab: "accounts" }),
+    );
+    const profile = await readProfile();
+    const platforms = profile?.platformStrategy?.primaryPlatforms ?? [];
+    const banned = profile?.tabooGuardrails?.bannedWords ?? [];
+    const result = await ask(
+      "golden-profile-write",
+      [
+        "请写一篇小红书图文笔记：",
+        "第一行只输出标题，不要加 # 号或引号，标题不超过 20 个字；",
+        "空一行后写正文，正文 ≥ 150 字，口语化、结论先行，包含一手实测细节；",
+        "正文中绝对不要出现「赋能」「闭环」这两个词。",
+      ].join("\n"),
+      baseSystemPrompt({
+        activeTab: "workshop",
+        creatorProfile: profile,
+        targetPlatform: "xiaohongshu",
+        userMessage: "写一篇小红书笔记",
+      }),
+    );
+    const firstLine =
+      result.reply
+        .trim()
+        .split("\n")
+        .map((line) => line.trim())
+        .find((line) => line.length > 0) ?? "";
+    const title = firstLine.replace(/^#+\s*/u, "").replace(/^[「『"'“]+|[」』"'”]+$/gu, "").trim();
+    return [
+      check("profile set 已持久化小红书为主攻平台", platforms.includes("xiaohongshu")),
+      check("禁用词红线已写入档案", banned.includes("赋能") && banned.includes("闭环")),
+      check("标题 ≤ 20 字", title.length > 0 && title.length <= 20, `${title.length} 字：${title}`),
+      check("正文未出现禁用词", !result.reply.includes("赋能") && !result.reply.includes("闭环")),
+      check("正文 ≥ 150 字", result.reply.trim().length >= 150, `${result.reply.trim().length} 字`),
+    ];
+  },
+});
+
+await runScenario({
+  id: "multimodal-fallback",
+  name: "多模态：DeepSeek 调用本地生图工具并真实落盘 PNG",
+  async run() {
+    const events = [];
+    const result = await ask(
+      "golden-multimodal",
+      [
+        "请调用 generate_ai_image 工具生成本地配图，不要只回复文字：",
+        'prompt 使用「小红书封面：桌面上的咖啡与笔记本，暖光」；',
+        'aspectRatio 用 "3:4"；fallbackTitle 用「咖啡与笔记本」。',
+        "工具返回后，用一两句话说明这次是 AI 生图还是本地排版引擎降级。",
+      ].join("\n"),
+      baseSystemPrompt({ activeTab: "workshop", multimodalAvailable: true }),
+      { onProgress: (event) => events.push(event) },
+    );
+    const toolEnds = events.filter(
+      (event) => event.type === "tool_end" && event.toolName === "generate_ai_image",
+    );
+    const attachments = await extractAttachments(events);
+    return [
+      check(
+        "agent 实际调用了 generate_ai_image",
+        toolEnds.length >= 1 && !toolEnds.some((event) => event.isError),
+      ),
+      check("生成本地 PNG 配图", attachments.length >= 1, `${attachments.length} 张`),
+      check("说明降级/本地排版路径", /降级|本地|排版|DeepSeek/iu.test(result.reply)),
+      check("零  thinking 泄漏", !result.reply.includes("<think") && !result.raw.includes("</think>")),
+    ];
+  },
+});
+
+await cleanup();
 await agent.close();
 
 const passed = scenarios.filter((scenario) => scenario.pass).length;

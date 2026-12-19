@@ -1,4 +1,4 @@
-import type { AgentToolTrace } from "../../shared/ipc-agent-types.ts";
+import type { AgentAttachment, AgentToolTrace } from "../../shared/ipc-agent-types.ts";
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -7,6 +7,7 @@ export interface ChatMessage {
   tone?: "error";
   trace?: AgentToolTrace[];
   action?: { label: string; kind: "open-ai-config" };
+  attachments?: AgentAttachment[];
 }
 
 export interface SubagentRecord {

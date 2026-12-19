@@ -3,6 +3,7 @@
 // tool trace back as compact chips. Draft proposals are returned as review-only
 // diff hunks; nothing here writes, publishes or pushes.
 
+import { readCreatorProfile } from "../../../../packages/core/src/agent/creator-profile.ts";
 import { buildHarnessSystemPrompt, type HarnessDraftContext } from "../../../../packages/core/src/agent/harness-prompt.ts";
 import { MEDIADESK_CLI_TOOL_NAME } from "../../../../packages/core/src/agent/mediadesk-cli-tool.ts";
 import { normalizeAssistantReply } from "../../../../packages/core/src/agent/output-normalizer.ts";
@@ -22,6 +23,7 @@ import type {
   AgentToolTrace,
   StudioDiffProposal,
 } from "../shared/ipc-contract.ts";
+import { createAgentMultimodalHost, extractAgentAttachments } from "./agent-multimodal-host.ts";
 import { AgentRuntimeCache, AgentSetupError } from "./agent-bootstrap.ts";
 import { createDesktopCliHost } from "./cli-host.ts";
 import type { DesktopIpcDependencies, IpcHandlers } from "./ipc-types.ts";
@@ -155,7 +157,9 @@ function didMutateWorkspace(events: readonly PiAgentProgressEvent[]): boolean {
 async function resolveTurnSystemPrompt(
   deps: DesktopIpcDependencies,
   payload: Record<string, unknown>,
+  message: string,
   cliAvailable: boolean,
+  multimodalAvailable: boolean,
 ): Promise<string> {
   let styleMarkdown = "";
   try {
@@ -170,10 +174,16 @@ async function resolveTurnSystemPrompt(
     rawContext && typeof rawContext.selectedDraftId === "string" && rawContext.selectedDraftId.length > 0
       ? rawContext.selectedDraftId
       : null;
+  const targetPlatform =
+    rawContext && typeof rawContext.targetPlatform === "string" && rawContext.targetPlatform.length > 0
+      ? rawContext.targetPlatform
+      : null;
   const now = deps.now ? deps.now() : new Date();
-  const [draftResult, summaryResult] = await Promise.allSettled([
+  const profilePromise = deps.storage ? readCreatorProfile(deps.storage) : Promise.resolve(null);
+  const [draftResult, summaryResult, profileResult] = await Promise.allSettled([
     draftId && deps.runtime ? deps.runtime.getDraft(draftId) : Promise.resolve(null),
     buildWorkspaceSummary(deps, now),
+    profilePromise,
   ]);
   const draft = draftResult.status === "fulfilled" ? draftResult.value : null;
   const selectedDraft: HarnessDraftContext | null = draft
@@ -185,6 +195,7 @@ async function resolveTurnSystemPrompt(
       }
     : null;
   const workspaceSummary = summaryResult.status === "fulfilled" ? summaryResult.value : undefined;
+  const creatorProfile = profileResult.status === "fulfilled" ? profileResult.value : null;
 
   return buildHarnessSystemPrompt({
     now,
@@ -193,11 +204,16 @@ async function resolveTurnSystemPrompt(
     styleMarkdown,
     cliAvailable,
     ...(workspaceSummary ? { workspaceSummary } : {}),
+    ...(creatorProfile ? { creatorProfile } : {}),
+    ...(targetPlatform ? { targetPlatform } : {}),
+    userMessage: message,
+    multimodalAvailable,
   });
 }
 
 export function createAgentHandlers(deps: DesktopIpcDependencies): Partial<IpcHandlers> {
   const cliHost = createDesktopCliHost(deps);
+  const multimodalHost = deps.runtime && deps.storage ? createAgentMultimodalHost(deps) : null;
   const cache =
     deps.runtime && deps.storage
       ? new AgentRuntimeCache({
@@ -205,6 +221,7 @@ export function createAgentHandlers(deps: DesktopIpcDependencies): Partial<IpcHa
           storage: deps.storage,
           runtime: deps.runtime,
           cliHost,
+          multimodalHost,
           ...(deps.mcp ? { mcp: deps.mcp } : {}),
           ...(deps.scheduleStore ? { scheduleStore: deps.scheduleStore } : {}),
           ...(deps.scheduleQueue ? { scheduleQueue: deps.scheduleQueue } : {}),
@@ -229,7 +246,13 @@ export function createAgentHandlers(deps: DesktopIpcDependencies): Partial<IpcHa
       } catch (error) {
         return agentFailure(error);
       }
-      const systemPrompt = await resolveTurnSystemPrompt(deps, payload, Boolean(cliHost));
+      const systemPrompt = await resolveTurnSystemPrompt(
+        deps,
+        payload,
+        message,
+        Boolean(cliHost),
+        Boolean(multimodalHost),
+      );
       const controller = new AbortController();
       inFlight.set(sessionId, controller);
       const events: PiAgentProgressEvent[] = [];
@@ -281,6 +304,8 @@ export function createAgentHandlers(deps: DesktopIpcDependencies): Partial<IpcHa
         if (result.errorMessage !== undefined) response.errorMessage = result.errorMessage;
         const diff = await extractProposal(deps.runtime!, events);
         if (diff) response.diff = diff;
+        const attachments = await extractAgentAttachments(events, deps.dataDir);
+        if (attachments.length > 0) response.attachments = attachments;
         return ok(response);
       } catch (error) {
         return agentFailure(error);

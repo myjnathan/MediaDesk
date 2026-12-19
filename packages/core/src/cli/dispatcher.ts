@@ -12,6 +12,7 @@ import {
   runStatusCommand,
   runStyleCommand,
 } from "./commands-workspace.ts";
+import { runProfileCommand } from "./commands-profile.ts";
 import { cliErr, cliOk, type CliHost, type CliResult } from "./types.ts";
 
 export const MEDIADESK_CLI_HELP = [
@@ -42,6 +43,7 @@ export const MEDIADESK_CLI_HELP = [
   "  mediadesk goals set-target --words <N>                  设置每日字数目标",
   "  mediadesk goals set-deadline --draft <id> --due YYYY-MM-DD --words <N>",
   "  mediadesk style get | set --content \"...\"               读取/更新 STYLE.md",
+  "  mediadesk profile get | set | reset                     读取/更新创作者档案",
   "  mediadesk llm list | presets | add | activate | delete  管理多模型供应商",
   "  mediadesk mcp list | remove <id>                        管理 MCP 内容源",
   "  mediadesk remote status | set-direct | set-display      控制 TailRemote 远程桌面",
@@ -80,6 +82,8 @@ export async function runMediaDeskCli(
         return await runIdeaCommand(sub, parsed, host);
       case "style":
         return await runStyleCommand(sub, parsed, host);
+      case "profile":
+        return await runProfileCommand(sub, parsed, host);
       case "schedule":
         return await runScheduleCommand(sub, parsed, host);
       case "goals":

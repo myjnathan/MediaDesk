@@ -144,6 +144,9 @@ export function createAgentActions<S extends AgentHostState>(
           text: reply.length > 0 ? reply : fallbackReply(response),
           ...(response.reasoning ? { reasoning: response.reasoning } : {}),
           trace: response.trace,
+          ...(response.attachments && response.attachments.length > 0
+            ? { attachments: response.attachments }
+            : {}),
         };
         if (reply.length === 0 && response.stopReason === "error") message.tone = "error";
         workspace.appendChat(message);

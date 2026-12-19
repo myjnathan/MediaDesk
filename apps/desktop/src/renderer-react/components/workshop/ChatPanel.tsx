@@ -7,6 +7,7 @@ import { useWorkspaceStore } from "../../stores/workspace-store.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { chatContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
+import { ChatMediaGallery } from "./ChatMediaGallery.tsx";
 import { ChatMessageBody } from "./ChatMessageBody.tsx";
 
 export function ChatPanel() {
@@ -220,6 +221,11 @@ export function ChatPanel() {
                   >
                     {message.action.label}
                   </button>
+                ) : null}
+                {message.attachments?.length ? (
+                  <ChatMediaGallery
+                    attachments={message.attachments}
+                    onOpenAiConfig={() => useShellStore.getState().openAccountsSection("ai")} />
                 ) : null}
                 {message.trace && message.trace.length > 0 ? (
                   <ul className="chat-trace" aria-label="工具调用">

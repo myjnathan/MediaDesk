@@ -2,9 +2,17 @@
 // Loads DEEPSEEK_* from env or gitignored .env.local without ever printing keys.
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { MediaDeskRuntime } from "../packages/core/src/facade/media-desk-runtime.ts";
+import { readCreatorProfile } from "../packages/core/src/agent/creator-profile.ts";
+import { createMediaDeskMultimodalTools } from "../packages/core/src/agent/multimodal-tools.ts";
+import {
+  createAgentMultimodalHost,
+  extractAgentAttachments,
+} from "../apps/desktop/src/main/agent-multimodal-host.ts";
+import { saveLlmProvider } from "../apps/desktop/src/main/llm-provider-store.ts";
 import { MemoryStorageDriver } from "../packages/core/src/storage/storage-driver.ts";
 import { WritingGoalsStore } from "../packages/core/src/goals/index.ts";
 import { IdeaStore } from "../packages/core/src/ideas/index.ts";
@@ -74,6 +82,27 @@ export function createEvalHarness({ apiKey, baseUrl, modelId }) {
       return { item };
     },
   });
+
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mediadesk-eval-"));
+  const vault = {
+    secrets: new Map(),
+    getSecret(key) {
+      return this.secrets.get(key) ?? null;
+    },
+    setSecret(key, value) {
+      this.secrets.set(key, value);
+    },
+    async flush() {},
+  };
+  saveLlmProvider(vault, {
+    presetId: "deepseek",
+    name: "DeepSeek",
+    baseUrl,
+    model: modelId,
+    apiKey: "sk-test-deepseek",
+    activate: true,
+  }).catch((error) => console.warn("Failed to seed eval multimodal provider.", error));
+  const multimodalHost = createAgentMultimodalHost({ vault, dataDir });
 
   const nowIso = now().toISOString();
   const provider = {
@@ -166,7 +195,11 @@ export function createEvalHarness({ apiKey, baseUrl, modelId }) {
   };
 
   const resolution = resolvePiModel({ provider: "deepseek", baseUrl, model: modelId });
-  const tools = [...createMediaDeskTools(toolHost), createMediaDeskCliTool(cliHost)];
+  const tools = [
+    ...createMediaDeskTools(toolHost),
+    createMediaDeskCliTool(cliHost),
+    ...createMediaDeskMultimodalTools(multimodalHost),
+  ];
   const agent = new PiAgentRuntime({
     storage,
     model: resolution.model,
@@ -181,10 +214,23 @@ export function createEvalHarness({ apiKey, baseUrl, modelId }) {
     ideasStore,
     writingGoals,
     redact,
+    multimodalHost,
+    extractAttachments: (events) => extractAgentAttachments(events, dataDir),
+    readProfile: () => readCreatorProfile(storage),
+    cleanup: () => {
+      try {
+        fs.rmSync(dataDir, { recursive: true, force: true });
+      } catch (error) {
+        console.warn("Failed to clean eval multimodal cache.", error);
+      }
+    },
     baseSystemPrompt: (extra = {}) =>
       buildHarnessSystemPrompt({ now: now(), cliAvailable: true, ...extra }),
-    ask: async (sessionId, message, systemPrompt) => {
-      const result = await agent.prompt(sessionId, message, { systemPrompt });
+    ask: async (sessionId, message, systemPrompt, options = {}) => {
+      const result = await agent.prompt(sessionId, message, {
+        systemPrompt,
+        ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+      });
       const normalized = normalizeAssistantReply(result.reply);
       return { raw: result.reply, reply: normalized.reply, reasoning: normalized.reasoning };
     },

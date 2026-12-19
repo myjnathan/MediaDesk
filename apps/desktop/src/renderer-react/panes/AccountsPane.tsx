@@ -6,6 +6,7 @@ import { useWorkshopStore } from "../stores/workshop-store.ts";
 import { useViralTopicsStore } from "../stores/viral-topics-store.ts";
 import { useMcpStore } from "../stores/mcp-store.ts";
 import { styleOf } from "../domain/snapshot.ts";
+import { CreatorProfileCard } from "../components/accounts/CreatorProfileCard.tsx";
 import { PlatformGrid, SessionGrid } from "../components/accounts/PlatformGrid.tsx";
 import { LlmSection } from "../components/accounts/LlmSection.tsx";
 import { TailRemoteSection } from "../components/accounts/TailRemoteSection.tsx";
@@ -154,7 +155,9 @@ export function AccountsPane() {
       ) : null}
 
       {section === "style" ? (
-        <section className="pane-section bento-card accounts-config-card" id="style-editor">
+        <div className="accounts-style-stack">
+          <CreatorProfileCard />
+          <section className="pane-section bento-card accounts-config-card" id="style-editor">
           <div className="section-head">
             <div>
               <h3>个人写作风格</h3>
@@ -179,7 +182,8 @@ export function AccountsPane() {
             </button>
           </div>
           <StatusLine id="style-status" />
-        </section>
+          </section>
+        </div>
       ) : null}
 
       {section === "mcp" ? (

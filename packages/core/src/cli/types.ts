@@ -33,6 +33,7 @@ export interface CliHost {
   runtime: MediaDeskRuntime;
   storage: StorageDriver;
   styleKey?: string;
+  profileKey?: string;
   ideasStore?: IdeaStore;
   scheduleStore?: ScheduleStore;
   scheduleQueue?: ScheduleQueueStore;
