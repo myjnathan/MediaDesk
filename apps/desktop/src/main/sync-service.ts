@@ -8,7 +8,11 @@ import {
   detectChallenge,
   type SessionContext,
 } from "../adapters/session-protocol.ts";
-import { AdapterHttpError } from "../adapters/base-adapter.ts";
+import { AdapterHttpError, AdapterParseError } from "../adapters/base-adapter.ts";
+import {
+  getDefaultDriftMonitor,
+  type AdapterDriftMonitor,
+} from "../adapters/drift-monitor.ts";
 import {
   buildMetricsRequest,
   isLiveMetricsPlatform,
@@ -61,6 +65,7 @@ async function fetchLiveMetrics(
 export async function runDefaultSync(
   deps: DesktopIpcDependencies,
   platforms: PlatformId[],
+  driftMonitor: AdapterDriftMonitor = getDefaultDriftMonitor(),
 ): Promise<AccountMetricSnapshot[]> {
   const pageSessions =
     deps.sessions && typeof deps.sessions.evaluateInPage === "function" ? deps.sessions : null;
@@ -68,28 +73,36 @@ export async function runDefaultSync(
   for (const platform of platforms) {
     const context = await sessionContextOrNull(deps, platform);
     let snapshot: AccountMetricSnapshot;
-    if (context && pageSessions && isPageDriverPlatform(platform)) {
-      const pageSnapshot = await fetchPageContextSnapshot(
-        {
-          evaluateInPage: (target, url, script, options) =>
-            pageSessions.evaluateInPage(target, url, script, options),
-        },
-        platform,
-      );
-      snapshot = pageSnapshot ?? (await fetchLiveMetrics(deps, platform, context));
-    } else if (context && isLiveMetricsPlatform(platform)) {
-      snapshot = await fetchLiveMetrics(deps, platform, context);
-    } else if (context) {
-      snapshot = await getPlatformAdapter(platform).fetchMetrics(context.cookieHeader, {
-        userAgent: context.userAgent,
-        headers: sessionHeaders(platform, context),
-      });
-    } else {
-      const cookie = deps.vault.getSecret(`platform:${platform}:cookie`);
-      if (!cookie) throw new MissingCookieError();
-      snapshot = await getPlatformAdapter(platform).fetchMetrics(cookie);
+    try {
+      if (context && pageSessions && isPageDriverPlatform(platform)) {
+        const pageSnapshot = await fetchPageContextSnapshot(
+          {
+            evaluateInPage: (target, url, script, options) =>
+              pageSessions.evaluateInPage(target, url, script, options),
+          },
+          platform,
+        );
+        snapshot = pageSnapshot ?? (await fetchLiveMetrics(deps, platform, context));
+      } else if (context && isLiveMetricsPlatform(platform)) {
+        snapshot = await fetchLiveMetrics(deps, platform, context);
+      } else if (context) {
+        snapshot = await getPlatformAdapter(platform).fetchMetrics(context.cookieHeader, {
+          userAgent: context.userAgent,
+          headers: sessionHeaders(platform, context),
+        });
+      } else {
+        const cookie = deps.vault.getSecret(`platform:${platform}:cookie`);
+        if (!cookie) throw new MissingCookieError();
+        snapshot = await getPlatformAdapter(platform).fetchMetrics(cookie);
+      }
+    } catch (error) {
+      if (error instanceof AdapterParseError) {
+        driftMonitor.recordParseError(platform, error.message);
+      }
+      throw error;
     }
     await deps.snapshotStore.save(snapshot);
+    driftMonitor.recordSnapshot(snapshot);
     snapshots.push(snapshot);
   }
   return snapshots;

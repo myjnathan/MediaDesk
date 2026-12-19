@@ -8,6 +8,7 @@ import {
   type StorageDriver,
 } from "./storage-driver.ts";
 import {
+  buildFts5Query,
   extractDocuments,
   likePattern,
   parseJson,
@@ -231,7 +232,7 @@ export class SqliteStorageDriver implements SearchableStorageDriver {
     const key = typeof options.key === "string" ? normalizeStorageKey(options.key) : null;
     const rows =
       text.length >= MIN_TRIGRAM_LENGTH
-        ? this.#matchRows(`"${text.replace(/"/g, '""')}"`, key, limit)
+        ? this.#phraseRows(text, key, limit)
         : this.#likeRows(likePattern(text), key, limit);
     return rows.map((row) => ({
       key: asString(row.key),
@@ -246,6 +247,20 @@ export class SqliteStorageDriver implements SearchableStorageDriver {
     if (this.#closed) return;
     this.#closed = true;
     this.#db.close();
+  }
+
+  // Tries the exact phrase, then an OR of CJK/Latin tokens (fixes multi-word
+  // CJK zero-hit searches), then a LIKE fallback for 2-char Chinese words.
+  #phraseRows(text: string, key: string | null, limit: number): Array<Record<string, unknown>> {
+    const { exactPhrase, orTokens } = buildFts5Query(text);
+    const patterns = orTokens && orTokens !== exactPhrase ? [exactPhrase, orTokens] : [exactPhrase];
+    for (const pattern of patterns) {
+      if (!pattern) continue;
+      const rows = this.#matchRows(pattern, key, limit);
+      if (rows.length > 0) return rows;
+    }
+    const token = text.replace(/"/g, "").split(/\s+/)[0] ?? text;
+    return this.#likeRows(likePattern(token || text), key, limit);
   }
 
   #matchRows(pattern: string, key: string | null, limit: number): Array<Record<string, unknown>> {

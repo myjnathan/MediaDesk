@@ -75,3 +75,42 @@ export function parseJson(raw: string): unknown {
 export function likePattern(query: string): string {
   return `%${query.replace(/[\\%_]/g, "\\$&")}%`;
 }
+
+const MIN_FTS5_TOKEN_LENGTH = 3;
+const FTS5_OPERATOR_WORDS = /\b(?:AND|OR|NOT|NEAR)\b/gi;
+const CJK_RUN = /[㐀-䶿一-鿿豈-﫿぀-ヿ가-힯]+/g;
+const LATIN_WORD = /[A-Za-z0-9_]+/g;
+
+function sanitizeFts5(raw: string): string {
+  return raw
+    .replace(/"/g, "")
+    .replace(FTS5_OPERATOR_WORDS, " ")
+    .replace(/[*():^]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Builds FTS5 query variants: a sanitized exact phrase and an OR of distinct
+ * CJK runs (>=3 chars) or Latin/digit words (>=3 chars). The OR variant fixes
+ * CJK multi-word searches that previously returned zero trigram hits.
+ */
+export function buildFts5Query(raw: string): {
+  exactPhrase: string | null;
+  orTokens: string | null;
+} {
+  const cleaned = sanitizeFts5(raw);
+  const exactPhrase = cleaned.length >= MIN_FTS5_TOKEN_LENGTH ? `"${cleaned}"` : null;
+  const tokens: string[] = [];
+  const seen = new Set<string>();
+  const push = (token: string): void => {
+    const key = token.toLowerCase();
+    if (token.length < MIN_FTS5_TOKEN_LENGTH || seen.has(key)) return;
+    seen.add(key);
+    tokens.push(token);
+  };
+  for (const match of cleaned.matchAll(CJK_RUN)) push(match[0]);
+  for (const match of cleaned.matchAll(LATIN_WORD)) push(match[0]);
+  const orTokens = tokens.length > 0 ? tokens.map((token) => `"${token}"`).join(" OR ") : null;
+  return { exactPhrase, orTokens };
+}

@@ -15,12 +15,15 @@ import {
 } from "../../../../packages/core/src/studio/media-rewrite.ts";
 import {
   createSessionMediaUploader,
+  type MediaPlatform,
 } from "../adapters/media-upload.ts";
+import { runSessionPreflight } from "../adapters/session-preflight.ts";
 import { DraftUnsupportedError } from "../adapters/draft-push.ts";
 import {
   HumanActionRequiredError,
   SessionExpiredError,
   SessionNotReadyError,
+  type SessionContext,
 } from "../adapters/session-protocol.ts";
 import type {
   StudioPushBatchResponse,
@@ -107,6 +110,19 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
           autoPublish: false as const,
           status: "copy_required" as const,
         });
+      }
+      if (context.sessions && typeof context.sessions.getContext === "function") {
+        let sessionCtx: SessionContext | null = null;
+        try {
+          sessionCtx = await context.sessions.getContext(payload.platform as MediaPlatform);
+        } catch (sessionError) {
+          console.warn("Unable to read the saved session for preflight; falling through.", sessionError);
+          sessionCtx = null;
+        }
+        const report = runSessionPreflight(payload.platform, sessionCtx, { now: context.now });
+        if (report.status === "stale" || report.status === "empty_cookie") {
+          return fail("SESSION_EXPIRED");
+        }
       }
       const pushed = await context.runtime.pushDraftToDrafts(draftId, payload.platform, {
         title: resolved.title,
