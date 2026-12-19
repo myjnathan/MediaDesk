@@ -17,6 +17,7 @@
     "lint:arch": "oxlint --deny-warnings apps packages scripts tests",
     "lint:dead": "knip",
     "test:e2e": "bash scripts/smoke-e2e.sh",
+    "smoke:coherence": "node scripts/smoke-coherence-flow.mjs",
     "smoke:packaged": "node scripts/smoke-packaged.mjs",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build-desktop.mjs && electron-vite build",

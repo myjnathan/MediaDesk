@@ -17,6 +17,7 @@ import { StatusLine } from "../StatusLine.tsx";
 interface ProfileRecord {
   creatorStage?: "zero-to-one" | "one-to-n";
   monetizationMvp?: string;
+  opponentBenchmarks?: string[];
   identity?: { creatorName?: string; niche?: string; positioning?: string };
   audience?: { primaryPersona?: string; corePainPoints?: string[] };
   voice?: { comparativeAnchors?: string[] };
@@ -39,6 +40,7 @@ interface ProfileForm {
   bannedWords: string;
   creatorStage: "zero-to-one" | "one-to-n";
   monetizationMvp: string;
+  opponents: string;
 }
 
 const LIST_SEPARATOR = "，";
@@ -46,7 +48,7 @@ const LIST_SEPARATOR = "，";
 const EMPTY_FORM: ProfileForm = {
   name: "", niche: "", positioning: "", audience: "",
   painPoints: "", platforms: "", voiceAnchor: "", bannedWords: "",
-  creatorStage: "zero-to-one", monetizationMvp: "",
+  creatorStage: "zero-to-one", monetizationMvp: "", opponents: "",
 };
 
 function platformLabel(id: string): string {
@@ -121,6 +123,7 @@ export function CreatorProfileCard() {
       bannedWords: (record?.tabooGuardrails?.bannedWords ?? []).join(LIST_SEPARATOR),
       creatorStage: record?.creatorStage === "one-to-n" ? "one-to-n" : "zero-to-one",
       monetizationMvp: record?.monetizationMvp ?? "",
+      opponents: (record?.opponentBenchmarks ?? []).join(LIST_SEPARATOR),
     });
   };
 
@@ -162,6 +165,7 @@ export function CreatorProfileCard() {
       push("banned-words", form.bannedWords);
       push("stage", form.creatorStage);
       push("mvp", form.monetizationMvp);
+      push("opponents", form.opponents);
       const response = await call<CliExecResponse>("cli:exec", { command: args.join(" ") });
       if (!response.ok) {
         status("error", `保存失败：${response.error?.message ?? "未知错误"}`);
@@ -224,6 +228,7 @@ export function CreatorProfileCard() {
         </label>
         <ProfileField id="profile-mvp" label="变现 MVP" placeholder="例：1v1 咨询 ¥199 / 专栏资料包" {...bind("monetizationMvp")} />
         <ProfileField id="profile-voice-anchor" label="声音参照" placeholder="例：少数派，晚点 LatePost" {...bind("voiceAnchor")} />
+        <ProfileField id="profile-opponents" label="对标对手" placeholder="1v1 单人变现账号，逗号分隔" {...bind("opponents")} />
         <ProfileField id="profile-banned-words" label="禁用词红线" placeholder="多个用「，」分隔" {...bind("bannedWords")} />
       </div>
       <div className="button-row wrap">

@@ -8,6 +8,7 @@ import type {
   StudioStyleCheckResponse,
   StyleFinding,
   StyleStats,
+  OpeningHookReport,
 } from "../../shared/ipc-studio-types.ts";
 import { call, errorText } from "../ipc.ts";
 import { clearDraftSelection, markEditorSaved, selectDraft, setEditorContent, type DraftLike } from "../domain/editor.ts";
@@ -34,6 +35,7 @@ interface WorkshopState extends HistoryState, HistoryActions, AgentChatState, Ag
   styleCheckOpen: boolean;
   styleFindings: StyleFinding[];
   styleStats: StyleStats | null;
+  hookSummary: OpeningHookReport | null;
   saveEpoch: number;
   chooseDraft(draft: DraftLike): void;
   updateEditor(content: string, title?: string): void;
@@ -93,6 +95,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
   styleCheckOpen: false,
   styleFindings: [],
   styleStats: null,
+  hookSummary: null,
   saveEpoch: 0,
   historyOpen: false,
   historyVersions: [],
@@ -125,6 +128,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       styleCheckOpen: false,
       styleFindings: [],
       styleStats: null,
+      hookSummary: null,
       historySelectedId: null,
       historyPreview: null,
       historyVersions: [],
@@ -168,6 +172,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       styleCheckOpen: false,
       styleFindings: [],
       styleStats: null,
+      hookSummary: null,
       historySelectedId: null,
       historyPreview: null,
       historyVersions: [],
@@ -369,7 +374,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       set({
         styleCheckOpen: true,
         styleFindings: result.findings,
-        styleStats: result.stats,
+        styleStats: result.stats, hookSummary: result.hookSummary ?? null,
       });
       setStatus(
         "style-check-status",

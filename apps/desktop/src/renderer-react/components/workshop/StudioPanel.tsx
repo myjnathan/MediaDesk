@@ -1,7 +1,10 @@
 import { useState } from "react";
 import type { DraftTargetPlatform, StudioTheme } from "../../../shared/ipc-contract.ts";
+import { useShellStore } from "../../app-state.ts";
 import { useStudioStore } from "../../stores/studio-store.ts";
 import { useVariantStore } from "../../stores/variant-store.ts";
+import { useWorkshopStore } from "../../stores/workshop-store.ts";
+import { useScheduleStore } from "../../stores/schedule-store.ts";
 import { useWorkspaceStore } from "../../stores/workspace-store.ts";
 import { platformLabel } from "../../domain/labels.ts";
 import { draftBatchStatus, draftBatchSummary } from "../../domain/schedule.ts";
@@ -37,11 +40,21 @@ export function StudioPanel() {
   const copyCompliantTweet = useStudioStore((state) => state.copyCompliantTweet);
   const batchEntry = useWorkspaceStore((state) => state.statuses["push-batch-status"]);
   const variantValidation = useVariantStore((state) => state.validation);
+  const pushPlatform = useShellStore((state) => state.activePlatform);
+  const setPushPlatform = useShellStore((state) => state.setActivePlatform);
+  const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
+  const setStatus = useWorkspaceStore((state) => state.setStatus);
+  const setActiveTab = useShellStore((state) => state.setActiveTab);
 
-  const [pushPlatform, setPushPlatform] = useState<DraftTargetPlatform>("wechat-mp");
   const [selectedBatch, setSelectedBatch] = useState<DraftTargetPlatform[]>(["wechat-mp"]);
 
   const pushBlocked = !variantValidation.ok && variantValidation.platform === pushPlatform;
+
+  const scheduleCurrentDraft = async (): Promise<void> => {
+    if (!selectedDraftId) return;
+    await useScheduleStore.getState().createSchedule({ draftId: selectedDraftId, platform: pushPlatform, plannedAt: null });
+    setStatus("push-status", `已加入 ${platformLabel(pushPlatform)} 排期（不自动发布）`, "ok");
+  };
 
   const toggleBatchPlatform = (platform: DraftTargetPlatform) => {
     setSelectedBatch((prev) =>
@@ -153,6 +166,12 @@ export function StudioPanel() {
           onClick={() => void pushToDrafts(pushPlatform)}
         >
           推入草稿箱
+        </button>
+        <button id="btn-workshop-schedule" type="button" className="btn small" disabled={!selectedDraftId} onClick={() => void scheduleCurrentDraft()}>
+          加入排期
+        </button>
+        <button id="btn-workshop-view-schedule" type="button" className="btn small ghost" onClick={() => setActiveTab("schedule")}>
+          查看排期
         </button>
         {pushPlatform === "x" ? (
           <button id="btn-copy-tweet" type="button" className="btn small" onClick={() => void copyCompliantTweet()}>

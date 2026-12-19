@@ -1055,6 +1055,19 @@
   white-space: nowrap;
 }
 
+.schedule-title-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.schedule-title-btn:hover {
+  color: var(--brand-blue);
+}
+
 .schedule-time {
   font-size: 11px;
   color: var(--text-muted);

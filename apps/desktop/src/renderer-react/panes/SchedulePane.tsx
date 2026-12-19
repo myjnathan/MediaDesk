@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
 import type { DraftTargetPlatform } from "../../shared/ipc-contract.ts";
+import { useShellStore } from "../app-state.ts";
+import { useWorkshopStore } from "../stores/workshop-store.ts";
 import { useWorkspaceStore } from "../stores/workspace-store.ts";
 import { useScheduleStore } from "../stores/schedule-store.ts";
 import {
@@ -23,68 +25,51 @@ import { FeedPreviewPanel } from "../components/schedule/FeedPreviewPanel.tsx";
 
 type ScheduleSubView = "week" | "list" | "feed" | "queue";
 
-const PLATFORM_OPTIONS: DraftTargetPlatform[] = [
-  "wechat-mp",
-  "xiaohongshu",
-  "douyin",
-  "wechat-channels",
-  "sspai",
-  "woshipm",
-  "uisdc",
-  "x",
-];
+const PLATFORM_OPTIONS: DraftTargetPlatform[] = ["wechat-mp", "xiaohongshu", "douyin", "wechat-channels", "sspai", "woshipm", "uisdc", "x"];
 
 function ScheduleStatusBadge({ status }: { status: string }) {
   return <span className={`schedule-status ${scheduleStatusTone(status)}`}>{scheduleStatusLabel(status)}</span>;
 }
 
 function ScheduleItemRow({
-  item,
-  compact,
-  onReschedule,
-  onComplete,
+  item, compact, canOpenDraft, onReschedule, onComplete, onOpenDraft,
 }: {
   item: ScheduleItemView;
   compact: boolean;
+  canOpenDraft: boolean;
   onReschedule(id: string, plannedAt: string): void;
   onComplete(id: string): void;
+  onOpenDraft?(draftId: string): void;
 }) {
   const [plannedAt, setPlannedAt] = useState(toDateTimeLocal(item.plannedAt));
+  const openDraft = () => {
+    if (onOpenDraft && item.draftId) onOpenDraft(item.draftId);
+  };
   return (
     <li className="schedule-item" data-schedule-id={item.id}>
       <span className={`schedule-platform platform-${item.platform}`}>{platformLabel(item.platform)}</span>
       <div className="schedule-item-body">
-        <span className="schedule-title">{scheduleTitle(item)}</span>
+        {compact && canOpenDraft && onOpenDraft ? (
+          <button type="button" className="schedule-title schedule-title-btn" data-action="open-draft" data-schedule-id={item.id} onClick={openDraft}>
+            {scheduleTitle(item)}
+          </button>
+        ) : (
+          <span className="schedule-title">{scheduleTitle(item)}</span>
+        )}
         <span className="schedule-time">{formatScheduleTime(item.plannedAt)}</span>
       </div>
       <ScheduleStatusBadge status={item.status} />
       {compact ? null : (
         <div className="schedule-actions">
-          <input
-            type="datetime-local"
-            className="schedule-reschedule-input"
-            data-schedule-id={item.id}
-            value={plannedAt}
-            onChange={(event) => setPlannedAt(event.target.value)}
-          />
-          <button
-            type="button"
-            className="btn small"
-            data-action="reschedule"
-            data-schedule-id={item.id}
-            onClick={() => onReschedule(item.id, plannedAt)}
-          >
-            改期
-          </button>
-          <button
-            type="button"
-            className="btn small"
-            data-action="complete"
-            data-schedule-id={item.id}
-            onClick={() => onComplete(item.id)}
-          >
-            完成
-          </button>
+          <input type="datetime-local" className="schedule-reschedule-input" data-schedule-id={item.id} value={plannedAt}
+            onChange={(event) => setPlannedAt(event.target.value)} />
+          <button type="button" className="btn small" data-action="reschedule" data-schedule-id={item.id}
+            onClick={() => onReschedule(item.id, plannedAt)}>改期</button>
+          <button type="button" className="btn small" data-action="complete" data-schedule-id={item.id}
+            onClick={() => onComplete(item.id)}>完成</button>
+          {canOpenDraft && onOpenDraft ? (
+            <button type="button" className="btn small ghost" data-action="open-draft" data-schedule-id={item.id} onClick={openDraft}>改稿</button>
+          ) : null}
         </div>
       )}
     </li>
@@ -155,6 +140,15 @@ export function SchedulePane() {
     }
     void createSchedule({ draftId, platform, plannedAt: parsed.toISOString() }).then(() => setCreateOpen(false));
   };
+
+  const openDraftInWorkshop = (id: string) => {
+    const draft = drafts.find((entry) => entry.id === id);
+    if (!draft) return;
+    useWorkshopStore.getState().chooseDraft(draft);
+    useShellStore.getState().setActiveTab("workshop");
+  };
+  const canOpenDraft = (item: ScheduleItemView): boolean =>
+    Boolean(item.draftId && drafts.some((draft) => draft.id === item.draftId));
 
   const handleReschedule = (id: string, value: string) => {
     const parsed = value.length > 0 ? new Date(value) : null;
@@ -346,8 +340,10 @@ export function SchedulePane() {
                       key={item.id}
                       item={item as ScheduleItemView}
                       compact
+                      canOpenDraft={canOpenDraft(item as ScheduleItemView)}
                       onReschedule={handleReschedule}
                       onComplete={(id) => void complete(id)}
+                      onOpenDraft={openDraftInWorkshop}
                     />
                   ))}
                 </ul>
@@ -370,8 +366,10 @@ export function SchedulePane() {
                 key={item.id}
                 item={item}
                 compact={false}
+                canOpenDraft={canOpenDraft(item)}
                 onReschedule={handleReschedule}
                 onComplete={(id) => void complete(id)}
+                onOpenDraft={openDraftInWorkshop}
               />
             ))
           )}

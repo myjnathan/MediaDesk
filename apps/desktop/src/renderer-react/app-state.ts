@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { DraftTargetPlatform } from "../shared/ipc-contract.ts";
 
 export type TabId = "today" | "workshop" | "schedule" | "accounts";
 export type AccountsSection = "platforms" | "ai" | "style" | "mcp" | "remote";
@@ -9,8 +10,10 @@ interface ShellState {
   sidebarCollapsed: boolean;
   accountsSection: AccountsSection;
   workshopDrawer: WorkshopDrawer;
+  activePlatform: DraftTargetPlatform;
   setActiveTab(tab: TabId): void;
   toggleSidebar(): void;
+  setActivePlatform(platform: DraftTargetPlatform): void;
   setAccountsSection(section: AccountsSection): void;
   openAccountsSection(section: AccountsSection): void;
   setWorkshopDrawer(drawer: WorkshopDrawer): void;
@@ -22,7 +25,9 @@ export const useShellStore = create<ShellState>((set) => ({
   sidebarCollapsed: false,
   accountsSection: "platforms",
   workshopDrawer: "export",
+  activePlatform: "wechat-mp",
   setActiveTab: (activeTab) => set({ activeTab }),
+  setActivePlatform: (activePlatform) => set({ activePlatform }),
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setAccountsSection: (accountsSection) => set({ accountsSection }),
   openAccountsSection: (accountsSection) => set({ activeTab: "accounts", accountsSection }),

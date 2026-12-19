@@ -52,20 +52,8 @@ interface PaletteItem {
 }
 
 const CLI_DOMAINS = new Set([
-  "mediadesk",
-  "status",
-  "draft",
-  "drafts",
-  "idea",
-  "ideas",
-  "style",
-  "schedule",
-  "goals",
-  "goal",
-  "llm",
-  "mcp",
-  "remote",
-  "help",
+  "mediadesk", "status", "draft", "drafts", "idea", "ideas", "style", "schedule",
+  "goals", "goal", "llm", "mcp", "remote", "help", "profile", "doctor", "media",
 ]);
 
 const CLI_PRESETS: ReadonlyArray<{ command: string; label: string }> = [
@@ -75,6 +63,9 @@ const CLI_PRESETS: ReadonlyArray<{ command: string; label: string }> = [
   { command: "goals set-target --words 1500", label: "设置每日字数目标" },
   { command: "goals summary", label: "今日写作进度" },
   { command: "mediadesk help", label: "查看 CLI 帮助" },
+  { command: "doctor", label: "一键环境诊断" },
+  { command: "profile get", label: "查看创作者档案" },
+  { command: "media stats", label: "查看临时预览缓存" },
 ];
 
 async function refreshAfterMutation(): Promise<void> {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CheckCheck } from "lucide-react";
 import type { DraftTargetPlatform } from "../../../shared/ipc-contract.ts";
+import { useShellStore } from "../../app-state.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { useProofreadStore } from "../../stores/proofread-store.ts";
 import { useTypographyStore } from "../../stores/typography-store.ts";
@@ -44,6 +45,7 @@ export function UnifiedReviewDrawer() {
   const editorTitle = useWorkshopStore((state) => state.editorTitle);
   const styleFindings = useWorkshopStore((state) => state.styleFindings);
   const styleStats = useWorkshopStore((state) => state.styleStats);
+  const hookSummary = useWorkshopStore((state) => state.hookSummary);
   const styleCheckOpen = useWorkshopStore((state) => state.styleCheckOpen);
   const runStyleCheck = useWorkshopStore((state) => state.runStyleCheck);
   const proofreadOpen = useProofreadStore((state) => state.open);
@@ -53,7 +55,8 @@ export function UnifiedReviewDrawer() {
   const titleScoreLoading = useTitleScoreStore((state) => state.loading);
   const guardrail = useStudioStore((state) => state.guardrail);
   const runGuardrail = useStudioStore((state) => state.runGuardrail);
-  const [platform, setPlatform] = useState<DraftTargetPlatform>("wechat-mp");
+  const platform = useShellStore((state) => state.activePlatform);
+  const setPlatform = useShellStore((state) => state.setActivePlatform);
   const [busy, setBusy] = useState(false);
 
   const runAllChecks = async (): Promise<void> => {
@@ -168,6 +171,7 @@ export function UnifiedReviewDrawer() {
           <StyleCheckPanel
             findings={styleFindings}
             stats={styleStats}
+            hookSummary={hookSummary}
             onSelect={(f) => selectEditorSpan(f.start, f.end)}
           />
           <StatusLine id="style-check-status" />

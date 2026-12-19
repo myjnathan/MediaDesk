@@ -4,6 +4,7 @@ import { useWorkspaceStore } from "../stores/workspace-store.ts";
 import { useWorkshopStore } from "../stores/workshop-store.ts";
 import { draftMeta, draftTitle, draftsOf } from "../domain/snapshot.ts";
 import { WritingGoalsPanel } from "../components/today/WritingGoalsPanel.tsx";
+import { TodayHealthBanner } from "../components/today/TodayHealthBanner.tsx";
 import { IdeaInboxPanel } from "../components/today/IdeaInboxPanel.tsx";
 import { ViralTopicsSection } from "../components/today/ViralTopicsSection.tsx";
 
@@ -26,6 +27,7 @@ export function TodayPane() {
 
   return (
     <div className="today-bento">
+      <TodayHealthBanner />
       <div className="today-bento-top">
         <WritingGoalsPanel />
         <IdeaInboxPanel />

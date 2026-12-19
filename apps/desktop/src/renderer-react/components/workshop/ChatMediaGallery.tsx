@@ -6,8 +6,12 @@ import type {
   AgentStoryboardAttachment,
   AgentVideoAspectId,
 } from "../../../../../../packages/core/src/agent/multimodal-tools.ts";
+import type { MediaAssetView, MediaImportResponse } from "../../../shared/ipc-contract.ts";
+import { escapeAltText } from "../../../shared/ipc-contract.ts";
 import { renderCardsToVideoReel, type VideoReelResult } from "../../domain/video-reel.ts";
 import { call, errorText } from "../../ipc.ts";
+import { useMediaStore } from "../../stores/media-store.ts";
+import { useWorkshopStore } from "../../stores/workshop-store.ts";
 
 export interface ChatMediaGalleryProps {
   attachments: readonly AgentAttachment[];
@@ -51,7 +55,9 @@ export function ChatMediaGallery({ attachments, onOpenAiConfig }: ChatMediaGalle
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [progressPct, setProgressPct] = useState(0);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
   const blobUrlsRef = useRef<Record<string, string>>({});
+  const savedAssetsRef = useRef<Record<string, MediaAssetView>>({});
 
   useEffect(() => {
     const urls = blobUrlsRef.current;
@@ -74,22 +80,46 @@ export function ChatMediaGallery({ attachments, onOpenAiConfig }: ChatMediaGalle
   const storyboards = attachments.filter((att): att is AgentStoryboardAttachment => att.kind === "storyboard");
   const fallbackReason = attachments.find((att) => Boolean(att.fallbackReason))?.fallbackReason;
 
-  const saveOne = async (item: AgentImageAttachment) => {
+  const importItem = async (item: AgentImageAttachment): Promise<MediaAssetView | null> => {
+    const cached = savedAssetsRef.current[item.id];
+    if (cached) return cached;
     const base64 = stripDataUrlBase64(item.dataUrl);
-    if (!base64 || savedIds[item.id] || savingIds[item.id]) return;
+    if (!base64) return null;
+    const response = await call<MediaImportResponse>("media:import", {
+      fileName: item.suggestedFileName, base64, folder: item.suggestedFolder ?? "Pi助手生成",
+      tags: item.suggestedTags ?? ["Pi助手"], alt: item.title,
+    });
+    savedAssetsRef.current[item.id] = response.asset;
+    setSavedIds((prev) => ({ ...prev, [item.id]: true }));
+    return response.asset;
+  };
+
+  const saveOne = async (item: AgentImageAttachment) => {
+    if (!stripDataUrlBase64(item.dataUrl) || savedIds[item.id] || savingIds[item.id]) return;
     setSavingIds((prev) => ({ ...prev, [item.id]: true }));
     setStatusMsg(null);
-    try {
-      await call<{ asset: { id: string } }>("media:import", {
-        fileName: item.suggestedFileName, base64,
-        folder: item.suggestedFolder ?? "Pi助手生成",
-        tags: item.suggestedTags ?? ["Pi助手"], alt: item.title,
-      });
-      setSavedIds((prev) => ({ ...prev, [item.id]: true }));
-    } catch (error) {
+    try { await importItem(item); void useMediaStore.getState().refresh(); } catch (error) {
       setStatusMsg(`入库失败：${errorText(error)}`);
     } finally {
       setSavingIds((prev) => ({ ...prev, [item.id]: false }));
+    }
+  };
+
+  const insertIntoDraft = async (item: AgentImageAttachment) => {
+    const workshop = useWorkshopStore.getState();
+    if (!workshop.selectedDraftId) return setStatusMsg("请先选择草稿再插入图片");
+    setStatusMsg(null);
+    try {
+      const asset = await importItem(item);
+      if (!asset) return setStatusMsg("当前预览暂不支持插入草稿");
+      const image = `![${escapeAltText(asset.alt || item.title)}](${asset.ref})`;
+      const current = workshop.editorContent;
+      const next = current.trim().length > 0 ? `${current.trimEnd()}\n\n${image}` : image;
+      workshop.updateEditor(next, workshop.editorTitle);
+      void useMediaStore.getState().refresh();
+      setStatusMsg("已插入当前草稿");
+    } catch (error) {
+      setStatusMsg(`插入草稿失败：${errorText(error)}`);
     }
   };
 
@@ -181,6 +211,15 @@ export function ChatMediaGallery({ attachments, onOpenAiConfig }: ChatMediaGalle
             >
               {savedIds[item.id] ? <Check aria-hidden="true" size={13} strokeWidth={2} /> : <FolderPlus aria-hidden="true" size={13} strokeWidth={1.8} />}
               <span>{savedIds[item.id] ? "已入库 ✓" : "存到素材库"}</span>
+            </button>
+            <button
+              type="button"
+              className="chat-media-btn"
+              data-testid="btn-chat-media-insert"
+              disabled={!item.dataUrl || !selectedDraftId}
+              onClick={() => void insertIntoDraft(item)}
+            >
+              <Image aria-hidden="true" size={13} strokeWidth={1.8} /><span>插入草稿</span>
             </button>
             <button
               type="button"

@@ -2,12 +2,14 @@ import type { DraftTargetPlatform } from "../../../../packages/core/src/studio/d
 import type { StudioTheme } from "../../../../packages/core/src/studio/tokens.ts";
 import type { GuardrailCardPage, GuardrailFinding } from "../../../../packages/core/src/studio/guardrail.ts";
 import type { StyleFinding, StyleStats } from "../../../../packages/core/src/studio/style-check.ts";
+import type { OpeningHookReport } from "../../../../packages/core/src/studio/hook-check.ts";
 export type {
   StyleCheckCode,
   StyleCheckSeverity,
   StyleFinding,
   StyleStats,
 } from "../../../../packages/core/src/studio/style-check.ts";
+export type { OpeningHookReport } from "../../../../packages/core/src/studio/hook-check.ts";
 import type { TitleScoreReport } from "../../../../packages/core/src/studio/title-score.ts";
 export type {
   TitleDimensionKey,
@@ -151,6 +153,7 @@ export interface StudioStyleCheckRequest {
 export interface StudioStyleCheckResponse {
   findings: StyleFinding[];
   stats: StyleStats;
+  hookSummary?: OpeningHookReport;
 }
 
 export interface StudioTitleScoreRequest {

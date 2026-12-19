@@ -1,4 +1,5 @@
 import type { StyleCheckCode, StyleFinding, StyleStats } from "../../../shared/ipc-contract.ts";
+import type { OpeningHookReport } from "../../../shared/ipc-studio-types.ts";
 
 const CODE_LABELS: Record<StyleCheckCode, string> = {
   CLICHE: "陈词",
@@ -8,15 +9,38 @@ const CODE_LABELS: Record<StyleCheckCode, string> = {
   REPEATED_OPENER: "句式",
 };
 
+const VERDICT_LABELS: Record<OpeningHookReport["verdict"], string> = {
+  strong: "强",
+  moderate: "中",
+  weak: "弱",
+};
+
 interface StyleCheckPanelProps {
   findings: StyleFinding[];
   stats: StyleStats | null;
+  hookSummary?: OpeningHookReport | null;
   onSelect(finding: StyleFinding): void;
 }
 
-export function StyleCheckPanel({ findings, stats, onSelect }: StyleCheckPanelProps) {
+export function StyleCheckPanel({ findings, stats, hookSummary, onSelect }: StyleCheckPanelProps) {
   return (
     <div className="style-check-panel" id="style-check-panel">
+      {hookSummary ? (
+        <div className="style-hook-summary" id="style-hook-summary" data-verdict={hookSummary.verdict}>
+          <span>{`前 110 字钩子分：${hookSummary.score}/100 · ${VERDICT_LABELS[hookSummary.verdict]}`}</span>
+          <span>{`张力信号：${hookSummary.hasTensionSignal ? "有" : "缺"}`}</span>
+          {hookSummary.suggestedCutPct > 0 ? (
+            <span>{`建议删减约 ${hookSummary.suggestedCutPct}% 冗余`}</span>
+          ) : null}
+          {hookSummary.suggestions.length > 0 ? (
+            <ul className="style-hook-suggestions">
+              {hookSummary.suggestions.map((suggestion, index) => (
+                <li key={`${index}-${suggestion}`}>{suggestion}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
       <div className="style-check-stats">
         <span>字数 {stats ? stats.characters : 0}</span>
         <span>句子 {stats ? stats.sentences : 0}</span>

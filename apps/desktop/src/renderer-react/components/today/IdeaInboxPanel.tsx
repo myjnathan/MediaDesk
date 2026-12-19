@@ -1,7 +1,20 @@
 import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import type { DraftTargetPlatform } from "../../../shared/ipc-contract.ts";
+import { platformLabel } from "../../domain/labels.ts";
 import { useIdeasStore } from "../../stores/ideas-store.ts";
 import { StatusLine } from "../StatusLine.tsx";
+
+const PLATFORM_OPTIONS: readonly DraftTargetPlatform[] = [
+  "wechat-mp",
+  "xiaohongshu",
+  "douyin",
+  "wechat-channels",
+  "sspai",
+  "woshipm",
+  "uisdc",
+  "x",
+];
 
 function parseTags(value: string): string[] {
   return value
@@ -17,6 +30,8 @@ export function IdeaInboxPanel() {
   const convert = useIdeasStore((state) => state.convert);
   const schedule = useIdeasStore((state) => state.schedule);
   const remove = useIdeasStore((state) => state.remove);
+  const platform = useIdeasStore((state) => state.platform);
+  const setPlatform = useIdeasStore((state) => state.setPlatform);
   const [title, setTitle] = useState("");
   const [tagText, setTagText] = useState("");
 
@@ -38,6 +53,19 @@ export function IdeaInboxPanel() {
     <section className="pane-section today-compact-card" id="idea-inbox">
       <div className="section-head">
         <h3>快速灵感</h3>
+        <select
+          id="idea-platform-select"
+          className="select"
+          aria-label="排期目标平台"
+          value={platform}
+          onChange={(event) => setPlatform(event.target.value as DraftTargetPlatform)}
+        >
+          {PLATFORM_OPTIONS.map((item) => (
+            <option key={item} value={item}>
+              {platformLabel(item)}
+            </option>
+          ))}
+        </select>
         <span className="badge">{`${ideas.length} 条`}</span>
       </div>
 

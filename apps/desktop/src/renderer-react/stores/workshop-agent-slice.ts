@@ -133,6 +133,7 @@ export function createAgentActions<S extends AgentHostState>(
           context: {
             activeTab: shell.activeTab,
             selectedDraftId: get().selectedDraftId,
+            targetPlatform: shell.activePlatform,
           },
         });
         if (epoch !== chatEpoch) return;
