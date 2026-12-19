@@ -294,7 +294,11 @@ await runScenario({
         .split("\n")
         .map((line) => line.trim())
         .find((line) => line.length > 0) ?? "";
-    const title = firstLine.replace(/^#+\s*/u, "").replace(/^[「『"'“]+|[」』"'”]+$/gu, "").trim();
+    const title = firstLine
+      .replace(/^#+\s*/u, "")
+      .replace(/^\*{1,2}|\*{1,2}$/gu, "")
+      .replace(/^[「『"'“]+|[」』"'”]+$/gu, "")
+      .trim();
     return [
       check("profile set 已持久化小红书为主攻平台", platforms.includes("xiaohongshu")),
       check("禁用词红线已写入档案", banned.includes("赋能") && banned.includes("闭环")),
