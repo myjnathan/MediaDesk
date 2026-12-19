@@ -34,9 +34,12 @@ import type { MuseVrmStatus } from "./muse-vrm-status.ts";
 const RING_TUBE = 0.006;
 const FALLBACK_HEAD_Y = 1.4;
 
+export const MAX_MUSE_PIXEL_RATIO = 2;
+
 interface MuseVrmUtils {
   removeUnnecessaryVertices(root: THREE.Object3D): void;
   combineSkeletons(root: THREE.Object3D): void;
+  combineMorphs?(root: THREE.Object3D): void;
   rotateVRM0(vrm: VRM): void;
   deepDispose(root: THREE.Object3D): void;
 }
@@ -142,12 +145,14 @@ export function createMuseVrmRenderer(
   canvas: HTMLCanvasElement,
   palette: MusePalette,
   finish: MuseMaterialFinish,
+  options?: { preserveDrawingBuffer?: boolean },
 ): MuseRenderer {
   let backend: MuseBackend = "webgl";
   let status: MuseVrmStatus = "loading";
   let stage: MuseVrmStage | null = null;
   let fallback: MuseRenderer | null = null;
   let disposed = false;
+  let contextLost = false;
   let width = 1;
   let height = 1;
   let pixelRatio = 1;
@@ -158,6 +163,20 @@ export function createMuseVrmRenderer(
     stage.gl.setSize(width, height, false);
     stage.camera.aspect = width / height;
     stage.camera.updateProjectionMatrix();
+  }
+
+  function onContextLost(event: Event): void {
+    event.preventDefault();
+    contextLost = true;
+    status = "fallback";
+  }
+
+  function onContextRestored(): void {
+    contextLost = false;
+    if (stage) {
+      applySize();
+      status = "ready";
+    }
   }
 
   async function init(): Promise<void> {
@@ -190,6 +209,7 @@ export function createMuseVrmRenderer(
 
       VRMUtils.removeUnnecessaryVertices(vrm.scene);
       VRMUtils.combineSkeletons(vrm.scene);
+      VRMUtils.combineMorphs?.(vrm.scene);
       VRMUtils.rotateVRM0(vrm);
 
       const framing = computeMuseVrmFraming(headHeight(vrm));
@@ -204,12 +224,14 @@ export function createMuseVrmRenderer(
         canvas,
         antialias: true,
         alpha: true,
-        preserveDrawingBuffer: true,
+        preserveDrawingBuffer: Boolean(options?.preserveDrawingBuffer),
       });
       gl.toneMapping = THREE.ACESFilmicToneMapping;
       gl.toneMappingExposure = 1;
       gl.outputColorSpace = THREE.SRGBColorSpace;
       gl.setClearAlpha(0);
+      canvas.addEventListener("webglcontextlost", onContextLost);
+      canvas.addEventListener("webglcontextrestored", onContextRestored);
 
       environment = installEnvironment(gl, scene);
       for (const light of createLights(palette)) scene.add(light);
@@ -262,7 +284,7 @@ export function createMuseVrmRenderer(
     resize(nextWidth, nextHeight, nextPixelRatio = 1) {
       width = Math.max(1, nextWidth);
       height = Math.max(1, nextHeight);
-      pixelRatio = nextPixelRatio;
+      pixelRatio = Math.min(MAX_MUSE_PIXEL_RATIO, Math.max(1, nextPixelRatio));
       if (fallback) fallback.resize(width, height, pixelRatio);
       else applySize();
     },
@@ -271,6 +293,7 @@ export function createMuseVrmRenderer(
         fallback.draw(frame, dtSeconds, reducedMotion);
         return;
       }
+      if (contextLost) return;
       if (!stage) return;
       const { gl, scene, camera, framing, motion, ring } = stage;
       const angle = frame.orbitAngle;
@@ -297,6 +320,8 @@ export function createMuseVrmRenderer(
     },
     dispose() {
       disposed = true;
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      canvas.removeEventListener("webglcontextrestored", onContextRestored);
       fallback?.dispose();
       fallback = null;
       if (!stage) return;

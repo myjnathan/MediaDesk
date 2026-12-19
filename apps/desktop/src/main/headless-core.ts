@@ -8,16 +8,47 @@ import {
   createOpenAiCompatibleClient,
 } from "../core/briefing-engine.ts";
 import type { BriefingByokConfig, LlmClient } from "../core/briefing-engine.ts";
+import { SqliteStorageDriver } from "../../../../packages/core/src/storage/sqlite-storage-driver.ts";
+import { createPersistentBillingStores } from "./billing-hydration.ts";
+import { createDesktopLocalApiServer } from "./local-api-host.ts";
+import type { DesktopServices } from "./ipc-types.ts";
 
 export interface DesktopBootstrapConfig {
   apiPort: number;
   llmClient?: LlmClient;
   briefingConfig?: Partial<BriefingByokConfig>;
+  dataDir?: string;
+  services?: DesktopServices;
 }
 
-export function startHeadlessCore(config: DesktopBootstrapConfig = { apiPort: 47890 }) {
-  const ledger = new QuotaLedger("free", 3);
-  const keyStore = new ApiKeyStore();
+export interface HeadlessCoreHandle {
+  server: ReturnType<typeof createLocalApiServer>;
+  ledger: QuotaLedger;
+  keyStore: ApiKeyStore;
+}
+
+export function startHeadlessCore(
+  config: DesktopBootstrapConfig = { apiPort: 47890 },
+): HeadlessCoreHandle {
+  // Security redline: bind 127.0.0.1 only, in every branch.
+  if (config.services) {
+    const server = createDesktopLocalApiServer(config.services);
+    server.listen(config.apiPort, "127.0.0.1");
+    return {
+      server,
+      ledger: config.services.ledger,
+      keyStore: config.services.apiKeyStore,
+    };
+  }
+
+  const persistent = config.dataDir
+    ? createPersistentBillingStores(
+        new SqliteStorageDriver({ rootDir: config.dataDir }),
+        "free",
+        3,
+      )
+    : { ledger: new QuotaLedger("free", 3), apiKeyStore: new ApiKeyStore() };
+  const { ledger, apiKeyStore: keyStore } = persistent;
   const briefingEngine = new BriefingEngine(config.llmClient ?? createOpenAiCompatibleClient());
 
   const getSnapshots = async (): Promise<AccountMetricSnapshot[]> =>
@@ -44,8 +75,6 @@ export function startHeadlessCore(config: DesktopBootstrapConfig = { apiPort: 47
   };
 
   const server = createLocalApiServer({ ledger, getSnapshots, generateBriefing }, keyStore);
-
-  // Security redline: bind 127.0.0.1 only.
   server.listen(config.apiPort, "127.0.0.1");
   return { server, ledger, keyStore };
 }

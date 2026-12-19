@@ -18,6 +18,7 @@ import type {
 } from "../../../../packages/core/src/agent/mediadesk-tools.ts";
 import { buildHarnessSystemPrompt } from "../../../../packages/core/src/agent/harness-prompt.ts";
 import { createMediaDeskCliTool } from "../../../../packages/core/src/agent/mediadesk-cli-tool.ts";
+import { createDynamicMcpAgentTools } from "../../../../packages/core/src/agent/mcp-dynamic-tools.ts";
 import {
   createMediaDeskMultimodalTools,
   type MediaDeskMultimodalHost,
@@ -162,6 +163,13 @@ export class AgentRuntimeCache {
       ...settings,
       ...(settings.customHeaders ? { headers: settings.customHeaders } : {}),
     });
+    const mcpSignature = this.#deps.mcp
+      ? this.#deps.mcp
+          .listCachedTools()
+          .map((entry) => `${entry.serverId}:${entry.tool.name}`)
+          .sort()
+          .join(",")
+      : "";
     const signature = [
       resolution.provider,
       resolution.model.api,
@@ -169,6 +177,7 @@ export class AgentRuntimeCache {
       resolution.model.baseUrl,
       String(settings.temperature),
       JSON.stringify(settings.customHeaders ?? {}),
+      mcpSignature,
     ].join("|");
     if (this.#runtime && this.#resolution && this.#signature === signature) {
       return { runtime: this.#runtime, resolution: this.#resolution };
@@ -179,6 +188,7 @@ export class AgentRuntimeCache {
     if (!this.#deps.tools) {
       if (this.#deps.cliHost) tools = [...tools, createMediaDeskCliTool(this.#deps.cliHost)];
       if (this.#deps.multimodalHost) tools = [...tools, ...createMediaDeskMultimodalTools(this.#deps.multimodalHost)];
+      if (this.#deps.mcp) tools = [...tools, ...createDynamicMcpAgentTools(this.#deps.mcp)];
     }
     const runtime = new PiAgentRuntime({
       storage: this.#deps.storage,

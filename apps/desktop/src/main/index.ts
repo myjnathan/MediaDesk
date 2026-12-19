@@ -14,6 +14,11 @@ export {
   type LaunchResult,
 } from "./electron-shell.ts";
 export { startHeadlessCore, type DesktopBootstrapConfig } from "./headless-core.ts";
+export {
+  createDesktopLocalApiServer,
+  startDesktopLocalApi,
+  type StartedDesktopLocalApi,
+} from "./local-api-host.ts";
 
 if (typeof process.versions.electron === "string") {
   void launchDesktopApp();

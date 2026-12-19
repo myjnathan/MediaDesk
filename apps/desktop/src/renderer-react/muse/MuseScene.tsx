@@ -225,7 +225,11 @@ export function MuseScene({
     let elapsedMs = 0;
     let last = performance.now();
     let raf = 0;
+    const scheduleNextFrame = () => {
+      if (raf === 0 && !document.hidden) raf = requestAnimationFrame(loop);
+    };
     const loop = (now: number) => {
+      raf = 0;
       const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
       elapsedMs += dt * 1000;
@@ -289,12 +293,26 @@ export function MuseScene({
         if (host.dataset.museCore !== coreValue) host.dataset.museCore = coreValue;
         if (host.dataset.museRing !== ringValue) host.dataset.museRing = ringValue;
       }
-      raf = requestAnimationFrame(loop);
+      scheduleNextFrame();
     };
-    raf = requestAnimationFrame(loop);
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (raf !== 0) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+        return;
+      }
+      last = performance.now();
+      needsImmediateDraw = true;
+      scheduleNextFrame();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    scheduleNextFrame();
 
     return () => {
       cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       clearPressTimer();
       observer.disconnect();
       canvas.removeEventListener("pointermove", onPointerMove);

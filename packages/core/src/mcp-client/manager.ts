@@ -110,6 +110,19 @@ export class McpClientManager {
     return tools;
   }
 
+  listCachedTools(
+    serverId?: string,
+  ): Array<{ serverId: string; tool: McpToolDescriptor }> {
+    const ids = serverId ? [serverId] : [...this.#servers.keys()];
+    const entries: Array<{ serverId: string; tool: McpToolDescriptor }> = [];
+    for (const id of ids) {
+      const tools = this.#toolCache.get(id);
+      if (!tools) continue;
+      for (const tool of tools.values()) entries.push({ serverId: id, tool });
+    }
+    return entries;
+  }
+
   async testConnection(serverId: string): Promise<McpConnectionTestResult> {
     const config = this.#servers.get(serverId);
     if (!config) {
@@ -135,6 +148,7 @@ export class McpClientManager {
       transport.notify("notifications/initialized");
       const result = await transport.request("tools/list", {});
       const tools = parseTools(result, serverId);
+      this.#toolCache.set(serverId, new Map(tools.map((tool) => [tool.name, tool])));
       return {
         status: "connected",
         toolCount: tools.length,
