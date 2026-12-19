@@ -10,7 +10,6 @@ import { SnapshotStore } from "../core/snapshot-store.ts";
 import { BriefingEngine } from "../core/briefing-engine.ts";
 import type { LlmClient } from "../core/briefing-engine.ts";
 import { createLlmWiring } from "./llm-wiring.ts";
-import { buildChatMessages, buildChatPrompt, type ChatHistoryTurn } from "../core/chat-prompt.ts";
 import {
   buildEditMessages,
   buildEditPrompt,
@@ -44,11 +43,11 @@ import type { DraftPushTransport } from "../../../../packages/core/src/studio/dr
 import type { SessionCaptureManager } from "./session-capture.ts";
 import { readLocalMediaAsset } from "./studio-media.ts";
 import { registerGuardrailSubagent } from "./studio-guardrail.ts";
-import { mapLlmError, readLlmSettings, STUDIO_STYLE_KEY } from "./studio-support.ts";
+import { registerUnifiedChatSubagent } from "./unified-chat-subagent.ts";
+import { readLlmSettings, STUDIO_STYLE_KEY } from "./studio-support.ts";
 import type { CardCaptureFn } from "./studio-support.ts";
 import type { DesktopIpcDependencies, DesktopServices } from "./ipc-types.ts";
 import { persistMcpConfigs, readMcpServerConfigs } from "./mcp-config-file.ts";
-import { isRecord } from "./ipc-result.ts";
 import { runDefaultSync } from "./sync-service.ts";
 import { COMPANION_DEVICES_KEY, CompanionService } from "./companion-service.ts";
 import type { PairingDeviceRecord } from "../../../../packages/server/src/index.ts";
@@ -261,83 +260,7 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
       return runDefaultSync(dependencies, ids);
     },
   });
-  runtime.subagents.register("chat-reply", async (input) => {
-    const message = isRecord(input) && typeof input.message === "string" ? input.message.trim() : "";
-    if (message.length === 0) {
-      return { reply: "请输入你想咨询的内容。" };
-    }
-    const settings = readLlmSettings(vault);
-    if (!settings || settings.model.trim().length === 0) {
-      return { reply: "请先在「账号 → BYOK LLM 配置」填入 API Key 与模型" };
-    }
-    let styleMarkdown = "";
-    try {
-      styleMarkdown = (await storage.readText(STUDIO_STYLE_KEY)) ?? "";
-    } catch {
-      styleMarkdown = "";
-    }
-    const history: ChatHistoryTurn[] = [];
-    if (isRecord(input) && Array.isArray(input.history)) {
-      for (const turn of input.history) {
-        if (
-          isRecord(turn) &&
-          (turn.role === "user" || turn.role === "assistant") &&
-          typeof turn.content === "string" &&
-          turn.content.trim().length > 0
-        ) {
-          history.push({ role: turn.role, content: turn.content });
-        }
-      }
-    }
-    const promptInput = {
-      styleMarkdown,
-      briefings: (await runtime.listBriefings()).map((item) => ({
-        summary: item.summary,
-        generatedAt: item.generatedAt,
-      })),
-      snapshots: (await runtime.listSnapshots()).map((item) => ({
-        platform: item.platform,
-        accountName: item.accountName ?? "",
-        followers: item.followers ?? 0,
-        viewsLast7d: item.viewsLast7d ?? 0,
-      })),
-      drafts: (await runtime.listDrafts()).map((item) => ({
-        title: item.title,
-        updatedAt: item.updatedAt,
-      })),
-      message,
-    };
-    const config = {
-      apiKey: settings.apiKey,
-      model: settings.model,
-      baseUrl: settings.baseUrl.length > 0 ? settings.baseUrl : undefined,
-      temperature: settings.temperature,
-      maxTokens: 4096,
-      timeoutMs: 60000,
-    };
-    try {
-      const reply = llmClient.completeChat
-        ? await llmClient.completeChat(buildChatMessages({ ...promptInput, history }), config)
-        : await llmClient.complete(
-            buildChatPrompt({
-              ...promptInput,
-              message:
-                history.length > 0
-                  ? `【对话历史】\n${history
-                      .map((turn) => `${turn.role === "user" ? "用户" : "助手"}：${turn.content}`)
-                      .join("\n")}\n\n${message}`
-                  : message,
-            }),
-            config,
-          );
-      return { reply: reply.trim() };
-    } catch (error) {
-      const failure = mapLlmError(error);
-      return {
-        reply: `【${failure.code}】${failure.message ?? "LLM 请求失败，请检查 Base URL、模型与网络后重试。"}`,
-      };
-    }
-  });
+  registerUnifiedChatSubagent({ runtime, vault, storage, llmClient });
   registerGuardrailSubagent(runtime);
   const schedule = createScheduleServices({
     storage,

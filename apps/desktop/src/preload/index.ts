@@ -1,9 +1,12 @@
 import { isIpcChannel, isIpcEventChannel } from "../shared/ipc-contract.ts";
 import type { IpcResult } from "../shared/ipc-contract.ts";
+import { createDomainSurface } from "./domain-surface.ts";
+import type { CreatorHubDomainSurface } from "./domain-surface.ts";
 
 export interface CreatorHubBridge {
   readonly invoke: (channel: string, payload?: unknown) => Promise<unknown>;
   readonly on: (channel: string, listener: (payload: unknown) => void) => () => void;
+  readonly domains: CreatorHubDomainSurface;
 }
 
 export interface PreloadIpc {
@@ -39,6 +42,7 @@ export function createPreloadApi(ipc: PreloadIpc): CreatorHubBridge {
       ipc.on(channel, wrapped);
       return () => ipc.removeListener?.(channel, wrapped);
     },
+    domains: createDomainSurface((channel, payload) => ipc.invoke(channel, payload)),
   });
   return api;
 }

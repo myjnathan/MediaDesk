@@ -360,7 +360,7 @@ test("preload bridge forwards allowlisted channels and rejects unknown ones", as
   assert.equal(calls.length, 1);
 
   assert.equal(Object.isFrozen(bridge), true);
-  assert.deepEqual(Object.keys(bridge), ["invoke", "on"]);
+  assert.deepEqual(Object.keys(bridge), ["invoke", "on", "domains"]);
 
   const received: unknown[] = [];
   const off = bridge.on("agent:progress", (payload) => received.push(payload));
