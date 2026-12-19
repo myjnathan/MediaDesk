@@ -99,6 +99,15 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
         }
         return fail("GUARDRAIL_BLOCKED");
       }
+      if (payload.platform === "x") {
+        return ok({
+          draftId,
+          platform: "x" as DraftTargetPlatform,
+          mode: "drafts" as const,
+          autoPublish: false as const,
+          status: "copy_required" as const,
+        });
+      }
       const pushed = await context.runtime.pushDraftToDrafts(draftId, payload.platform, {
         title: resolved.title,
         markdown: outboundMarkdown,
@@ -108,6 +117,7 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
         platform: DraftTargetPlatform;
         mode: "drafts";
         autoPublish: false;
+        status: "pushed";
         remoteDraftId?: string;
         url?: string;
       } = {
@@ -115,6 +125,7 @@ export function createPushHandlers(context: StudioInputContext): Record<string, 
         platform: payload.platform,
         mode: "drafts",
         autoPublish: false,
+        status: "pushed",
       };
       if (pushed.remoteDraftId !== undefined) response.remoteDraftId = pushed.remoteDraftId;
       if (pushed.url !== undefined) response.url = pushed.url;

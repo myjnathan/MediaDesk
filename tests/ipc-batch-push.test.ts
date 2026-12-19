@@ -481,11 +481,11 @@ test("x:open-composer opens the fixed composer URL, truncates at 280, and reject
 
 test("studio:push-drafts maps DraftUnsupportedError to DRAFT_UNSUPPORTED without leaking reason", async () => {
   const harness = await makeStudioHarness({
-    transportError: new DraftUnsupportedError("x", "missing bearer token"),
+    transportError: new DraftUnsupportedError("woshipm", "missing bearer token"),
   });
   const result = await harness.handlers["studio:push-drafts"]({
     draftId: harness.draftId,
-    platform: "x",
+    platform: "woshipm",
   });
   const error = expectError(result);
   assert.equal(error.code, "DRAFT_UNSUPPORTED");

@@ -68,7 +68,7 @@ export interface MediaDeskServerRuntime {
   listBriefings(): Promise<RemoteBriefing[]>;
   latestBriefing(): Promise<RemoteBriefing | null>;
   listDrafts(): Promise<RemoteDraft[]>;
-  pushDraft(id: string): Promise<RemoteDraft>;
+  pushDraft(id: string, options?: { platform?: string }): Promise<RemoteDraft>;
   rewriteDraft(id: string, instruction: string): Promise<RemoteDraftRewrite>;
   listSubagents(): Promise<RemoteSubagent[]>;
   startSubagent(type: string, input: unknown): Promise<RemoteSubagent>;
@@ -181,8 +181,33 @@ export function createMediaDeskServer(options: MediaDeskServerOptions): http.Ser
 
     const pushMatch = /^\/v1\/drafts\/([^/]+)\/push$/.exec(path);
     if (pushMatch && method === "POST") {
+      let body: unknown;
+      try {
+        body = await readJsonBody(req);
+      } catch {
+        sendJson(res, 400, { error: "invalid_json" });
+        return;
+      }
+      const platform =
+        isRecord(body) && typeof body.platform === "string" && body.platform.trim().length > 0
+          ? body.platform.trim()
+          : undefined;
       const draftId = decodeURIComponent(pushMatch[1]);
-      sendJson(res, 200, { item: await runtime.pushDraft(draftId) });
+      try {
+        const item = await runtime.pushDraft(draftId, platform ? { platform } : undefined);
+        sendJson(res, 200, { item });
+      } catch (error) {
+        const code = (error as { code?: unknown }).code;
+        if (code === "draft_not_found") {
+          sendJson(res, 404, { error: code });
+        } else if (code === "push_not_configured") {
+          sendJson(res, 501, { error: code });
+        } else if (code === "unsupported_platform" || code === "copy_required") {
+          sendJson(res, 400, { error: code });
+        } else {
+          sendJson(res, 500, { error: "internal_error" });
+        }
+      }
       return;
     }
 

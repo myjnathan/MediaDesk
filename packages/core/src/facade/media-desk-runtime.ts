@@ -11,6 +11,7 @@ import type {
   McpVaultLike,
 } from "../mcp-client/index.ts";
 import { MemoryStorageDriver, type StorageDriver } from "../storage/storage-driver.ts";
+import { KeyedMutex } from "../storage/keyed-mutex.ts";
 import {
   SubagentCoordinator,
   type SubagentRecord,
@@ -94,6 +95,7 @@ export class MediaDeskRuntime {
   readonly templatesStore: TemplateStore;
   readonly #writingGoals: WritingGoalsStore | undefined;
   readonly #writes = new Set<Promise<void>>();
+  readonly #locks = new KeyedMutex();
 
   constructor(options: MediaDeskRuntimeOptions = {}) {
     this.#storage = options.storage ?? new MemoryStorageDriver();
@@ -116,6 +118,10 @@ export class MediaDeskRuntime {
 
   get vault(): McpVaultLike | undefined {
     return this.#vault;
+  }
+
+  get hasDraftTransport(): boolean {
+    return this.#draftTransport !== undefined;
   }
 
   async generateBriefing(): Promise<BriefingRecord> {
@@ -147,12 +153,7 @@ export class MediaDeskRuntime {
   }
 
   async syncPlatforms(platforms?: string[]): Promise<SnapshotRecord[]> {
-    if (!this.#syncPlatforms) {
-      throw new MediaDeskRuntimeError(
-        "sync_not_configured",
-        "no platform sync is configured",
-      );
-    }
+    if (!this.#syncPlatforms) throw new MediaDeskRuntimeError("sync_not_configured", "no platform sync is configured");
     const syncedAt = this.#now().toISOString();
     const received = await this.#syncPlatforms(platforms);
     const records: SnapshotRecord[] = received.map((item) => ({
@@ -170,12 +171,7 @@ export class MediaDeskRuntime {
   }
 
   async importMcpDraft(input: McpDraftRequest): Promise<DraftRecord> {
-    if (!this.#mcp) {
-      throw new MediaDeskRuntimeError(
-        "mcp_not_configured",
-        "no MCP content source is configured",
-      );
-    }
+    if (!this.#mcp) throw new MediaDeskRuntimeError("mcp_not_configured", "no MCP content source is configured");
     const fetched = await this.#mcp.fetchDocumentAsDraft(input);
     const createdAt = this.#now().toISOString();
     const draft: DraftRecord = {
@@ -202,10 +198,7 @@ export class MediaDeskRuntime {
     const trimmedTitle = typeof input.title === "string" ? input.title.trim() : "";
     const markdown = typeof input.markdown === "string" ? input.markdown : "";
     if (markdown.length > MAX_DRAFT_MARKDOWN) {
-      throw new MediaDeskRuntimeError(
-        "invalid_payload",
-        `draft markdown exceeds ${MAX_DRAFT_MARKDOWN} characters`,
-      );
+      throw new MediaDeskRuntimeError("invalid_payload", `draft markdown exceeds ${MAX_DRAFT_MARKDOWN} characters`);
     }
     const createdAt = this.#now().toISOString();
     const draft: DraftRecord = {
@@ -230,24 +223,16 @@ export class MediaDeskRuntime {
   }
 
   async pushDraft(draftId: string): Promise<DraftRecord> {
-    const drafts = await this.listDrafts();
-    const index = drafts.findIndex((draft) => draft.id === draftId);
-    if (index < 0) {
-      throw new MediaDeskRuntimeError(
-        "draft_not_found",
-        `draft ${draftId} does not exist`,
-      );
-    }
-    const updatedAt = this.#now().toISOString();
-    const updated: DraftRecord = {
-      ...drafts[index],
-      status: "pushed",
-      updatedAt,
-      pushedAt: updatedAt,
-    };
-    drafts[index] = updated;
-    await this.#storage.writeJson(DRAFTS_KEY, drafts);
-    return updated;
+    return this.#locks.run(DRAFTS_KEY, async () => {
+      const drafts = await this.listDrafts();
+      const index = drafts.findIndex((draft) => draft.id === draftId);
+      if (index < 0) throw new MediaDeskRuntimeError("draft_not_found", `draft ${draftId} does not exist`);
+      const updatedAt = this.#now().toISOString();
+      const updated: DraftRecord = { ...drafts[index], status: "pushed", updatedAt, pushedAt: updatedAt };
+      drafts[index] = updated;
+      await this.#storage.writeJson(DRAFTS_KEY, drafts);
+      return updated;
+    });
   }
 
   async rewriteDraft(draftId: string, instruction: string): Promise<DraftRewriteResult> {
@@ -257,12 +242,7 @@ export class MediaDeskRuntime {
   async getDraft(draftId: string): Promise<DraftRecord> {
     const drafts = await this.listDrafts();
     const draft = drafts.find((item) => item.id === draftId);
-    if (!draft) {
-      throw new MediaDeskRuntimeError(
-        "draft_not_found",
-        `draft ${draftId} does not exist`,
-      );
-    }
+    if (!draft) throw new MediaDeskRuntimeError("draft_not_found", `draft ${draftId} does not exist`);
     return draft;
   }
 
@@ -270,22 +250,17 @@ export class MediaDeskRuntime {
     draftId: string,
     patch: { title?: string; markdown?: string },
   ): Promise<DraftRecord> {
-    const drafts = await this.listDrafts();
-    const index = drafts.findIndex((draft) => draft.id === draftId);
-    if (index < 0) {
-      throw new MediaDeskRuntimeError(
-        "draft_not_found",
-        `draft ${draftId} does not exist`,
-      );
-    }
-    const updated: DraftRecord = {
-      ...drafts[index],
-      updatedAt: this.#now().toISOString(),
-    };
-    if (patch.title !== undefined) updated.title = patch.title;
-    if (patch.markdown !== undefined) updated.markdown = patch.markdown;
-    drafts[index] = updated;
-    await this.#storage.writeJson(DRAFTS_KEY, drafts);
+    const updated = await this.#locks.run(DRAFTS_KEY, async () => {
+      const drafts = await this.listDrafts();
+      const index = drafts.findIndex((draft) => draft.id === draftId);
+      if (index < 0) throw new MediaDeskRuntimeError("draft_not_found", `draft ${draftId} does not exist`);
+      const next: DraftRecord = { ...drafts[index], updatedAt: this.#now().toISOString() };
+      if (patch.title !== undefined) next.title = patch.title;
+      if (patch.markdown !== undefined) next.markdown = patch.markdown;
+      drafts[index] = next;
+      await this.#storage.writeJson(DRAFTS_KEY, drafts);
+      return next;
+    });
     if (this.#writingGoals) {
       await this.#writingGoals.recordDraftSave(draftId, countWords(updated.markdown ?? ""));
     }
@@ -297,10 +272,7 @@ export class MediaDeskRuntime {
     platform: DraftTargetPlatform,
     options?: { title?: string; markdown?: string },
   ): Promise<DraftRecord> {
-    const drafts = await this.listDrafts();
-    const index = drafts.findIndex((draft) => draft.id === draftId);
-    if (index < 0) throw new MediaDeskRuntimeError("draft_not_found", `draft ${draftId} does not exist`);
-    const draft = drafts[index]!;
+    const draft = await this.getDraft(draftId);
     const resolved = this.variantStore
       ? await this.variantStore.resolve(draftId, platform, draft.title, draft.markdown)
       : { title: draft.title, markdown: draft.markdown };
@@ -313,38 +285,33 @@ export class MediaDeskRuntime {
       },
       this.#draftTransport,
     );
-    const updatedAt = this.#now().toISOString();
-    const updated: DraftRecord = {
-      ...draft,
-      status: "pushed",
-      pushMode: "drafts",
-      platform: pushed.platform,
-      updatedAt,
-      pushedAt: updatedAt,
-    };
-    if (pushed.remoteDraftId !== undefined) updated.remoteDraftId = pushed.remoteDraftId;
-    if (pushed.url !== undefined) updated.url = pushed.url;
-    drafts[index] = updated;
-    await this.#storage.writeJson(DRAFTS_KEY, drafts);
-    return updated;
+    return this.#locks.run(DRAFTS_KEY, async () => {
+      const drafts = await this.listDrafts();
+      const index = drafts.findIndex((item) => item.id === draftId);
+      if (index < 0) throw new MediaDeskRuntimeError("draft_not_found", `draft ${draftId} does not exist`);
+      const updatedAt = this.#now().toISOString();
+      const updated: DraftRecord = {
+        ...drafts[index]!,
+        status: "pushed",
+        pushMode: "drafts",
+        platform: pushed.platform,
+        updatedAt,
+        pushedAt: updatedAt,
+      };
+      if (pushed.remoteDraftId !== undefined) updated.remoteDraftId = pushed.remoteDraftId;
+      if (pushed.url !== undefined) updated.url = pushed.url;
+      drafts[index] = updated;
+      await this.#storage.writeJson(DRAFTS_KEY, drafts);
+      return updated;
+    });
   }
 
   async runSubagent(type: string, input?: unknown): Promise<unknown> {
     const handle = this.subagents.submit(type, input);
     const record = await handle.done;
     await this.#append(SUBAGENTS_KEY, record);
-    if (record.state === "failed") {
-      throw new MediaDeskRuntimeError(
-        "subagent_failed",
-        record.error ?? `subagent ${type} failed`,
-      );
-    }
-    if (record.state === "cancelled") {
-      throw new MediaDeskRuntimeError(
-        "subagent_cancelled",
-        `subagent ${type} was cancelled`,
-      );
-    }
+    if (record.state === "failed") throw new MediaDeskRuntimeError("subagent_failed", record.error ?? `subagent ${type} failed`);
+    if (record.state === "cancelled") throw new MediaDeskRuntimeError("subagent_cancelled", `subagent ${type} was cancelled`);
     return record.result;
   }
 
@@ -355,9 +322,7 @@ export class MediaDeskRuntime {
     );
     this.#writes.add(write);
     const record = this.subagents.get(handle.id);
-    if (!record) {
-      throw new MediaDeskRuntimeError("subagent_not_found", `subagent ${handle.id} vanished`);
-    }
+    if (!record) throw new MediaDeskRuntimeError("subagent_not_found", `subagent ${handle.id} vanished`);
     return record;
   }
 
@@ -374,24 +339,23 @@ export class MediaDeskRuntime {
   async #readList<T>(key: string): Promise<T[]> {
     const parsed = await this.#storage.readJson<unknown>(key);
     if (parsed === null) return [];
-    if (!Array.isArray(parsed)) {
-      throw new MediaDeskRuntimeError(
-        "corrupt_store",
-        `stored collection ${key} is not an array`,
-      );
-    }
+    if (!Array.isArray(parsed)) throw new MediaDeskRuntimeError("corrupt_store", `stored collection ${key} is not an array`);
     return parsed as T[];
   }
 
   async #append(key: string, item: unknown): Promise<void> {
-    const items = await this.#readList<unknown>(key);
-    items.push(item);
-    await this.#storage.writeJson(key, items);
+    await this.#locks.run(key, async () => {
+      const items = await this.#readList<unknown>(key);
+      items.push(item);
+      await this.#storage.writeJson(key, items);
+    });
   }
 
   async #appendMany(key: string, items: unknown[]): Promise<void> {
-    const existing = await this.#readList<unknown>(key);
-    existing.push(...items);
-    await this.#storage.writeJson(key, existing);
+    await this.#locks.run(key, async () => {
+      const existing = await this.#readList<unknown>(key);
+      existing.push(...items);
+      await this.#storage.writeJson(key, existing);
+    });
   }
 }

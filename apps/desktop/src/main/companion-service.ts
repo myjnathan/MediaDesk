@@ -13,6 +13,7 @@ import {
   type PairingDeviceRecord,
 } from "../../../../packages/server/src/index.ts";
 import type { MediaDeskRuntime } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
+import { isDraftTarget } from "../../../../packages/core/src/studio/draft-first.ts";
 import type {
   CompanionConfigureInput,
   CompanionPairingOfferView,
@@ -45,12 +46,33 @@ export interface CompanionServiceOptions {
   localApiKey?: string;
 }
 
-function serverRuntime(runtime: MediaDeskRuntime): MediaDeskServerRuntime {
+class CompanionPushError extends Error {
+  readonly code: "unsupported_platform" | "copy_required";
+
+  constructor(code: "unsupported_platform" | "copy_required") {
+    super(`CompanionPushError: ${code}`);
+    this.name = "CompanionPushError";
+    this.code = code;
+  }
+}
+
+export function serverRuntime(runtime: MediaDeskRuntime): MediaDeskServerRuntime {
   return {
     listBriefings: () => runtime.listBriefings(),
     latestBriefing: () => runtime.latestBriefing(),
     listDrafts: () => runtime.listDrafts(),
-    pushDraft: (id) => runtime.pushDraft(id),
+    pushDraft: async (id, options) => {
+      if (options?.platform !== undefined) {
+        if (!isDraftTarget(options.platform)) throw new CompanionPushError("unsupported_platform");
+        if (options.platform === "x") throw new CompanionPushError("copy_required");
+        return runtime.pushDraftToDrafts(id, options.platform);
+      }
+      const draft = await runtime.getDraft(id);
+      if (draft.platform && draft.platform !== "x" && runtime.hasDraftTransport) {
+        return runtime.pushDraftToDrafts(id, draft.platform);
+      }
+      return runtime.pushDraft(id);
+    },
     rewriteDraft: (id, instruction) => runtime.rewriteDraft(id, instruction),
     listSubagents: () => runtime.listSubagents(),
     startSubagent: (type, input) => runtime.startSubagent(type, input),

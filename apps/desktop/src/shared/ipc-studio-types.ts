@@ -170,6 +170,7 @@ export interface StudioPushResponse {
   platform: DraftTargetPlatform;
   mode: "drafts";
   autoPublish: false;
+  status?: "pushed" | "copy_required";
   remoteDraftId?: string;
   url?: string;
 }
