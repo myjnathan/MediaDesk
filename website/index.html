@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f8f9fc" />
+    <title>MediaDesk — 本地优先的超级个体创作工作台</title>
+    <link rel="icon" type="image/png" href="assets/icon.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="gallery.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="header-brand" href="#top">
+        <img src="assets/icon.png" alt="MediaDesk 图标" />
+        <span>MediaDesk</span>
+      </a>
+      <nav class="header-nav" aria-label="主导航">
+        <a class="header-link" href="#features">能做什么</a>
+        <a class="header-link" href="#proof">好用在哪里</a>
+        <button type="button" class="header-link" data-open-dialog="about-dialog">关于项目</button>
+      </nav>
+    </header>
+
+    <main id="top">
+      <!-- Act 1: Theatrical Hero -->
+      <section class="hero">
+        <div class="hero-ambient" aria-hidden="true"></div>
+
+        <div class="hero-copy">
+          <div class="eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            LOCAL-FIRST · DRAFT-FIRST · CREATOR WORKBENCH
+          </div>
+
+          <div class="wordmark-row">
+            <img class="app-icon-hero" src="assets/icon.png" alt="MediaDesk" />
+            <h1 class="wordmark">Media<span>Desk</span></h1>
+          </div>
+
+          <h2 class="hero-headline">
+            写好一篇，分发八方。
+            <br />
+            <span>现在，握在自己手里。</span>
+          </h2>
+
+          <p class="hero-desc">
+            专为独立创作者与一人公司打造的桌面 AI 创作工作台：数据、密钥与草稿 100% 留在你的电脑，从灵感、改稿、出图短视频到排期草稿箱，一条线跑通。
+          </p>
+
+          <div class="hero-actions">
+            <button type="button" class="btn-primary" data-open-dialog="download-dialog">
+              下载 macOS 版
+            </button>
+            <a class="speech-callout" href="#proof">
+              <span class="speech-star" aria-hidden="true">★</span>
+              <span>0 越权发布 · 100% 本地</span>
+            </a>
+          </div>
+
+          <a class="repo-bar" href="https://github.com/myjnathan/MediaDesk" target="_blank" rel="noreferrer">
+            <span class="repo-prefix">$</span>
+            <span>github / myjnathan / MediaDesk</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+          <span class="platform-meta">macOS Apple Silicon &amp; Intel · Windows · iPhone PWA 伴侣 · v0.1.104</span>
+        </div>
+
+        <div class="scene-wrap">
+          <div class="scene" aria-label="MediaDesk 桌面界面 3D 展示">
+            <div class="orbit-ring" aria-hidden="true"></div>
+            <div class="orbit-ring orbit-ring--dashed" aria-hidden="true"></div>
+
+            <div class="device-3d">
+              <div class="laptop-bezel">
+                <div class="laptop-screen">
+                  <img src="assets/shot-today.png" alt="MediaDesk 今日工作台真实界面" />
+                  <div class="screen-sheen" aria-hidden="true"></div>
+                </div>
+              </div>
+            </div>
+            <div class="laptop-floor-shadow" aria-hidden="true"></div>
+
+            <div class="tile tile-1">Draft-First</div>
+            <div class="tile tile-2">17 套剧本</div>
+            <div class="tile tile-3">1080×1440 卡片</div>
+            <div class="tile tile-4">⌘K · CLI</div>
+            <div class="tile tile-5">Pull-Only MCP</div>
+            <div class="tile tile-6">SQLite FTS5</div>
+          </div>
+
+          <div class="scene-caption">—— EVERYTHING STAYS LOCAL ——</div>
+          <div class="hero-controls">
+            <button type="button" class="control-pill" id="btn-motion-replay">重播开场</button>
+            <button type="button" class="control-pill" id="btn-motion-toggle" aria-pressed="false">暂停动效</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Act 2: Infinite Sculpted Pastel Feature Gallery -->
+      <section class="features" id="features">
+        <div class="container">
+          <div class="section-head-row">
+            <div>
+              <h2 class="section-title">小小窗口，<span>装下完整创作流水线。</span></h2>
+              <p class="section-sub">从选题体检到多模态出图排期，8 张真实运行截图，悬停放大或点击查看高清大图。</p>
+            </div>
+            <div class="gallery-nav">
+              <button type="button" class="circle-btn" id="btn-gallery-prev" aria-label="上一张">←</button>
+              <button type="button" class="circle-btn" id="btn-gallery-next" aria-label="下一张">→</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="gallery-window" id="gallery-window">
+          <div class="gallery-track" id="gallery-track">
+            <article class="feature-card tint-ice">
+              <div class="feature-surface">
+                <span class="feature-badge">TODAY</span>
+                <img src="assets/shot-today.png" alt="今日工作台与快速灵感" loading="lazy" />
+              </div>
+              <div class="feature-meta">
+                <h3>今日工作台 · 灵感直达</h3>
+                <p>体检引导 · 灵感选平台 · 爆款选题</p>
+                <small>冷启动一眼看清待配置项，灵感直选目标平台排期或一键转草稿。</small>
+              </div>
+            </article>
+
+            <article class="feature-card tint-mint">
+              <div class="feature-surface">
+                <span class="feature-badge">PROFILE</span>
+                <img src="assets/shot-profile.png" alt="创作者档案与阶段门禁" loading="lazy" />
+              </div>
+              <div class="feature-meta">
+                <h3>创作者档案 · 阶段门禁</h3>
+                <p>0→1 防盲目日更 · 对标对手 · 禁用红线</p>
+                <small>每轮自动注入 Pi 提示词，守住你的人设、声音参照与变现 MVP。</small>
+              </div>
+            </article>
+
+            <article class="feature-card tint-lav">
+              <div class="feature-surface">
+                <span class="feature-badge">MULTIMODAL</span>
+                <img src="assets/shot-multimodal.png" alt="对话内嵌多模态配图画廊" loading="lazy" />
+              </div>
+              <div class="feature-meta">
+                <h3>Pi 对话 · 多模态直出</h3>
+                <p>3:4 卡片 · 双尺寸封面 · .webm 短视频</p>
+                <small>支持 BYOK 级联生图与本地排版优雅降级，一键入库并插入当前草稿。</small>
+              </div>
+            </article>
+
+            <article class="feature-card tint-amber">
+              <div class="feature-surface">
+                <span class="feature-badge">WORKSHOP</span>
+                <img src="assets/shot-workshop.png" alt="工坊写作与一键排期" loading="lazy" />
+              </div>
+              <div class="feature-meta">
+                <h3>工坊写作 · 一键排期</h3>
+                <p>宽画布编辑 · 自动保存 · 8 平台草稿箱</p>
+                <small>双向可拉宽侧栏与极简排版抽屉，写完直接「加入排期」零重复选择。</small>
+              </div>
+            </article>
+
+            <article class="feature-card tint-sky">
+              <div class="feature-surface">
+                <span class="feature-badge">REVIEW</span>
+                <img src="assets/shot-review.png" alt="一键审校与前 110 字钩子分" loading="lazy" />
+              </div>
+              <div class="feature-meta">
+                <h3>一键审校 · 5 秒钩子质检</h3>
+                <p>前 110 字评分 · 冗余删减 · 平台合规</p>
+                <small>合并标题打分、错别字、排版规范与张力信号，提前消灭废话开场。</small>
+              </div>
+            </article>
+
+            <article class="feature-card tint-rose">
+              <div class="feature-surface">
+                <span class="feature-badge">SCHEDULE</span>
+                <img src="assets/shot-schedule.png" alt="排期周历与双向改稿" loading="lazy" />
+              </div>
+              <div class="feature-meta">
+                <h3>排期周历 · 双向改稿</h3>
+                <p>高亮今天 · 一键排入 · 跳回工坊</p>
+                <small>每条排期均可一键跳回对应草稿修改，提醒到点由你亲手确认发布。</small>
+              </div>
+            </article>
+
+            <article class="feature-card tint-peach">
+              <div class="feature-surface">
+                <span class="feature-badge">⌘K CLI</span>
+                <img src="assets/shot-palette.png" alt="⌘K Spotlight 命令面板" loading="lazy" />
+              </div>
+              <div class="feature-meta">
+                <h3>⌘K 面板 · 全域 CLI 化</h3>
+                <p>doctor · profile · media prune</p>
+                <small>所有核心能力皆可命令行直调，既给极客用，也给内置 Agent 用。</small>
+              </div>
+            </article>
+
+            <article class="feature-card tint-olive">
+              <div class="feature-surface">
+                <span class="feature-badge">DOCTOR</span>
+                <img src="assets/shot-doctor.png" alt="6 项环境健康体检与媒体瘦身" loading="lazy" />
+              </div>
+              <div class="feature-meta">
+                <h3>6 项体检 · 非破坏瘦身</h3>
+                <p>一键诊断 · 去配置直达 · 保留全文索引</p>
+                <small>预置 VideoHot 只读 MCP 模板，按需清理预览缓存绝不动草稿正文。</small>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Act 3: Interactive Proof Workbench -->
+      <section class="proof-section" id="proof">
+        <div class="container">
+          <h2 class="section-title">为什么<span>真的好用？</span></h2>
+          <p class="section-sub">不靠口号，直接点开三个交互标签页，体验 MediaDesk 与传统工具的本质差异。</p>
+
+          <div class="proof-tabs" role="tablist" aria-label="核心优势交互体验">
+            <button type="button" class="proof-tab is-active" data-proof-tab="value">1. 与其他工具对比</button>
+            <button type="button" class="proof-tab" data-proof-tab="harness">2. 试试阶段门禁 Harness</button>
+            <button type="button" class="proof-tab" data-proof-tab="loop">3. 6 步连贯创作闭环</button>
+          </div>
+
+          <!-- Panel 1: Comparison -->
+          <div class="proof-panel" data-proof-panel="value">
+            <div class="compare-grid">
+              <div class="compare-col">
+                <h4>商业数据 SaaS</h4>
+                <div class="compare-metric">¥2,000–5,000+/年</div>
+                <ul>
+                  <li>强于电商大盘与直播 GMV</li>
+                  <li>封闭云端，无法沉淀本地资产</li>
+                  <li>没有个人文风与草稿排版</li>
+                  <li>无 MCP / Agent 编排生态</li>
+                </ul>
+              </div>
+              <div class="compare-col">
+                <h4>传统自动群发工具</h4>
+                <div class="compare-metric">高风控风险</div>
+                <ul>
+                  <li>主打一键全自动公开发布</li>
+                  <li>绕过人工把关，易发错/限流</li>
+                  <li>AI 输出套话重，无创作者档案</li>
+                  <li>缺乏本地密钥加密隔离</li>
+                </ul>
+              </div>
+              <div class="compare-col compare-col--highlight">
+                <h4>MediaDesk（本地中枢）</h4>
+                <div class="compare-metric">¥0 本地开源核心</div>
+                <ul>
+                  <li>SQLite + AES-256 金库，隐私主权</li>
+                  <li>8 平台 <strong>Draft-First</strong> 只推草稿箱</li>
+                  <li>17 套剧本 + 多模态配图/短视频</li>
+                  <li>双层 Pull-Only MCP，可连 VideoHot</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 2: Interactive Harness Simulator -->
+          <div class="proof-panel" data-proof-panel="harness" hidden>
+            <div class="sim-controls">
+              <div class="sim-group" aria-label="切换商业阶段">
+                <button type="button" class="sim-chip is-active" data-sim-stage="zero-to-one">0→1 冷启动验证</button>
+                <button type="button" class="sim-chip" data-sim-stage="one-to-n">1→100 超级个体</button>
+              </div>
+              <div class="sim-group" aria-label="切换目标平台">
+                <button type="button" class="sim-chip is-active" data-sim-platform="xiaohongshu">小红书</button>
+                <button type="button" class="sim-chip" data-sim-platform="wechat-mp">微信公众号</button>
+              </div>
+            </div>
+            <div class="sim-preview">
+              <div class="sim-box">
+                <div class="sim-box-label">自动注入的上下文规则</div>
+                <pre class="sim-code" id="sim-context"></pre>
+              </div>
+              <div class="sim-box">
+                <div class="sim-box-label">Pi 助手实际产出效果</div>
+                <pre class="sim-code" id="sim-output"></pre>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 3: Interactive 6-Step Pipeline -->
+          <div class="proof-panel" data-proof-panel="loop" hidden>
+            <div class="pipeline-steps">
+              <button type="button" class="step-btn is-active"><span class="step-num">01</span><span class="step-name">环境体检</span></button>
+              <button type="button" class="step-btn"><span class="step-num">02</span><span class="step-name">创作者档案</span></button>
+              <button type="button" class="step-btn"><span class="step-num">03</span><span class="step-name">灵感与爆款</span></button>
+              <button type="button" class="step-btn"><span class="step-num">04</span><span class="step-name">对话与生图</span></button>
+              <button type="button" class="step-btn"><span class="step-num">05</span><span class="step-name">钩子审校</span></button>
+              <button type="button" class="step-btn"><span class="step-num">06</span><span class="step-name">排期与终审</span></button>
+            </div>
+            <div class="pipeline-detail">
+              <img id="step-img" src="assets/shot-doctor.png" alt="步骤界面预览" />
+              <div>
+                <h4 id="step-title">1. 冷启动体检 · 一眼看清就绪状态</h4>
+                <p id="step-desc">打开应用停在「今日」页即可看到就绪进度条，点击直达 6 项环境健康体检卡（存储、AI 模型、AI 配图、创作者档案、文风指南、MCP 只读源）。</p>
+                <span class="pipeline-cmd" id="step-cmd">$ mediadesk doctor</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Act 4: Closing -->
+    <footer class="closing">
+      <img class="closing-icon" src="assets/icon.png" alt="MediaDesk" />
+      <p class="closing-caption">MediaDesk · 本地优先、人工把关的超级个体创作工作台</p>
+
+      <div class="marquee-wrap" aria-hidden="true">
+        <div class="marquee-track">
+          <span class="marquee-chip">8 平台草稿箱</span>
+          <span class="marquee-chip">190 IPC 通道</span>
+          <span class="marquee-chip">17 套 Solo SOP 剧本</span>
+          <span class="marquee-chip">1,169 单测全绿</span>
+          <span class="marquee-chip">AES-256 随机盐金库</span>
+          <span class="marquee-chip">SQLite FTS5 中文检索</span>
+          <span class="marquee-chip">Pull-Only 动态 MCP</span>
+          <span class="marquee-chip">8 平台草稿箱</span>
+          <span class="marquee-chip">190 IPC 通道</span>
+          <span class="marquee-chip">17 套 Solo SOP 剧本</span>
+          <span class="marquee-chip">1,169 单测全绿</span>
+          <span class="marquee-chip">AES-256 随机盐金库</span>
+          <span class="marquee-chip">SQLite FTS5 中文检索</span>
+          <span class="marquee-chip">Pull-Only 动态 MCP</span>
+        </div>
+        <div class="marquee-track marquee-track--slow">
+          <span class="marquee-chip">1080×1440 信息图卡</span>
+          <span class="marquee-chip">2.35:1 + 1:1 公众号封面</span>
+          <span class="marquee-chip">本地 .webm 图文短视频</span>
+          <span class="marquee-chip">前 110 字钩子质检</span>
+          <span class="marquee-chip">VideoHot 只读模板</span>
+          <span class="marquee-chip">⌘K 全域 CLI</span>
+          <span class="marquee-chip">macOS arm64 &amp; x64</span>
+          <span class="marquee-chip">1080×1440 信息图卡</span>
+          <span class="marquee-chip">2.35:1 + 1:1 公众号封面</span>
+          <span class="marquee-chip">本地 .webm 图文短视频</span>
+          <span class="marquee-chip">前 110 字钩子质检</span>
+          <span class="marquee-chip">VideoHot 只读模板</span>
+          <span class="marquee-chip">⌘K 全域 CLI</span>
+          <span class="marquee-chip">macOS arm64 &amp; x64</span>
+        </div>
+      </div>
+
+      <div class="footer-links">
+        <a class="footer-card" href="https://github.com/myjnathan/MediaDesk" target="_blank" rel="noreferrer">
+          <strong>GitHub 仓库</strong>
+          <span>myjnathan / MediaDesk</span>
+        </a>
+        <button type="button" class="footer-card" data-open-dialog="download-dialog">
+          <strong>下载桌面客户端</strong>
+          <span>macOS DMG · v0.1.104</span>
+        </button>
+        <a class="footer-card" href="#features">
+          <strong>回到顶部画廊</strong>
+          <span>查看全部 8 个真实模块截图</span>
+        </a>
+      </div>
+    </footer>
+
+    <!-- Download Dialog -->
+    <dialog id="download-dialog" aria-labelledby="dl-title">
+      <button type="button" class="dialog-close" aria-label="关闭">×</button>
+      <div class="dialog-eyebrow">MEDIADESK · DOWNLOAD</div>
+      <h2 id="dl-title">下载 MediaDesk v0.1.104</h2>
+      <p>本地构建产物已就绪，打开即用；首次启动可在「今日」页顶部点击「去体检配置」完成模型与档案设置。</p>
+      <div class="dialog-actions">
+        <a class="btn-primary" href="../release/MediaDesk-0.1.104-arm64.dmg" download>Apple Silicon (arm64 · 124 MB)</a>
+        <a class="control-pill" href="../release/MediaDesk-0.1.104.dmg" download>Intel Mac (x64 · 128 MB)</a>
+        <a class="header-link" href="https://github.com/myjnathan/MediaDesk/releases" target="_blank" rel="noreferrer">前往 GitHub Releases ↗</a>
+      </div>
+    </dialog>
+
+    <!-- About Dialog -->
+    <dialog id="about-dialog" aria-labelledby="about-title">
+      <button type="button" class="dialog-close" aria-label="关闭">×</button>
+      <div class="dialog-eyebrow">MEDIADESK · PHILOSOPHY</div>
+      <h2 id="about-title">克制、安全、本地主权</h2>
+      <p>MediaDesk 坚持三条底线：<strong>Draft-First</strong>（只写入平台草稿箱，绝不越权自动发布）、<strong>Pull-Only MCP</strong>（外部内容源双层只读拦截）、<strong>Local-First</strong>（密钥、档案、草稿与索引全部留在你的设备）。</p>
+      <p>所有界面、交互与测试均基于真实 Electron 打包产物与 10 场景 DeepSeek Golden Eval 验证。</p>
+    </dialog>
+
+    <!-- Screenshot Lightbox -->
+    <dialog id="lightbox-dialog" class="lightbox-dialog" aria-labelledby="lightbox-title">
+      <button type="button" class="dialog-close" aria-label="关闭预览">×</button>
+      <div class="dialog-eyebrow" id="lightbox-title">预览</div>
+      <img id="lightbox-img" class="lightbox-img" src="assets/shot-today.png" alt="高清截图预览" />
+    </dialog>
+
+    <!-- Progressive Bottom Defocus Veil -->
+    <div class="viewport-softness" aria-hidden="true">
+      <span></span><span></span><span></span><span></span>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
