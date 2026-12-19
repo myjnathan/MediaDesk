@@ -234,3 +234,9 @@ test("layout store clamping enforces safe macOS resize bounds", () => {
   assert.equal(clamped.width, 300);
   assert.equal(clamped.height, 420);
 });
+
+test("social hashtags stay literal after the last paragraph", () => {
+  const post = "# 周末散步\n\n沿湖走一走。\n\n#公园散步 #周末日常";
+  assert.equal(normalizeAssistantReply(post).reply, post);
+  assert.equal(normalizeAssistantReply("###标题\n\n正文").reply, "### 标题\n\n正文");
+});

@@ -17,6 +17,7 @@ import "./styles/companion-sidebar.css";
 import "./styles/chat-markdown.css";
 import "./styles/chat-media.css";
 import "./styles/layout-redesign.css";
+import "./styles/publication-preview.css";
 import "./styles/local-video.css";
 import "./styles/command-palette.css";
 import { App } from "./App.tsx";

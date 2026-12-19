@@ -208,7 +208,11 @@ function compileBlock(
 }
 
 export function compileWechatHtml(options: WechatCompileOptions): WechatCompiledDocument {
-  const { blocks, pending } = prepareWechatMedia(parseMarkdown(options.markdown));
+  const parsed = parseMarkdown(options.markdown);
+  const lead = parsed[0];
+  // Chat drafts also carry a Markdown title. Keep distinct section headings.
+  const sameTitle = lead?.type === "heading" && lead.level === 1 && lead.text.trim() === options.title?.trim();
+  const { blocks, pending } = prepareWechatMedia(parsed);
   const preset = resolveLayoutPreset(options.presetId);
   const layout = options.layout ?? DEFAULT_LAYOUT_SETTINGS;
   const footnoteState = options.footnotes ? createFootnoteState() : null;
@@ -223,7 +227,7 @@ export function compileWechatHtml(options: WechatCompileOptions): WechatCompiled
     );
   }
   let dividerIndex = 0;
-  for (const block of blocks) {
+  for (const block of sameTitle ? blocks.slice(1) : blocks) {
     if (block.type === "divider") dividerIndex += 1;
     parts.push(compileBlock(block, options.tokens, preset, layout, dividerIndex, renderInline));
   }

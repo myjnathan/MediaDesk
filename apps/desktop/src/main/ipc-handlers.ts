@@ -1,3 +1,4 @@
+import { creatorHandlers } from "./creator-tools.ts";
 import { createOpenAiCompatibleClient } from "../core/briefing-engine.ts";
 import { IPC_CHANNELS } from "../shared/ipc-contract.ts";
 import { createStudioIpcHandlers } from "./studio.ts";
@@ -61,6 +62,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
         vault: deps.vault,
         llmClient: deps.llmClient ?? createOpenAiCompatibleClient(),
         storage: deps.storage,
+        dataDir: deps.dataDir,
         captureCardHtml: deps.captureCardHtml,
         clipboard: deps.clipboard,
         chooseDirectory: deps.chooseDirectory,
@@ -98,6 +100,7 @@ export function createIpcHandlers(deps: DesktopIpcDependencies): IpcHandlers {
     .registerDomain({ domain: "billing", handlers: createBillingHandlers(deps) })
     .registerDomain({ domain: "workspace", handlers: createWorkspaceHandlers(deps) })
     .registerDomain({ domain: "article-import", handlers: createArticleImportHandlers(deps) })
+    .registerDomain({ domain: "creator", handlers: creatorHandlers(deps) })
     .registerDomain({ domain: "mcp", handlers: createMcpHandlers(deps) })
     .registerDomain({ domain: "review", handlers: createReviewHandlers(deps) })
     .registerDomain({ domain: "ideas", handlers: createIdeasHandlers(withIdeas) })

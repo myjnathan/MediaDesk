@@ -1,11 +1,11 @@
-import { CardImageError, resolveCardImages } from "./card-images.ts";
+import { CardImageError } from "./card-images.ts";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  buildCardPages,
   renderCardPageHtml,
   type CardPageScale,
 } from "../../../../packages/core/src/studio/card-renderer.ts";
+import { buildStudioCardPages, readCardVisualOptions } from "./card-media.ts";
 import {
   buildCardFileNames,
   decodePngDataUrl,
@@ -77,20 +77,22 @@ export function createExportHandlers(context: StudioInputContext): Record<string
     if (payload.subtitle !== undefined && typeof payload.subtitle !== "string") {
       return fail("INVALID_PAYLOAD");
     }
+    const visuals = readCardVisualOptions(payload);
+    if (!visuals) return fail("INVALID_PAYLOAD");
     let step = "准备文稿";
     try {
       const source = await resolveDraftSource(context.runtime, payload);
-      const imageSources = await resolveCardImages(context, source.markdown);
       const theme = payload.theme;
       const scale: CardPageScale = payload.scale;
       const tokens = loadThemeTokens(context.rendererDir, theme);
       step = "生成页面";
-      const pages = buildCardPages({
+      const { pages, imageSources } = await buildStudioCardPages(context, {
         markdown: source.markdown,
-        title: source.title,
-        subtitle: typeof payload.subtitle === "string" ? payload.subtitle : undefined,
+        ...(source.title !== undefined ? { title: source.title } : {}),
+        ...(typeof payload.subtitle === "string" ? { subtitle: payload.subtitle } : {}),
         theme,
         scale,
+        visuals,
       });
       if (pages.length > MAX_EXPORT_PAGES) return fail("EXPORT_FAILED", `超过 ${MAX_EXPORT_PAGES} 页，请拆分文稿。`);
       if (!context.chooseDirectory || !context.captureCardHtml) return fail("EXPORT_FAILED", "当前环境无法导出卡片，请在桌面应用中重试。");

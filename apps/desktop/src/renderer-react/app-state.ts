@@ -21,10 +21,10 @@ interface ShellState {
 }
 
 export const useShellStore = create<ShellState>((set) => ({
-  activeTab: "today",
+  activeTab: "workshop",
   sidebarCollapsed: false,
   accountsSection: "platforms",
-  workshopDrawer: "export",
+  workshopDrawer: null,
   activePlatform: "wechat-mp",
   setActiveTab: (activeTab) => set({ activeTab }),
   setActivePlatform: (activePlatform) => set({ activePlatform }),

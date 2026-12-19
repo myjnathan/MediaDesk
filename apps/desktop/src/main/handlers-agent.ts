@@ -1,3 +1,5 @@
+import { creatorTurn, lookup, rememberRequest } from "./creator-tools.ts";
+import { stopStudioGeneration } from "./studio-generation.ts";
 // IPC surface for the Pi Agent powered Workshop chat. Prompts run through
 // PiAgentRuntime (multi-step tool loop, persisted per session) and stream the
 // tool trace back as compact chips. Draft proposals are returned as review-only
@@ -232,7 +234,6 @@ export function createAgentHandlers(deps: DesktopIpcDependencies): Partial<IpcHa
 
   return {
     "agent:prompt": async (payload) => {
-      if (!cache) return fail("INTERNAL_ERROR");
       if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
       const sessionId = readSessionId(payload);
       if (!sessionId) return fail("INVALID_PAYLOAD");
@@ -240,6 +241,24 @@ export function createAgentHandlers(deps: DesktopIpcDependencies): Partial<IpcHa
       if (!message || message.length > MAX_PROMPT_LENGTH) return fail("INVALID_PAYLOAD");
       if (inFlight.has(sessionId)) return fail("REQUEST_CONFLICT");
 
+      if (/^\/search(?:\s|$)/i.test(message)) {
+        const controller = new AbortController();
+        inFlight.set(sessionId, controller);
+        try {
+          const reply = await lookup(deps, message, controller.signal);
+          return ok({ sessionId, reply, stopReason: "stop", trace: [] });
+        } catch (error) {
+          if (controller.signal.aborted) return ok({ sessionId, reply: "已停止搜索。", stopReason: "aborted", trace: [] });
+          return agentFailure(error);
+        } finally {
+          inFlight.delete(sessionId);
+        }
+      }
+      try {
+        const saved = await rememberRequest(deps, message);
+        if (saved) return ok({ sessionId, reply: saved, stopReason: "stop", trace: [] });
+      } catch { return fail("INTERNAL_ERROR", "未能更新本地记忆，请检查存储。"); }
+      if (!cache) return fail("INTERNAL_ERROR");
       let runtime;
       try {
         runtime = cache.get().runtime;
@@ -266,9 +285,11 @@ export function createAgentHandlers(deps: DesktopIpcDependencies): Partial<IpcHa
         deps.emitAgentProgress?.({ sessionId, kind: "stream", delta: chunk });
       };
       try {
+        const extra = await creatorTurn(deps, message, "", controller.signal);
+        controller.signal.throwIfAborted();
         const result = await runtime.prompt(sessionId, message, {
           signal: controller.signal,
-          systemPrompt,
+          systemPrompt: systemPrompt + extra.context,
           onProgress: (event) => {
             events.push(event);
             if (event.type === "turn_start") {
@@ -295,7 +316,7 @@ export function createAgentHandlers(deps: DesktopIpcDependencies): Partial<IpcHa
         const normalized = normalizeAssistantReply(result.reply);
         const response: AgentPromptResponse = {
           sessionId: result.sessionId,
-          reply: normalized.reply,
+          reply: normalized.reply + extra.notice,
           stopReason: result.stopReason,
           trace: buildTrace(events),
         };
@@ -318,12 +339,13 @@ export function createAgentHandlers(deps: DesktopIpcDependencies): Partial<IpcHa
       if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
       const sessionId = readSessionId(payload);
       if (!sessionId) return fail("INVALID_PAYLOAD");
+      const studioStopped = sessionId === PI_AGENT_UI_SESSION_ID && deps.runtime && stopStudioGeneration(deps.runtime);
       const controller = inFlight.get(sessionId);
       controller?.abort();
       const aborted = cache?.peek()?.abort(sessionId) ?? false;
       const response: AgentAbortResponse = {
         sessionId,
-        aborted: controller !== undefined || aborted,
+        aborted: Boolean(studioStopped) || controller !== undefined || aborted,
       };
       return ok(response);
     },
@@ -333,6 +355,7 @@ export function createAgentHandlers(deps: DesktopIpcDependencies): Partial<IpcHa
       const sessionId = readSessionId(payload);
       if (!sessionId) return fail("INVALID_PAYLOAD");
       if (!cache) return fail("INTERNAL_ERROR");
+      if (sessionId === PI_AGENT_UI_SESSION_ID && deps.runtime) stopStudioGeneration(deps.runtime);
       inFlight.get(sessionId)?.abort();
       inFlight.delete(sessionId);
       try {

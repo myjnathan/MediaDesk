@@ -4,6 +4,7 @@ export interface ChatMessage {
   role: "user" | "assistant";
   text: string;
   reasoning?: string;
+  statusOnly?: boolean;
   tone?: "error";
   trace?: AgentToolTrace[];
   action?: { label: string; kind: "open-ai-config" };

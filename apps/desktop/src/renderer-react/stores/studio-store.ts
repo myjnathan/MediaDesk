@@ -1,4 +1,11 @@
 import { sendBatch } from "./studio-batch.ts";
+import {
+  copyStudioTweet,
+  exportStudioCards,
+  pushStudioDraft,
+  revealStudioExport,
+  runStudioGuardrail,
+} from "./studio-delivery.ts";
 import { create } from "zustand";
 import { useShellStore } from "../app-state.ts";
 import type {
@@ -15,25 +22,18 @@ import type {
   StudioCardPageView,
   StudioCardRenderResponse,
   StudioCopyWechatResponse,
-  StudioExportCardsResponse,
   StudioGuardrailResponse,
-  StudioPushResponse,
   StudioWechatRenderResponse,
-  XCopyCompliantTweetResponse,
 } from "../../shared/ipc-studio-types.ts";
 import type { IpcErrorCode } from "../../shared/ipc-channels.ts";
 import { call, errorText } from "../ipc.ts";
 import {
   cardRenderStatus,
-  exportStatus,
-  guardrailSummary,
   wechatCopyStatus,
   wechatSourceStatus,
 } from "../domain/studio.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
 import { useWorkshopStore } from "./workshop-store.ts";
-import { useMuseStore } from "./muse-store.ts";
-import { platformLabel } from "../domain/labels.ts";
 
 export interface BatchResultView {
   platform: DraftTargetPlatform;
@@ -47,13 +47,24 @@ export interface DraftLayoutSelection {
   layout: LayoutSettings;
 }
 
+export type PublicationViewMode = "edit" | "preview";
+
 interface StudioState {
+  artwork: "auto" | "illustration" | "plain";
+  setArtwork(value: StudioState["artwork"]): void;
   theme: StudioTheme;
   scale: 1 | 2;
+  viewMode: PublicationViewMode;
   cardPages: StudioCardPageView[];
+  cardDraftId: string | null;
+  cardLoading: boolean;
+  cardError: string | null;
   wechatHtml: string;
   wechatBlocks: MarkdownBlock[];
   wechatFootnotes: LinkFootnote[];
+  wechatDraftId: string | null;
+  wechatLoading: boolean;
+  wechatError: string | null;
   presetId: LayoutPresetId;
   layout: LayoutSettings;
   layoutByDraft: Record<string, DraftLayoutSelection>;
@@ -65,12 +76,15 @@ interface StudioState {
   exportPath: string | null;
   setTheme(theme: StudioTheme): void;
   setScale(scale: 1 | 2): void;
+  setViewMode(mode: PublicationViewMode): void;
+  openPublicationPreview(draftId: string): void;
   setPreset(presetId: LayoutPresetId): void;
   setLayout(patch: Partial<LayoutSettings>): void;
   setFootnotes(value: boolean): void;
   syncLayoutForDraft(draftId: string | null): void;
   renderCard(): Promise<void>;
   renderWechat(): Promise<void>;
+  renderActivePreview(): Promise<void>;
   copyWechatSource(): Promise<void>;
   copyWechatRich(): Promise<void>;
   exportCards(format: "png" | "zip"): Promise<void>;
@@ -98,22 +112,39 @@ let cardRenderSeq = 0;
 let wechatRenderSeq = 0;
 let previewActive = false;
 let refresh: ReturnType<typeof setTimeout> | undefined;
-const emptyWechat = () => ({ wechatHtml: "", wechatBlocks: [], wechatFootnotes: [] });
+let cardRefresh: ReturnType<typeof setTimeout> | undefined;
+const emptyWechat = () => ({
+  wechatHtml: "", wechatBlocks: [], wechatFootnotes: [], wechatDraftId: null as string | null,
+  wechatLoading: false, wechatError: null as string | null,
+});
+const emptyCard = () => ({
+  cardPages: [] as StudioCardPageView[], cardDraftId: null as string | null,
+  cardLoading: false, cardError: null as string | null,
+});
 
 function invalidatePreview(switched: boolean): void {
   ++wechatRenderSeq;
+  ++cardRenderSeq;
   clearTimeout(refresh);
+  clearTimeout(cardRefresh);
+  const wasPreview = useStudioStore.getState().viewMode === "preview";
   if (switched) {
     previewActive = false;
-    useStudioStore.setState({ batchResults: [] });
+    useStudioStore.setState({ viewMode: wasPreview && editorValues().markdown.trim() ? "preview" : "edit", exportPath: null, batchResults: [], ...emptyWechat(), ...emptyCard() });
     setStatus("push-batch-status", "");
+  } else {
+    useStudioStore.setState({ exportPath: null, ...emptyWechat(), ...emptyCard() });
   }
-  ++cardRenderSeq;
-  useStudioStore.setState({ ...emptyWechat(), cardPages: [] });
+  setStatus("export-status", "");
   setStatus("card-status", "");
-  const update = previewActive && editorValues().markdown.trim().length > 0;
-  setStatus("wechat-status", update ? "正在更新排版…" : "");
-  if (update) refresh = setTimeout(() => void useStudioStore.getState().renderWechat(), 300);
+  const hasContent = editorValues().markdown.trim().length > 0;
+  const platform = useShellStore.getState().activePlatform;
+  const updateWechat = !switched && hasContent && (previewActive || (wasPreview && platform === "wechat-mp"));
+  setStatus("wechat-status", updateWechat ? "正在更新排版…" : "");
+  if (updateWechat) refresh = setTimeout(() => void useStudioStore.getState().renderWechat(), 300);
+  if (!switched && wasPreview && hasContent && platform !== "wechat-mp") {
+    cardRefresh = setTimeout(() => void useStudioStore.getState().renderCard(), 350);
+  }
 }
 
 function persistDraftLayout(
@@ -138,9 +169,15 @@ function persistDraftFootnotes(
 }
 
 export const useStudioStore = create<StudioState>((set, get) => ({
+  artwork: "auto",
+  setArtwork(artwork) {
+    set({ artwork });
+    invalidatePreview(false);
+  },
   theme: "apple",
   scale: 1,
-  cardPages: [],
+  viewMode: "edit",
+  ...emptyCard(),
   ...emptyWechat(),
   presetId: DEFAULT_PRESET_ID,
   layout: { ...DEFAULT_LAYOUT_SETTINGS },
@@ -161,14 +198,22 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setScale(scale) {
     set({ scale });
   },
+  setViewMode(viewMode) {
+    set({ viewMode });
+    if (viewMode === "preview") void get().renderActivePreview();
+  },
+  openPublicationPreview(draftId) {
+    if (useWorkshopStore.getState().selectedDraftId !== draftId) return;
+    set({ viewMode: "preview" });
+    void get().renderActivePreview();
+  },
   setPreset(presetId) {
     set({ presetId });
     persistDraftLayout(set, presetId, get().layout);
     void get().renderWechat();
   },
   setLayout(patch) {
-    const current = get().layout;
-    const layout = { ...current, ...patch };
+    const layout = { ...get().layout, ...patch };
     set({ layout });
     persistDraftLayout(set, get().presetId, layout);
     void get().renderWechat();
@@ -186,55 +231,79 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     set({ presetId, layout, footnotes });
   },
 
+  async renderActivePreview() {
+    const draftId = useWorkshopStore.getState().selectedDraftId;
+    if (!draftId || editorValues().markdown.trim().length === 0) return;
+    if (useShellStore.getState().activePlatform === "wechat-mp") {
+      if (get().wechatDraftId !== draftId || !get().wechatHtml) await get().renderWechat();
+      return;
+    }
+    if (get().cardDraftId !== draftId || get().cardPages.length === 0) await get().renderCard();
+  },
+
   async renderCard() {
+    clearTimeout(cardRefresh);
     const seq = ++cardRenderSeq;
-    set({ cardPages: [] });
+    const draftId = useWorkshopStore.getState().selectedDraftId;
     const values = editorValues();
     if (values.markdown.trim().length === 0) {
+      set({ ...emptyCard(), cardError: "请先选择草稿或输入正文。" });
       setStatus("card-status", "请先选择草稿或输入正文。", "error");
       return;
     }
+    set({ ...emptyCard(), cardLoading: true });
     try {
       const result = await call<StudioCardRenderResponse>("studio:render-card", {
         markdown: values.markdown,
         title: values.title,
         theme: get().theme,
+        autoMedia: get().artwork === "auto",
+        autoIllustration: get().artwork !== "plain",
       });
-      if (seq !== cardRenderSeq) return;
+      if (seq !== cardRenderSeq || draftId !== useWorkshopStore.getState().selectedDraftId) return;
       const status = cardRenderStatus(result);
-      set({ cardPages: result.pages });
+      set({ cardPages: result.pages, cardDraftId: draftId, cardLoading: false, cardError: null });
       setStatus("card-status", status.text, status.tone);
     } catch (error) {
-      if (seq !== cardRenderSeq) return;
-      setStatus("card-status", errorText(error), "error");
+      if (seq !== cardRenderSeq || draftId !== useWorkshopStore.getState().selectedDraftId) return;
+      const message = errorText(error);
+      set({ ...emptyCard(), cardError: message });
+      setStatus("card-status", message, "error");
     }
   },
 
   async renderWechat() {
     clearTimeout(refresh);
     const seq = ++wechatRenderSeq;
-    set(emptyWechat());
+    const draftId = useWorkshopStore.getState().selectedDraftId;
     const values = editorValues();
     if (values.markdown.trim().length === 0) {
+      set({ ...emptyWechat(), wechatError: "请先选择草稿或输入正文。" });
       setStatus("wechat-status", "请先选择草稿或输入正文。", "error");
       return;
     }
     previewActive = true;
+    set({ ...emptyWechat(), wechatLoading: true });
     try {
       const result = await call<StudioWechatRenderResponse>("studio:wechat-theme", wechatInput(get()));
-      if (seq !== wechatRenderSeq) return;
+      if (seq !== wechatRenderSeq || draftId !== useWorkshopStore.getState().selectedDraftId) return;
       const status = wechatSourceStatus(result);
       set({
         wechatHtml: result.html,
         wechatBlocks: result.blocks,
         wechatFootnotes: Array.isArray(result.footnotes) ? result.footnotes : [],
+        wechatDraftId: draftId,
+        wechatLoading: false,
+        wechatError: null,
         presetId: result.presetId,
         layout: result.layout,
       });
       setStatus("wechat-status", status.text, status.tone);
     } catch (error) {
-      if (seq !== wechatRenderSeq) return;
-      setStatus("wechat-status", errorText(error), "error");
+      if (seq !== wechatRenderSeq || draftId !== useWorkshopStore.getState().selectedDraftId) return;
+      const message = errorText(error);
+      set({ ...emptyWechat(), wechatError: message });
+      setStatus("wechat-status", message, "error");
     }
   },
 
@@ -263,120 +332,29 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }
   },
 
-  async exportCards(format) {
-    const values = editorValues();
-    if (values.markdown.trim().length === 0) {
-      setStatus("export-status", "请先选择草稿或输入正文。", "error");
-      return;
-    }
-    try {
-      setStatus("export-status", "正在导出…", "");
-      const result = await call<StudioExportCardsResponse>("studio:export-cards", {
-        markdown: values.markdown,
-        title: values.title,
-        theme: get().theme,
-        scale: get().scale,
-        format,
-      });
-      const status = exportStatus(result);
-      if (!result.cancelled) set({ exportPath: status.path });
-      setStatus("export-status", status.text, status.tone);
-      if (result.cancelled) return;
-      useMuseStore.getState().dispatch({
-        type: "editor-export",
-        kind: format === "zip" ? "zip" : "card",
-      });
-    } catch (error) {
-      setStatus("export-status", errorText(error), "error");
-    }
+  exportCards(format) {
+    return exportStudioCards(format, get().theme, get().scale, get().artwork, (exportPath) => set({ exportPath }));
   },
-
-  async revealExport() {
-    const path = get().exportPath;
-    if (!path) return;
-    try {
-      await call("studio:reveal-export", { path });
-    } catch (error) {
-      setStatus("export-status", errorText(error), "error");
-    }
+  revealExport() {
+    return revealStudioExport(get().exportPath);
   },
-
-  async runGuardrail(platform) {
-    const values = editorValues();
-    try {
-      const report = await call<StudioGuardrailResponse>("studio:guardrail", {
-        markdown: values.markdown,
-        title: values.title,
-        platform,
-      });
-      const summary = guardrailSummary(report);
-      set({ guardrail: report });
-      setStatus("guardrail-summary", summary.text, summary.tone);
-    } catch (error) {
-      setStatus("guardrail-summary", errorText(error), "error");
-    }
+  runGuardrail(platform) {
+    return runStudioGuardrail(platform, (guardrail) => set({ guardrail }));
   },
-
-  async pushToDrafts(platform) {
-    const { selectedDraftId, editorDirty } = useWorkshopStore.getState();
-    if (!selectedDraftId) {
-      setStatus("push-status", "请先选择草稿。", "error");
-      return;
-    }
-    if (editorDirty) {
-      setStatus("push-status", "请先保存草稿。", "error");
-      return;
-    }
-    try {
-      const response = await call<StudioPushResponse>("studio:push-drafts", { draftId: selectedDraftId, platform });
-      if (selectedDraftId !== useWorkshopStore.getState().selectedDraftId || platform !== useShellStore.getState().activePlatform) return;
-      if (response.status === "copy_required") {
-        setStatus("push-status", "请使用「复制 X 文本」，再到 X 确认。", "warn");
-        return;
-      }
-      if (response.status !== "pushed" || !response.remoteDraftId?.trim()) {
-        setStatus("push-status", `${platformLabel(platform)} 送达未确认，请先核对草稿箱，勿重复提交。`, "warn");
-        return;
-      }
-      setStatus("push-status", `已推入草稿箱（未发布）：${platformLabel(platform)}。`, "ok");
-      await useWorkspaceStore.getState().refreshSnapshot();
-    } catch (error) {
-      if (selectedDraftId === useWorkshopStore.getState().selectedDraftId && platform === useShellStore.getState().activePlatform) {
-        setStatus("push-status", errorText(error), "error");
-      }
-    }
+  pushToDrafts(platform) {
+    return pushStudioDraft(platform);
   },
-
   async pushBatch(platforms) {
     if (get().batchBusy) return;
     set({ batchBusy: true, batchResults: [] });
     try {
-      await sendBatch(platforms, batchResults => set({ batchResults }));
+      await sendBatch(platforms, (batchResults) => set({ batchResults }));
     } finally {
       set({ batchBusy: false });
     }
   },
-
-  async copyCompliantTweet() {
-    const { selectedDraftId, editorDirty } = useWorkshopStore.getState();
-    if (!selectedDraftId) {
-      setStatus("tweet-status", "请先选择草稿。", "error");
-      return;
-    }
-    if (editorDirty) {
-      setStatus("tweet-status", "请先保存草稿。", "error");
-      return;
-    }
-    try {
-      const data = await call<XCopyCompliantTweetResponse>("x:copy-compliant-tweet", {
-        draftId: selectedDraftId,
-      });
-      const warnings = Array.isArray(data.warnings) ? data.warnings : [];
-      const suffix = warnings.length > 0 ? `（已处理 ${warnings.length} 条提醒）` : "";
-      setStatus("tweet-status", `已复制合规文本并打开 X 发帖页（未发布）${suffix}。`, "ok");
-    } catch (error) {
-      setStatus("tweet-status", errorText(error), "error");
-    }
+  copyCompliantTweet() {
+    return copyStudioTweet();
   },
 }));
 

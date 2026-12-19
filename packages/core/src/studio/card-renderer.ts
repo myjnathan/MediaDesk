@@ -10,6 +10,19 @@ import {
   type StudioTheme,
   type TokenMap,
 } from "./tokens.ts";
+import {
+  CARD_ILLUSTRATION_CSS,
+  coverVisualHeight,
+  measureCoverTypography,
+  planCardCoverIllustration,
+  renderCardIllustration,
+  type CardCoverIllustration,
+} from "./card-illustration.ts";
+import {
+  planCardCoverImage,
+  type CardCoverImage,
+  type CardMaterialAsset,
+} from "./card-material.ts";
 
 export type CardPageScale = 1 | 2;
 
@@ -28,6 +41,8 @@ export interface CardPage {
   title?: string;
   subtitle?: string;
   blocks: MarkdownBlock[];
+  illustration?: CardCoverIllustration;
+  coverImage?: CardCoverImage;
 }
 
 export interface BuildCardPagesOptions {
@@ -36,6 +51,11 @@ export interface BuildCardPagesOptions {
   subtitle?: string;
   theme?: StudioTheme;
   scale?: CardPageScale;
+  /** Set false to disable automatic local media-library cover selection. */
+  autoMedia?: boolean;
+  /** Set false to disable the original SVG illustration fallback. */
+  autoIllustration?: boolean;
+  mediaAssets?: readonly CardMaterialAsset[];
 }
 
 export interface RenderCardPageOptions {
@@ -52,6 +72,7 @@ export function cardPhotoPattern(): RegExp {
 }
 
 const PHOTO = cardPhotoPattern();
+const SAFE_DATA_IMAGE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/;
 
 function cardInline(text: string, images?: ReadonlyMap<string, string>): string {
   let result = "";
@@ -59,7 +80,7 @@ function cardInline(text: string, images?: ReadonlyMap<string, string>): string 
   for (const match of text.matchAll(PHOTO)) {
     result += renderInlineHtml(text.slice(start, match.index));
     const source = images?.get(match[2]!.trim());
-    result += source && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(source)
+    result += source && SAFE_DATA_IMAGE.test(source)
       ? `<img class="card-photo" src="${source}" alt="${escapeHtml(match[1]!)}">`
       : '<span class="card-missing">请从素材库重新插入图片</span>';
     start = match.index! + match[0].length;
@@ -137,6 +158,37 @@ export function buildCardPages(options: BuildCardPagesOptions): CardPage[] {
   };
 
   const blocks = cardBlocks(options.markdown);
+  const hasPhoto = blocks.some((block) => {
+    if (block.type === "list") {
+      return block.items.some((item) => cardPhotoPattern().test(item));
+    }
+    if (block.type === "code" || block.type === "divider") return false;
+    return cardPhotoPattern().test(block.text);
+  });
+  if (!hasPhoto) {
+    const visualHeight = coverVisualHeight(options.title, options.subtitle);
+    const coverImage =
+      visualHeight !== null && options.autoMedia !== false
+        ? planCardCoverImage({
+            markdown: options.markdown,
+            title: options.title,
+            subtitle: options.subtitle,
+            assets: options.mediaAssets ?? [],
+            height: visualHeight,
+          })
+        : null;
+    if (coverImage) {
+      cover.coverImage = coverImage;
+    } else if (options.autoIllustration !== false) {
+      const illustration = planCardCoverIllustration({
+        markdown: options.markdown,
+        title: options.title,
+        subtitle: options.subtitle,
+        hasPhoto,
+      });
+      if (illustration) cover.illustration = illustration;
+    }
+  }
   for (let i = 0; i < blocks.length;) {
     const start = i;
     while (blocks[i]?.type === "heading" && i + 1 < blocks.length) i++;
@@ -188,12 +240,6 @@ export function renderBlockListHtml(blocks: MarkdownBlock[]): string {
   return blocks.map(block => renderBlock(block)).join("\n");
 }
 
-const THEME_BADGES: Record<StudioTheme, string> = {
-  apple: "Apple",
-  paper: "Paper",
-  ink: "Ink",
-};
-
 export function renderCardPageHtml(page: CardPage, options: RenderCardPageOptions): string {
   const px = (value: number): string => `${value * page.scale}px`;
   const bodyFont =
@@ -201,20 +247,58 @@ export function renderCardPageHtml(page: CardPage, options: RenderCardPageOption
     '-apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif';
   const titleFont = options.fonts?.title ?? bodyFont;
   const content: string[] = [];
+  const coverTypography =
+    page.kind === "cover" ? measureCoverTypography(page.title, page.subtitle) : null;
+  const illustration = page.kind === "cover" && page.illustration ? page.illustration : null;
+  const coverImage = page.kind === "cover" && page.coverImage ? page.coverImage : null;
 
   if (page.kind === "cover") {
-    content.push(`<span class="card-badge">${escapeHtml(THEME_BADGES[options.theme])}</span>`);
+
     if (page.title !== undefined) {
       content.push(`<h1 class="card-title">${cardInline(page.title)}</h1>`);
     }
     if (page.subtitle !== undefined) {
       content.push(`<p class="card-subtitle">${cardInline(page.subtitle)}</p>`);
     }
+    if (coverImage) {
+      const source = options.imageSources?.get(coverImage.ref);
+      if (source && SAFE_DATA_IMAGE.test(source)) {
+        content.push(
+          `<div class="card-cover-image" data-cover-image="${escapeHtml(coverImage.assetId)}" style="height:${px(coverImage.height)}"><img class="card-cover-image-img" src="${source}" alt="${escapeHtml(coverImage.alt)}"></div>`,
+        );
+      } else {
+        content.push(
+          `<div class="card-cover-image card-cover-image--missing" data-cover-image="${escapeHtml(coverImage.assetId)}" style="height:${px(coverImage.height)}"><span class="card-missing">图片暂不可用，请重新选择素材</span></div>`,
+        );
+      }
+    } else if (illustration) {
+      content.push(
+        `<div class="card-illustration" data-illustration="${illustration.kind}" role="img" aria-label="${escapeHtml(illustration.label)}" style="height:${px(illustration.height)}">${renderCardIllustration(illustration.kind)}</div>`,
+      );
+    }
   } else {
     content.push(...page.blocks.map(block => renderBlock(block, options.imageSources)));
   }
 
-  const mainClass = page.kind === "cover" ? "card card-cover" : "card";
+  // Reserve space for the footer and punctuation wrapping before enlarging short notes.
+  const shortNote = page.kind === "body" && page.blocks.reduce((height, block) => {
+    if (block.type !== "heading" && block.type !== "paragraph") return Infinity;
+    if (block.text.match(PHOTO)) return Infinity;
+    const perLine = block.type === "heading" ? 15 : 18;
+    const lines = block.text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(countChars(line) / perLine)), 0);
+    return height + lines * 88 + 44;
+  }, 0) <= 1050;
+  const mainClass =
+    page.kind === "cover"
+      ? coverImage
+        ? "card card-cover card-cover--media"
+        : illustration
+          ? "card card-cover card-cover--illustrated"
+          : "card card-cover"
+      : "card";
+  const coverStyle = coverTypography
+    ? ` style="--card-title-size:${px(coverTypography.titleSize)};--card-subtitle-size:${px(coverTypography.subtitleSize)}"`
+    : "";
   const footer =
     page.kind === "body"
       ? [`<footer class="card-footer">${page.index + 1} / ${options.total}</footer>`]
@@ -236,9 +320,6 @@ export function renderCardPageHtml(page: CardPage, options: RenderCardPageOption
     `.card { position: relative; width: ${px(CARD_BASE_WIDTH)}; height: ${px(CARD_BASE_HEIGHT)}; box-sizing:border-box; overflow:hidden;`,
     `  padding: ${px(96)} ${px(88)}; display: flex; flex-direction: column; gap: ${px(28)}; }`,
     `.card-cover { align-items: center; justify-content: center; text-align: center; gap: ${px(20)}; }`,
-    `.card-badge { position: absolute; top: ${px(48)}; right: ${px(56)}; padding: ${px(8)} ${px(18)};`,
-    "  border-radius: 999px; background: var(--studio-quote-bg); color: var(--studio-accent);",
-    `  font-size: ${px(22)}; letter-spacing: ${px(2)}; text-transform: uppercase; }`,
     `.card-title { margin: 0 0 ${px(12)}; color: var(--studio-title); font-family: ${titleFont}; font-size: ${px(84)}; line-height: 1.2; }`,
     `.card-subtitle { margin: 0; color: var(--studio-muted); font-size: ${px(36)}; line-height: 1.5; }`,
     `.card-heading { margin: ${px(12)} 0 0; color: var(--studio-accent); font-size: ${px(52)}; line-height: 1.25; }`,
@@ -255,10 +336,22 @@ export function renderCardPageHtml(page: CardPage, options: RenderCardPageOption
     `  font-size: ${px(30)}; line-height: 1.45; white-space: pre-wrap; overflow: hidden; }`,
     `.card-divider { border: none; border-top: ${px(2)} solid var(--studio-rule); margin: ${px(12)} 0; }`,
     `.card-footer { margin-top: auto; color: var(--studio-muted); font-size: ${px(26)}; }`,
+    ...(shortNote ? [
+      `.card { gap:${px(40)}; padding-top:${px(148)}; }`,
+      `.card-paragraph { font-size:${px(48)}; line-height:1.75; text-wrap:pretty; }`,
+      `.card-heading { font-size:${px(58)}; text-wrap:balance; }`,
+    ] : []),
+    CARD_ILLUSTRATION_CSS.replace(/(\d+)px/g, (_, value) => px(Number(value))),
+    `.card-cover--media { align-items:stretch; justify-content:center; text-align:left; gap:0; padding:${px(96)} ${px(88)} ${px(88)}; }`,
+    `.card-cover--media .card-title { margin:0 0 ${px(24)}; font-size:var(--card-title-size,84px); line-height:1.2; }`,
+    `.card-cover--media .card-subtitle { margin:0 0 ${px(32)}; font-size:var(--card-subtitle-size,36px); line-height:1.5; }`,
+    `.card-cover-image { flex:0 0 auto; width:100%; margin:0; border-radius:${px(44)}; overflow:hidden; background:var(--studio-quote-bg); box-shadow:inset 0 0 0 ${px(2)} var(--studio-rule); }`,
+    ".card-cover-image img { display:block; width:100%; height:100%; object-fit:contain; object-position:center; }",
+    `.card-cover-image--missing { display:flex; align-items:center; justify-content:center; color:var(--studio-muted); font-size:${px(32)}; }`,
     "</style>",
     "</head>",
     `<body class="studio-theme-${options.theme}">`,
-    `<main class="${mainClass}" data-page="${page.index}">`,
+    `<main class="${mainClass}" data-page="${page.index}"${coverStyle}>`,
     ...content,
     ...footer,
     "</main>",

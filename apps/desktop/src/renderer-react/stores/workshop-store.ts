@@ -15,6 +15,7 @@ import { clearDraftSelection, markEditorSaved, selectDraft, setEditorContent, ty
 import { draftsOf, styleOf } from "../domain/snapshot.ts";
 import { createHistoryActions, type HistoryActions, type HistoryState } from "./workshop-history-slice.ts";
 import { createAgentActions, errorChatMessage, isCliPrompt, type AgentChatActions, type AgentChatState, type ChatSubmitOptions } from "./workshop-agent-slice.ts";
+import { routeChatTurn } from "../../../../../packages/core/src/agent/chat-draft-bridge.ts";
 import { useShellStore } from "../app-state.ts";
 import { useGoalsStore } from "./goals-store.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
@@ -255,21 +256,18 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
 
   async submitChat(text, options) {
     const trimmed = text.trim();
-    if (trimmed.length === 0) return;
+    if (!trimmed || get().chatBusy) return;
     const workspace = useWorkspaceStore.getState();
-    const history: StudioChatTurn[] = workspace.messages
-      .filter((message) => message.tone !== "error")
-      .slice(-12)
+    const history: StudioChatTurn[] = workspace.messages.filter((m) => !m.tone && !/^(?:请|帮我)?(?:记住|记下|记一下|保存为记忆)|^\/search\s|· 检索来源/.test(m.text)).slice(-12)
       .map((message) => ({ role: message.role, content: message.text }));
     workspace.appendChat({ role: "user", text: options?.displayText ?? trimmed });
     const { selectedDraftId } = get();
-    const activeTab = useShellStore.getState().activeTab;
-    const allowStudio =
-      Boolean(selectedDraftId) &&
-      activeTab === "workshop" &&
-      !isCliPrompt(trimmed) &&
-      options?.forceAgent !== true;
-    if (allowStudio && selectedDraftId) {
+    const { route } = routeChatTurn({
+      message: trimmed, selectedDraftId, activeTab: useShellStore.getState().activeTab,
+      forceAgent: options?.forceAgent || isCliPrompt(trimmed) || /^(?:请|帮我)?记住/.test(trimmed), forceRewrite: options?.forceRewrite,
+    });
+    if (route === "create") return get().createDraftFromChat(trimmed, history);
+    if (route === "rewrite" && selectedDraftId) {
       set({ chatBusy: true });
       try {
         const result = await call<StudioEditResponse>("studio:edit", {
@@ -285,7 +283,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
           set({ pendingDiff: result.diff, acceptedHunks: accepted });
           const reply = result.reply ?? `已生成 ${hunks.length} 处段落修改建议。`;
           setStatus("editor-status", reply, "warn");
-          workspace.appendChat({ role: "assistant", text: reply });
+          workspace.appendChat({ role: "assistant", statusOnly: true, text: reply });
           return;
         }
         if (result.diff) {
@@ -321,6 +319,8 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
     const { pendingDiff, acceptedHunks, selectedDraftId } = get();
     const draftId = pendingDiff?.draftId ?? selectedDraftId;
     if (!pendingDiff || !draftId) return;
+    if (get().editorDirty && draftId === selectedDraftId)
+      return setStatus("editor-status", "正文有未保存的修改，请先保存，再重新改稿。", "warn");
     const acceptedHunkIds = pendingDiff.hunks
       .filter((hunk) => acceptedHunks[hunk.id])
       .map((hunk) => hunk.id);
@@ -341,7 +341,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       const reply = result.reply ?? "已应用段落修改。";
       setStatus("editor-status", reply, "ok");
       useMuseStore.getState().dispatch({ type: "diff-applied" });
-      useWorkspaceStore.getState().appendChat({ role: "assistant", text: reply });
+      useWorkspaceStore.getState().appendChat({ role: "assistant", statusOnly: true, text: reply });
       await useWorkspaceStore.getState().refreshSnapshot();
     } catch (error) {
       setStatus("editor-status", errorText(error), "error");

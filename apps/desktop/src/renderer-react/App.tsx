@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { TabId } from "./app-state.ts";
 import { useShellStore } from "./app-state.ts";
 import { useLayoutStore } from "./stores/layout-store.ts";
@@ -9,6 +9,7 @@ import { Panel } from "./components/Panel.tsx";
 import { TitleBar } from "./components/TitleBar.tsx";
 import { CompanionSidebar } from "./components/CompanionSidebar.tsx";
 import { CommandPalette } from "./components/CommandPalette.tsx";
+import { ExtensionCenter } from "./components/extensions/ExtensionCenter.tsx";
 import { TodayPane } from "./panes/TodayPane.tsx";
 import { WorkshopPane } from "./panes/WorkshopPane.tsx";
 import { SchedulePane } from "./panes/SchedulePane.tsx";
@@ -19,11 +20,11 @@ import { useScheduleStore } from "./stores/schedule-store.ts";
 import { startMuseBridge } from "./stores/muse-bridge.ts";
 import { MuseCompanionStage } from "./muse/MuseCompanionStage.tsx";
 
-function Pane({ id }: { id: TabId }) {
+function Pane({ id, extensionsOpen }: { id: TabId; extensionsOpen: boolean }) {
   if (id === "today") return <TodayPane />;
   if (id === "workshop") return <WorkshopPane />;
   if (id === "schedule") return <SchedulePane />;
-  return <AccountsPane />;
+  return <AccountsPane hideMcp={extensionsOpen} />;
 }
 
 export function App() {
@@ -36,6 +37,7 @@ export function App() {
   const inspectorWidth = useLayoutStore((state) => state.inspectorWidth);
   const sidebarMode = useLayoutStore((state) => state.sidebarMode);
   const floatRect = useLayoutStore((state) => state.floatRect);
+  const [extensionsOpen, setExtensionsOpen] = useState(false);
   const shellRef = useRef<HTMLDivElement | null>(null);
   useTabShortcuts(setActiveTab, toggleSidebar);
 
@@ -84,9 +86,6 @@ export function App() {
   return (
     <div ref={shellRef} className="app-shell react-shell">
       <div className="liquid-surface ambient-canvas" aria-hidden="true" />
-      <TitleBar>
-        <TabBar activeTab={activeTab} onSelect={setActiveTab} />
-      </TitleBar>
       <main id="workspace" className="shell-workspace">
         <div
           className={`shell-body${sidebarCollapsed ? " is-sidebar-collapsed" : ""}${
@@ -94,17 +93,26 @@ export function App() {
           }${sidebarMode === "floating" ? " is-sidebar-floating" : ""}`}
         >
           <CompanionSidebar />
-          <div className="shell-panels">
-            {TAB_DEFINITIONS.map((tab) => (
-              <Panel key={tab.id} id={tab.id} active={activeTab === tab.id}>
-                <Pane id={tab.id} />
-              </Panel>
-            ))}
+          <div className="shell-main-column">
+            <TitleBar
+              extensionsOpen={extensionsOpen}
+              onToggleExtensions={() => setExtensionsOpen((open) => !open)}
+            >
+              <TabBar activeTab={activeTab} onSelect={setActiveTab} />
+            </TitleBar>
+            <div className="shell-panels">
+              {TAB_DEFINITIONS.map((tab) => (
+                <Panel key={tab.id} id={tab.id} active={activeTab === tab.id}>
+                  <Pane id={tab.id} extensionsOpen={extensionsOpen} />
+                </Panel>
+              ))}
+            </div>
           </div>
         </div>
         <MuseCompanionStage />
       </main>
       <CommandPalette />
+      <ExtensionCenter open={extensionsOpen} onClose={() => setExtensionsOpen(false)} />
     </div>
   );
 }

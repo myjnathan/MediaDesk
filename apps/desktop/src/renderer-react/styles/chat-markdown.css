@@ -598,3 +598,10 @@ body[data-layout-drag="col"] .sidebar-float-resize-e::before {
     animation: none;
   }
 }
+
+.chat-activity > summary {
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}

@@ -222,6 +222,10 @@ export async function runPiAgentFlow({ page, stub, goodKey, problems }) {
   // 1. A tool call must render a compact trace chip and a review-only diff.
   await page.fill("#chat-input", `PI_EDIT:${draftId}`);
   await page.click("#btn-chat-send");
+  const activity = page.locator("#chat-log .chat-activity").last();
+  await activity.waitFor({ timeout: 20_000 });
+  if (await activity.evaluate((element) => element.open)) problems.push("Tool details should start collapsed");
+  await activity.locator("summary").click();
   await page.waitForSelector("#chat-log .chat-tool-chip", { timeout: 20_000 });
   const chips = await page.locator("#chat-log .chat-tool-chip").allTextContents();
   if (!chips.some((text) => text.includes("propose_draft_edit"))) {
@@ -266,6 +270,11 @@ export async function runPiAgentFlow({ page, stub, goodKey, problems }) {
     undefined,
     { timeout: 10_000 },
   );
+  await page.fill("#chat-input", "这一句还没发出");
+  await page.press("#chat-input", "Enter");
+  if ((await page.inputValue("#chat-input")) !== "这一句还没发出") {
+    problems.push("Input was lost while a response was in progress");
+  }
   await page.click("#btn-chat-stop");
   await page.waitForFunction(
     () => document.getElementById("btn-chat-stop")?.disabled === true,

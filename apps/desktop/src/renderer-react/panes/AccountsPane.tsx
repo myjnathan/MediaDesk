@@ -92,7 +92,7 @@ function MonidKeySection() {
   );
 }
 
-export function AccountsPane() {
+export function AccountsPane({ hideMcp = false }: { hideMcp?: boolean }) {
   const section = useShellStore((state) => state.accountsSection);
   const setSection = useShellStore((state) => state.setAccountsSection);
   const syncAll = useAccountsStore((state) => state.syncAll);
@@ -199,7 +199,7 @@ export function AccountsPane() {
             </div>
             <McpImportForm />
           </section>
-          <McpDrawer />
+          {!hideMcp && <McpDrawer />}
         </div>
       ) : null}
 

@@ -177,6 +177,7 @@ export interface StudioIpcDependencies extends StudioFileDependencies {
   vault: SecretReader;
   llmClient: LlmClient;
   storage?: StorageDriver;
+  dataDir?: string;
   captureCardHtml?: CardCaptureFn;
   rendererDir?: string;
   sessions?: { getContext(platform: MediaPlatform): Promise<SessionContext> };
@@ -357,12 +358,12 @@ export async function loadDraft(runtime: MediaDeskRuntime, draftId: string): Pro
     throw error;
   }
 }
-
 export interface StudioInputContext {
   runtime: MediaDeskRuntime;
   vault: SecretReader;
   llmClient: LlmClient;
   storage?: StorageDriver;
+  dataDir?: string;
   captureCardHtml?: CardCaptureFn;
   clipboard?: ClipboardWriter;
   chooseDirectory?: () => Promise<string | null>;

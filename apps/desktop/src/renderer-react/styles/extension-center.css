@@ -1,0 +1,441 @@
+/* DeepSeek-style minimalist light glass Extension Center panel (token-only). */
+
+.ext-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 7vh 16px 20px;
+  background: color-mix(in srgb, var(--graphite-900) 20%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  -webkit-app-region: no-drag;
+}
+
+.ext-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 100%);
+  max-height: 80vh;
+  overflow: hidden;
+  border: 0.5px solid var(--glass-elevated-border);
+  border-radius: var(--radius-card);
+  background: var(--glass-elevated-bg);
+  box-shadow: var(--glass-elevated-shadow);
+  backdrop-filter: blur(36px) saturate(145%);
+  -webkit-backdrop-filter: blur(36px) saturate(145%);
+  color: var(--text-primary);
+}
+
+.ext-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 0.5px solid var(--border-soft);
+}
+
+.ext-header-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ext-header-title h2 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.ext-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ext-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 16px;
+  border-bottom: 0.5px solid var(--border-soft);
+  font-size: 12px;
+}
+
+.ext-banner--error {
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+}
+
+.ext-banner--ok {
+  background: var(--status-green-soft);
+  color: var(--status-green);
+}
+
+.ext-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 18px 20px;
+}
+
+.ext-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ext-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ext-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ext-section-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ext-section-desc {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.ext-muted-text {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.ext-empty {
+  margin: 10px 0;
+  padding: 20px 12px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.ext-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ext-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 13px;
+  border: 0.5px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--glass-input-bg);
+}
+
+.ext-item-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ext-item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ext-item-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ext-item-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ext-item-desc,
+.ext-memory-text {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+  word-break: break-word;
+}
+
+.ext-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-muted-section);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.ext-tag--warn {
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+}
+
+.ext-item-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ext-danger-btn:hover:not(:disabled) {
+  color: var(--status-danger);
+}
+
+/* Minimal toggle switch */
+
+.ext-switch-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.ext-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 34px;
+  height: 20px;
+  cursor: pointer;
+}
+
+.ext-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.ext-switch-track {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  background: var(--graphite-300);
+  transition: background 150ms ease;
+}
+
+.ext-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--glass-elevated-bg);
+  box-shadow: var(--shadow-pill);
+  transition: transform 150ms ease;
+}
+
+.ext-switch input:checked + .ext-switch-track {
+  background: var(--primary-ink);
+}
+
+.ext-switch input:checked + .ext-switch-track::after {
+  transform: translateX(14px);
+}
+
+.ext-switch input:focus-visible + .ext-switch-track {
+  outline: 2px solid var(--brand-blue-strong);
+  outline-offset: 2px;
+}
+
+/* Skill import & body viewer */
+
+.ext-import-box,
+.ext-key-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 0.5px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+}
+
+.ext-import-row,
+.ext-inline-actions,
+.ext-key-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ext-file-label {
+  cursor: pointer;
+}
+
+.ext-code-input {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  min-height: 110px;
+}
+
+.ext-skill-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--border-soft);
+}
+
+.ext-skill-source {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.ext-skill-body {
+  margin: 0;
+  max-height: 200px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Search providers & key section */
+
+.ext-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.ext-provider-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px;
+  border: 0.5px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--glass-input-bg);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease;
+}
+
+.ext-provider-card:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--glass-elevated-bg);
+}
+
+.ext-provider-card.is-selected {
+  border-color: var(--primary-ink);
+  background: var(--glass-elevated-bg);
+  box-shadow: var(--shadow-pill);
+}
+
+.ext-provider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ext-key-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ext-key-row .text-input {
+  flex: 1;
+  min-width: 200px;
+}
+
+.ext-keyless-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* Memory form */
+
+.ext-memory-add,
+.ext-memory-edit-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ext-kind-select {
+  min-width: 108px;
+}
+
+.ext-memory-add .text-input,
+.ext-memory-edit-row .text-input {
+  flex: 1;
+  min-width: 180px;
+}
+
+/* Embedded MCP drawer */
+
+.ext-mcp-wrap .mcp-drawer {
+  border: 0.5px solid var(--border-soft);
+  background: var(--glass-input-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ext-switch-track,
+  .ext-switch-track::after,
+  .ext-provider-card {
+    transition: none;
+  }
+}

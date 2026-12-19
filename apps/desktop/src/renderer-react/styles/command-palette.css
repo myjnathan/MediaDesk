@@ -3,27 +3,25 @@
 .command-palette-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border: 0.5px solid var(--glass-pill-border);
-  border-radius: var(--radius-pill);
-  background: var(--glass-pill-bg);
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 12px;
-  font-weight: 500;
   cursor: pointer;
   -webkit-app-region: no-drag;
   transition:
     background 140ms ease,
-    color 140ms ease,
-    box-shadow 140ms ease;
+    color 140ms ease;
 }
 
 .command-palette-trigger:hover {
-  background: var(--glass-pill-active);
-  color: var(--glass-pill-active-fg);
-  box-shadow: var(--glass-pill-active-shadow);
+  background: var(--glass-muted-hover);
+  color: var(--text-primary);
 }
 
 .command-palette-trigger:focus-visible {

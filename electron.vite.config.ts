@@ -20,6 +20,15 @@ const emitDesignTokens = (): Plugin => ({
 
 export default defineConfig({
   main: {
+    plugins: [{
+      name: "bundle-creator-skills",
+      generateBundle() {
+        const folder = fromRoot("./apps/desktop/src/main/creator-skills");
+        for (const name of fs.readdirSync(folder).filter(n => /\.(md|txt)$/.test(n))) {
+          this.emitFile({ type: "asset", fileName: "creator-skills/" + name, source: fs.readFileSync(folder + "/" + name) });
+        }
+      },
+    }],
     build: {
       outDir: fromRoot("./dist/electron-vite/main"),
       emptyOutDir: true,

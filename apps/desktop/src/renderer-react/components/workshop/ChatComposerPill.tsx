@@ -49,7 +49,7 @@ export function ChatComposerPill() {
 
   const submit = () => {
     const text = value.trim();
-    if (text.length === 0) return;
+    if (chatBusy || text.length === 0) return;
     setValue("");
     void submitChat(text);
   };
@@ -66,6 +66,12 @@ export function ChatComposerPill() {
     >
       {playbooksOpen && playbooks.length > 0 ? (
         <div className="chat-playbooks-popover" role="menu" aria-label="任务快捷指令">
+          <button type="button" className="chat-quick-prompt" disabled={chatBusy}
+            onClick={() => {
+              setPlaybooksOpen(false);
+              setValue(current => "/search " + current.replace(/^\/search\s*/, ""));
+              inputRef.current?.focus();
+            }}>搜索公开资料</button>
           {playbooks.map((playbook) => (
             <button
               key={playbook.id}
@@ -114,7 +120,7 @@ export function ChatComposerPill() {
           }
         }}
       />
-      <button id="btn-chat-send" type="submit" className="chat-send" aria-label="发送">
+      <button id="btn-chat-send" type="submit" className="chat-send" aria-label="发送" disabled={chatBusy || !value.trim()}>
         <ArrowUp aria-hidden="true" size={15} strokeWidth={2.2} />
       </button>
     </form>

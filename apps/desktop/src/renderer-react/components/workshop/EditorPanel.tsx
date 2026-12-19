@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
-import { FileDown, Plus } from "lucide-react";
+import { Eye, FileDown, MessageCircle, PenLine } from "lucide-react";
 import { useShellStore } from "../../app-state.ts";
+import { useStudioStore } from "../../stores/studio-store.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { useArticleImportStore } from "../../stores/article-import-store.ts";
 import { useOutlineStore } from "../../stores/outline-store.ts";
@@ -10,6 +11,7 @@ import { splitFocusSegments } from "../../domain/focus-mode.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { EditorToolbar } from "./EditorToolbar.tsx";
 import { OutlinePanel } from "./OutlinePanel.tsx";
+import { PublicationPreview } from "./PublicationPreview.tsx";
 import { VersionHistoryPanel } from "./VersionHistoryPanel.tsx";
 
 export function EditorPanel() {
@@ -18,7 +20,13 @@ export function EditorPanel() {
   const editorContent = useWorkshopStore((state) => state.editorContent);
   const dirty = useWorkshopStore((state) => state.editorDirty);
   const updateEditor = useWorkshopStore((state) => state.updateEditor);
-  const createDraft = useWorkshopStore((state) => state.createDraft);
+  const viewMode = useStudioStore((state) => state.viewMode);
+  const setViewMode = useStudioStore((state) => state.setViewMode);
+  const focusConversation = () => {
+    const shell = useShellStore.getState();
+    if (shell.sidebarCollapsed) shell.toggleSidebar();
+    requestAnimationFrame(() => document.getElementById("chat-input")?.focus());
+  };
   const setWorkshopDrawer = useShellStore((state) => state.setWorkshopDrawer);
   const outlineOpen = useOutlineStore((state) => state.open);
   const editorRef = useRef<HTMLTextAreaElement>(null);
@@ -94,19 +102,19 @@ export function EditorPanel() {
     return (
       <section className="pane-section editor-panel editor-empty-canvas bento-card">
         <div className="editor-empty-body">
-          <h3 className="editor-empty-title">开始写点什么</h3>
+          <h3 className="editor-empty-title">今天想写什么？</h3>
           <p className="editor-empty-hint">
-            新建空白草稿，或从上方选择已有草稿；写作时可随时在左侧与 Pi 助手对话改稿。
+            说出主题和发布平台，初稿会在这里打开。你可以直接编辑，也可以让 Muse 继续修改。
           </p>
           <div className="button-row">
             <button
-              id="btn-editor-empty-new"
+              id="btn-editor-empty-chat"
               type="button"
               className="btn primary"
-              onClick={() => void createDraft()}
+              onClick={focusConversation}
             >
-              <Plus aria-hidden="true" size={14} strokeWidth={2} />
-              新建草稿
+              <MessageCircle aria-hidden="true" size={14} strokeWidth={2} />
+              和 Muse 开始创作
             </button>
             <button
               id="btn-editor-empty-import"
@@ -115,7 +123,7 @@ export function EditorPanel() {
               onClick={openArticleImport}
             >
               <FileDown aria-hidden="true" size={14} strokeWidth={1.8} />
-              导入外部文章
+              导入文章
             </button>
           </div>
         </div>
@@ -124,16 +132,44 @@ export function EditorPanel() {
     );
   }
 
+  if (viewMode === "preview") {
+    return <PublicationPreview />;
+  }
+
   return (
     <section className="pane-section editor-panel bento-card">
       <div className="section-head">
         <div>
           <h3>草稿编辑器</h3>
-          <p className="section-hint" id="editor-context">
+          <p className="sr-only" id="editor-context">
             {editorContextLabel(selectedDraftId, editorTitle)}
           </p>
         </div>
-        <EditorToolbar />
+        <div className="editor-head-actions">
+          <div className="segmented-control pub-mode-toggle" role="group" aria-label="视图模式">
+            <button
+              id="btn-mode-preview"
+              type="button"
+              className="segmented-item"
+              aria-pressed="false"
+              onClick={() => setViewMode("preview")}
+            >
+              <Eye aria-hidden="true" size={13} strokeWidth={1.9} />
+              成品预览
+            </button>
+            <button
+              id="btn-mode-edit"
+              type="button"
+              className="segmented-item is-active"
+              aria-pressed="true"
+              onClick={() => setViewMode("edit")}
+            >
+              <PenLine aria-hidden="true" size={13} strokeWidth={1.9} />
+              编辑原文
+            </button>
+          </div>
+          <EditorToolbar />
+        </div>
       </div>
 
       <input
@@ -183,7 +219,7 @@ export function EditorPanel() {
 
       <div className="row-between">
         <StatusLine id="editor-status" />
-        <span className="count">{dirty ? "未保存" : "已同步"}</span>
+        <span className="count">{dirty ? "未保存" : "已保存到本机"}</span>
       </div>
     </section>
   );

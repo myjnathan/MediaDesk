@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { renderCardHtmlPages, type CardPage } from "../../../../packages/core/src/studio/card-renderer.ts";
 import {
   renderQuoteCardHtml,
@@ -54,7 +55,20 @@ const CAPTURE_WEB_PREFERENCES = Object.freeze({
 });
 
 export function createElectronCardCapture(electron: ElectronCaptureModule): CardCaptureFn {
+  // Share finished carousel pixels between preview and export, never source paths.
+  // A different theme, image, text or scale produces a different key.
+  const frames = new Map<string, string>();
+  const budget = 24 * 1024 * 1024;
+  let retained = 0;
   return async (html, page) => {
+    const key = html.includes('<main class="card') ? createHash("sha256")
+      .update(`${page.width}x${page.height}:${page.index}:`).update(html).digest("hex") : null;
+    const hit = key && frames.get(key);
+    if (key && hit) {
+      frames.delete(key);
+      frames.set(key, hit);
+      return hit;
+    }
     const window = new electron.BrowserWindow({
       width: page.width,
       height: page.height,
@@ -65,7 +79,7 @@ export function createElectronCardCapture(electron: ElectronCaptureModule): Card
       await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
       // Only generated, local image cards need this check. Never interpolate
       // draft text into the script. Fail before a broken image reaches disk.
-      if (html.includes("<img") && html.includes('class="card"') && window.webContents.executeJavaScript) {
+      if (html.includes("<img") && html.includes('<main class="card') && window.webContents.executeJavaScript) {
         const ready = await window.webContents.executeJavaScript(`(async () => {
           const images = Array.from(document.images);
           await Promise.all(images.map(image => image.decode()));
@@ -84,7 +98,17 @@ export function createElectronCardCapture(electron: ElectronCaptureModule): Card
       ) {
         image = image.resize({ width: page.width, height: page.height, quality: "best" });
       }
-      return image.toDataURL();
+      const png = image.toDataURL();
+      if (key && png.length <= budget && !frames.has(key)) {
+        frames.set(key, png);
+        retained += png.length;
+        for (const [id, value] of frames) {
+          if (retained <= budget && frames.size <= 32) break;
+          frames.delete(id);
+          retained -= value.length;
+        }
+      }
+      return png;
     } finally {
       window.destroy();
     }

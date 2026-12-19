@@ -29,6 +29,7 @@ export const IPC_CHANNELS = [
   "cli:exec",
   "subagents:start",
   "subagents:cancel",
+  "creator:tools",
   "mcp:import-draft",
   "mcp:list-servers",
   "mcp:import-json",

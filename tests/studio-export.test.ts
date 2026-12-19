@@ -146,7 +146,8 @@ test("buildCardPages creates a cover then body pages at the requested scale", ()
   const coverHtml = renderCardPageHtml(pages[0]!, { total: pages.length, theme: "apple", tokens: TOKENS });
   assert.ok(coverHtml.includes("封面标题"));
   assert.ok(coverHtml.includes("副标题"));
-  assert.ok(coverHtml.includes(">Apple<"));
+  assert.ok(coverHtml.includes('class="studio-theme-apple"'));
+  assert.ok(!coverHtml.includes(">Apple<"));
   assert.ok(!coverHtml.includes("1 / "));
 
   const bodyHtml = renderCardPageHtml(pages[1]!, { total: pages.length, theme: "apple", tokens: TOKENS });
@@ -265,4 +266,12 @@ test("WeChat pending images retain document order without exposing private media
   assert.match(result.html, /src="https:\/\/example.org\/cover.png"/);
   assert.match(result.text, /图片：北门/);
   assert.doesNotMatch(JSON.stringify(result), /private|alice|asset:|file:|pending:/);
+});
+
+test("WeChat renders the chat title once and preserves distinct section headings", () => {
+  const article = compile("# 标题\n\n正文\n\n## 标题\n\n结尾");
+  assert.equal(article.html.match(/<h1\b/g)?.length, 1);
+  assert.match(article.html, /<h2[^>]*>标题<\/h2>/);
+  assert.match(article.html, /正文/);
+  assert.match(compile("# 独立章节\n\n第二段").html, /独立章节/);
 });

@@ -53,6 +53,7 @@ export function createStudioIpcHandlers(deps: StudioIpcDependencies): Record<str
     vault: deps.vault,
     llmClient: deps.llmClient,
     storage: deps.storage,
+    dataDir: deps.dataDir,
     captureCardHtml: deps.captureCardHtml,
     clipboard: deps.clipboard,
     chooseDirectory: deps.chooseDirectory,

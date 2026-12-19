@@ -398,6 +398,8 @@ test("React renderer stores only call known channels and safe DOM APIs", () => {
     "stores/workspace-store.ts",
     "stores/workshop-store.ts",
     "stores/studio-store.ts",
+    "stores/studio-delivery.ts",
+    "stores/studio-batch.ts",
     "stores/schedule-store.ts",
     "stores/mcp-store.ts",
     "stores/accounts-store.ts",
@@ -446,3 +448,17 @@ test("panes.css defines a non-empty responsive platform and session grid", () =>
   assert.ok(!/@import\s+url\(["']?https?:/i.test(css));
 });
 
+
+test("preview and export reuse only matching local carousel pixels", async () => {
+  const fake = makeFakeOffscreenElectron();
+  const capture = createElectronCardCapture(fake.module);
+  const page = { index: 0, width: 1080, height: 1440 };
+  const html = '<main class="card card-cover">雨天骑行</main>';
+  const initial = await capture(html, page);
+  assert.equal(await capture(html, page), initial);
+  assert.equal(fake.windows.length, 1);
+  await capture(html.replace("骑行", "散步"), page);
+  assert.equal(fake.windows.length, 2);
+  await capture(html, { ...page, width: 2160, height: 2880 });
+  assert.equal(fake.windows.length, 3);
+});

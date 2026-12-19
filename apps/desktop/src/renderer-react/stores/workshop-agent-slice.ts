@@ -9,7 +9,9 @@ import type {
 } from "../../shared/ipc-agent-types.ts";
 import { PI_AGENT_UI_SESSION_ID } from "../../shared/ipc-agent-types.ts";
 import type { DraftCreateResponse } from "../../shared/ipc-workspace-types.ts";
-import type { StudioDiffProposal } from "../../shared/ipc-studio-types.ts";
+import type { StudioChatTurn, StudioDiffProposal, StudioEditResponse } from "../../shared/ipc-studio-types.ts";
+import { classifyChatDraftIntent } from "../../../../../packages/core/src/agent/chat-draft-bridge.ts";
+import { draftsOf } from "../domain/snapshot.ts";
 import { useShellStore } from "../app-state.ts";
 import { call, errorText, isLlmConfigError } from "../ipc.ts";
 import type { ChatMessage } from "../domain/chat.ts";
@@ -32,10 +34,12 @@ export interface AgentChatState {
 export interface ChatSubmitOptions {
   displayText?: string;
   forceAgent?: boolean;
+  forceRewrite?: boolean;
 }
 
 export interface AgentChatActions {
   sendAgentChat(text: string): Promise<void>;
+  createDraftFromChat(message: string, history: StudioChatTurn[]): Promise<void>;
   handleAgentProgress(event: AgentProgressEvent): void;
   saveReplyAsDraft(markdown: string): Promise<void>;
   saveReplyAsIdea(markdown: string): Promise<void>;
@@ -47,6 +51,7 @@ export interface AgentChatActions {
 
 interface AgentHostState extends AgentChatState, AgentChatActions {
   selectedDraftId: string | null;
+  editorDirty: boolean;
   editorContent: string;
   editorTitle: string;
   updateEditor(content: string, title?: string): void;
@@ -95,7 +100,7 @@ async function syncAfterCliMutation(): Promise<void> {
 
 export function isCliPrompt(text: string): boolean {
   const lower = text.trim().toLowerCase();
-  return lower.startsWith("/cli") || lower.startsWith("mediadesk ");
+  return lower.startsWith("/search") || lower.startsWith("/cli") || lower.startsWith("mediadesk ");
 }
 
 export function createAgentActions<S extends AgentHostState>(
@@ -175,6 +180,54 @@ export function createAgentActions<S extends AgentHostState>(
       }
     },
 
+    async createDraftFromChat(message, history) {
+      const epoch = chatEpoch;
+      const previous = get().selectedDraftId;
+      const workspace = useWorkspaceStore.getState();
+      set({ chatBusy: true, streamingText: "", activeToolName: null });
+      useMuseStore.getState().dispatch({ type: "agent-prompt" });
+      try {
+        const result = await call<StudioEditResponse>("studio:edit", {
+          action: "create",
+          message,
+          history,
+        });
+        await workspace.refreshSnapshot();
+        if (epoch !== chatEpoch) return;
+        if (get().editorDirty || get().selectedDraftId !== previous) {
+          useMuseStore.getState().dispatch({ type: "agent-complete" });
+          workspace.appendChat({ role: "assistant", statusOnly: true,
+            text: `「${result.title}」已保存到草稿列表。当前编辑内容已保留。` });
+          return;
+        }
+        const draft = draftsOf(useWorkspaceStore.getState().snapshot).find(
+          (item) => item.id === result.draftId,
+        );
+        get().chooseDraft(draft ?? { id: result.draftId, title: result.title, markdown: result.content });
+        const intent = classifyChatDraftIntent(message);
+        if (intent.kind === "create" && intent.platform) useShellStore.getState().setActivePlatform(intent.platform);
+        useShellStore.getState().setActiveTab("workshop");
+        // Studio subscribes to Workshop on initialization. Resolve after both stores mount.
+        const { useStudioStore } = await import("./studio-store.ts");
+        if (epoch !== chatEpoch) return;
+        useStudioStore.getState().openPublicationPreview(result.draftId);
+        useMuseStore.getState().dispatch({ type: "agent-complete" });
+        workspace.appendChat({
+          role: "assistant",
+          statusOnly: true,
+          text: result.reply ?? `已新建草稿「${result.title}」。`,
+        });
+        workspace.setStatus("editor-status", "", "");
+      } catch (error) {
+        if (epoch !== chatEpoch) return;
+        const failure = errorChatMessage(error);
+        workspace.appendChat(failure);
+        useMuseStore.getState().dispatch({ type: "alert", reason: failure.text });
+      } finally {
+        if (epoch === chatEpoch) set({ chatBusy: false, streamingText: "", activeToolName: null });
+      }
+    },
+
     async saveReplyAsDraft(markdown) {
       const workspace = useWorkspaceStore.getState();
       try {
@@ -225,6 +278,7 @@ export function createAgentActions<S extends AgentHostState>(
       await get().submitChat(playbook.instruction, {
         displayText: playbook.displayPrompt,
         forceAgent: !rewrite,
+        forceRewrite: rewrite,
       });
     },
 

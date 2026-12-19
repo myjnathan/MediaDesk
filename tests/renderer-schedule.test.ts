@@ -258,7 +258,7 @@ test("StudioPanel exposes pill batch push and compliant X copy controls", () => 
 
   const main = readShell("stores/studio-store.ts");
   assert.ok(main.includes("await sendBatch("));
-  const store = main + readShell("stores/studio-batch.ts");
+  const store = main + readShell("stores/studio-batch.ts") + readShell("stores/studio-delivery.ts");
   for (const channel of [
     "studio:push-drafts-batch",
     "x:copy-compliant-tweet",

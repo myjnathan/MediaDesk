@@ -53,7 +53,7 @@ export * from "./ipc-brand-kit-types.ts";
 export * from "./ipc-studio-hashtag-types.ts";
 export * from "./ipc-studio-proofread-types.ts";
 
-export type StudioAction = "save" | "rewrite" | "undo" | "redo";
+export type StudioAction = "save" | "rewrite" | "undo" | "redo" | "create";
 
 export type StudioChatRole = "user" | "assistant";
 
@@ -81,7 +81,7 @@ export interface StudioDiffProposal {
 }
 
 export interface StudioEditRequest {
-  draftId: string;
+  draftId?: string;
   action: StudioAction;
   message?: string;
   selection?: string;
@@ -98,6 +98,7 @@ export interface StudioEditResponse {
   canRedo: boolean;
   reply?: string;
   diff?: StudioDiffProposal;
+  created?: boolean;
 }
 
 export interface StudioApplyDiffRequest {
@@ -118,6 +119,8 @@ export interface StudioCardPageView {
 }
 
 export interface StudioCardRenderRequest {
+  autoMedia?: boolean;
+  autoIllustration?: boolean;
   draftId?: string;
   markdown?: string;
   title?: string;
@@ -180,6 +183,8 @@ export interface StudioPushResponse {
 }
 
 export interface StudioExportCardsRequest {
+  autoMedia?: boolean;
+  autoIllustration?: boolean;
   draftId?: string;
   markdown?: string;
   title?: string;

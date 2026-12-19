@@ -39,12 +39,17 @@
   height: var(--muse-stage-h, 240px);
   z-index: 30;
   border-radius: var(--radius-card);
+  -webkit-app-region: no-drag;
   transition:
     left 520ms cubic-bezier(0.22, 1, 0.36, 1),
     top 520ms cubic-bezier(0.22, 1, 0.36, 1),
     width 520ms cubic-bezier(0.22, 1, 0.36, 1),
     height 520ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 240ms ease;
+}
+
+body[data-layout-drag] .muse-companion {
+  transition: none;
 }
 
 .muse-companion--dock {
@@ -80,14 +85,15 @@
 }
 
 .muse-companion.muse-companion--avatar .muse-stage {
-  border: 2px solid var(--pet-avatar-ring);
+  border: 0;
   border-radius: 50%;
-  box-shadow: var(--pet-avatar-shadow);
+  box-shadow: var(--pet-avatar-ring-shadow);
   overflow: hidden;
 }
 
 .muse-companion.muse-companion--avatar .muse-canvas {
   border-radius: 50%;
+  -webkit-app-region: no-drag;
 }
 
 .muse-companion--avatar .muse-pet-bar,

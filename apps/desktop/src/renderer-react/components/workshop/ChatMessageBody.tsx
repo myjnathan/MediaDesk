@@ -1,3 +1,4 @@
+import { call } from "../../ipc.ts";
 import { Fragment, useState } from "react";
 import { Check, Copy, FilePlus2, Lightbulb, Plus } from "lucide-react";
 import {
@@ -12,6 +13,7 @@ interface ChatMessageBodyProps {
   isAssistant: boolean;
   isError?: boolean;
   isStreaming?: boolean;
+  statusOnly?: boolean;
   onSaveAsDraft?: (markdown: string) => void;
   onSaveAsIdea?: (markdown: string) => void;
   onAppendToDraft?: (markdown: string) => void;
@@ -153,10 +155,12 @@ export function ChatMessageBody({
   isAssistant,
   isError = false,
   isStreaming = false,
+  statusOnly = false,
   onSaveAsDraft,
   onSaveAsIdea,
   onAppendToDraft,
 }: ChatMessageBodyProps) {
+  const [linkError, setLinkError] = useState("");
   const [copied, setCopied] = useState(false);
 
   if (!isAssistant) {
@@ -184,12 +188,20 @@ export function ChatMessageBody({
         </details>
       ) : null}
 
-      <div className="chat-md-content">
+      <div className="chat-md-content" onClick={event => {
+        const link = event.target instanceof Element ? event.target.closest("a") : null;
+        if (!link || !isAssistant || !text.includes("· 检索来源")) return;
+        event.preventDefault();
+        setLinkError("");
+        void call("creator:tools", { op: "open-source", url: link.getAttribute("href") })
+          .catch(() => setLinkError("此链接无法直接打开，请复制链接或重新搜索。"));
+      }}>
         {blocks.map((block, index) => renderBlock(block, index))}
+        {linkError && <small role="alert">{linkError}</small>}
         {isStreaming ? <span className="chat-stream-caret" aria-hidden="true" /> : null}
       </div>
 
-      {!isStreaming && !isError && text.trim().length > 0 ? (
+      {!statusOnly && !isStreaming && !isError && text.trim().length > 0 ? (
         <div className="chat-msg-actions">
           <button type="button" className="chat-msg-action-btn" onClick={copyAll}>
             {copied ? <Check size={11} aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}

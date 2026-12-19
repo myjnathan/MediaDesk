@@ -45,6 +45,12 @@ function normalizeMarkdownSpacing(text: string): string {
       continue;
     }
 
+    // A final line of social tags is not a malformed Markdown heading.
+    if (/^#[^#\s]+(?:\s+#[^#\s]+)*\s*$/.test(rawLine) && out.some((text) => text.trim()) &&
+        lines.slice(i + 1).every((text) => !text.trim())) {
+      out.push(rawLine.trimEnd());
+      continue;
+    }
     // Fix missing space after ATX heading hashes: "###标题" -> "### 标题"
     let line = rawLine.replace(/^(#{1,6})([^\s#])/, "$1 $2").trimEnd();
     // Ensure a blank line before headings so Markdown blocks separate cleanly.

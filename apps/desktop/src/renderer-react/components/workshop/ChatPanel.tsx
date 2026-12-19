@@ -89,7 +89,7 @@ export function ChatPanel() {
     <section className="pane-section chat-panel" data-chat-panel>
       <div className="chat-header sr-only">
         <div className="chat-header-title">
-          <h3>Pi 助手</h3>
+          <h3>Muse</h3>
           <span className="chat-context-pill" id="chat-context">
             {chatContextLabel(activeTab === "workshop" ? selectedDraftId : null, editorTitle)}
           </span>
@@ -101,7 +101,7 @@ export function ChatPanel() {
           <div className="chat-empty-state">
             <p className="chat-empty-heading">欢迎使用 MediaDesk</p>
             <p className="chat-empty-sub">
-              向右拖动右侧边线可扩展阅读区；支持直接调用内置 CLI 管理草稿、灵感、排期与模型配置。
+              告诉 Muse 你想写什么，作品会出现在右侧。试试「帮我写一篇关于周末散步的小红书笔记」。
             </p>
           </div>
         ) : (
@@ -118,6 +118,7 @@ export function ChatPanel() {
                 <ChatMessageBody
                   text={message.text}
                   reasoning={message.reasoning}
+                  statusOnly={message.statusOnly}
                   isAssistant={message.role === "assistant"}
                   isError={message.tone === "error"}
                   onSaveAsDraft={(markdown) => void saveReplyAsDraft(markdown)}
@@ -144,20 +145,23 @@ export function ChatPanel() {
                     onOpenAiConfig={() => useShellStore.getState().openAccountsSection("ai")} />
                 ) : null}
                 {message.trace && message.trace.length > 0 ? (
-                  <ul className="chat-trace" aria-label="工具调用">
-                    {message.trace.map((tool) => (
-                      <li
-                        key={tool.toolCallId}
-                        className={`chat-tool-chip${tool.status === "error" ? " is-error" : ""}`}
-                        data-tool={tool.toolName}
-                      >
-                        <span className="chat-tool-name">{tool.toolName}</span>
-                        <span className="chat-tool-summary" title={tool.summary}>
-                          {tool.summary}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  <details className="chat-activity">
+                    <summary>查看处理过程（{message.trace.length}）</summary>
+                    <ul className="chat-trace" aria-label="工具调用">
+                      {message.trace.map((tool) => (
+                        <li
+                          key={tool.toolCallId}
+                          className={`chat-tool-chip${tool.status === "error" ? " is-error" : ""}`}
+                          data-tool={tool.toolName}
+                        >
+                          <span className="chat-tool-name">{tool.toolName}</span>
+                          <span className="chat-tool-summary" title={tool.summary}>
+                            {tool.summary}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 ) : null}
               </div>
             ))}
@@ -166,7 +170,7 @@ export function ChatPanel() {
                 {activeToolName ? (
                   <div className="chat-live-tool">
                     <span className="chat-live-dot" aria-hidden="true" />
-                    <span>正在执行 {activeToolName}…</span>
+                    <span>正在处理…</span>
                   </div>
                 ) : null}
                 {streamingText.length > 0 ? (
@@ -174,7 +178,7 @@ export function ChatPanel() {
                 ) : !activeToolName ? (
                   <div className="chat-live-tool">
                     <span className="chat-live-dot" aria-hidden="true" />
-                    <span>Pi 助手正在思考…</span>
+                    <span>Muse 正在思考…</span>
                   </div>
                 ) : null}
               </div>

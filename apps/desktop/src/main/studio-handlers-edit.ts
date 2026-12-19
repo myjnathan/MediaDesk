@@ -1,11 +1,7 @@
-import { plainText } from "../../../../packages/core/src/studio/markdown.ts";
-import { CardImageError, resolveCardImages } from "./card-images.ts";
+import { creatorTurn } from "./creator-tools.ts";
+import { generateStudioText } from "./studio-generation.ts";
 import type { BriefingByokConfig } from "../core/briefing-engine.ts";
-import {
-  buildCardPages,
-  cardPhotoPattern,
-  renderCardHtmlPages,
-} from "../../../../packages/core/src/studio/card-renderer.ts";
+import { createCardRenderHandler } from "./card-render.ts";
 import {
   buildEditMessages,
   buildEditPrompt,
@@ -19,6 +15,7 @@ import {
 } from "../../../../packages/core/src/studio/diff.ts";
 import { compileWechatHtml } from "../../../../packages/core/src/studio/wechat-theme.ts";
 import { normalizeAssistantReply } from "../../../../packages/core/src/agent/output-normalizer.ts";
+import { createDraftFromChat } from "./chat-draft-bridge.ts";
 import { resolveInteractiveBlocks } from "./studio-handlers-interactive.ts";
 import { runStyleCheck } from "../../../../packages/core/src/studio/style-check.ts";
 import { buildDraftContext } from "../../../../packages/core/src/automation/rules.ts";
@@ -61,14 +58,18 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
 
   const edit: StudioHandler = async (payload) => {
     if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
-    const draftId = nonEmptyString(payload.draftId);
     const action = payload.action;
     if (
-      !draftId ||
-      (action !== "save" && action !== "rewrite" && action !== "undo" && action !== "redo")
+      action !== "save" &&
+      action !== "rewrite" &&
+      action !== "undo" &&
+      action !== "redo" &&
+      action !== "create"
     ) {
       return fail("INVALID_PAYLOAD");
     }
+    const draftId = nonEmptyString(payload.draftId);
+    if (action !== "create" && !draftId) return fail("INVALID_PAYLOAD");
     if (payload.markdown !== undefined && typeof payload.markdown !== "string") {
       return fail("INVALID_PAYLOAD");
     }
@@ -98,9 +99,16 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
     if (action === "save" && typeof payload.markdown !== "string") {
       return fail("INVALID_PAYLOAD");
     }
-    if (action === "rewrite" && nonEmptyString(payload.message) === null) {
+    if ((action === "rewrite" || action === "create") && nonEmptyString(payload.message) === null) {
       return fail("INVALID_PAYLOAD");
     }
+    if (action === "create") {
+      return createDraftFromChat(context, {
+        message: payload.message as string,
+        history,
+      });
+    }
+    if (!draftId) return fail("INVALID_PAYLOAD");
 
     try {
       const draft = await loadDraft(context.runtime, draftId);
@@ -136,10 +144,20 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
           temperature: settings.temperature,
         };
         let completion: string;
+        let notice = "";
         try {
-          completion = context.llmClient.completeChat
-            ? await context.llmClient.completeChat(buildEditMessages(promptInput), config)
-            : await context.llmClient.complete(buildEditPrompt(promptInput), config);
+          const output = await generateStudioText(context.runtime, async signal => {
+            const extra = await creatorTurn(context, promptInput.message, "", signal);
+            signal.throwIfAborted();
+            notice = extra.notice;
+            const messages = buildEditMessages(promptInput);
+            messages[0]!.content += extra.context;
+            return context.llmClient.completeChat
+              ? context.llmClient.completeChat(messages, config)
+              : context.llmClient.complete(buildEditPrompt(promptInput) + extra.context, config);
+          });
+          if (output === null) return fail("EDIT_FAILED", "已停止生成。");
+          completion = output;
         } catch (error) {
           const failure = mapLlmError(error);
           return fail(failure.code, failure.message);
@@ -153,10 +171,9 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
           title: draft.title,
           canUndo: status.canUndo,
           canRedo: status.canRedo,
-          reply:
-            hunks.length > 0
+          reply: (hunks.length > 0
               ? `已生成 ${hunks.length} 处段落修改建议，请逐条接受或拒绝。`
-              : "AI 未给出段落级修改，草稿保持不变。",
+              : "AI 未给出段落级修改，草稿保持不变。") + notice,
           diff: { base: status.content, proposed, hunks },
         });
       }
@@ -187,55 +204,7 @@ export function createEditHandlers(context: StudioInputContext): Record<string, 
     }
   };
 
-  const renderCard: StudioHandler = async (payload) => {
-    if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
-    if (!isTheme(payload.theme)) return fail("INVALID_PAYLOAD");
-    try {
-      const source = await resolveDraftSource(context.runtime, payload);
-      const imageSources = await resolveCardImages(context, source.markdown);
-      const theme = payload.theme;
-      const tokens = loadThemeTokens(context.rendererDir, theme);
-      const pages = buildCardPages({
-        markdown: source.markdown,
-        title: source.title,
-        theme,
-      });
-      const htmls = renderCardHtmlPages(pages, { theme, tokens, imageSources });
-      const views = [];
-      for (const [index, page] of pages.entries()) {
-        const html = htmls[index]!;
-        const sourceText = (page.kind === "cover" ? page.title ?? "" : plainText(page.blocks))
-          .replace(cardPhotoPattern(), "【图片】")
-          .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-          .replace(/\*\*([^*]+)\*\*/g, "$1");
-        const view: {
-          sourceText: string;
-          index: number;
-          width: number;
-          height: number;
-          html: string;
-          pngDataUrl?: string;
-        } = { index: page.index, width: page.width, height: page.height, html, sourceText };
-        if (context.captureCardHtml) {
-          view.pngDataUrl = await context.captureCardHtml(html, {
-            index: page.index,
-            width: page.width,
-            height: page.height,
-          });
-        }
-        views.push(view);
-      }
-      return ok({
-        theme,
-        pages: views,
-        captured: context.captureCardHtml !== undefined,
-      });
-    } catch (error) {
-      if (error instanceof CardImageError) return fail("MEDIA_ASSET_MISSING", error.message);
-      if (error instanceof StudioRequestError) return fail(error.code);
-      return fail("RENDER_FAILED");
-    }
-  };
+  const renderCard = createCardRenderHandler(context);
 
   const wechatTheme: StudioHandler = async (payload) => {
     if (!isRecord(payload) || typeof payload.markdown !== "string" || !isTheme(payload.theme)) {

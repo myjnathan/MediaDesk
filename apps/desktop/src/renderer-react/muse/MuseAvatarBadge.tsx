@@ -36,7 +36,7 @@ export function MuseAvatarBadge() {
   }, [open]);
 
   return (
-    <div className="muse-avatar-badge" ref={badgeRef}>
+    <div className="muse-avatar-badge muse-avatar-badge--compact" ref={badgeRef}>
       <div
         className="muse-slot muse-slot--companion"
         data-muse-slot

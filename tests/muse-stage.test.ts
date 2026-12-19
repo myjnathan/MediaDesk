@@ -35,7 +35,7 @@ test("Muse renderer sources and styles stay token-only, icon-only and surface-sa
   }
 });
 
-test("one companion slot lives in the persistent left sidebar on every tab", () => {
+test("one companion slot stays above chat and toolbar buttons stay in the workspace", () => {
   const today = readRenderer("panes/TodayPane.tsx");
   assert.equal(today.includes("data-muse-slot-id"), false, "Today no longer reserves a hero stage slot");
   assert.equal(today.includes("MuseScene"), false, "Today must not mount its own figurine scene");
@@ -58,7 +58,12 @@ test("one companion slot lives in the persistent left sidebar on every tab", () 
   assert.ok(app.includes("sidebarCollapsed"), "App must react to the sidebar collapse state");
 
   const sidebar = readRenderer("components/CompanionSidebar.tsx");
-  assert.ok(sidebar.includes("<MuseAvatarBadge"), "the sidebar mounts the floating Muse avatar badge");
+  const header = readRenderer("components/TitleBar.tsx");
+  assert.equal(header.includes("<MuseAvatarBadge"), false, "no duplicate pet in workspace");
+  assert.ok(sidebar.includes("<MuseAvatarBadge") && sidebar.indexOf("<MuseAvatarBadge") < sidebar.indexOf("<ChatPanel"), "Muse sits above chat");
+  for (const id of ["btn-chat-reset", "btn-chat-stop", "btn-sidebar-float", "btn-sidebar-side"]) {
+    assert.ok(header.includes(id) && !sidebar.includes(id), id + " belongs in the workspace header");
+  }
   assert.ok(sidebar.includes("<ChatPanel"), "the sidebar must render the persistent ChatPanel");
   assert.equal(sidebar.includes("MuseScene"), false, "the sidebar must not own a second figurine");
 

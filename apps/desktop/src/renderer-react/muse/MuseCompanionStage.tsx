@@ -111,7 +111,7 @@ export function MuseCompanionStage() {
       ref={frameRef}
       className={`muse-companion muse-companion--${mode}${
         avatar ? " muse-companion--avatar" : ""
-      }${sidebarMode === "floating" && !sidebarCollapsed ? " is-floating" : ""}`}
+      }`}
       data-muse-companion
       data-muse-stage-mode={mode}
       data-muse-collapsed={stageCollapsed ? "true" : "false"}

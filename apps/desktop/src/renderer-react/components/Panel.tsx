@@ -20,7 +20,7 @@ export function Panel({ id, active, children }: PanelProps) {
       hidden={!active}
       className="shell-panel"
     >
-      <header className="panel-heading">
+      <header className="panel-heading sr-only">
         <h2>{definition.label}</h2>
         <p className="panel-hint">{definition.hint}</p>
       </header>

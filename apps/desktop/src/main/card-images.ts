@@ -42,8 +42,14 @@ function extractImageSources(markdown: string): string[] {
 export async function resolveCardImages(
   context: Pick<StudioInputContext, "mediaLibrary" | "readMediaAsset">,
   markdown: string,
+  extraSources: readonly string[] = [],
 ): Promise<Map<string, string>> {
   const sources = extractImageSources(markdown);
+  for (const source of extraSources) {
+    if (typeof source === "string" && source.length > 0 && !sources.includes(source)) {
+      sources.push(source);
+    }
+  }
   const resolved = new Map<string, string>();
   if (sources.length === 0) return resolved;
   let assets: readonly CardImageAsset[];
