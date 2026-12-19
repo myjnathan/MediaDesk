@@ -72,6 +72,30 @@
   background: var(--muse-porcelain);
 }
 
+/* Floating circular avatar: declared after base .muse-stage so 50% wins. */
+
+.muse-companion.muse-companion--avatar {
+  --muse-ring-radius: 30px;
+  border-radius: 50%;
+}
+
+.muse-companion.muse-companion--avatar .muse-stage {
+  border: 2px solid var(--pet-avatar-ring);
+  border-radius: 50%;
+  box-shadow: var(--pet-avatar-shadow);
+  overflow: hidden;
+}
+
+.muse-companion.muse-companion--avatar .muse-canvas {
+  border-radius: 50%;
+}
+
+.muse-companion--avatar .muse-pet-bar,
+.muse-companion--avatar .muse-ring-toggle,
+.muse-companion--avatar .muse-radial-ring {
+  display: none;
+}
+
 .muse-companion--dock .muse-stage,
 .muse-companion--corner .muse-stage {
   border: 1px solid var(--border-soft);

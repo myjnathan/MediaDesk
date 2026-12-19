@@ -6,7 +6,6 @@ import { useShellStore } from "../app-state.ts";
 import { LAYOUT_CHANGE_EVENT, useLayoutStore } from "../stores/layout-store.ts";
 import { useMuseStore } from "../stores/muse-store.ts";
 import { MuseScene } from "./MuseScene.tsx";
-import { MusePetBar } from "./MusePetBar.tsx";
 
 interface StageRect {
   left: number;
@@ -39,7 +38,6 @@ export function MuseCompanionStage() {
   const petImpulse = useMuseStore((state) => state.petImpulse);
   const reducedMotion = useMuseStore((state) => state.reducedMotion);
   const orbitLocked = useMuseStore((state) => state.orbitLocked);
-  const setSkin = useMuseStore((state) => state.setSkin);
   const poke = useMuseStore((state) => state.poke);
   const pet = useMuseStore((state) => state.pet);
 
@@ -47,6 +45,8 @@ export function MuseCompanionStage() {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const mode = sidebarCollapsed ? "corner" : "hero";
   const stageCollapsed = petCollapsed && !sidebarCollapsed;
+  // In hero mode the companion is a perfectly circular floating avatar.
+  const avatar = mode === "hero" && !stageCollapsed;
 
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -110,8 +110,8 @@ export function MuseCompanionStage() {
     <div
       ref={frameRef}
       className={`muse-companion muse-companion--${mode}${
-        sidebarMode === "floating" && !sidebarCollapsed ? " is-floating" : ""
-      }`}
+        avatar ? " muse-companion--avatar" : ""
+      }${sidebarMode === "floating" && !sidebarCollapsed ? " is-floating" : ""}`}
       data-muse-companion
       data-muse-stage-mode={mode}
       data-muse-collapsed={stageCollapsed ? "true" : "false"}
@@ -133,9 +133,7 @@ export function MuseCompanionStage() {
         onPoke={poke}
         onPet={pet}
         className="muse-companion-scene"
-      >
-        <MusePetBar mood={mood} skin={skin} onSkin={setSkin} />
-      </MuseScene>
+      />
     </div>
   );
 }

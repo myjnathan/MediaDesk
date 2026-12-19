@@ -84,6 +84,9 @@ export async function runMuseStageFlow({ page, problems }) {
   await openTab(page, "today");
   const skinHashes = [];
   for (const skin of ["red-panda", "sea-otter", "ragdoll-kitten"]) {
+    if (!(await page.isVisible(`[data-muse-skin-option="${skin}"]`))) {
+      await page.click("#btn-muse-nameplate", { position: { x: 22, y: 18 } });
+    }
     await page.click(`[data-muse-skin-option="${skin}"]`);
     await waitSkin(page, skin);
     await page.waitForTimeout(320);
@@ -91,6 +94,9 @@ export async function runMuseStageFlow({ page, problems }) {
   }
   if (new Set(skinHashes).size !== 3) {
     problems.push(`Fluffy skin switching did not repaint distinct sprites: ${JSON.stringify(skinHashes)}`);
+  }
+  if (!(await page.isVisible('[data-muse-skin-option="red-panda"]'))) {
+    await page.click("#btn-muse-nameplate", { position: { x: 22, y: 18 } });
   }
   await page.click('[data-muse-skin-option="red-panda"]');
   await waitSkin(page, "red-panda");

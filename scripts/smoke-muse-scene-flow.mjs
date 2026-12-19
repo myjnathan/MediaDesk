@@ -96,13 +96,13 @@ export async function runMuseSceneFlow({ page, problems }) {
   await page.waitForFunction(
     (selector) => {
       const rect = document.querySelector(selector)?.getBoundingClientRect();
-      return Boolean(rect && rect.width >= 80 && rect.height >= 80);
+      return Boolean(rect && rect.width >= 48 && rect.height >= 48);
     },
     CANVAS,
     { timeout: 10_000 },
   );
   const box = await canvas.boundingBox();
-  if (!box || box.width < 80 || box.height < 80) {
+  if (!box || box.width < 48 || box.height < 48) {
     problems.push(`Muse figurine canvas has no usable bounding box (${JSON.stringify(box)})`);
     return { museScene: { backend, ratio: stats.ratio } };
   }

@@ -58,9 +58,15 @@ test("one companion slot lives in the persistent left sidebar on every tab", () 
   assert.ok(app.includes("sidebarCollapsed"), "App must react to the sidebar collapse state");
 
   const sidebar = readRenderer("components/CompanionSidebar.tsx");
-  assert.ok(sidebar.includes('data-muse-slot-id="companion"'), "the sidebar is the one stage slot");
+  assert.ok(sidebar.includes("<MuseAvatarBadge"), "the sidebar mounts the floating Muse avatar badge");
   assert.ok(sidebar.includes("<ChatPanel"), "the sidebar must render the persistent ChatPanel");
   assert.equal(sidebar.includes("MuseScene"), false, "the sidebar must not own a second figurine");
+
+  const badge = readRenderer("muse/MuseAvatarBadge.tsx");
+  assert.ok(badge.includes('data-muse-slot-id="companion"'), "the floating badge is the one stage slot");
+  assert.ok(badge.includes('id="btn-muse-nameplate"'), "the badge exposes the nameplate toggle");
+  assert.ok(badge.includes("<MusePetBar"), "the badge popover hosts the skin/mood pill bar");
+  assert.ok(badge.includes('id="btn-pet-collapse"'), "the badge popover collapses the companion");
 
   const workshop = readRenderer("panes/WorkshopPane.tsx");
   assert.equal(workshop.includes("<ChatPanel"), false, "Workshop must not duplicate the sidebar ChatPanel");
@@ -74,7 +80,7 @@ test("one companion slot lives in the persistent left sidebar on every tab", () 
   assert.ok(companion.includes("data-muse-stage-mode"), "the companion must expose its live stage mode");
   assert.ok(companion.includes("data-muse-live-mood"), "the companion must expose the live mood");
   assert.ok(companion.includes("data-muse-skin={skin}"), "the companion must expose the active skin");
-  assert.ok(companion.includes("<MusePetBar"), "the pet stage must mount the skin/mood pill bar");
+  assert.ok(companion.includes("muse-companion--avatar"), "hero mode must render the circular avatar shell");
   assert.ok(
     companion.includes('[data-muse-slot-id="companion"]'),
     "the stage must measure the sidebar companion slot",

@@ -142,6 +142,9 @@ async function verifyLayoutAndResizeGuards(page, problems) {
   );
 
   // Pet collapse swaps the hero for a status pill, then expands back.
+  if (!(await page.isVisible("#btn-pet-collapse"))) {
+    await page.click("#btn-muse-nameplate", { position: { x: 22, y: 18 } });
+  }
   await page.click("#btn-pet-collapse");
   await page.waitForSelector("#pet-collapsed-pill", { timeout: 10_000 });
   const collapsed = await page.evaluate(

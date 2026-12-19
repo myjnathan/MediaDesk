@@ -1,25 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Maximize2, Minimize2, PictureInPicture2, PanelLeft, PanelRight, RotateCcw, Square } from "lucide-react";
-import { getPlaybooksForTab } from "../../../../../../packages/core/src/agent/playbooks.ts";
+import { ChevronDown } from "lucide-react";
 import { useShellStore } from "../../app-state.ts";
-import { useLayoutStore } from "../../stores/layout-store.ts";
 import { useWorkspaceStore } from "../../stores/workspace-store.ts";
 import { useWorkshopStore } from "../../stores/workshop-store.ts";
 import { chatContextLabel } from "../../domain/snapshot.ts";
 import { StatusLine } from "../StatusLine.tsx";
 import { ChatMediaGallery } from "./ChatMediaGallery.tsx";
 import { ChatMessageBody } from "./ChatMessageBody.tsx";
+import { ChatComposerPill } from "./ChatComposerPill.tsx";
 
 export function ChatPanel() {
   const activeTab = useShellStore((state) => state.activeTab);
   const messages = useWorkspaceStore((state) => state.messages);
   const selectedDraftId = useWorkshopStore((state) => state.selectedDraftId);
   const editorTitle = useWorkshopStore((state) => state.editorTitle);
-  const submitChat = useWorkshopStore((state) => state.submitChat);
   const saveReplyAsDraft = useWorkshopStore((state) => state.saveReplyAsDraft);
   const saveReplyAsIdea = useWorkshopStore((state) => state.saveReplyAsIdea);
   const appendReplyToDraft = useWorkshopStore((state) => state.appendReplyToDraft);
-  const runPlaybook = useWorkshopStore((state) => state.runPlaybook);
   const pendingDiff = useWorkshopStore((state) => state.pendingDiff);
   const acceptedHunks = useWorkshopStore((state) => state.acceptedHunks);
   const acceptHunk = useWorkshopStore((state) => state.acceptHunk);
@@ -29,19 +26,10 @@ export function ChatPanel() {
   const chatBusy = useWorkshopStore((state) => state.chatBusy);
   const streamingText = useWorkshopStore((state) => state.streamingText);
   const activeToolName = useWorkshopStore((state) => state.activeToolName);
-  const stopChat = useWorkshopStore((state) => state.stopChat);
-  const resetChat = useWorkshopStore((state) => state.resetChat);
 
-  const sidebarMode = useLayoutStore((state) => state.sidebarMode);
-  const sidebarWidth = useLayoutStore((state) => state.sidebarWidth);
-  const toggleSidebarWide = useLayoutStore((state) => state.toggleSidebarWide);
-  const toggleSidebarSide = useLayoutStore((state) => state.toggleSidebarSide);
-  const toggleSidebarFloat = useLayoutStore((state) => state.toggleSidebarFloat);
-
-  const [value, setValue] = useState("");
   const logRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const lastMessageCountRef = useRef(0);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
 
   useEffect(() => {
     const log = logRef.current;
@@ -76,17 +64,16 @@ export function ChatPanel() {
     }
   }, [streamingText, activeToolName, chatBusy]);
 
-  const submit = () => {
-    const text = value.trim();
-    if (text.length === 0) return;
-    setValue("");
-    void submitChat(text);
+  const onLogScroll = () => {
+    const log = logRef.current;
+    if (!log) return;
+    setShowScrollBottom(log.scrollHeight - log.scrollTop - log.clientHeight > 120);
   };
 
-  const playbooks = getPlaybooksForTab(activeTab);
-  const isWide = sidebarWidth >= 430;
-  const isFloating = sidebarMode === "floating";
-  const isDockRight = sidebarMode === "dock-right";
+  const scrollToBottom = () => {
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
+  };
+
   const showDiff = activeTab === "workshop" && Boolean(pendingDiff && pendingDiff.hunks.length > 0);
   const deletedChars = pendingDiff
     ? pendingDiff.hunks.reduce((sum, hunk) => sum + hunk.oldLines.join("").length, 0)
@@ -100,87 +87,16 @@ export function ChatPanel() {
 
   return (
     <section className="pane-section chat-panel" data-chat-panel>
-      <div className="chat-header">
+      <div className="chat-header sr-only">
         <div className="chat-header-title">
           <h3>Pi 助手</h3>
           <span className="chat-context-pill" id="chat-context">
             {chatContextLabel(activeTab === "workshop" ? selectedDraftId : null, editorTitle)}
           </span>
         </div>
-        <div className="chat-toolbar">
-          {!isFloating ? (
-            <button
-              id="btn-sidebar-widen"
-              type="button"
-              className="chat-header-action"
-              title={isWide ? "恢复标准宽度" : "展开更宽对话区"}
-              aria-label={isWide ? "恢复标准宽度" : "展开更宽对话区"}
-              onClick={toggleSidebarWide}
-            >
-              {isWide ? (
-                <Minimize2 aria-hidden="true" size={12} strokeWidth={1.8} />
-              ) : (
-                <Maximize2 aria-hidden="true" size={12} strokeWidth={1.8} />
-              )}
-            </button>
-          ) : null}
-          {!isFloating ? (
-            <button
-              id="btn-sidebar-side"
-              type="button"
-              className="chat-header-action"
-              title={isDockRight ? "停靠左侧" : "停靠右侧（可向左拉宽）"}
-              aria-label={isDockRight ? "停靠左侧" : "停靠右侧"}
-              aria-pressed={isDockRight}
-              onClick={toggleSidebarSide}
-            >
-              {isDockRight ? (
-                <PanelLeft aria-hidden="true" size={12} strokeWidth={1.8} />
-              ) : (
-                <PanelRight aria-hidden="true" size={12} strokeWidth={1.8} />
-              )}
-            </button>
-          ) : null}
-          <button
-            id="btn-sidebar-float"
-            type="button"
-            className="chat-header-action"
-            title={isFloating ? "停靠到左侧" : "切换为自由浮窗（可任意拖动位置与大小）"}
-            aria-label={isFloating ? "停靠到左侧" : "切换自由浮窗"}
-            aria-pressed={isFloating}
-            onClick={toggleSidebarFloat}
-          >
-            {isFloating ? (
-              <PanelLeft aria-hidden="true" size={12} strokeWidth={1.8} />
-            ) : (
-              <PictureInPicture2 aria-hidden="true" size={12} strokeWidth={1.8} />
-            )}
-          </button>
-          <button
-            id="btn-chat-reset"
-            type="button"
-            className="chat-header-action"
-            title="新会话"
-            aria-label="新会话"
-            onClick={() => void resetChat()}
-          >
-            <RotateCcw aria-hidden="true" size={12} strokeWidth={1.8} />
-          </button>
-          <button
-            id="btn-chat-stop"
-            type="button"
-            className="chat-header-action"
-            title={chatBusy ? "停止中…" : "停止生成"}
-            aria-label={chatBusy ? "停止中…" : "停止生成"}
-            onClick={() => void stopChat()}
-            disabled={!chatBusy}
-          >
-            <Square aria-hidden="true" size={11} strokeWidth={1.8} />
-          </button>
-        </div>
       </div>
 
-      <div id="chat-log" className="chat-log" ref={logRef}>
+      <div id="chat-log" className="chat-log" ref={logRef} onScroll={onLogScroll}>
         {messages.length === 0 && !chatBusy ? (
           <div className="chat-empty-state">
             <p className="chat-empty-heading">欢迎使用 MediaDesk</p>
@@ -346,53 +262,20 @@ export function ChatPanel() {
         </div>
       ) : null}
 
-      <form
-        id="chat-form"
-        className="chat-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit();
-        }}
-      >
-        <textarea
-          id="chat-input"
-          ref={inputRef}
-          className="text-area chat-input"
-          rows={2}
-          value={value}
-          placeholder="给 Pi 助手发消息，或输入 /cli status …"
-          onChange={(event) => setValue(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              submit();
-            } else if (event.key === "Escape") {
-              setValue("");
-              event.currentTarget.blur();
-            }
-          }}
-        />
-        <div className="chat-composer-bar">
-          <div className="chat-quick-prompts" aria-label="任务快捷指令">
-            {playbooks.map((playbook) => (
-              <button
-                key={playbook.id}
-                type="button"
-                className="chat-quick-prompt"
-                title={playbook.displayPrompt}
-                disabled={chatBusy}
-                onClick={() => void runPlaybook(playbook.id)}
-              >
-                {playbook.label}
-              </button>
-            ))}
-          </div>
-          <button id="btn-chat-send" type="submit" className="chat-send" aria-label="发送">
-            <ArrowUp aria-hidden="true" size={14} strokeWidth={2.2} />
-          </button>
-        </div>
-      </form>
+      {showScrollBottom ? (
+        <button
+          id="btn-chat-scroll-bottom"
+          type="button"
+          className="chat-scroll-bottom"
+          title="回到最新消息"
+          aria-label="回到最新消息"
+          onClick={scrollToBottom}
+        >
+          <ChevronDown aria-hidden="true" size={16} strokeWidth={2} />
+        </button>
+      ) : null}
+
+      <ChatComposerPill />
     </section>
   );
 }
