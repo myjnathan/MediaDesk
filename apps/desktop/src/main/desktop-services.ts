@@ -3,9 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SUPPORTED_PLATFORMS } from "../adapters/platforms.ts";
 import type { PlatformId } from "../adapters/platforms.ts";
-import { QuotaLedger } from "../billing/quota-ledger.ts";
 import type { PlanTier } from "../billing/quota-ledger.ts";
-import { ApiKeyStore } from "../api-server/api-key-store.ts";
+import { createPersistentBillingStores } from "./billing-hydration.ts";
 import { LocalCredentialVault, VAULT_STORAGE_KEY } from "../vault/credential-vault.ts";
 import { SnapshotStore } from "../core/snapshot-store.ts";
 import { BriefingEngine } from "../core/briefing-engine.ts";
@@ -128,8 +127,7 @@ export function createDesktopServices(options: CreateDesktopServicesOptions = {}
   });
   const { llmClient, probeLlm } = createLlmWiring(options.llmClient);
   const briefingEngine = new BriefingEngine(llmClient, now);
-  const ledger = new QuotaLedger(options.initialTier ?? "free", options.initialQuota ?? 3);
-  const apiKeyStore = new ApiKeyStore();
+  const { ledger, apiKeyStore } = createPersistentBillingStores(storage, options.initialTier ?? "free", options.initialQuota ?? 3);
   const mediaLibrary = new MediaLibrary({ storage, rootDir: dataDir, now });
   const writingGoals = new WritingGoalsStore({ storage, now });
 

@@ -85,6 +85,7 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   LIBRARY_INVALID_VIEW: "The saved view is not valid",
   LIBRARY_VIEW_NOT_FOUND: "Saved view not found",
   LIBRARY_QUEUE_UNAVAILABLE: "The schedule queue is not available",
+  UNAUTHORIZED_SENDER: "The IPC sender is not authorized",
 };
 
 export class MissingCookieError extends Error {

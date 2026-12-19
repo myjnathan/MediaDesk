@@ -37,6 +37,10 @@ export interface GenericPasswordQuery {
   securityBinary?: string;
 }
 
+export interface WriteGenericPasswordInput extends GenericPasswordQuery {
+  password: string;
+}
+
 const defaultExecFile: KeychainExecFile = (file, args, options, callback) => {
   execFile(file, args, options, (error, stdout, stderr) => {
     callback(error, stdout, stderr);
@@ -102,6 +106,52 @@ export function readGenericPassword(query: GenericPasswordQuery): Promise<string
           error instanceof Error ? error.message : "Keychain lookup failed",
         ),
       );
+    }
+  });
+}
+
+export function writeGenericPassword(input: WriteGenericPasswordInput): Promise<boolean> {
+  const platform = input.platform ?? process.platform;
+  if (platform !== "darwin") return Promise.resolve(false);
+  if (!input.service || !input.account || !input.password) {
+    return Promise.reject(new KeychainError("invalid_query", "service, account, and password are required"));
+  }
+
+  const timeoutMs = input.timeoutMs ?? DEFAULT_KEYCHAIN_TIMEOUT_MS;
+  const exec = input.execFileImpl ?? defaultExecFile;
+  const securityBinary = input.securityBinary ?? "security";
+
+  return new Promise<boolean>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new KeychainError("keychain_timeout", `Keychain write exceeded ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    const finish = (error: KeychainExecError): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) {
+        reject(new KeychainError("keychain_error", "Keychain write failed"));
+        return;
+      }
+      resolve(true);
+    };
+
+    try {
+      exec(
+        securityBinary,
+        ["add-generic-password", "-U", "-s", input.service, "-a", input.account, "-w", input.password],
+        { timeout: timeoutMs, encoding: "utf8" },
+        (error) => finish(error),
+      );
+    } catch (error) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(new KeychainError("keychain_error", error instanceof Error ? error.message : "Keychain write failed"));
     }
   });
 }

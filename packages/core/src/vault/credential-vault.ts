@@ -32,15 +32,18 @@ export class VaultError extends Error {
 
 const FILE_VERSION = 1;
 export const VAULT_STORAGE_KEY = "vault/credentials.json";
+export const LEGACY_KDF_SALT = "mediadesk-core-vault-v1";
 const DEFAULT_STORAGE_KEY = VAULT_STORAGE_KEY;
-const KDF_SALT = "mediadesk-core-vault-v1";
+const KDF_SALT_PATTERN = /^[0-9a-f]{32,128}$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export class LocalCredentialVault {
-  readonly #masterKey: Buffer;
+  readonly #passphrase: string;
+  #kdfSalt: string;
+  #masterKey: Buffer;
   readonly #records = new Map<string, SecretRecord>();
   readonly #driver: StorageDriver | undefined;
   readonly #storageKey: string;
@@ -49,7 +52,9 @@ export class LocalCredentialVault {
     if (typeof passphrase !== "string" || passphrase.length === 0) {
       throw new VaultError("invalid_passphrase", "passphrase is required");
     }
-    this.#masterKey = crypto.scryptSync(passphrase, KDF_SALT, 32);
+    this.#passphrase = passphrase;
+    this.#kdfSalt = crypto.randomBytes(16).toString("hex");
+    this.#masterKey = crypto.scryptSync(passphrase, this.#kdfSalt, 32);
     this.#driver = options.driver;
     this.#storageKey = options.storageKey ?? DEFAULT_STORAGE_KEY;
   }
@@ -61,6 +66,10 @@ export class LocalCredentialVault {
     const vault = new LocalCredentialVault(passphrase, options);
     await vault.load();
     return vault;
+  }
+
+  get kdfSalt(): string {
+    return this.#kdfSalt;
   }
 
   async load(): Promise<void> {
@@ -75,12 +84,20 @@ export class LocalCredentialVault {
       throw new VaultError("corrupt_store", "credential store has an invalid format");
     }
 
+    const candidateSalt =
+      typeof parsed.kdfSalt === "string" && KDF_SALT_PATTERN.test(parsed.kdfSalt)
+        ? parsed.kdfSalt
+        : LEGACY_KDF_SALT;
+    const candidateKey = crypto.scryptSync(this.#passphrase, candidateSalt, 32);
+
     const loaded = new Map<string, SecretRecord>();
     for (const entry of parsed.records) {
       const record = parseRecord(entry);
-      this.#decrypt(record);
+      decryptWith(candidateKey, record);
       loaded.set(record.keyId, record);
     }
+    this.#kdfSalt = candidateSalt;
+    this.#masterKey = candidateKey;
     this.#records.clear();
     for (const [keyId, record] of loaded) {
       this.#records.set(keyId, record);
@@ -96,7 +113,11 @@ export class LocalCredentialVault {
       data: record.data,
       preview: { ...record.preview },
     }));
-    await this.#driver.writeJson(this.#storageKey, { version: FILE_VERSION, records });
+    await this.#driver.writeJson(this.#storageKey, {
+      version: FILE_VERSION,
+      kdfSalt: this.#kdfSalt,
+      records,
+    });
   }
 
   setSecret(keyId: string, plaintext: string): StoredSecretPreview {
@@ -127,28 +148,28 @@ export class LocalCredentialVault {
 
   getSecret(keyId: string): string | null {
     const record = this.#records.get(keyId);
-    return record ? this.#decrypt(record) : null;
+    return record ? decryptWith(this.#masterKey, record) : null;
   }
 
   listPreviews(): StoredSecretPreview[] {
     return [...this.#records.values()].map((record) => ({ ...record.preview }));
   }
+}
 
-  #decrypt(record: SecretRecord): string {
-    try {
-      const decipher = crypto.createDecipheriv(
-        "aes-256-gcm",
-        this.#masterKey,
-        Buffer.from(record.iv, "hex"),
-      );
-      decipher.setAuthTag(Buffer.from(record.tag, "hex"));
-      return Buffer.concat([
-        decipher.update(Buffer.from(record.data, "hex")),
-        decipher.final(),
-      ]).toString("utf8");
-    } catch {
-      throw new VaultError("decryption_failed", "unable to decrypt credential store");
-    }
+function decryptWith(key: Buffer, record: SecretRecord): string {
+  try {
+    const decipher = crypto.createDecipheriv(
+      "aes-256-gcm",
+      key,
+      Buffer.from(record.iv, "hex"),
+    );
+    decipher.setAuthTag(Buffer.from(record.tag, "hex"));
+    return Buffer.concat([
+      decipher.update(Buffer.from(record.data, "hex")),
+      decipher.final(),
+    ]).toString("utf8");
+  } catch {
+    throw new VaultError("decryption_failed", "unable to decrypt credential store");
   }
 }
 

@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
 import http from "node:http";
+import path from "node:path";
 
 export interface LicenseClaims {
   userId: string;
@@ -13,6 +15,7 @@ export interface LicenseServerOptions {
   issueSecret: string;
   paymentWebhookSecret: string;
   now?: () => Date;
+  storeFilePath?: string;
 }
 
 export interface PaymentEvent {
@@ -49,11 +52,21 @@ export function verifyLicense(token: string, secret: string, now = new Date()): 
   if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
     return null;
   }
-  const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as LicenseClaims;
-  if (new Date(claims.expiresAt).getTime() <= now.getTime()) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch {
     return null;
   }
-  return claims;
+  if (!isValidLicenseClaims(parsed)) return null;
+  if (Date.parse(parsed.expiresAt) <= now.getTime()) return null;
+  return parsed;
+}
+
+function isValidLicenseClaims(value: unknown): value is LicenseClaims {
+  if (!isRecord(value)) return false;
+  const { userId, tier, monthlyQuota, expiresAt } = value;
+  return typeof userId === "string" && userId.trim().length > 0 && (tier === "free" || tier === "pro") && typeof monthlyQuota === "number" && Number.isInteger(monthlyQuota) && monthlyQuota >= 0 && typeof expiresAt === "string" && Number.isFinite(Date.parse(expiresAt));
 }
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -134,6 +147,43 @@ function paymentFingerprint(event: PaymentEvent): string {
   ]);
 }
 
+interface StoredActivation {
+  fingerprint: string;
+  activation: PaymentActivation;
+}
+
+function hydrateActivations(storeFilePath: string): Map<string, StoredActivation> {
+  const activations = new Map<string, StoredActivation>();
+  let raw: string;
+  try {
+    raw = fs.readFileSync(storeFilePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return activations;
+    console.warn(`License activation store could not be read: ${storeFilePath}`, error);
+    return activations;
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed) || !Array.isArray(parsed.activations)) throw new Error("invalid activation store format");
+    for (const entry of parsed.activations) {
+      if (!isRecord(entry) || typeof entry.fingerprint !== "string") continue;
+      if (!isRecord(entry.activation) || typeof entry.activation.eventId !== "string") continue;
+      activations.set(entry.activation.eventId, { fingerprint: entry.fingerprint, activation: entry.activation as unknown as PaymentActivation });
+    }
+  } catch (error) {
+    console.warn(`License activation store is corrupt; continuing with an empty store: ${storeFilePath}`, error);
+  }
+  return activations;
+}
+
+function persistActivations(storeFilePath: string, activations: Map<string, StoredActivation>): void {
+  fs.mkdirSync(path.dirname(storeFilePath), { recursive: true });
+  const tempPath = `${storeFilePath}.${process.pid}.tmp`;
+  const body = JSON.stringify({ version: 1, activations: [...activations.values()] }, null, 2);
+  fs.writeFileSync(tempPath, body, "utf8");
+  fs.renameSync(tempPath, storeFilePath);
+}
+
 function verifyPaymentSignature(rawBody: string, header: string, secret: string): boolean {
   if (!header.startsWith(SIGNATURE_PREFIX)) return false;
   const provided = Buffer.from(header.slice(SIGNATURE_PREFIX.length), "utf8");
@@ -142,7 +192,7 @@ function verifyPaymentSignature(rawBody: string, header: string, secret: string)
 }
 
 export function createLicenseServer(options: LicenseServerOptions): http.Server {
-  const activations = new Map<string, { fingerprint: string; activation: PaymentActivation }>();
+  const activations = options.storeFilePath ? hydrateActivations(options.storeFilePath) : new Map<string, StoredActivation>();
   const now = options.now ?? (() => new Date());
 
   return http.createServer(async (req, res) => {
@@ -263,6 +313,7 @@ export function createLicenseServer(options: LicenseServerOptions): http.Server 
           activatedAt: now().toISOString(),
         };
         activations.set(event.eventId, { fingerprint, activation });
+        if (options.storeFilePath) persistActivations(options.storeFilePath, activations);
         sendJson(res, 201, { status: "activated", activation });
         return;
       }

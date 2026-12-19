@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   DEFAULT_KEYCHAIN_TIMEOUT_MS,
   readGenericPassword,
+  writeGenericPassword,
   type KeychainExecFile,
 } from "../../../../packages/core/src/vault/macos-keychain.ts";
 
@@ -27,8 +28,9 @@ export interface VaultBootstrapOptions {
   safeStorage?: SafeStorageLike | null;
   randomUUID?: () => string;
   platform?: string;
-  keychain?: VaultKeychainOptions;
+  keychain?: VaultKeychainOptions & { writeBack?: boolean };
   recoverOnDecryptFailure?: boolean;
+  lockedOnDecryptFailure?: boolean;
 }
 
 export interface VaultBootstrapResult {
@@ -36,6 +38,8 @@ export interface VaultBootstrapResult {
   persisted: boolean;
   recovered?: boolean;
   backupPath?: string;
+  locked?: boolean;
+  decryptError?: string;
 }
 
 export const VAULT_PASSPHRASE_FILE = "vault-passphrase.enc";
@@ -68,6 +72,14 @@ export function resolveVaultPassphrase(options: VaultBootstrapOptions): VaultBoo
     try {
       return { passphrase: safeStorage.decryptString(ciphertext), persisted: true };
     } catch (error) {
+      if (options.lockedOnDecryptFailure === true) {
+        return {
+          passphrase: (options.randomUUID ?? crypto.randomUUID)(),
+          persisted: false,
+          locked: true,
+          decryptError: error instanceof Error ? error.message : String(error),
+        };
+      }
       if (options.recoverOnDecryptFailure !== true) {
         throw new Error("Failed to decrypt existing vault passphrase file");
       }
@@ -100,6 +112,7 @@ export async function resolveVaultPassphraseAsync(
 
   const platform = options.platform ?? process.platform;
   const keychain = options.keychain;
+  let keychainOutcome: "found" | "not_found" | "error" | "skipped" = "skipped";
   if (platform === "darwin" && keychain?.enabled !== false) {
     try {
       const stored = await readGenericPassword({
@@ -112,11 +125,38 @@ export async function resolveVaultPassphraseAsync(
       if (typeof stored === "string" && stored.length > 0) {
         return { passphrase: stored, persisted: true };
       }
+      keychainOutcome = "not_found";
     } catch (error) {
+      keychainOutcome = "error";
       const detail = error instanceof Error ? error.message : String(error);
       console.warn(`macOS Keychain vault lookup unavailable; continuing with fallback: ${detail}`);
     }
   }
 
-  return resolveVaultPassphrase(options);
+  const result = resolveVaultPassphrase(options);
+  if (
+    platform === "darwin" &&
+    keychain?.enabled !== false &&
+    keychain?.writeBack !== false &&
+    keychainOutcome === "not_found" &&
+    result.persisted &&
+    !result.locked
+  ) {
+    try {
+      await writeGenericPassword({
+        service: keychain?.service ?? VAULT_KEYCHAIN_SERVICE,
+        account: keychain?.account ?? VAULT_KEYCHAIN_ACCOUNT,
+        password: result.passphrase,
+        platform,
+        timeoutMs: keychain?.timeoutMs ?? DEFAULT_KEYCHAIN_TIMEOUT_MS,
+        execFileImpl: keychain?.execFileImpl,
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.warn(
+        `macOS Keychain write-back failed; the vault passphrase stays in ${VAULT_PASSPHRASE_FILE}: ${detail}`,
+      );
+    }
+  }
+  return result;
 }

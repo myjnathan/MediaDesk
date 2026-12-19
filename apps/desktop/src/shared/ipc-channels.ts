@@ -274,7 +274,8 @@ export type IpcErrorCode =
   | "ARTICLE_IMPORT_TOO_LARGE"
   | "LIBRARY_INVALID_VIEW"
   | "LIBRARY_VIEW_NOT_FOUND"
-  | "LIBRARY_QUEUE_UNAVAILABLE";
+  | "LIBRARY_QUEUE_UNAVAILABLE"
+  | "UNAUTHORIZED_SENDER";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -358,6 +359,7 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "LIBRARY_INVALID_VIEW",
   "LIBRARY_VIEW_NOT_FOUND",
   "LIBRARY_QUEUE_UNAVAILABLE",
+  "UNAUTHORIZED_SENDER",
 ];
 
 export interface IpcError {

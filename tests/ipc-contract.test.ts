@@ -386,8 +386,9 @@ test("IPC error codes cover exactly the 81 documented codes", () => {
     "LIBRARY_INVALID_VIEW",
     "LIBRARY_VIEW_NOT_FOUND",
     "LIBRARY_QUEUE_UNAVAILABLE",
+    "UNAUTHORIZED_SENDER",
   ];
-  assert.equal(IPC_ERROR_CODES.length, 81);
+  assert.equal(IPC_ERROR_CODES.length, 82);
   assert.deepEqual([...IPC_ERROR_CODES].sort(), [...expected].sort());
   assert.equal(new Set(IPC_ERROR_CODES).size, IPC_ERROR_CODES.length);
 });

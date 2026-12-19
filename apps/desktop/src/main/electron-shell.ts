@@ -13,7 +13,13 @@ import { createDesktopServices } from "./desktop-services.ts";
 import type { CreateDesktopServicesOptions } from "./desktop-services.ts";
 import { createIpcHandlers } from "./ipc-handlers.ts";
 import type { DesktopIpcDependencies, DesktopServices } from "./ipc-types.ts";
-import { resolveVaultPassphraseAsync, type SafeStorageLike } from "./vault-bootstrap.ts";
+import {
+  resolveVaultPassphraseAsync,
+  VAULT_PASSPHRASE_FILE,
+  type SafeStorageLike,
+} from "./vault-bootstrap.ts";
+import { attachWebContentsSecurityGuards, validateIpcSender } from "./ipc-sender-guard.ts";
+import { fail } from "./ipc-result.ts";
 import { resolveDataDir } from "../../../../packages/core/src/storage/storage-driver.ts";
 import type { ScheduleNotification } from "../../../../packages/core/src/schedule/scheduler.ts";
 import { IPC_CHANNELS, AGENT_PROGRESS_CHANNEL } from "../shared/ipc-contract.ts";
@@ -77,6 +83,12 @@ interface ElectronModuleLike {
     webContents?: {
       send(channel: string, payload?: unknown): void;
       isDestroyed?(): boolean;
+      mainFrame?: unknown;
+      on?: (
+        event: string,
+        listener: (event: { preventDefault?: () => void }, url?: string) => void,
+      ) => void;
+      setWindowOpenHandler?: (handler: (details: { url: string }) => { action: "deny" }) => void;
     };
   };
   ipcMain: {
@@ -206,13 +218,17 @@ export async function launchDesktopApp(
         await notifier(notification);
         applyScheduleBadge(electron, notification.dueCount);
       };
-      serviceOptions.vaultPassphrase = (
-        await resolveVaultPassphraseAsync({
-          dataDir: resolveDataDir(),
-          safeStorage: serviceOptions.safeStorage,
-          recoverOnDecryptFailure: true,
-        })
-      ).passphrase;
+      const vaultBootstrap = await resolveVaultPassphraseAsync({
+        dataDir: resolveDataDir(),
+        safeStorage: serviceOptions.safeStorage,
+        lockedOnDecryptFailure: true,
+      });
+      if (vaultBootstrap.locked === true) {
+        console.warn(
+          `MediaDesk could not decrypt ${VAULT_PASSPHRASE_FILE}; leaving it untouched so the existing vault is not destroyed. Vault credentials stay unavailable until it can be unlocked.`,
+        );
+      }
+      serviceOptions.vaultPassphrase = vaultBootstrap.passphrase;
       return createDesktopServices(serviceOptions);
     })());
   const preloadPath = options.preloadPath ?? defaultPreloadPath();
@@ -289,6 +305,7 @@ export async function launchDesktopApp(
     minHeight: 640,
     webPreferences: secureWebPreferences(preloadPath),
   });
+  attachWebContentsSecurityGuards(window.webContents);
 
   if (!e2eMode && !options.window && typeof window.on === "function" && typeof window.getBounds === "function") {
     let boundsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -320,7 +337,10 @@ export async function launchDesktopApp(
   }
 
   for (const channel of IPC_CHANNELS) {
-    electron.ipcMain.handle(channel, async (_event: unknown, payload: unknown) => {
+    electron.ipcMain.handle(channel, async (event: unknown, payload: unknown) => {
+      if (!validateIpcSender(event, window.webContents?.mainFrame)) {
+        return fail("UNAUTHORIZED_SENDER");
+      }
       if (e2eMode) ipcCalls.push(channel);
       const result = await handlers[channel](payload);
       if (
