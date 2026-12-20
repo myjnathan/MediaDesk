@@ -30,7 +30,7 @@ export function importSkill(markdown: unknown): Skill {
   const field = (key: string) => match?.[1]?.match(new RegExp("^" + key + ":[ \\t]*(.+)$", "m"))?.[1]?.trim().replace(/^['"]|['"]$/g, "");
   const name = field("name");
   const description = field("description");
-  if (!match?.[2]?.trim() || !name || !/^[\p{L}\p{N}_.-]{1,64}$/u.test(name) || !description || description.length > 500) {
+  if (!match?.[2]?.trim() || !name || !/^[\p{L}\p{N}_.-]{1,64}$/u.test(name) || name.startsWith(".") || name.includes("..") || !description || description.length > 500) {
     throw new Error("SKILL.md 需要 name、description 和正文");
   }
   return { id: randomUUID(), name, description, body: markdown, enabled: true, builtin: false, source: "本地导入" };

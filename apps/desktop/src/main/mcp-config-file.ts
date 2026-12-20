@@ -31,6 +31,7 @@ export function persistMcpConfigs(dataDir: string, configs: McpServerConfig[]): 
       mode: 0o600,
       flag: "wx",
     });
+    if (process.platform !== "win32") fs.chmodSync(tempPath, 0o600);
     fs.renameSync(tempPath, filePath);
   } catch (error) {
     try {
