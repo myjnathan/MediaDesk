@@ -79,17 +79,32 @@ export function computeSlideFrame(
   slideCount: number,
   spec: VideoReelSpec,
 ): SlideFrameState {
-  const safeCount = Math.max(1, slideCount);
   const slideDurationMs = spec.secondsPerSlide * 1000;
+  if (!Number.isFinite(slideDurationMs) || slideDurationMs <= 0) {
+    throw new Error("每页停留时间无效。");
+  }
+  if (!Number.isFinite(spec.fadeMs) || spec.fadeMs < 0) {
+    throw new Error("转场时长无效。");
+  }
+  if (!Number.isFinite(spec.zoomRange)) {
+    throw new Error("缩放范围无效。");
+  }
+  if (!Number.isInteger(slideCount) || slideCount < 1) {
+    throw new Error("至少需要 1 张草稿卡片。");
+  }
+  if (!Number.isFinite(elapsedMs)) {
+    throw new Error("时间轴位置无效。");
+  }
   const safeElapsed = Math.max(0, elapsedMs);
-  const slideIndex = Math.min(safeCount - 1, Math.floor(safeElapsed / slideDurationMs));
+  const slideIndex = Math.min(slideCount - 1, Math.floor(safeElapsed / slideDurationMs));
   const slideStartMs = slideIndex * slideDurationMs;
   const slideElapsedMs = safeElapsed - slideStartMs;
   const progress = Math.min(1, Math.max(0, slideElapsedMs / slideDurationMs));
   const scale = 1 + progress * spec.zoomRange;
+  const fadeMs = Math.min(spec.fadeMs, slideDurationMs);
   const remainingMs = slideDurationMs - slideElapsedMs;
-  if (remainingMs < spec.fadeMs && slideIndex + 1 < safeCount) {
-    const fadeAlpha = Math.min(1, Math.max(0, 1 - remainingMs / spec.fadeMs));
+  if (fadeMs > 0 && remainingMs < fadeMs && slideIndex + 1 < slideCount) {
+    const fadeAlpha = Math.min(1, Math.max(0, 1 - remainingMs / fadeMs));
     return { slideIndex, nextIndex: slideIndex + 1, fadeAlpha, scale };
   }
   return { slideIndex, nextIndex: null, fadeAlpha: 0, scale };
@@ -150,7 +165,14 @@ export async function renderCardsToVideoReel(
   if (typeof MediaRecorder === "undefined") {
     throw new Error("当前环境不支持 MediaRecorder 视频录制");
   }
-  if (!Number.isFinite(secondsPerSlide) || secondsPerSlide <= 0) throw new Error("每页停留时间无效。");
+  const slideDurationMs = secondsPerSlide * 1000;
+  if (!Number.isFinite(slideDurationMs) || slideDurationMs <= 0) {
+    throw new Error("每页停留时间无效。");
+  }
+  const totalDurationMs = slideDurationMs * pngDataUrls.length;
+  if (!Number.isFinite(totalDurationMs)) {
+    throw new Error("视频总时长超出限制。");
+  }
   const spec = { ...VIDEO_REEL_SPECS[aspect], secondsPerSlide };
   const images = await Promise.all(pngDataUrls.map((src) => loadImage(src)));
   const canvas = document.createElement("canvas");
@@ -170,7 +192,6 @@ export async function renderCardsToVideoReel(
   const stopped = new Promise<void>((resolve) => {
     recorder.onstop = () => resolve();
   });
-  const totalDurationMs = spec.secondsPerSlide * 1000 * images.length;
   const frameIntervalMs = 1000 / spec.fps;
 
   recorder.start();
