@@ -44,7 +44,8 @@ async function update(deps: DesktopIpcDependencies, action: Record<string, unkno
   } else if (op === "import") {
     if (config.custom.length >= 32) throw new Error("最多可导入 32 个技能");
     const skill = importSkill(action.markdown);
-    if (skills(config).some(item => [item.name, item.id].some(n => n.toLowerCase() === skill.name.toLowerCase()))) throw new Error("同名技能已存在");
+    const taken = new Set(skills(config).flatMap(item => [item.name.toLowerCase(), item.id.toLowerCase()]));
+    if (taken.has(skill.name.toLowerCase()) || taken.has(skill.id.toLowerCase())) throw new Error("同名技能已存在");
     config.custom.push(skill);
   } else if (op !== "read" && op !== "remember" && op !== "forget") {
     throw new Error("未知操作");
