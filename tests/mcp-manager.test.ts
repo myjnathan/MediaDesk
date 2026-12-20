@@ -343,10 +343,11 @@ test("persistMcpConfigs keeps the config file private across atomic renames", as
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "md-mcp-mode-"));
   try {
     const filePath = persistMcpConfigs(dir, [baseConfig()]);
-    assert.equal((await fs.stat(filePath)).mode & 0o777, 0o600);
+    if (process.platform !== "win32") assert.equal((await fs.stat(filePath)).mode & 0o777, 0o600);
     const replaced = persistMcpConfigs(dir, [baseConfig({ url: "https://mcp.notion.com/mcp?v=2" })]);
     assert.equal(replaced, filePath);
-    assert.equal((await fs.stat(filePath)).mode & 0o777, 0o600);
+    assert.deepEqual(JSON.parse(await fs.readFile(replaced, "utf8")), [baseConfig({ url: "https://mcp.notion.com/mcp?v=2" })]);
+    if (process.platform !== "win32") assert.equal((await fs.stat(filePath)).mode & 0o777, 0o600);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
