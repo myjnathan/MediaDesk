@@ -2,22 +2,67 @@ import {spawn} from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-const rate=22050;
-function pcm(wave:Buffer){
-  let valid=false;
+const RATE=22050;
+const BYTES_PER_SECOND=RATE*2;
+const SILENCE_THRESHOLD=200;
+
+export function parsePcmWave(wave:Buffer):Buffer{
+  if(!Buffer.isBuffer(wave)||wave.length<12)throw Error("音频格式无效：文件过短。");
+  if(wave.toString("ascii",0,4)!=="RIFF"||wave.toString("ascii",8,12)!=="WAVE")throw Error("音频格式无效：缺少 RIFF/WAVE 头。");
+  let formatValid=false;
   for(let p=12;p+8<=wave.length;){
-    const size=wave.readUInt32LE(p+4),key=wave.toString("ascii",p,p+4);
-    if(size>wave.length-p-8)break;
-    if(key==="fmt "&&size>=16)valid=wave.readUInt16LE(p+8)===1&&wave.readUInt16LE(p+10)===1&&wave.readUInt32LE(p+12)===rate&&wave.readUInt16LE(p+22)===16;
-    if(key==="data"&&valid&&size>rate/2&&size<rate*30){
+    const key=wave.toString("ascii",p,p+4);
+    const size=wave.readUInt32LE(p+4);
+    if(size>wave.length-p-8)throw Error("音频数据被截断。");
+    if(key==="fmt "){
+      if(size<16)throw Error("音频格式块无效。");
+      const audioFormat=wave.readUInt16LE(p+8);
+      const channels=wave.readUInt16LE(p+10);
+      const sampleRate=wave.readUInt32LE(p+12);
+      const bits=wave.readUInt16LE(p+22);
+      if(audioFormat!==1)throw Error("音频必须为未压缩 PCM 格式。");
+      if(channels!==1)throw Error("音频必须为单声道。");
+      if(sampleRate!==RATE)throw Error("音频采样率必须为 22050Hz。");
+      if(bits!==16)throw Error("音频必须为 16 位采样。");
+      formatValid=true;
+    }
+    if(key==="data"){
+      if(!formatValid)throw Error("音频格式无效：缺少格式块。");
+      if(size%2!==0)throw Error("音频数据长度无效。");
+      const durationSec=size/BYTES_PER_SECOND;
+      if(durationSec<=0.5)throw Error("音频时长过短，必须超过 0.5 秒。");
+      if(durationSec>=30)throw Error("音频时长超过 30 秒。");
       const audio=wave.subarray(p+8,p+8+size);
-      for(let i=0;i+1<size;i+=2)if(Math.abs(audio.readInt16LE(i))>200)return audio;
+      let audible=false;
+      for(let i=0;i+1<size;i+=2)if(Math.abs(audio.readInt16LE(i))>SILENCE_THRESHOLD){audible=true;break;}
+      if(!audible)throw Error("音频为静音，未生成有效中文语音。");
+      return Buffer.from(audio);
     }
     p+=8+size+(size%2);
   }
-  throw Error("未生成有效中文语音。");
+  throw Error("音频格式无效：缺少完整的数据块。");
 }
+
+export function buildNarrationTrack(clips:readonly Buffer[]){
+  if(clips.length===0)throw Error("没有可用的配音片段。");
+  let maxLength=0;
+  for(const clip of clips)if(clip.length>maxLength)maxLength=clip.length;
+  const seconds=Math.max(3,Math.ceil(maxLength/BYTES_PER_SECOND+0.25));
+  const slotBytes=seconds*BYTES_PER_SECOND;
+  const audio=Buffer.alloc(slotBytes*clips.length);
+  clips.forEach((clip,index)=>clip.copy(audio,slotBytes*index));
+  const header=Buffer.alloc(44);
+  header.write("RIFF",0,"ascii");header.writeUInt32LE(audio.length+36,4);header.write("WAVEfmt ",8,"ascii");
+  header.writeUInt32LE(16,16);header.writeUInt16LE(1,20);header.writeUInt16LE(1,22);
+  header.writeUInt32LE(RATE,24);header.writeUInt32LE(BYTES_PER_SECOND,28);
+  header.writeUInt16LE(2,32);header.writeUInt16LE(16,34);header.write("data",36,"ascii");header.writeUInt32LE(audio.length,40);
+  const segments=clips.map((_,index)=>({index,startSec:seconds*index,endSec:seconds*(index+1),durationSec:seconds}));
+  return {seconds,wave:Buffer.concat([header,audio]),segments};
+}
+
 export async function narrate(folder:string,lines:string[]){
+  if(!Array.isArray(lines)||lines.length===0)throw Error("配音文稿不能为空。");
+  if(lines.some(line=>typeof line!=="string"||!line.trim()))throw Error("配音文稿包含空白段落。");
   const temp=await fs.mkdtemp(path.resolve(folder,".speech-"));
   try{
     const clips:Buffer[]=[];
@@ -30,16 +75,9 @@ export async function narrate(folder:string,lines:string[]){
         child.on("close",code=>code===0?ok():no(Error("系统语音不可用。")));
         child.stdin.end(line.replace(/[[\]<>]/g,"")+"\n");
       });
-      clips.push(pcm(await fs.readFile(output)));
+      clips.push(parsePcmWave(await fs.readFile(output)));
     }
-    const seconds=Math.max(3,Math.ceil(Math.max(...clips.map(b=>b.length))/(rate*2)+0.25));
-    const audio=Buffer.alloc(seconds*rate*2*lines.length);
-    clips.forEach((clip,i)=>clip.copy(audio,seconds*rate*2*i));
-    const header=Buffer.alloc(44);
-    header.write("RIFF");header.writeUInt32LE(audio.length+36,4);header.write("WAVEfmt ",8);
-    header.writeUInt32LE(16,16);header.writeUInt16LE(1,20);header.writeUInt16LE(1,22);
-    header.writeUInt32LE(rate,24);header.writeUInt32LE(rate*2,28);
-    header.writeUInt16LE(2,32);header.writeUInt16LE(16,34);header.write("data",36);header.writeUInt32LE(audio.length,40);
-    return {seconds,wave:Buffer.concat([header,audio])};
+    const {seconds,wave}=buildNarrationTrack(clips);
+    return {seconds,wave};
   }finally{await fs.rm(temp,{recursive:true,force:true})}
 }
