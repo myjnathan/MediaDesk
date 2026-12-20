@@ -95,5 +95,5 @@ export async function creatorTurn(deps: Services, message: string, platform = ""
     if (!separateSources) pieces.push(result.context);
     notices.push(result.notice);
   }
-  return { context: pieces.length ? "\n\n" + pieces.join("\n\n") : "", notice: notices.join("\n\n"), sources: result?.sources ?? [] };
+  return { context: pieces.length ? "\n\n" + pieces.join("\n\n") : "", notice: notices.join("\n\n"), query, sources: result?.sources ?? [] };
 }

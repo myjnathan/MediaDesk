@@ -44,9 +44,19 @@ export async function photo(file:File){
     return c.toDataURL("image/jpeg",0.93);
   }finally{URL.revokeObjectURL(url)}
 }
-export async function draw(s:Story) {
+export async function draw(s:Story, progress?:(page:number)=>void) {
   const svg=renderLesson(s.pages);
-  return Promise.all(svg.map(async (source,i)=>{
+  const key="drawing-v1";
+  const signature=JSON.stringify(s.pages);
+  const prior=progress?await record<Frames>(key):undefined;
+  const images:string[]=[];
+  for(const [i,source] of svg.entries()){
+    progress?.(i+1);
+    const cached=prior?.signature===signature && prior.images[i];
+    if(cached && cached.startsWith("data:image/png;base64,") && await digest(cached)===prior?.checks[i]){
+      images.push(cached);
+      continue;
+    }
     const canvas=document.createElement("canvas"); canvas.width=1080;canvas.height=1440;
     const ctx=canvas.getContext("2d")!;
     ctx.drawImage(await load("data:image/svg+xml;charset=utf-8,"+encodeURIComponent(source)),0,0);
@@ -56,8 +66,10 @@ export async function draw(s:Story) {
       if(src)ctx.drawImage(await load(src),60,220,960,960);
       else {ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue("--story-photo-label").trim();ctx.font="42px sans-serif";ctx.fillText(i?"待补充示例照片 "+i:"封面将使用第一张照片",145,715)}
     }
-    return canvas.toDataURL("image/png");
-  }));
+    images.push(canvas.toDataURL("image/png"));
+    if(progress)await record<Frames>(key,{signature,images,checks:await Promise.all(images.map(digest))});
+  }
+  return images;
 }
 export async function saveStory(s:Story, images:string[], reel?:Uint8Array) {
   validate(s);
@@ -87,12 +99,37 @@ function database():Promise<IDBDatabase>{
     req.onerror=()=>reject(req.error);
   })
 }
-export async function current(value?:Story|null):Promise<Story|undefined>{
+type Frames={signature:string;images:string[];checks:string[]};
+async function digest(src:string){
+  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(src));
+  return Array.from(new Uint8Array(bytes)).join(".");
+}
+export function current(value?:Story|null){return record<Story>("active",value)}
+export function pending(value?:string|null){return record<string>("pending-v1",value)}
+type Plan=Pick<Story,"pages"|"notice">;
+export async function verifiedPlan(goal:string,generate?:()=>Promise<Plan>){
+  const key="plan-v1",day=new Date().toDateString();
+  if(generate){
+    const plan=await generate();
+    await record(key,{goal,day,plan});
+    return plan;
+  }
+  const saved=await record<{goal:string;day:string;plan:Plan}>(key);
+  if(saved?.goal!==goal||saved.day!==day)throw Error("缺少当日已验证的内容，无法确认上次用量。请检查后再决定是否重新生成。");
+  renderLesson(saved.plan.pages);
+  return saved.plan;
+}
+export async function clearPending(){
+  await record("plan-v1",null);
+  await pending(null);
+  await record("drawing-v1",null);
+}
+async function record<T>(key:string,value?:T|null):Promise<T|undefined>{
   const db=await database();
-  try{return await new Promise<Story|undefined>((resolve,reject)=>{
-    const tx=db.transaction("drafts",value===undefined?"readonly":"readwrite");
+  try{return await new Promise<T|undefined>((resolve,reject)=>{
+    const tx=db.transaction("drafts",value===undefined?"readonly":"readwrite",{durability:"strict"});
     const store=tx.objectStore("drafts");
-    const request=value===null?store.delete("active"):value?store.put(value,"active"):store.get("active");
+    const request=value===null?store.delete(key):value?store.put(value,key):store.get(key);
     tx.oncomplete=()=>resolve(value??request.result);
     tx.onabort=()=>reject(tx.error);
   })}finally{db.close()}

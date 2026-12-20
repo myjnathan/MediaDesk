@@ -9,3 +9,4 @@ fi
 echo "Production studio: create, edit, video, recovery, library, settings and extensions"
 node scripts/smoke-story.mjs
 node scripts/smoke-side.mjs
+node scripts/smoke-recovery.mjs

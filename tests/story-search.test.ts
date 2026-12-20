@@ -75,3 +75,12 @@ test("research returns empty sources when nothing is found or the provider fails
   assert.deepEqual(failed.sources, []);
   assert.match(failed.notice, /搜索失败/);
 });
+
+test("public time-bound briefs need dated evidence and only send the topic",()=>{
+  for(const topic of ["本月天象","本周展览","今年流星雨"]){
+    const goal="为初中生做一篇关于"+topic+"的小红书，四张图，正文 180 字以内";
+    assert.equal(searchNeed(goal),"recent");
+    assert.equal(searchQuery(goal,"auto",true),topic);
+    assert.equal(searchQuery("我的"+goal,"auto",true),null);
+  }
+});
