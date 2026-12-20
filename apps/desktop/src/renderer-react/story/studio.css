@@ -164,3 +164,9 @@ main:has(.reading) .web-pane{inset:55px 0 66px auto;width:var(--web-width);borde
 .md-copy article+button{margin-top:6px}
 .md-studio .web-pane textarea:focus{outline:2px solid var(--desk-accent)}
 .md-studio .story-layout:not(.welcome) .story-log p{text-wrap:pretty}
+.md-voice{margin:12px 0;padding-top:12px;border-top:1px solid var(--story-border)}
+.md-voice ol{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}
+.md-voice li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px}
+.md-voice li span{flex:1 1 130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.md-copy .md-voice button,.md-copy .md-voice select{margin:0;padding:5px 8px;font-size:12px}
+.md-voice audio{width:100%;margin-top:8px}

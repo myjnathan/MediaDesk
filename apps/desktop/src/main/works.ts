@@ -1,5 +1,7 @@
 import {jianyingInstalled,sendToEditor} from "./jianying.ts";
-import {edition,prepare} from "./story-delivery.ts";
+import {edition,prepare,readVoiceState,scriptLines} from "./story-delivery.ts";
+import {segmentAudio} from "./narration.ts";
+import {isSpeechSpeed,type SpeechSpeed} from "../shared/voice.ts";
 import {videoAvailable} from "./video-encoder.ts";
 import { checkedStoryFiles, storyTools } from "./story-tools.ts";
 import fs from "node:fs/promises";
@@ -89,6 +91,24 @@ export function workHandlers(deps: DesktopIpcDependencies, focusToken?:()=>numbe
       }
       if (typeof payload.id !== "string" || !entries.includes(payload.id)) return fail("INVALID_PAYLOAD");
       const folder = path.join(dir, payload.id);
+      const voiceCache = path.join(deps.dataDir, ".voice-cache");
+      if(payload.op==="voice-state")return ok(await readVoiceState(folder));
+      if(payload.op==="voice-segment"){
+        if(typeof payload.index!=="number"||!Number.isInteger(payload.index)||payload.index<0)return fail("INVALID_PAYLOAD");
+        if(payload.speed!==undefined&&!isSpeechSpeed(payload.speed))return fail("INVALID_PAYLOAD");
+        if(payload.force!==undefined&&typeof payload.force!=="boolean")return fail("INVALID_PAYLOAD");
+        const lines=await scriptLines(folder);
+        if(payload.index>=lines.length)return fail("INVALID_PAYLOAD");
+        try{
+          const clip=await segmentAudio(folder,lines[payload.index]!,payload.index,{
+            speed:payload.speed as SpeechSpeed|undefined,cacheDir:voiceCache,force:payload.force===true,
+          });
+          return ok({wave:new Uint8Array(clip.wave),durationSec:clip.durationSec,digest:clip.digest,reused:clip.reused,speed:clip.speed});
+        }catch(error){
+          const reason=error instanceof Error&&error.message.trim()?error.message:"配音失败，已保留已有音轨。";
+          return fail("EDIT_FAILED",reason);
+        }
+      }
       if(payload.op==="open-xhs"){
         if(!deps.sessions||(payload.format!=="images"&&payload.format!=="video"))return fail("INVALID_PAYLOAD");
         try{
@@ -120,16 +140,22 @@ export function workHandlers(deps: DesktopIpcDependencies, focusToken?:()=>numbe
       }
       if(payload.op==="prepare"){
         if(payload.format!=="images"&&payload.format!=="video"&&payload.format!=="voice")return fail("INVALID_PAYLOAD");
+        if(payload.speeds!==undefined&&(!Array.isArray(payload.speeds)||payload.speeds.some(speed=>!isSpeechSpeed(speed))))return fail("INVALID_PAYLOAD");
         if(preparing)return fail("REQUEST_CONFLICT","正在准备另一份作品，请稍后重试。");
         preparing=true;
         try{
-          const {destination,reused,version}=await prepare(folder,payload.format);
+          const {destination,reused,version}=await prepare(folder,payload.format,false,{
+            speeds:payload.speeds as SpeechSpeed[]|undefined,cacheDir:voiceCache,
+          });
           if(payload.reveal===true)deps.revealPath?.(destination);
           return ok({reused,version});
-        }catch{
-          return fail("EDIT_FAILED",payload.format!=="images"&&!await videoAvailable()
-            ?"未检测到受支持的本机 FFmpeg 和 ffprobe，已保留原作。"
-            :"未通过交付检查，请核对作品与交接目录中的文件，原作未覆盖。");
+        }catch(error){
+          const reason=error instanceof Error?error.message:"";
+          return fail("EDIT_FAILED",/^(第 \d+ 段|音色未获授权|配音文稿|音频|字幕|语速)/.test(reason)
+            ?reason
+            :payload.format!=="images"&&!await videoAvailable()
+              ?"未检测到受支持的本机 FFmpeg 和 ffprobe，已保留原作。"
+              :"未通过交付检查，请核对作品与交接目录中的文件，原作未覆盖。");
         }finally{preparing=false}
       }
       if (payload.op === "reveal" && deps.revealPath) {

@@ -1,21 +1,35 @@
-import {useState} from "react";
+import {useEffect,useState} from "react";
 import {call,errorText} from "../ipc.ts";
 import type {Format} from "../../shared/production-plan.ts";
+import type {SpeechSpeed} from "../../shared/voice.ts";
+import {Voice} from "./Voice.tsx";
 
 const labels={images:"四图",video:"无声视频",voice:"配音视频"};
-export function Delivery({id,disabled=false,onVideo,preferred="images"}:{
-  id:string;disabled?:boolean;onVideo?:(voice:boolean)=>Promise<void>;preferred?:Format
+export function Delivery({id,disabled=false,onVideo,preferred="images",lines=[]}:{
+  id:string;disabled?:boolean;onVideo?:(voice:boolean)=>Promise<void>;preferred?:Format;lines?:string[];
 }){
   const [busy,setBusy]=useState(false);
   const [format,choose]=useState<Format>(preferred);
   const [message,show]=useState("");
+  const [speeds,setSpeeds]=useState<SpeechSpeed[]>(()=>lines.map(()=>"standard"));
+  useEffect(()=>{
+    let live=true;
+    if(!lines.length)return;
+    void call<{speeds:SpeechSpeed[]}|null>("studio:works",{op:"voice-state",id}).then(state=>{
+      if(!live)return;
+      setSpeeds(state&&state.speeds.length===lines.length?state.speeds:lines.map(()=>"standard"));
+    }).catch(error=>{if(live)show(errorText(error))});
+    return ()=>{live=false};
+  },[id,lines.length]);
+  const voiceSpeeds=speeds.length===lines.length?speeds:lines.map(()=>"standard" as const);
   async function run(action:"prepare"|"save-xhs"|"edit-jy",selected:Format){
     if(busy||disabled)return;
     setBusy(true);choose(selected);
     show(selected==="images"?"正在核对四图和文案…":selected==="voice"?"正在核对中文旁白、字幕与画面…":"正在检查视频…");
     try{
-      const {version,reused}=await call<{version:string;reused:boolean}>("studio:works",{
-        op:"prepare",id,format:selected,reveal:action==="prepare"&&selected!=="voice"});
+      const payload:Record<string,unknown>={op:"prepare",id,format:selected,reveal:action==="prepare"&&selected!=="voice"};
+      if(selected==="voice"&&lines.length)payload.speeds=voiceSpeeds;
+      const {version,reused}=await call<{version:string;reused:boolean}>("studio:works",payload);
       if(action==="prepare"){
         if(selected!=="images")await onVideo?.(selected==="voice");
         show(labels[selected]+(reused?"已核对":"已入库")+"，未上传。");
@@ -41,6 +55,7 @@ export function Delivery({id,disabled=false,onVideo,preferred="images"}:{
       </select>
       <button disabled={locked} onClick={()=>void run("save-xhs",format)}>存小红书草稿</button>
     </div>
+    <Voice id={id} lines={lines} speeds={voiceSpeeds} onSpeeds={setSpeeds} disabled={locked} onStatus={show}/>
     <small role="status">{message||"素材会上传。小红书草稿仅存于当前浏览器，清除数据会丢失。"}</small>
-  </div>
+  </div>;
 }

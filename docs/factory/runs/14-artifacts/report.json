@@ -1,0 +1,267 @@
+{
+  "generatedAt": "2026-12-20T13:38:22.899Z",
+  "platform": "darwin",
+  "voice": "Tingting",
+  "tools": {
+    "fullReader": "afinfo",
+    "slotReader": "afinfo"
+  },
+  "script": {
+    "standard": [
+      "2026年，AI节省了3小时。",
+      "等等，这2款AI工具真的都适合新手吗？",
+      "先试30秒，OK再继续。"
+    ],
+    "editedSecondSlow": [
+      "2026年，AI节省了3小时。",
+      "等等，这2款AI工具真的都适合新手吗？请记住。",
+      "先试30秒，OK再继续。"
+    ]
+  },
+  "runs": {
+    "standard": {
+      "verification": {
+        "slotSeconds": 4,
+        "totalSeconds": 12,
+        "fullReader": {
+          "tool": "afinfo",
+          "durationSec": 12,
+          "format": "1ch/22050Hz/Int16"
+        },
+        "cues": [
+          {
+            "number": 1,
+            "times": "00:00:00,000 --> 00:00:04,000",
+            "text": "2026年，AI节省了3小时。"
+          },
+          {
+            "number": 2,
+            "times": "00:00:04,000 --> 00:00:08,000",
+            "text": "等等，这2款AI工具真的都适合新手吗？"
+          },
+          {
+            "number": 3,
+            "times": "00:00:08,000 --> 00:00:12,000",
+            "text": "先试30秒，OK再继续。"
+          }
+        ],
+        "segments": [
+          {
+            "index": 0,
+            "text": "2026年，AI节省了3小时。",
+            "speed": "standard",
+            "startSec": 0,
+            "endSec": 4,
+            "slotDurationSec": 4,
+            "clipSeconds": 2.887,
+            "digest": "a87cebfdec6298d601d21c1d446e020a2773aaad5898cce1ab62a0b365ffbe9b",
+            "reused": false,
+            "reader": "afinfo",
+            "measuredSlotSec": 4,
+            "startSilenceSec": 0.0042,
+            "endSilenceSec": 0.0319,
+            "audibleStartSec": 0.0042,
+            "audibleEndSec": 2.8547
+          },
+          {
+            "index": 1,
+            "text": "等等，这2款AI工具真的都适合新手吗？",
+            "speed": "standard",
+            "startSec": 4,
+            "endSec": 8,
+            "slotDurationSec": 4,
+            "clipSeconds": 3.422,
+            "digest": "6957e24273e8f628108647e640614bc07da42c176ef3ae60823be154944e3c14",
+            "reused": false,
+            "reader": "afinfo",
+            "measuredSlotSec": 4,
+            "startSilenceSec": 0.0023,
+            "endSilenceSec": 0.0235,
+            "audibleStartSec": 4.0023,
+            "audibleEndSec": 7.3982
+          },
+          {
+            "index": 2,
+            "text": "先试30秒，OK再继续。",
+            "speed": "standard",
+            "startSec": 8,
+            "endSec": 12,
+            "slotDurationSec": 4,
+            "clipSeconds": 2.444,
+            "digest": "1b8f4187a78aedde07c583ece824a9fdf6914400d865bec92bdfc2ea173e2963",
+            "reused": false,
+            "reader": "afinfo",
+            "measuredSlotSec": 4,
+            "startSilenceSec": 0.0106,
+            "endSilenceSec": 0.02,
+            "audibleStartSec": 8.0106,
+            "audibleEndSec": 10.424
+          }
+        ]
+      },
+      "artifacts": {
+        "wav": {
+          "path": "docs/factory/runs/14-artifacts/standard/旁白.wav",
+          "sha256": "34e829ce66b81f1f17e6db3840c5a01921423c43785d80a044cfe32a1bb72623",
+          "bytes": 529244
+        },
+        "srt": {
+          "path": "docs/factory/runs/14-artifacts/standard/字幕.srt",
+          "sha256": "42659a569e0ca11bc34d1c3212ee28c00fec777d7f5d47d047735914e4b6adc3"
+        },
+        "segments": [
+          {
+            "path": "docs/factory/runs/14-artifacts/standard/分段/第1段.wav",
+            "digest": "a87cebfdec6298d601d21c1d446e020a2773aaad5898cce1ab62a0b365ffbe9b"
+          },
+          {
+            "path": "docs/factory/runs/14-artifacts/standard/分段/第2段.wav",
+            "digest": "6957e24273e8f628108647e640614bc07da42c176ef3ae60823be154944e3c14"
+          },
+          {
+            "path": "docs/factory/runs/14-artifacts/standard/分段/第3段.wav",
+            "digest": "1b8f4187a78aedde07c583ece824a9fdf6914400d865bec92bdfc2ea173e2963"
+          }
+        ]
+      }
+    },
+    "editedSecondSlow": {
+      "verification": {
+        "slotSeconds": 6,
+        "totalSeconds": 18,
+        "fullReader": {
+          "tool": "afinfo",
+          "durationSec": 18,
+          "format": "1ch/22050Hz/Int16"
+        },
+        "cues": [
+          {
+            "number": 1,
+            "times": "00:00:00,000 --> 00:00:06,000",
+            "text": "2026年，AI节省了3小时。"
+          },
+          {
+            "number": 2,
+            "times": "00:00:06,000 --> 00:00:12,000",
+            "text": "等等，这2款AI工具真的都适合新手吗？请记住。"
+          },
+          {
+            "number": 3,
+            "times": "00:00:12,000 --> 00:00:18,000",
+            "text": "先试30秒，OK再继续。"
+          }
+        ],
+        "segments": [
+          {
+            "index": 0,
+            "text": "2026年，AI节省了3小时。",
+            "speed": "standard",
+            "startSec": 0,
+            "endSec": 6,
+            "slotDurationSec": 6,
+            "clipSeconds": 2.887,
+            "digest": "a87cebfdec6298d601d21c1d446e020a2773aaad5898cce1ab62a0b365ffbe9b",
+            "reused": true,
+            "reader": "afinfo",
+            "measuredSlotSec": 6,
+            "startSilenceSec": 0.0042,
+            "endSilenceSec": 0.0319,
+            "audibleStartSec": 0.0042,
+            "audibleEndSec": 2.8547
+          },
+          {
+            "index": 1,
+            "text": "等等，这2款AI工具真的都适合新手吗？请记住。",
+            "speed": "slow",
+            "startSec": 6,
+            "endSec": 12,
+            "slotDurationSec": 6,
+            "clipSeconds": 4.754,
+            "digest": "fff25f9edccd50f82054631e19c2b1e9466ee2f01950309dfcdef71d12b7f583",
+            "reused": false,
+            "reader": "afinfo",
+            "measuredSlotSec": 6,
+            "startSilenceSec": 0.0016,
+            "endSilenceSec": 0.0205,
+            "audibleStartSec": 6.0016,
+            "audibleEndSec": 10.7332
+          },
+          {
+            "index": 2,
+            "text": "先试30秒，OK再继续。",
+            "speed": "standard",
+            "startSec": 12,
+            "endSec": 18,
+            "slotDurationSec": 6,
+            "clipSeconds": 2.444,
+            "digest": "1b8f4187a78aedde07c583ece824a9fdf6914400d865bec92bdfc2ea173e2963",
+            "reused": true,
+            "reader": "afinfo",
+            "measuredSlotSec": 6,
+            "startSilenceSec": 0.0106,
+            "endSilenceSec": 0.02,
+            "audibleStartSec": 12.0106,
+            "audibleEndSec": 14.424
+          }
+        ]
+      },
+      "artifacts": {
+        "wav": {
+          "path": "docs/factory/runs/14-artifacts/edited-second-slow/旁白.wav",
+          "sha256": "46d9cc0751533b75e34815b8583d123e8237c845032bdd0cb205d94913333901",
+          "bytes": 793844
+        },
+        "srt": {
+          "path": "docs/factory/runs/14-artifacts/edited-second-slow/字幕.srt",
+          "sha256": "6102971b73de074514b1808336a3473f1c1e8f72ad9b63fa3576f94e70952374"
+        },
+        "segments": [
+          {
+            "path": "docs/factory/runs/14-artifacts/edited-second-slow/分段/第1段.wav",
+            "digest": "a87cebfdec6298d601d21c1d446e020a2773aaad5898cce1ab62a0b365ffbe9b"
+          },
+          {
+            "path": "docs/factory/runs/14-artifacts/edited-second-slow/分段/第2段.wav",
+            "digest": "fff25f9edccd50f82054631e19c2b1e9466ee2f01950309dfcdef71d12b7f583"
+          },
+          {
+            "path": "docs/factory/runs/14-artifacts/edited-second-slow/分段/第3段.wav",
+            "digest": "1b8f4187a78aedde07c583ece824a9fdf6914400d865bec92bdfc2ea173e2963"
+          }
+        ]
+      }
+    }
+  },
+  "reuse": {
+    "firstSynthesized": [
+      0,
+      1,
+      2
+    ],
+    "secondSynthesized": [
+      1
+    ],
+    "secondReused": [
+      0,
+      2
+    ],
+    "unchangedDigests": [
+      {
+        "segment": 1,
+        "before": "a87cebfdec6298d601d21c1d446e020a2773aaad5898cce1ab62a0b365ffbe9b",
+        "after": "a87cebfdec6298d601d21c1d446e020a2773aaad5898cce1ab62a0b365ffbe9b",
+        "equal": true
+      },
+      {
+        "segment": 3,
+        "before": "1b8f4187a78aedde07c583ece824a9fdf6914400d865bec92bdfc2ea173e2963",
+        "after": "1b8f4187a78aedde07c583ece824a9fdf6914400d865bec92bdfc2ea173e2963",
+        "equal": true
+      }
+    ],
+    "changedSegment": {
+      "before": "6957e24273e8f628108647e640614bc07da42c176ef3ae60823be154944e3c14",
+      "after": "fff25f9edccd50f82054631e19c2b1e9466ee2f01950309dfcdef71d12b7f583"
+    }
+  }
+}
