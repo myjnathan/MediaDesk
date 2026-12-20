@@ -14,6 +14,7 @@ export type CheckpointEntry = {
   sources?: StorySource[];
   query?: string | null;
   notice?: string;
+  context?: string;
   at: number;
   lastCallStatus?: "unknown";
 };
@@ -131,13 +132,14 @@ export class StoryCheckpointStore {
     return { ...entry, ...(entry.sources ? { sources: [...entry.sources] } : {}) };
   }
 
-  saveSources(key: string, data: { sources: StorySource[]; query: string | null; notice: string }): void {
+  saveSources(key: string, data: { sources: StorySource[]; query: string | null; notice: string; context: string }): void {
     const existing = this.fresh(key);
     this.entries.set(key, {
       ...(existing?.lastCallStatus ? { lastCallStatus: existing.lastCallStatus } : {}),
       sources: sanitizeSources(data.sources),
       query: data.query,
       notice: data.notice.slice(0, 12000),
+      context: data.context.slice(0, 4000),
       at: this.now(),
     });
     if (this.entries.size > 32) {

@@ -171,7 +171,7 @@ export function storyTools(deps: DesktopIpcDependencies) {
       let extra: {context:string;notice:string;query?:string|null;sources:{title:string;snippet:string;url:string;date?:string}[]};
       const reused = reusable.length > 0;
       if (reused) {
-        extra = { context: "", notice: cached?.notice ?? "", query: cached?.query ?? null, sources: reusable };
+        extra = { context: cached?.context ?? "", notice: cached?.notice ?? "", query: cached?.query ?? null, sources: reusable };
         updatePlanStep(plan, "search", "done", "reused");
         phase = "正在复用已核实的检索资料…";
       } else {
@@ -189,7 +189,7 @@ export function storyTools(deps: DesktopIpcDependencies) {
       }
       signal.throwIfAborted();
       if (!reused && extra.query && sources.length) {
-        checkpoints.saveSources(key, { sources, query: extra.query, notice: extra.notice });
+        checkpoints.saveSources(key, { sources, query: extra.query, notice: extra.notice, context: extra.context });
       }
       const llm = deps.llmClient ?? createOpenAiCompatibleClient((url, init) => fetch(url, {
         ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
