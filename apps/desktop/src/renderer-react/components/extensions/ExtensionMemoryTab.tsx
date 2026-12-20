@@ -6,6 +6,7 @@ import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import type { CreatorState } from "../../../shared/creator-tools.ts";
 
 interface ExtensionMemoryTabProps {
+  accountName?: string;
   memoryEnabled: boolean;
   memories: CreatorState["memories"];
   busy: boolean;
@@ -23,6 +24,7 @@ function kindLabel(kind: string): string {
 }
 
 export function ExtensionMemoryTab({
+  accountName,
   memoryEnabled,
   memories,
   busy,
@@ -83,6 +85,10 @@ export function ExtensionMemoryTab({
           </span>
         </label>
       </div>
+
+      <p id="ext-memory-account" className="ext-memory-account" data-memory-account={accountName ?? "默认账号"}>
+        当前账号：<strong>{accountName || "默认账号"}</strong>。偏好与记忆按账号隔离，仅当前账号会用于新任务。
+      </p>
 
       <form
         className="ext-memory-add"

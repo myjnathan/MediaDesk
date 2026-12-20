@@ -2,6 +2,8 @@ export const IPC_CHANNELS = [
   "studio:works",
   "web:side",
   "creator:tools",
+  "creator:accounts",
+  "library:migrate",
   "account:session",
   "schedule:local",
   "mcp:list-servers",

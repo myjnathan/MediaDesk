@@ -7,6 +7,7 @@ import { localReply, wantsReel } from "../../shared/story-intent.ts";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, ArrowUpRight, Copy, Check, ChevronLeft, ChevronRight, FolderOpen, Save, Film, ImagePlus, PencilLine } from "lucide-react";
 import { useShellStore } from "../app-state.ts";
+import { CurrentAccountBadge } from "../components/CurrentAccountBadge.tsx";
 import { errorText } from "../ipc.ts";
 import { renderCardsToVideoReel } from "../domain/video-reel.ts";
 import { verifiedPlan, pending, clearPending, current, body, count, draw, examples, missing, photo, sample, saveStory, verifyStory, validate, work, type Story } from "./art.ts";
@@ -282,6 +283,7 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
           <h2>{busy?"正在创作":welcome?"今天想创作什么？":"Muse"}</h2>
           {!hasWork&&!busy&&<p>告诉我主题和读者，按需查资料、做图文，或转成短片。</p>}
         </div>
+        <CurrentAccountBadge/>
         <div className="story-log">
           {(attempt||hasWork)&&<p>{attempt||story.goal}</p>}
           {busy&&attempt&&<small>{planProduction(attempt).steps.join(" → ")}</small>}

@@ -65,8 +65,24 @@ assert.equal(await p.inputValue("#chat-form textarea"),"保留这段输入");
 assert.equal(await p.locator(".story-board img").getAttribute("alt"),"图文第2页");
 await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1280,840));
 assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].contentView.children.length),0);
-await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus();w.webContents.focus()});
+const focusWindow=()=>app.evaluate(({app:electronApp,BrowserWindow})=>{
+  electronApp.focus?.({steal:true});
+  const w=BrowserWindow.getAllWindows()[0];
+  w.show();w.focus();w.webContents.focus();
+});
+await focusWindow();
 const focused=async()=>{
+  await focusWindow();
+  await app.evaluate(({BrowserWindow})=>{
+    const w=BrowserWindow.getAllWindows()[0];
+    if(w.isVisible()&&w.isFocused())return;
+    return new Promise((resolve,reject)=>{
+      const deadline=setTimeout(()=>reject(Error("native focus did not settle")),8500);
+      const check=()=>{if(w.isVisible()&&w.isFocused()){clearTimeout(deadline);w.removeListener("focus",check);resolve()}};
+      w.on("focus",check);
+      check();
+    });
+  });
   await p.waitForFunction(async()=>{
     const state=await window.creatorhub.invoke("studio:works",{op:"focus-token"});
     return state.ok&&Number.isInteger(state.data)&&document.hasFocus()&&!document.hidden;
@@ -113,10 +129,10 @@ await click("逐页检查");
 await click("停止检查");
 await p.getByText(/已停止检查/).waitFor();
 await hideDuringCheck(1);
-await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus();w.webContents.focus()});
+await focusWindow();
 await focused();
 await hideDuringCheck(4);
-await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus();w.webContents.focus()});
+await focusWindow();
 await focused();
 await click("逐页检查");
 await p.getByText(/已核对 4 张图/).waitFor();
