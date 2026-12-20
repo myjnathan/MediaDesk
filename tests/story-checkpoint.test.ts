@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { DesktopIpcDependencies } from "../apps/desktop/src/main/ipc-types.ts";
@@ -30,11 +30,19 @@ async function tempDir(t: TestContext, prefix: string) {
   return dir;
 }
 
-function goalRun(dataDir: string, llm: (prompt: string, call: number) => Promise<string> | string) {
+function goalRun(
+  dataDir: string,
+  llm: (prompt: string, call: number) => Promise<string> | string,
+  settings: Record<string, unknown> = {},
+) {
   let llmCalls = 0;
   const deps = {
     dataDir,
-    storage: { readJson: async () => ({ disabled: [], custom: [], searchMode: "auto", searchProvider: "brave", memoryEnabled: false }) },
+    storage: {
+      readJson: async () => ({
+        disabled: [], custom: [], searchMode: "auto", searchProvider: "brave", memoryEnabled: false, ...settings,
+      }),
+    },
     vault: { getSecret: (key: string) => key === "llm:config" ? JSON.stringify({ model: "local" }) : secret },
     llmClient: { complete: async (prompt: string) => llm(prompt, ++llmCalls) },
   } as unknown as DesktopIpcDependencies;
@@ -57,6 +65,39 @@ test("re-running after a 429 reuses verified search sources without another exte
   assert.ok(second.ok, JSON.stringify(second));
   assert.equal(requests, 1);
   assert.equal(calls(), 2);
+});
+
+test("retry after a 429 reuses sources and keeps enabled skill and memory context in the prompt", async t => {
+  const dataDir = await tempDir(t, "story-checkpoint-context-");
+  await mkdir(join(dataDir, "creator"), { recursive: true });
+  await writeFile(join(dataDir, "creator", "memory.json"), JSON.stringify({
+    version: 1,
+    entries: [{
+      id: "mem_context", kind: "profile",
+      text: "构图偏好留白并保留真实场景", at: "2026-12-01T00:00:00.000Z",
+    }],
+  }));
+  let requests = 0;
+  t.mock.method(globalThis, "fetch", async () => { requests++; return searchPayload(); });
+  const prompts: string[] = [];
+  const { run, calls } = goalRun(dataDir, (prompt, call) => {
+    prompts.push(prompt);
+    if (call === 1) throw new BriefingUpstreamError("http", 429, {});
+    return groundedResponse();
+  }, { memoryEnabled: true });
+  const first = await run({ op: "story-create", goal });
+  assert.equal(first.ok, false);
+  assert.equal(requests, 1);
+  assert.equal(calls(), 1);
+  const second = await run({ op: "story-create", goal });
+  assert.ok(second.ok, JSON.stringify(second));
+  assert.equal(requests, 1);
+  assert.equal(calls(), 2);
+  for (const prompt of prompts) {
+    assert.ok(prompt.includes("下列技能仅供内容风格参考"), prompt);
+    assert.ok(prompt.includes("小红书图文 · 封面突出一个核心观点"), prompt);
+    assert.ok(prompt.includes("构图偏好留白并保留真实场景"), prompt);
+  }
 });
 
 test("re-running after a layout failure reuses verified search sources", async t => {
