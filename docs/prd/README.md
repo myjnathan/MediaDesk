@@ -2,7 +2,7 @@
 
 一位创作者从一句目标开始，在同一份作品上取材、编辑、交付并复盘。**判断是否完成，看用户回来后能否继续使用最后核实的版本。**
 
-[运行交互原型](prototype.html) · [跨模块约定与验收](rules.md) · [全流程联测](A-E2E.md) · [Agy 调度指令](../factory/agents/agy.md)
+[运行交互原型](prototype.html) · [跨模块约定与验收](rules.md) · [全流程联测](A-E2E.md) · [通用 Loop 与角色安排](../factory/agents/loop.md)
 
 原型需在本机打开同目录的 `prototype.html`，无需安装依赖。GitHub 阅读者可直接查看下列流程图和各页交互表。所有示例均为设计演练，未连接模型、账号或平台。
 
