@@ -83,13 +83,16 @@ export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
     ...(process.platform==="darwin"?{titleBarStyle:"hiddenInset" as const,trafficLightPosition:{x:16,y:18}}:{}),
     webPreferences:{preload:defaultPreloadPath(),nodeIntegration:false,contextIsolation:true,webSecurity:true,sandbox:true},
   });
-  const interrupt=()=>{if(!win.webContents.isDestroyed())win.webContents.send("workspace-interrupted")};
+  let focusEpoch=0;
+  const interrupt=()=>{focusEpoch++;if(!win.webContents.isDestroyed())win.webContents.send("workspace-interrupted")};
   win.on("blur",interrupt);
   win.on("hide",interrupt);
+  win.on("minimize",interrupt);
+  const focusToken=()=>!win.isDestroyed()&&win.isVisible()&&win.isFocused()&&!win.isMinimized()?focusEpoch:null;
   attachWebContentsSecurityGuards(win.webContents as unknown as Parameters<typeof attachWebContentsSecurityGuards>[0]);
   const handlers:Partial<IpcHandlers>={
     "web:side":sidePage(win),
-    ...workHandlers(deps),...creatorHandlers(deps),...createLlmHandlers(deps),...createMcpHandlers(deps),
+    ...workHandlers(deps,focusToken),...creatorHandlers(deps),...createLlmHandlers(deps),...createMcpHandlers(deps),
     "account:session":async input=>{
       if(!sessions||!isRecord(input))return fail("INVALID_PAYLOAD");
       const platform=SUPPORTED_PLATFORMS.find(x=>x.id===input.platform)?.id;

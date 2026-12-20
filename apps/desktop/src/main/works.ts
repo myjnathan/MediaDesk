@@ -39,13 +39,14 @@ export async function saveWork(dataDir: string, title: string, text: string, fil
   return { directory, files: [...files.keys()].map(name => path.join(directory, name)) };
 }
 
-export function workHandlers(deps: DesktopIpcDependencies): Partial<IpcHandlers> {
+export function workHandlers(deps: DesktopIpcDependencies, focusToken?:()=>number|null): Partial<IpcHandlers> {
   const story = storyTools(deps);
   let preparing=false;
   return { "studio:works": async payload => {
     if (!deps.dataDir || !isRecord(payload)) return fail("INVALID_PAYLOAD");
     const dir = root(deps.dataDir);
     try {
+      if(payload.op==="focus-token")return ok(focusToken?.()??null);
       if(payload.op==="editor-ready")return ok(await jianyingInstalled());
       if(payload.op==="editor-install"&&deps.openExternal){
         await deps.openExternal("https://apps.apple.com/cn/app/id1529999940");return ok(true);
