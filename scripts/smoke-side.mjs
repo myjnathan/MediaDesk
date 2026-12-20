@@ -1,0 +1,65 @@
+import {smokeDisplay,showWorkspace} from "./smoke-display.mjs";
+import { _electron as electron } from "playwright-core";
+import { mkdtemp, mkdir, realpath } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import assert from "node:assert/strict";
+const home=await realpath(await mkdtemp(join(tmpdir(),"md-story-")));
+console.log("Isolated run",home);
+const data=join(home,"data"), user=join(home,"profile");
+await mkdir(data); await mkdir(user);
+const binary=process.env.MEDIADESK_PACKAGED_BIN;
+const errors=[];
+const launch=async()=>{
+  const app=await electron.launch({
+    ...(binary?{executablePath:binary}:{}),
+    args:[...(binary?[]:[resolve(".")]),"--user-data-dir="+user,"--disable-background-networking"],
+    env:{...smokeDisplay(),HOME:home,PATH:binary?"":process.env.PATH,TMPDIR:home,LANG:"zh_CN.UTF-8",MEDIADESK_DATA_DIR:data,MEDIADESK_E2E:"1",MEDIADESK_COMPANION_PORT:"0",CREATORHUB_VAULT_PASSPHRASE:"temporary-story-fixture"},
+  });
+  const p=await app.firstWindow();
+  p.setDefaultTimeout(8500);
+  await showWorkspace(app,p);
+  p.on("pageerror",err=>errors.push(err.message));
+  await p.waitForSelector("#chat-form textarea:enabled");
+  assert.equal(await p.locator("#chat-form").count(),1);
+  assert.equal(await p.locator(".story-entry,.shell-body,dialog.story-desk").count(),0);
+  await p.screenshot({path:join(home,"home.png")});
+
+  return [app,p];
+};
+let [app,p]=await launch();
+try{
+assert.equal(await p.getByRole("button",{name:"网页",exact:true}).count(),1);
+const click=name=>p.getByRole("button",{name,exact:true}).click();
+await p.locator(".story-examples button").first().click();
+await p.waitForSelector(".story-board img");
+const title=await p.locator(".story-layout main header strong").innerText();
+await click("网页");
+await p.getByLabel("网页地址").fill("file:///etc/hosts");
+await click("打开");
+await p.getByText(/请打开 HTTPS/).waitFor();
+await click("作品网页");
+await click("读取本页");
+const excerpt=p.getByLabel("网页摘录");
+await excerpt.waitFor();
+assert((await excerpt.inputValue()).includes(title));
+const bounds=await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].contentView.children[0].getBounds());
+assert(bounds.width>200&&bounds.height>100&&bounds.y>=50);
+await click("引用到创作");
+await p.getByText(/本次发送到模型/).click();
+assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].contentView.children.length),0);
+await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus()});
+assert.equal(await p.getByRole("button",{name:"逐页检查"}).count(),1);
+await click("逐页检查");
+await click("停止检查");
+await p.getByText(/已停止检查/).waitFor();
+await click("逐页检查");
+await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].hide());
+await p.getByText(/窗口失焦/).waitFor();
+await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus()});
+await click("逐页检查");
+await p.getByText(/已核对 4 张图/).waitFor();
+assert.deepEqual(errors,[]);
+console.log("Verified local page, restricted navigation, excerpt, citation and disposal");
+}catch(e){console.log(await p.locator(".story-log").innerText(),(await p.locator(".web-pane").innerText({timeout:300}).catch(()=>"-")),errors);throw e}
+finally{await app.close()}

@@ -17,6 +17,7 @@ export interface BriefingByokConfig {
   temperature?: number;
   maxTokens?: number;
   timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 export interface LlmChatMessage {

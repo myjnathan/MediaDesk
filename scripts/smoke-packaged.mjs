@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright-core";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
-const TABS = ["今日", "工坊", "排期", "账号"];
+const TABS = ["创作", "作品库", "排期"];
 const DB_CANDIDATES = ["mediadesk.db", "mediadesk.sqlite"];
 
 function resolveExecutable() {
@@ -61,30 +61,15 @@ async function verifyBridge(page, problems) {
     return;
   }
 
-  const profileSet = await invoke(page, "cli:exec", {
-    command: "profile set --name PackagedSmoke --niche AI效率 --platforms xiaohongshu",
-  });
-  if (!profileSet?.ok) problems.push(`profile set failed: ${JSON.stringify(profileSet)}`);
-
-  const profileGet = await invoke(page, "cli:exec", { command: "profile get" });
-  const name = profileGet?.ok ? profileGet.data?.data?.profile?.identity?.creatorName : undefined;
-  if (name !== "PackagedSmoke") {
-    problems.push(`profile get did not persist identity.name (got ${String(name)})`);
+  for(const retired of ["cli:exec","apikeys:issue","billing:status"]){
+    const reply=await invoke(page,retired,{});
+    if(reply?.error?.code!=="UNKNOWN_CHANNEL")problems.push("retired channel exposed: "+retired);
   }
-
-  const draftCreate = await invoke(page, "cli:exec", {
-    command: "draft create --title 打包验收草稿 --body 测试正文",
-  });
-  if (!draftCreate?.ok) problems.push(`draft create failed: ${JSON.stringify(draftCreate)}`);
-
-  const issued = await invoke(page, "apikeys:issue", undefined);
-  const plainKey = issued?.ok ? issued.data?.plainKey : undefined;
-  if (typeof plainKey !== "string" || !plainKey.startsWith("md_live_")) {
-    problems.push("apikeys:issue did not return a plainKey starting with md_live_");
-  }
-
-  const billing = await invoke(page, "billing:status", undefined);
-  if (!billing?.ok) problems.push(`billing:status failed: ${JSON.stringify(billing)}`);
+  const saved=await invoke(page,"llm:set-config",{model:"fixture-118",apiKey:"synthetic-private-value",baseUrl:"https://example.invalid/v1"});
+  if(!saved?.ok||JSON.stringify(saved).includes("synthetic-private-value"))problems.push("vault configuration failed or leaked");
+  await page.locator(".story-examples button").first().click();
+  await page.waitForSelector(".story-board img");
+  await page.getByText(/已逐张回读/).waitFor();
 }
 
 async function main() {
@@ -94,9 +79,9 @@ async function main() {
   let app;
 
   try {
-    app = await electron.launch({
+    const launch=()=>electron.launch({
       executablePath,
-      args: process.platform === "linux" ? ["--no-sandbox", "--disable-gpu"] : [],
+      args: ["--user-data-dir="+path.join(dataDir,"profile")],
       env: {
         ...process.env,
         MEDIADESK_E2E: "1",
@@ -107,6 +92,7 @@ async function main() {
       timeout: 60_000,
     });
 
+    app=await launch();
     const page = await app.firstWindow();
     page.on("console", (message) => {
       if (message.type() === "error") problems.push(`console error: ${message.text()}`);
@@ -120,6 +106,14 @@ async function main() {
     }
 
     await verifyBridge(page, problems);
+    await app.close();
+    app=await launch();
+    const restored=await app.firstWindow();
+    await restored.waitForSelector(".story-board img");
+    const settings=await invoke(restored,"llm:get-config");
+    const works=await invoke(restored,"studio:works",{op:"list"});
+    if(settings?.data?.model!=="fixture-118"||settings.data.apiKeyPreview!=="synt****")problems.push("masked provider not restored");
+    if(works?.data?.length!==1||works.data[0].count!==4)problems.push("four-page work not restored");
 
     if ((await findDatabase(dataDir)) === null) {
       problems.push(`SQLite database missing or empty under ${dataDir}`);

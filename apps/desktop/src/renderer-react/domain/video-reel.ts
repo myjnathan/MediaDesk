@@ -45,6 +45,7 @@ export const VIDEO_REEL_SPECS: Record<VideoAspectId, VideoReelSpec> = {
 };
 
 export interface VideoReelResult {
+  blob: Blob;
   blobUrl: string;
   mimeType: string;
   bytes: number;
@@ -197,7 +198,7 @@ export async function renderCardsToVideoReel(
   }
   onProgress?.(1);
   return {
-    blobUrl: URL.createObjectURL(blob),
+    blob, blobUrl: URL.createObjectURL(blob),
     mimeType,
     bytes: blob.size,
     width: spec.width,

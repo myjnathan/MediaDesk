@@ -1,22 +1,18 @@
 # MediaDesk
 
-独立跨平台自媒体账号管理桌面客户端（参考 [xiaopu-ai/dsh-plugin-media](https://github.com/xiaopu-ai/dsh-plugin-media) 本地凭证与多平台聚合思路），面向**抖音、小红书、微信公众号、视频号、人人都是产品经理、少数派、优设、X** 等平台，具备商业化订阅额度校验与本地开放 API / MCP 接入能力。
+MediaDesk 是面向独立创作者的本地优先自媒体生产系统。目标是从一句需求出发，按需研究、制作图文与视频、检查成品，并按账号核实多平台交付结果。
+
+**开发前必读 [产品定义与验收标准](docs/product.md) 和 [工程宪章](.ai/PROJECT.md)。** 产品目标与当前支持范围分开记录。0.1.107 的本地保存或推入草稿箱不代表已公开发布。
 
 - GitHub 仓库：`https://github.com/myjnathan/MediaDesk`
 - 开发方法论：遵循 **5-Gate（Gate 0 产品与 UI 原型 → Gate 1 窄 Spec → Worktree TDD 循环 → Gate 1.5 独立 Anti-Slop Review → Gate 2 真实证据终审 + CI/CD 镜像）**
 
-## 架构目录
+## 当前范围
 
-- `apps/desktop/`：Electron + TypeScript 独立客户端（平台适配器、本地加密凭证仓、额度账本、本地开放 API/MCP 网关）
-- `apps/license-server/`：轻量云端 License 签发与订阅校验后端
-- `.ai/specs/`：Gate 0 产品大纲 (`00-prd-outline.md`) 与各窄切片 Spec/Tasks
-- `.github/workflows/ci.yml`：GitHub Actions CI（1:1 镜像本地 `./scripts/verify.sh`）
-- `scripts/ai-loop.py`：多角色 Claude Code 编排器
-
-## 文档
-
-- 用户指南：[`docs/user-guide.md`](docs/user-guide.md)（安装、BYOK、平台登录、MCP 只读拉稿、工坊 Diff、Draft-First、排期、伴侣 PWA、DSH、Phase-2 平台、故障排查）
-- 发布与签名：[`docs/release.md`](docs/release.md)（品牌图标生成、Apple 公证、Windows 签名、发布门禁）
+- [05.1 架构与流程图](docs/architecture-review/proposal-05.html) 和 [A 阶段决策与证据](docs/factory/phase-a.md)
+- `apps/desktop` 提供 Electron 桌面应用、创作界面、网页侧栏与平台适配。
+- `packages/core` 提供本地存储、凭据、模型、MCP 和排期提醒。
+- 0.1.118 为开发构建。旧版本用户指南与历史测试不能作为当前能力声明。
 
 ## 快速验证
 

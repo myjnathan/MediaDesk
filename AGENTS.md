@@ -1,6 +1,9 @@
 # MediaDesk - Agent Engineering Contract
 
+MediaDesk 2.0 按[已确认阶段计划](docs/factory/phase-a.md)推进。旧版迭代与实验编号仅供回归追溯。
+
 ## 1. Repository Map (Progressive Disclosure)
+- **Required product contract**: read [docs/product.md](docs/product.md) before planning, coding or reviewing. Map each change to a user outcome, a failure case and observable evidence. Resolve conflicting legacy scope in planning before implementation. Preserve permission and release gates.
 - **Immutable North Star (Read-Only for Workers)**: `.ai/PROJECT.md` — thesis, non-goals, OS/UI boundaries, OSS benchmarks, `0.1.1xx -> v1.0.0` exit gates.
 - **Machine-Readable Feature Graph**: `.ai/features.json` — ordered backlog (`GC-*`, `FE-*`, `LIVE-*`, `COMP-*`, `PWA-*`, `DSH-*`, `PUB-*`); workers only flip `"passes": true` after verified E2E pass.
 - **Shift Handoff Baton**: `.ai/progress.txt` — factual shift history and next unblocked target.
@@ -8,7 +11,7 @@
 - **Legacy Reference Specs**: `.ai/specs/{00-prd-full,01-tech-baseline,02-macos-ui-v7-reference,03-real-capabilities-oss-reference}.md`.
 
 ## 2. Architecture Boundaries & Standard Commands
-- Primary stack: TypeScript (Node 24 erasable syntax) + Electron (`apps/desktop`, migrating renderer via Route A to `electron-vite` + React 19 + Zustand) + `packages/{core,server,dsh-plugin}` + `apps/mobile-ios`.
+- Primary stack: TypeScript (Node 24 erasable syntax) + Electron (`apps/desktop`, using `electron-vite` + React 19 + Zustand) + `packages/core`.
 - `packages/core/*` **MUST NEVER import `electron`**. `adapters/*` **MUST NEVER import `billing`**. `packages/server/*` **MUST NEVER bind `0.0.0.0`**.
 - `apps/desktop/src/renderer/*` must consume `design-tokens.css` variables (`#007aff`/`#0095ff` & Graphite; zero orange) and obey `stringers` Craft Floor (no nested cards, consistent vector icons, zero emoji icons).
 - Commands: `npm run lint` | `npm run typecheck` | `npm test` | `npm run build` | `./scripts/verify.sh` | `python3 scripts/ai-loop.py status`.

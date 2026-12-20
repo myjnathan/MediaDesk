@@ -1,3 +1,4 @@
+import { Connections } from "./Connections.tsx";
 // DeepSeek-style minimalist Extension Center modal: manages Skills, reuses the
 // existing MCP drawer, configures Web Search (wiki/deepseek/brave + independent
 // keys), and manages Creator Memory via `creator:tools`.
@@ -13,7 +14,7 @@ import { ExtensionSearchTab } from "./ExtensionSearchTab.tsx";
 import { ExtensionMemoryTab } from "./ExtensionMemoryTab.tsx";
 import "../../styles/extension-center.css";
 
-type ExtensionTabId = "skills" | "mcp" | "search" | "memory";
+type ExtensionTabId = "apps" | "skills" | "mcp" | "search" | "memory";
 
 interface ExtensionCenterProps {
   open: boolean;
@@ -30,6 +31,7 @@ const DEFAULT_STATE: CreatorState = {
 };
 
 const TABS: ReadonlyArray<{ id: ExtensionTabId; label: string; icon: typeof Sparkles }> = [
+  { id: "apps", label: "连接应用", icon: Plug },
   { id: "skills", label: "技能", icon: Sparkles },
   { id: "mcp", label: "MCP", icon: Plug },
   { id: "search", label: "联网搜索", icon: Globe },
@@ -37,7 +39,7 @@ const TABS: ReadonlyArray<{ id: ExtensionTabId; label: string; icon: typeof Spar
 ];
 
 export function ExtensionCenter({ open, onClose }: ExtensionCenterProps) {
-  const [activeTab, setActiveTab] = useState<ExtensionTabId>("skills");
+  const [activeTab, setActiveTab] = useState<ExtensionTabId>("apps");
   const [state, setState] = useState<CreatorState>(DEFAULT_STATE);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -77,6 +79,7 @@ export function ExtensionCenter({ open, onClose }: ExtensionCenterProps) {
   useEffect(() => {
     if (!open) return;
     setNotice(null);
+    setActiveTab("apps");
     void loadState();
   }, [open, loadState]);
 
@@ -171,6 +174,8 @@ export function ExtensionCenter({ open, onClose }: ExtensionCenterProps) {
             <p className="ext-empty" role="status">
               正在读取扩展配置…
             </p>
+          ) : activeTab === "apps" ? (
+            <Connections state={state} go={setActiveTab} close={onClose}/>
           ) : activeTab === "skills" ? (
             <ExtensionSkillsTab
               skills={state.skills}

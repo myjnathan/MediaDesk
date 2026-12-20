@@ -14,7 +14,6 @@ import { call, errorText } from "../ipc.ts";
 import { buildPresetConfig, missingPresetField } from "../domain/mcp.ts";
 import { mcpConnectionResultText } from "../domain/studio.ts";
 import { useWorkspaceStore } from "./workspace-store.ts";
-import { useMuseStore } from "./muse-store.ts";
 
 interface McpState {
   drawerOpen: boolean;
@@ -30,7 +29,6 @@ interface McpState {
   selectPreset(id: string): void;
   setJsonInput(value: string): void;
   refreshServers(): Promise<void>;
-  importDraft(serverId: string, documentId: string, title: string): Promise<boolean>;
   savePreset(): Promise<void>;
   importJson(): Promise<void>;
   removeServer(id: string): Promise<void>;
@@ -84,30 +82,6 @@ export const useMcpStore = create<McpState>((set, get) => ({
     }
   },
 
-  async importDraft(serverId, documentId, title) {
-    if (serverId.length === 0) {
-      setStatus("mcp-status", "请先在 mcp-servers.json 注册 MCP 服务器。", "error");
-      return false;
-    }
-    if (documentId.length === 0) {
-      setStatus("mcp-status", "请填写文档 ID。", "error");
-      return false;
-    }
-    const payload: Record<string, string> = { serverId, documentId };
-    if (title.length > 0) payload.title = title;
-    try {
-      useMuseStore.getState().dispatch({ type: "sync-start" });
-      await call("mcp:import-draft", payload);
-      setStatus("mcp-status", "已导入为草稿。", "ok");
-      useMuseStore.getState().dispatch({ type: "sync-complete" });
-      await useWorkspaceStore.getState().refreshSnapshot();
-      return true;
-    } catch (error) {
-      setStatus("mcp-status", errorText(error), "error");
-      return false;
-    }
-  },
-
   async savePreset() {
     const { presets, selectedPresetId, presetValues } = get();
     const preset = presets.find((item) => item.id === selectedPresetId);
@@ -141,7 +115,6 @@ export const useMcpStore = create<McpState>((set, get) => ({
       set({ jsonInput: "" });
       setStatus("mcp-drawer-status", `已导入 ${result.imported.length} 个服务器（密钥已存入 Vault）。`, "ok");
       await get().refreshServers();
-      await useWorkspaceStore.getState().refreshSnapshot();
     } catch (error) {
       setStatus("mcp-drawer-status", errorText(error), "error");
     }

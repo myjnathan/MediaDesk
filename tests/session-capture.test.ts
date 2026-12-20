@@ -317,3 +317,40 @@ test("evaluateInPage opens a hidden window and closes it unless keepOpen is set"
   assert.equal(created[2]!.show, false);
   assert.equal(hiddenTwo.destroyed, false);
 });
+
+test("delivery opens the existing XHS partition without uploading or discarding an open editor",async()=>{
+  const win=makeWindow();
+  let count=0;
+  const capture=new SessionCaptureManager({provider:makeProvider([]),createWindow(options){
+    count++;
+    assert.equal(options.webPreferences.partition,"persist:mediadesk-xiaohongshu");
+    assert.ok(options.webPreferences.sandbox&&!options.webPreferences.nodeIntegration);
+    return win;
+  }});
+  await capture.openXhsEditor();await capture.openXhsEditor();
+  assert.equal(count,1);
+  assert.equal(new URL(win.currentUrl()).hostname,"creator.xiaohongshu.com");
+  assert.deepEqual(win.evaluated,[]);
+  assert.equal(win.calls.input+win.calls.dispatch+win.calls.click,0);
+});
+
+test("native draft fallback requires exactly one named enabled target on the creator origin",async()=>{
+  const {clickDraftOnly}=await import("../apps/desktop/src/main/draft-button.ts");
+  let invoked=0,attached=false;
+  const node={role:{value:"button"},name:{value:"暂存离开"},backendDOMNodeId:3};
+  let nodes=[{...node,name:{value:"发布"}}];
+  const page={getURL:()=>"https://creator.xiaohongshu.com/publish/publish",debugger:{
+    attach:()=>{attached=true},detach:()=>{attached=false},isAttached:()=>attached,
+    async sendCommand(method:string){
+      if(method==="Accessibility.getFullAXTree")return {nodes};
+      if(method==="DOM.resolveNode")return {object:{objectId:"draft"}};
+      invoked++;return {result:{value:true}};
+    }
+  }};
+  assert.equal(await clickDraftOnly(page),false);
+  nodes=[node,node];assert.equal(await clickDraftOnly(page),false);
+  nodes=[node];assert.equal(await clickDraftOnly({...page,getURL:()=>"https://example.org"}),false);
+  assert.equal(invoked,0);
+  assert.equal(await clickDraftOnly(page),true);
+  assert.equal(invoked,1);assert.equal(attached,false);
+});

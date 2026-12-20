@@ -109,13 +109,7 @@ test("Extension Center components and styles enforce DeepSeek minimalism, wiki/d
   assert.ok(search.includes('setKeyInput("")'), "switching provider must clear the key form");
   assert.ok(search.includes("计费"), "search UI must include billing notice");
 
-  const titlebar = fs.readFileSync(
-    path.join(ROOT, "apps/desktop/src/renderer-react/components/TitleBar.tsx"),
-    "utf8",
-  );
-  assert.ok(titlebar.includes('id="btn-extension-center"'), "TitleBar must expose extension center trigger");
-
-  const app = fs.readFileSync(path.join(ROOT, "apps/desktop/src/renderer-react/App.tsx"), "utf8");
+  const app = fs.readFileSync(path.join(ROOT, "apps/desktop/src/renderer-react/story/Studio.tsx"), "utf8");
   assert.ok(app.includes("<ExtensionCenter"), "App must host ExtensionCenter");
 
   const css = fs.readFileSync(EXT_CSS, "utf8");
