@@ -91,3 +91,115 @@ test("a single over-budget illustration requests only its layers, preserving oth
  assert.equal(calls,2);
  assert.deepEqual((result.data as {pages:unknown}).pages,parseStory(scenes));
 });
+
+test("a 23-char caption passes on the first call while a single 24-char caption repairs only page 2",async t=>{
+ const dataDir=await mkdtemp(join(tmpdir(),"story-caption-"));
+ t.after(()=>rm(dataDir,{recursive:true,force:true}));
+ const valid=JSON.parse(scenes);
+ const cap23="这是一句刚好二十三个汉字长度的测试配文请查收啊";
+ const cap24="这是一句刚好二十四个汉字长度的测试配文用来复现啊";
+ assert.equal(Array.from(cap23).length,23);
+ assert.equal(Array.from(cap24).length,24);
+
+ const okData=structuredClone(valid);okData[1].caption=cap23;
+ let okCalls=0;
+ const okRun=storyTools({dataDir,vault:{getSecret:(k:string)=>k==="llm:config"?JSON.stringify({model:"local"}):"test"},
+   llmClient:{complete:async()=>{okCalls++;return JSON.stringify(okData);}}
+ } as unknown as DesktopIpcDependencies);
+ const okRes=await okRun({op:"story-create",goal:"做一套街拍示意图"});
+ assert.ok(okRes.ok);assert.equal(okCalls,1);
+ assert.equal((okRes.data as {repaired:boolean}).repaired,false);
+
+ const bad=structuredClone(valid);bad[1].caption=cap24;
+ const expected=structuredClone(valid);expected[1].caption="雨停后，背对太阳看向远处的水滴。";
+ let calls=0;
+ const run=storyTools({dataDir,vault:{getSecret:(k:string)=>k==="llm:config"?JSON.stringify({model:"local"}):"test"},
+   llmClient:{complete:async(prompt:string)=>{
+     if(++calls===1)return JSON.stringify(bad);
+     assert.match(prompt,/只返回第2页的新配文/);
+     return JSON.stringify({caption:expected[1].caption,title:"伪造标题",layers:[],source:99,quote:"伪造引文"});
+   }}
+ } as unknown as DesktopIpcDependencies);
+ const res=await run({op:"story-create",goal:"做一套街拍示意图"});
+ assert.ok(res.ok);assert.equal(calls,2);
+ const data=res.data as {pages:Array<{title:string;caption:string;layers:unknown}>;repaired:boolean};
+ assert.equal(data.repaired,true);
+ assert.deepEqual(data.pages,parseStory(JSON.stringify(expected)));
+ assert.deepEqual(await readdir(dataDir),[]);
+});
+
+test("single-page caption repair preserves source quotes when grounded",async t=>{
+ const dataDir=await mkdtemp(join(tmpdir(),"story-caption-src-"));
+ t.after(()=>rm(dataDir,{recursive:true,force:true}));
+ const valid=JSON.parse(scenes);
+ const cap24="这是一句刚好二十四个汉字长度的测试配文用来复现啊";
+ const snippet="雨滴内部反射光线并按波长分散成七色光带。";
+ const withSrc=structuredClone(valid).map((p:Record<string,unknown>,i:number)=>i===0?p:{...p,source:1,quote:snippet});
+ withSrc[1].caption=cap24;
+ let srcCalls=0;
+ const srcRun=storyTools({dataDir,vault:{getSecret:(k:string)=>k==="llm:config"?JSON.stringify({model:"local"}):"test"},
+   storage:{readJson:async()=>({disabled:[],custom:[],searchMode:"auto",searchProvider:"wiki",memoryEnabled:false})},
+   llmClient:{complete:async(prompt:string)=>{
+     if(++srcCalls===1)return JSON.stringify(withSrc);
+     assert.match(prompt,/只返回第2页的新配文/);
+     return JSON.stringify({caption:"雨滴反射阳光并分散出彩色。",source:99,quote:"篡改引文"});
+   }}
+ } as unknown as DesktopIpcDependencies);
+ t.mock.method(globalThis,"fetch",async()=>new Response(JSON.stringify({query:{search:[{title:"彩虹科普",snippet,pageid:1}]}}),{status:200,headers:{"content-type":"application/json"}}));
+ const srcRes=await srcRun({op:"story-create",goal:"查询彩虹形成原理并做四张图"});
+ assert.ok(srcRes.ok);assert.equal(srcCalls,2);
+ assert.match((srcRes.data as {notice:string}).notice,new RegExp(snippet));
+});
+
+test("single-page caption repair rejects invalid replies, skips multi-page errors, and respects abort",async t=>{
+ const dataDir=await mkdtemp(join(tmpdir(),"story-caption-edge-"));
+ t.after(()=>rm(dataDir,{recursive:true,force:true}));
+ const valid=JSON.parse(scenes);
+ const cap24="这是一句刚好二十四个汉字长度的测试配文用来复现啊";
+ const badOne=structuredClone(valid);badOne[1].caption=cap24;
+ for(const reply of [cap24,"太短","english only caption",JSON.stringify({title:"missing caption"}),"{bad-json",valid[0].caption]){
+   let calls=0;
+   const run=storyTools({dataDir,vault:{getSecret:(k:string)=>k==="llm:config"?JSON.stringify({model:"local"}):"test"},
+     llmClient:{complete:async()=>{if(++calls===1)return JSON.stringify(badOne);return reply;}}
+   } as unknown as DesktopIpcDependencies);
+   const res=await run({op:"story-create",goal:"解释光影"});
+   assert.equal(res.ok,false);assert.equal(calls,2);
+ }
+
+ const badTwo=structuredClone(valid);badTwo[1].caption=cap24;badTwo[2].caption=cap24;
+ {
+   let calls=0,secondPrompt="";
+   const run=storyTools({dataDir,vault:{getSecret:(k:string)=>k==="llm:config"?JSON.stringify({model:"local"}):"test"},
+     llmClient:{complete:async(prompt:string)=>{if(++calls===1)return JSON.stringify(badTwo);secondPrompt=prompt;return JSON.stringify(valid);}}
+   } as unknown as DesktopIpcDependencies);
+   const res=await run({op:"story-create",goal:"解释光影"});
+   assert.ok(res.ok);assert.equal(calls,2);
+   assert.doesNotMatch(secondPrompt,/只返回第2页的新配文/);
+ }
+
+ const badCombo=structuredClone(valid);badCombo[1].caption=cap24;
+ while(badCombo[2].layers.length<19)badCombo[2].layers.push(["c","#445566",160,170,24]);
+ {
+   let calls=0,secondPrompt="";
+   const run=storyTools({dataDir,vault:{getSecret:(k:string)=>k==="llm:config"?JSON.stringify({model:"local"}):"test"},
+     llmClient:{complete:async(prompt:string)=>{if(++calls===1)return JSON.stringify(badCombo);secondPrompt=prompt;return JSON.stringify(valid[2].layers);}}
+   } as unknown as DesktopIpcDependencies);
+   const res=await run({op:"story-create",goal:"解释光影"});
+   assert.equal(res.ok,false);assert.equal(calls,2);
+   assert.doesNotMatch(secondPrompt,/只返回第2页的新配文/);
+ }
+
+ let abortCalls=0;
+ const abortRun=storyTools({dataDir,vault:{getSecret:(k:string)=>k==="llm:config"?JSON.stringify({model:"local"}):"test"},
+   llmClient:{complete:async()=>{
+     if(++abortCalls===1)return JSON.stringify(badOne);
+     await new Promise(r=>setTimeout(r,40));
+     return JSON.stringify({caption:"雨停后，背对太阳看向远处的水滴。"});
+   }}
+ } as unknown as DesktopIpcDependencies);
+ const pending=abortRun({op:"story-create",goal:"解释光影"});
+ await new Promise(r=>setTimeout(r,10));
+ await abortRun({op:"story-stop"});
+ assert.equal((await pending).ok,false);
+ assert.deepEqual(await readdir(dataDir),[]);
+});
