@@ -1,0 +1,40 @@
+.story-desk button,.story-desk select {border:none;cursor:pointer;color:inherit;font:inherit;-webkit-app-region:no-drag;background:none}
+.story-desk {width:100vw;height:100vh;max-width:none;max-height:none;background:var(--story-paper);color:var(--story-ink);border:none;padding:0;margin:0;font:14px/1.55 -apple-system,BlinkMacSystemFont,sans-serif;overflow:hidden}
+.story-desk * {box-sizing:border-box}
+.story-layout {display:grid;grid-template-columns:clamp(310px,31vw,475px) 1fr;height:100%;min-height:0}
+.story-layout aside,.story-layout main {display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+.story-layout aside {background:var(--story-rail);padding:0 22px 20px;border-right:1px solid var(--story-border)}
+.story-desk button,.story-desk select {display:inline-flex;gap:6px;align-items:center;justify-content:center;padding:8px 12px;border-radius:12px;font-size:13px;white-space:nowrap}
+.story-desk button:hover,.story-desk select:hover {background:var(--story-hover)}
+.story-desk button:disabled {opacity:.48;cursor:default}
+.story-layout header {height:62px;display:flex;align-items:center;gap:10px;flex:none;-webkit-app-region:drag}
+.story-desk small {font:13px/1.5 -apple-system,sans-serif;color:var(--story-muted);letter-spacing:0}
+.story-talk {text-align:center;margin:auto 0;overflow:auto;min-height:120px;padding:2vh 0}
+.story-pet {width:clamp(68px,13vh,134px);height:auto;object-fit:contain;margin:auto}
+.story-talk h2 {font-size:23px;margin:6px 0 9px;font-weight:600;letter-spacing:-.5px}
+.story-talk p {font-size:14px;max-width:240px;color:var(--story-soft);margin:0 auto 20px;line-height:1.7}
+.story-examples {max-width:275px;margin:auto;display:grid;gap:7px}
+.story-examples button {justify-content:space-between;background:var(--story-tile);padding:10px 14px;border:1px solid var(--story-line);text-align:left}
+.story-log {font-size:13px;max-height:21vh;overflow:auto;flex-shrink:0;overflow-wrap:anywhere;margin:8px 0 14px}
+.story-log p {margin:0 0 12px auto;padding:9px 13px;border-radius:14px;background:var(--story-bubble);width:fit-content;max-width:92%}
+.story-log details {white-space:pre-wrap;user-select:text}
+.story-layout form {padding:13px 12px 10px 16px;background:white;border-radius:20px;box-shadow:0 2px 10px var(--story-shade);border:1px solid var(--story-outline)}
+.story-layout form>div {display:flex;align-items:center;justify-content:space-between}
+.story-layout textarea {font-family:inherit;font-size:15px;line-height:1.55;color:var(--story-input);background:white;resize:none;width:100%;border:0;outline:0;height:68px;user-select:text}
+.story-layout form button,.story-layout .story-dark {border-radius:22px;background:var(--story-action);color:white;min-height:35px}
+.story-layout form button:hover,.story-layout .story-dark:hover {background:var(--story-action-hover)}
+.story-desk header {padding:0 22px;border-bottom:1px solid var(--story-divider);gap:4px}
+.story-desk header strong {margin-right:auto;font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.story-desk header select {max-width:178px;appearance:auto;outline:none}
+.story-board {flex:1;display:flex;justify-content:center;align-items:center;gap:clamp(8px,2vw,36px);min-height:0;padding:20px 8px 0}
+.story-board>img,.story-board>video {max-height:100%;max-width:calc(100% - 125px);aspect-ratio:3/4;object-fit:contain;border-radius:9px;box-shadow:0 2px 14px var(--story-shadow),0 0 0 1px var(--story-ring)}
+.story-board button {border:1px solid var(--story-edge);background:white;border-radius:50%;padding:8px}
+.story-strip {display:flex;justify-content:center;gap:11px;padding:17px;flex:none}
+.story-strip button {border-radius:7px;padding:3px;border:1.5px solid transparent}
+.story-strip img {height:clamp(50px,8vh,83px);border-radius:4px}
+.story-strip button[aria-pressed=true] {border-color:var(--story-selected)}
+.story-desk footer,.story-fields {border-top:1px solid var(--story-separator);display:flex;gap:6px;align-items:center;padding:12px 20px;flex-wrap:wrap}
+.story-desk footer small {margin-right:auto}
+.story-fields input {color:inherit;background:white;border:1px solid var(--story-field);border-radius:10px;min-width:0;font:inherit;padding:9px;flex:2;user-select:text}
+.story-fields input:first-child {flex:1}
+@media(max-height:710px){.story-talk{padding:0}.story-talk p{display:none}.story-talk h2{font-size:19px}.story-examples button{padding:6px 10px}.story-pet{width:70px}.story-layout textarea{height:45px}}

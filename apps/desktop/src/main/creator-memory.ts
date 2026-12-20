@@ -278,7 +278,7 @@ function ownWordsOf(text: string): string {
   return lines.join("\n").trim();
 }
 
-export function extractCaptureContent(raw: unknown): string | null {
+function extractCaptureContent(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const original = raw.trim();
   if (original.length === 0) return null;

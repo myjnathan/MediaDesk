@@ -1,17 +1,17 @@
 # North Star & Architecture Constitution — MediaDesk (creatorhub-desktop)
 
-- Date: 2026-12-06
+- Date: 2026-12-19（更新产品方向，保留原工程与授权边界）
 - Primary Stack: TypeScript (Node 24 erasable syntax) + Electron (`apps/desktop`) + `electron-vite` + React 19 + Zustand (Route A) + Pi Agent SDK (`@mariozechner/pi-agent-core` + `@mariozechner/pi-ai`) + `packages/{core,server,dsh-plugin}` + `apps/mobile-ios`
 - Versioning Rule: 保持 `0.1.1xx` 直至创作者核心链路在真机实测完全可用后，方可升入 `0.2.0`
 - Status: approved (2026-12-06 Nathan 确认「按 Harness 持续进行」；Workers 只读此文件)
 - Change Policy: **Coding Workers 只读此文件。** 只有人类明确调整产品或技术边界时才修订。
 
 ## 1. Product Thesis & Non-Goals
-- **目标用户与核心痛点**：独立创作者与自媒体人的「本地核心 + 多端协同」AI 创作工作台。解决素材分散、AI 改稿脱节、多平台排版导出繁琐、频繁扫码重登与多端协作割裂。
-- **唯一核心闭环**：外部 MCP（Notion / Google Docs / Obsidian）只读拉稿 → `STYLE.md` 左聊右改带真实 Diff 与合规 Guardrail → 一键公众号内联排版 / 小红书 3:4 卡片导出 → 串行 Draft-First 推入多平台官方草稿箱 + 排期唤醒 + iPhone PWA 远程审阅。
+- **产品定义**：以[产品定义与验收标准](../docs/product.md)为准。独立创作者从一句目标出发，由 MediaDesk 组织研究、图文视频制作、验收和多平台交付。旧规格、里程碑和任务记录不得覆盖新目标或放宽本宪章。
+- **核心流程**：目标与完成条件 → 按需调用工具 → 检查实际作品并修复 → 本地版本 → 按账号交付 → 核实结果。外部拉稿是可选输入。产品 Harness 持有任务、权限、预算、检查点和回执。Pi 是现有执行器，替换须有对照证据。
 - **商业免费红线（Open-Core）**：本地数据同步、BYOK 大模型调用、外部 MCP 拉取、工坊编辑导出、Draft-First 推草稿、`127.0.0.1` 本地 API **100% 永久免费，无付费锁**。
 - **明确非目标（Out of Scope）**：
-  - 严禁未经人工二次确认的全自动群发/自动点击发布按钮（严格 Draft-First）；
+  - 默认 Draft-First。严禁未经用户预览并再次确认具体版本、账号、时间和范围的公开发布。直发须另经平台能力和回执验收，本次定义不授权任何真实写入；
   - 严禁破解或绕过平台 CAPTCHA/滑块（遇到即停，弹窗交还人工）；
   - 外部 MCP 严格 Pull-Only（禁止反向修改 Notion/Docs 原文）；
   - 严禁无鉴权将伴侣 HTTP 服务绑定到 `0.0.0.0`。

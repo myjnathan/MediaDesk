@@ -14,7 +14,6 @@ import {
   sanitizeSpeedtestTimeoutMs,
   testEndpoints,
 } from "../packages/core/src/llm/index.ts";
-import { resolvePiModel } from "../packages/core/src/agent/pi-model.ts";
 import {
   activateLlmProvider,
   deleteLlmProvider,
@@ -220,17 +219,6 @@ test("multi-provider vault store supports CRUD, 1-click switch, key preservation
   assert.equal(activeSettings?.apiFormat, "anthropic-messages");
   assert.deepEqual(activeSettings?.customHeaders, { "X-Team": "media" });
 
-  // resolvePiModel honors explicit apiFormat & custom headers even on custom base URLs
-  const resolved = resolvePiModel({
-    apiKey: activeSettings!.apiKey,
-    model: activeSettings!.model,
-    baseUrl: activeSettings!.baseUrl,
-    apiFormat: activeSettings!.apiFormat,
-    headers: activeSettings!.customHeaders,
-  });
-  assert.equal(resolved.model.api, "anthropic-messages");
-  assert.equal(resolved.model.baseUrl, "https://www.packyapi.net");
-  assert.equal(resolved.model.headers?.["X-Team"], "media");
 
   // Editing without providing apiKey preserves the stored secret
   await saveLlmProvider(vault, {

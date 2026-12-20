@@ -25,9 +25,13 @@ export const useShellStore = create<ShellState>((set) => ({
   sidebarCollapsed: false,
   accountsSection: "platforms",
   workshopDrawer: null,
-  activePlatform: "wechat-mp",
+  activePlatform: globalThis.localStorage?.getItem("creator.last-platform") === "xiaohongshu" ? "xiaohongshu" : "wechat-mp",
   setActiveTab: (activeTab) => set({ activeTab }),
-  setActivePlatform: (activePlatform) => set({ activePlatform }),
+  setActivePlatform: (activePlatform) => {
+    set({ activePlatform });
+    if (activePlatform === "xiaohongshu" || activePlatform === "wechat-mp")
+      globalThis.localStorage?.setItem("creator.last-platform", activePlatform);
+  },
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setAccountsSection: (accountsSection) => set({ accountsSection }),
   openAccountsSection: (accountsSection) => set({ activeTab: "accounts", accountsSection }),

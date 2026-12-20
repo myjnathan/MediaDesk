@@ -7,6 +7,51 @@
   },
   "features": [
     {
+      "id": "M-03-preview",
+      "milestone": "0.1.108",
+      "title": "M-03 interactive desktop checkpoint with local image, photo and video paths",
+      "description": "Parallel prototype authorized 2026-12-19. Keep Pi and the current application. No platform writes. M-02 selection and M-03 user assessment remain open.",
+      "depends_on": ["M-01", "F-01"],
+      "e2e_checks": ["Launch installed candidate with isolated profile, generate and reopen a four-image work, verify missing photos block completion", "Verify local video playback, old app rollback and data separation"],
+      "passes": true
+    },
+    {
+      "id": "F-01",
+      "milestone": "MediaDesk 2.0 · factory",
+      "title": "Independent design, implementation, rework and acceptance of a four-page photography lesson",
+      "description": "Isolated factory trial only. No product runtime decision or external publication.",
+      "depends_on": [],
+      "e2e_checks": ["Open the cover and three teaching images offline. Inspect composition, body <=180, and absence of clipping.", "Run a withheld topic without changing the renderer. Demonstrate recovery and independent technical review."],
+      "passes": true,
+      "verified_by": "2026-12-19 F-01 isolated factory trial only. Independent review PASS after corrections. Eight images reopened, same renderer on held-out negative space, recovery and offline replay verified. See docs/factory/f01-results.md."
+    },
+    {
+      "id": "M-00",
+      "milestone": "MediaDesk 2.0 · discovery",
+      "title": "Audit assets before rebuilding",
+      "depends_on": [],
+      "e2e_checks": ["Trace each keep, replace or retire decision to an existing implementation and a reuse check."],
+      "passes": true,
+      "verified_by": "2026-12-19 Antigravity reviewed asset dispositions, Codex verified source paths and installed baseline. See docs/architecture-review/factory-baseline.md."
+    },
+    {
+      "id": "M-01",
+      "milestone": "MediaDesk 2.0 · design",
+      "title": "Product requirements, boundaries and V-model acceptance",
+      "depends_on": ["M-00"],
+      "e2e_checks": ["Trace user outcomes through interfaces to independent acceptance with failure rules and rollback."],
+      "passes": true,
+      "verified_by": "2026-12-19 Task, execution, artifact and recovery contracts traced to AR-00–06. Design only. See docs/architecture-review/factory-baseline.md."
+    },
+    {
+      "id": "M-02",
+      "milestone": "MediaDesk 2.0 · runtime",
+      "title": "Embedded runtime comparison",
+      "depends_on": ["F-01", "M-01"],
+      "e2e_checks": ["AR-00 through AR-06. Compare the same samples without requiring developer tools. Do not replace Pi based on simulated output."],
+      "passes": false
+    },
+    {
       "id": "MD-00",
       "milestone": "0.1.1xx",
       "title": "Diagnose export failures and verify real ZIP pages across repeated exports",

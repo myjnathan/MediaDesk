@@ -6,45 +6,15 @@ import type {
   McpServerConfig,
   McpToolDescriptor,
 } from "../../../../packages/core/src/mcp-client/types.ts";
-import { MediaDeskRuntimeError } from "../../../../packages/core/src/facade/media-desk-runtime.ts";
-import type { WorkspaceDraft } from "../shared/ipc-contract.ts";
 import { persistMcpConfigs } from "./mcp-config-file.ts";
 import type { DesktopIpcDependencies, IpcHandlers } from "./ipc-types.ts";
 import { fail, isRecord, nonEmptyString, ok } from "./ipc-result.ts";
 
-const MAX_MCP_ID_LENGTH = 256;
 
 export function createMcpHandlers(
   deps: DesktopIpcDependencies,
 ): Partial<IpcHandlers> {
   return {
-    "mcp:import-draft": async (payload) => {
-      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
-      const serverId = nonEmptyString(payload.serverId);
-      const documentId = nonEmptyString(payload.documentId);
-      if (!serverId || !documentId) return fail("INVALID_PAYLOAD");
-      if (serverId.length > MAX_MCP_ID_LENGTH || documentId.length > MAX_MCP_ID_LENGTH) {
-        return fail("INVALID_PAYLOAD");
-      }
-      if (payload.title !== undefined && typeof payload.title !== "string") {
-        return fail("INVALID_PAYLOAD");
-      }
-      if (!deps.runtime || !deps.mcp) return fail("MCP_NOT_CONFIGURED");
-      try {
-        const draft = await deps.runtime.importMcpDraft({
-          serverId,
-          documentId,
-          title: typeof payload.title === "string" ? payload.title : undefined,
-        });
-        return ok<WorkspaceDraft>(draft);
-      } catch (error) {
-        if (error instanceof MediaDeskRuntimeError && error.code === "mcp_not_configured") {
-          return fail("MCP_NOT_CONFIGURED");
-        }
-        return fail("MCP_IMPORT_FAILED");
-      }
-    },
-
     "mcp:list-servers": async () => {
       if (!deps.mcp) return fail("MCP_NOT_CONFIGURED");
       return ok({ servers: deps.mcp.listServers(), presets: listServerPresets() });

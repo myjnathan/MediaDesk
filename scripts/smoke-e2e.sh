@@ -6,8 +6,6 @@ if [ ! -f "dist/electron-vite/main/index.mjs" ]; then
   exit 1
 fi
 
-if command -v timeout >/dev/null 2>&1; then
-  timeout --kill-after=15 1200 node scripts/smoke-react-e2e.mjs
-else
-  node scripts/smoke-react-e2e.mjs
-fi
+echo "Production studio: create, edit, video, recovery, library, settings and extensions"
+node scripts/smoke-story.mjs
+node scripts/smoke-side.mjs

@@ -1,4 +1,4 @@
-import type { IpcChannel, IpcErrorCode, IpcEventChannel } from "../shared/ipc-contract.ts";
+import type { IpcChannel, IpcErrorCode } from "../shared/ipc-contract.ts";
 import { ERROR_TEXT, FALLBACK_TEXT } from "./domain/labels.ts";
 
 export interface IpcFailure {
@@ -33,20 +33,6 @@ export function errorText(error: unknown): string {
   return FALLBACK_TEXT;
 }
 
-const LLM_CONFIG_CODES = new Set(["MISSING_API_KEY", "INVALID_LLM_CONFIG"]);
-const LLM_CONFIG_MESSAGE_RE = /llm api key is not configured|invalid llm config/i;
-
-export function isLlmConfigError(error: unknown): boolean {
-  if (error instanceof IpcCallError) {
-    if (LLM_CONFIG_CODES.has(error.code)) return true;
-    return LLM_CONFIG_MESSAGE_RE.test(error.message);
-  }
-  if (error && typeof error === "object" && typeof (error as { message?: unknown }).message === "string") {
-    return LLM_CONFIG_MESSAGE_RE.test((error as { message: string }).message);
-  }
-  return false;
-}
-
 export async function call<T>(channel: IpcChannel, payload?: unknown): Promise<T> {  const bridge = typeof window !== "undefined" ? window.creatorhub : undefined;
   if (!bridge) throw new IpcCallError("UNKNOWN_CHANNEL", FALLBACK_TEXT);
   const result = await bridge.invoke(channel, payload);
@@ -59,10 +45,4 @@ export async function call<T>(channel: IpcChannel, payload?: unknown): Promise<T
     );
   }
   return (result as { data: T }).data;
-}
-
-export function subscribe<T>(channel: IpcEventChannel, listener: (payload: T) => void): () => void {
-  const bridge = typeof window !== "undefined" ? window.creatorhub : undefined;
-  if (!bridge || typeof bridge.on !== "function") return () => undefined;
-  return bridge.on(channel, (payload) => listener(payload as T));
 }

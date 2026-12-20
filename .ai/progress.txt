@@ -109,3 +109,14 @@
 2026-12-19 | MD-09 | verify.sh 8/8, 1197 tests. Independent VP9 decode 720x1280, 11.96 s, three ordered frames, revised count and cancellation condition intact.
 2026-12-19 | MD-10 | verify.sh 8/8, 1199 tests. Checked eight targets, X copy only, missing receipt and stale editor ID. Live accounts unverified.
 2026-12-19 | MD-11A | verify.sh 8/8 and 1199 tests on packaged source; ad hoc signature verified, two isolated launches and offline resume with per-platform override passed. No installed app replacement.
+
+2026-12-19 | F-01 M-00 M-01 | Local experiment and review only. verify.sh 8/8, 1271 tests. See docs/factory/f01-results.md. Next M-02, keep Pi and do not change the installed application.
+2026-12-19 | M-02 in progress | AR-00 isolated installed Mac baseline and AR-01 local-step experiment only. verify.sh 8/8, 1277 tests; 6 host checks. Independent fresh process restored four identical SVGs. No runtime selection. Next: compare Pi and embedded candidate on shared samples. See docs/factory/f01-results.md.
+2026-12-19 | M-03-preview | 0.1.108 installed at Nathan’s request. 1280 tests passed. Packaged creation, recovery, playback and isolated backup boot verified. M-02 comparison and Nathan’s review pending. See docs/factory/mediadesk-v2.md.
+2026-12-19 | M-03–09 incremental | 0.1.109 installed. verify.sh 8/8, 1290 tests. Candidate live research to four PNGs + WebM, final build replayed real model output. Evidence and visual quality still require review. No platform writes. See docs/factory/mediadesk-v2.md.
+2026-12-19 | 0.1.110 installed | Unified studio, connector directory, in-memory scene generation, single atomic work including optional WebM. Aurora live test, packaged replay and 1292 tests passed. External provider auth and editorial review pending.
+
+2026-12-19 0.1.111 | 创作页常驻保存与状态，改稿取消及保留旧版，视频恢复和页码同步，平台账号移入设置。verify.sh 8/8、1292 tests、打包启动与独立创作回归、DMG 校验通过。已备份并替换本机 0.1.110，实测重开极光作品后保存不重复。证据 ../MediaDesk-F01/factory/runs/interaction111。下一项继续验证内容连接器与沙箱，不宣称平台发布。
+
+2026-12-19 0.1.112 | M-05/06/07 增量，移出旧壳、专用测试、VRM 及渲染依赖。verify.sh 8/8、1237 tests、正式包回归、DMG 与安装签名校验通过。回放模型一次完成文稿→四图→MP4/SRT→重启，测试目录读写被沙箱拒绝。替换 0.1.111 后实测问候不再触发制图，原稿恢复。交付为本地清单，模拟窗口复用会话，未真实上传。下一步验证专业剪辑和真实平台草稿回执。证据 ../MediaDesk-F01/factory/runs/delivery112。
+2026-12-19 0.1.117 | 已安装。规则规划、已有稿配音和剪映素材交接。小红书真实图文自动暂存与回读通过，早期两次人工暂存，未发布。剪映未安装，视频草稿待验。见 docs/factory/mediadesk-v2.md。

@@ -39,11 +39,7 @@ Use `WebSearch` and `WebFetch` against real product pages, changelogs, docs, and
 
 ## 3. Selection Bar
 
-- Optimize for **creator delight and real daily utility**, not for keeping the product small.
-- Do **NOT** reject an idea for "making the product bloated." The human user reviews and prunes
-  later; your job is to surface rich, diverse, delightful capabilities.
-- Prefer capabilities that close MediaDesk's core loop: pull → edit with diffs/guardrails →
-  inline WeChat/XHS layout & 3:4 cards → Draft-First multi-platform drafts → schedule/review.
+- Read `docs/product.md` first. Prioritize demonstrated gaps in goal interpretation, research, production, artifact checks, recovery and verified delivery. Name the user action, failure case and evidence expected. Avoid redundant controls.
 - Each proposal must be **100% locally implementable** in this repository with existing
   architecture, **without** new paid services, cloud accounts, CAPTCHA solving, or scraping that
   violates a product's terms.
@@ -51,7 +47,7 @@ Use `WebSearch` and `WebFetch` against real product pages, changelogs, docs, and
 ## 4. Hard Redlines (a proposal violating any of these is invalid)
 
 - NO CAPTCHA / slider / anti-bot bypass; stop and hand control back to a human instead.
-- NO auto-publish or click-the-publish-button automation. Everything stays strictly **Draft-First**.
+- Draft-First by default. No live writes during discovery. Direct publishing requires verified platform support, explicit confirmation of the exact targets and version, and receiver evidence per `.ai/PROJECT.md`.
 - NO binding any companion server to `0.0.0.0`; loopback/private-LAN only.
 - NO `electron` imports inside `packages/core/*`; respect layer boundaries and Pull-Only MCP.
 - NO raw hex/rgb colors and NO nested cards in the renderer; use `design-tokens.css` and the

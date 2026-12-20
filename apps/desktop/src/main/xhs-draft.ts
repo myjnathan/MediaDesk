@@ -1,0 +1,174 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import {createHash} from "node:crypto";
+import {XHS_PROFILE_URL,XHS_PUBLISH_URL} from "../adapters/xiaohongshu-driver.ts";
+import type {SessionWindow} from "./session-types.ts";
+import type {prepare} from "./story-delivery.ts";
+
+type Work=Awaited<ReturnType<typeof prepare>>;
+const origin="https://creator.xiaohongshu.com";
+const digest=(s:string)=>createHash("sha256").update(s).digest("hex");
+async function evaluate<T>(win:SessionWindow,code:string):Promise<T>{
+  if(win.isDestroyed()||new URL(win.currentUrl()).origin!==origin)throw Error("请在小红书登录，完成验证后重试。");
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+    return await Promise.race([win.evaluate(`(async()=>{
+      if(location.origin!==${JSON.stringify(origin)})throw Error("origin");
+      const clean=s=>s.replace(/\\s+/g,"");
+      const visible=e=>e&&e.getClientRects().length&&getComputedStyle(e).visibility!=="hidden";
+      const one=(selectors,test)=>Array.from(document.querySelectorAll(selectors)).find(e=>visible(e)&&test(e));
+      const wait=async fn=>{for(let i=0;i<80;i++){const value=fn();if(value)return value;await new Promise(r=>setTimeout(r,250))}return null};
+      ${code}
+    })()`),new Promise<never>((_,fail)=>{timer=setTimeout(()=>fail(Error("页面响应超时")),26000)})]) as T;
+  }finally{clearTimeout(timer)}
+}
+async function identity(win:SessionWindow){
+  const value=await evaluate<string>(win,`
+    const account=await fetch(${JSON.stringify(XHS_PROFILE_URL)},{credentials:"include"})
+      .then(r=>r.json()).then(r=>r.data).catch(()=>null);
+    const id=account?.user_id||account?.userId||account?.id||account?.red_id;
+    if(id)return "id:"+String(id);
+    return await wait(()=>{
+      const avatar=one('img',el=>{
+        const r=el.getBoundingClientRect();
+        return r.top>=0&&r.top<100&&r.left>innerWidth/2&&r.height>=20&&r.height<=80&&el.src.startsWith("https:");
+      });
+      if(!avatar)return null;
+      let root=avatar.parentElement;
+      for(let depth=0;root&&depth<5;depth++,root=root.parentElement){
+        const name=root.innerText.trim();
+        if(name&&name.length<=80&&!name.includes("\\n")&&!name.includes("登录")&&!name.includes("创作服务平台"))
+          return "profile:"+name+"|"+new URL(avatar.src).pathname;
+      }
+      return null;
+    });
+  `);
+  if(!value||typeof value!=="string")throw Error("无法核实小红书账号，请先登录。");
+  return digest(value);
+}
+async function findDraft(win:SessionWindow,title:string,movie:boolean){
+  return evaluate<boolean>(win,`
+    const trigger=await wait(()=>Array.from(document.querySelectorAll("span,button,div,a"))
+      .filter(e=>visible(e)&&/^草稿箱[（(]\\d+[)）]$/.test(clean(e.innerText))).pop());
+    if(!trigger)throw Error("未找到草稿箱入口");
+    trigger.click();
+    const drawer=await wait(()=>one("h6,h5,h4,div,p,span",e=>clean(e.innerText)==="草稿箱"||e.innerText.startsWith("草稿存储于")));
+    if(!drawer)throw Error("未展开草稿箱，请在小红书确认");
+    const group=${JSON.stringify(movie?"视频笔记":"图文笔记")};
+    const tab=Array.from(document.querySelectorAll("span,button,div,a,li"))
+      .filter(e=>visible(e)&&clean(e.innerText).startsWith(group)&&/^[（(]\\d+[)）]$/.test(clean(e.innerText).slice(group.length))).pop();
+    if(tab){
+      if(parseInt(clean(tab.innerText).slice(group.length+1),10)>=100)throw Error("草稿箱已满，未上传。");
+      tab.click();
+      if(!await wait(()=>document.body.innerText.includes(group+"最多支持")||document.body.innerText.includes("暂无草稿")||document.body.innerText.includes("保存于")))throw Error("未能核对草稿分组");
+    }
+    await new Promise(r=>setTimeout(r,1200));
+    return !!one("div,span,p,h3,a",e=>clean(e.innerText)===clean(${JSON.stringify(title)}));
+  `);
+}
+async function upload(win:SessionWindow,work:Work,movie:boolean){
+  const uploaded=await evaluate<boolean>(win,`
+    const input=await wait(()=>Array.from(document.querySelectorAll('input[type=file]')).find(el=>
+      ${movie?'/video|mp4/i':'/image|png|jpg/i'}.test(el.accept)));
+    if(!input||input.files.length||document.querySelector('.tiptap.ProseMirror'))return false;
+    const transfer=new DataTransfer();
+    for(const [i,data] of ${JSON.stringify(work.media.map(v=>v.toString("base64")))}.entries()){
+      const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+      transfer.items.add(new File([bytes],String(i+1)+${movie?'".mp4"':'".png"'},{type:${movie?'"video/mp4"':'"image/png"'}}));
+    }
+    input.files=transfer.files;
+    input.dispatchEvent(new Event("change",{bubbles:true}));
+    return true;
+  `);
+  if(!uploaded)throw Error("未识别空白上传页，已停止。");
+  return evaluate<boolean>(win,`
+    const title=await wait(()=>one('input[placeholder*="标题"],input[maxlength="20"]',()=>true));
+    const body=await wait(()=>one('.tiptap.ProseMirror,[contenteditable=true].ProseMirror',()=>true));
+    if(!title||!body||title.value||body.innerText.trim())return false;
+    const name=${JSON.stringify(work.title)},text=${JSON.stringify(work.text)};
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(title,name);
+    title.dispatchEvent(new Event("input",{bubbles:true}));
+    title.dispatchEvent(new Event("change",{bubbles:true}));
+    body.focus();
+    document.execCommand("insertText",false,text);
+    await new Promise(r=>setTimeout(r,1300));
+    return !!await wait(()=>{
+      if(title.value!==name||clean(body.innerText)!==clean(text)||/上传中|上传失败|重新上传|审核失败|转码中/.test(document.body.innerText))return false;
+      return ${movie?'!!document.querySelector("video, [class*=video-preview], [class*=video-info]")':'Array.from(document.querySelectorAll("img")).filter(i=>visible(i)&&i.naturalWidth>0&&i.naturalHeight>i.naturalWidth).length>=4 || /4\\s*\\/\\s*(?:18|9)/.test(document.body.innerText)'};
+    });
+  `);
+}
+export async function saveXhsDraft(open:(url:string)=>Promise<SessionWindow>,folder:string,work:Work,format:"images"|"video"|"voice"){
+  const movie=format!=="images";
+  const url=movie?XHS_PUBLISH_URL.replace("target=image","target=video"):XHS_PUBLISH_URL;
+  const win=await open(url);
+  const user=await identity(win);
+  const key=digest([user,work.version,format].join("|"));
+  const journal=path.join(folder,".xhs-"+key+".json");
+  const record=async(state:string,exclusive=false)=>{
+    const target=exclusive?journal:journal+".tmp";
+    await fs.writeFile(target,JSON.stringify({state,version:work.version,format,at:new Date().toISOString()}),{flag:"wx",mode:0o600});
+    if(!exclusive)await fs.rename(target,journal);
+  };
+  const prior=await fs.lstat(journal).catch(e=>{if(e.code!=="ENOENT")throw e;return null});
+  if(prior){
+    if(await findDraft(win,work.title,movie)){
+      await record("verified");return "已在草稿箱找到同名稿，未重复上传。";
+    }
+    throw Error("已有上传记录，草稿箱暂未核实。请核对原窗口，未重发。");
+  }
+  const ready=await evaluate<string>(win,`
+    const box=await wait(()=>one("span,button,div",e=>/^草稿箱[（(]\\d+[)）]$/.test(clean(e.textContent))));
+    return box?clean(box.textContent):"";
+  `);
+  if(!ready)throw Error("请先完成小红书登录或验证，未上传。");
+  if(Number(ready.match(/\d+/)?.[0])>=100)throw Error("草稿箱已满，未上传。");
+  if(!/[（(]0[)）]/.test(ready)){
+    if(await findDraft(win,work.title,movie))throw Error("已有同名草稿，请核对后改名，未上传。");
+    await win.loadURL(url);
+  }
+  if(await identity(win)!==user)throw Error("账号变化，已暂停。");
+  await record("uploading",true);
+  if(!await upload(win,work,movie))throw Error("素材或文案尚未核实，请检查编辑窗口，未点击保存。");
+  if(await identity(win)!==user)throw Error("账号变化，已暂停保存。");
+  await record("saving");
+  let clicked=await evaluate<string>(win,`
+    const guide=one("button,[role=button]",e=>e.getAttribute("aria-label")==="关闭新功能引导");
+    if(guide)guide.click();
+    const label=e=>(e.innerText||e.textContent||e.getAttribute("aria-label")||"").replace(/[\\s\\u200b-\\u200f\\ufeff]/g,"");
+    const allowed=e=>/^(暂存离开|存草稿|保存草稿|存为草稿)$/.test(label(e));
+    const locate=root=>{
+      const nodes=Array.from(root.querySelectorAll("button,[role=button],.d-button,span,div,a"));
+      for(const el of nodes.reverse()){
+        if(!visible(el)||!allowed(el))continue;
+        const btn=el.closest("button,[role=button],.d-button")||el;
+        if(!allowed(btn)||btn.disabled||btn.getAttribute("aria-disabled")==="true"||btn.closest("[disabled]"))continue;
+        return btn;
+      }
+      for(const el of root.querySelectorAll("*")){
+        if(el.shadowRoot){const btn=locate(el.shadowRoot);if(btn)return btn}
+      }
+      return null;
+    };
+    await new Promise(r=>setTimeout(r,1500));
+    const target=locate(document);
+    const title=one('input[placeholder*="标题"],input[maxlength="20"]',()=>true);
+    const body=one('.tiptap.ProseMirror,[contenteditable=true].ProseMirror',()=>true);
+    if(title?.value!==${JSON.stringify(work.title)}||!body||clean(body.innerText)!==clean(${JSON.stringify(work.text)}))return "changed";
+    if(/上传中|上传失败|转码中/.test(document.body.innerText))return "pending";
+    if(!target||!target.isConnected||!allowed(target))return "missing";
+    target.click();return "requested";
+  `);
+  if(clicked==="missing"&&win.clickDraftOnly&&await identity(win)===user&&await win.clickDraftOnly())clicked="requested";
+  if(clicked!=="requested")throw Error(clicked==="changed"?"请核对已变化的标题或正文。":clicked==="pending"?"素材还在上传，请在原窗口核对。":"未识别可用的暂存按钮，请在编辑窗口核对。");
+  const savedHere=await evaluate<boolean>(win,`
+    return !!await wait(()=>document.body.innerText.includes("草稿存储于")&&
+      one("div,span,p,h3,a",e=>clean(e.innerText)===clean(${JSON.stringify(work.title)})));
+  `).catch(()=>false);
+  if(!savedHere){
+    const check=await open(url);
+    if(await identity(check)!==user||!await findDraft(check,work.title,movie))throw Error("已请求暂存，未能从草稿箱确认。只会复查，不会重发。");
+  }else if(await identity(win)!==user)throw Error("账号变化，请核对草稿箱。");
+  await record("verified");
+  return "已在小红书当前浏览器的本地草稿箱核对标题，未公开发布。";
+}

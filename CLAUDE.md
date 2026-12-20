@@ -1,6 +1,7 @@
 # Claude Code Project Rules
 
 @AGENTS.md
+@docs/product.md
 
 ## Stateless Shift-Worker Protocol
 1. **Fresh Context Per Item**: Work inside an isolated git worktree (`pai-wt new <feature-id>`) and implement strictly ONE unblocked `"passes": false` entry from `.ai/features.json` per shift.

@@ -42,7 +42,7 @@ export function McpDrawer() {
           className="btn"
           onClick={() => void openDrawer()}
         >
-          工坊 MCP
+          刷新服务
         </button>
       </div>
       <label htmlFor="mcp-json-input">MCP 配置（URL / 命令 / JSONC / claude mcp add）</label>

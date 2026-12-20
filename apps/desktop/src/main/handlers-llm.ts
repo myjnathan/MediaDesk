@@ -1,10 +1,5 @@
-import {
-  BriefingConfigError,
-  MissingApiKeyError,
-} from "../core/briefing-engine.ts";
-import type { DailyBriefing } from "../core/briefing-engine.ts";
+import {BriefingConfigError,MissingApiKeyError} from "../core/briefing-engine.ts";
 import { probeLlmConnection } from "../core/llm-connection.ts";
-import type { StoredSecretPreview } from "../vault/credential-vault.ts";
 import {
   fetchProviderModels,
   parseCcSwitchImport,
@@ -26,7 +21,7 @@ import {
 } from "./llm-provider-store.ts";
 import { LLM_API_KEY_ID, LLM_CONFIG_ID, readLlmSettings } from "./studio-support.ts";
 import type {
-  BriefingResponse,
+
   LlmConfigView,
   LlmFetchModelsResponse,
   LlmProviderSaveResponse,
@@ -99,24 +94,7 @@ export function createLlmHandlers(
       apiKeyPreview: `${settings.apiKey.slice(0, 4)}****`,
     };
   };
-
   return {
-    "vault:list": async () => ok(deps.vault.listPreviews()),
-
-    "vault:set": async (payload) => {
-      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
-      const keyId = nonEmptyString(payload.keyId);
-      const secret = nonEmptyString(payload.secret);
-      if (!keyId || !secret) return fail("INVALID_PAYLOAD");
-      try {
-        const preview: StoredSecretPreview = deps.vault.setSecret(keyId, secret);
-        await deps.vault.flush();
-        return ok(preview);
-      } catch {
-        return fail("INTERNAL_ERROR");
-      }
-    },
-
     "llm:get-config": async () => ok(readLlmConfig()),
 
     "llm:set-config": async (payload) => {
@@ -349,41 +327,5 @@ export function createLlmHandlers(
       }
     },
 
-    "briefing:generate": async (payload) => {
-      const record = readOptionalRecord(payload);
-      if (!record) return fail("INVALID_PAYLOAD");
-
-      const settings = readLlmSettings(deps.vault);
-      if (!settings) return fail("MISSING_API_KEY");
-
-      try {
-        const snapshots = deps.getSnapshots
-          ? await deps.getSnapshots()
-          : await deps.snapshotStore.list();
-        const briefing: DailyBriefing = await deps.briefingEngine.generate(snapshots, {
-          apiKey: settings.apiKey,
-          model: settings.model,
-          baseUrl: settings.baseUrl.length > 0 ? settings.baseUrl : undefined,
-          ...(settings.apiFormat ? { apiFormat: settings.apiFormat } : {}),
-          ...(settings.customHeaders ? { headers: settings.customHeaders } : {}),
-          temperature: settings.temperature,
-        });
-        let id: string | undefined;
-        if (deps.runtime) {
-          try {
-            id = (await deps.runtime.saveBriefing(briefing)).id;
-          } catch (error) {
-            console.warn("Unable to persist the generated briefing.", error);
-          }
-        }
-        const response: BriefingResponse = { ...briefing, remainingQuota: deps.ledger.remaining };
-        if (id !== undefined) response.id = id;
-        return ok<BriefingResponse>(response);
-      } catch (error) {
-        if (error instanceof MissingApiKeyError) return fail("MISSING_API_KEY");
-        if (error instanceof BriefingConfigError) return fail("INVALID_LLM_CONFIG");
-        return fail("BRIEFING_FAILED");
-      }
-    },
   };
 }

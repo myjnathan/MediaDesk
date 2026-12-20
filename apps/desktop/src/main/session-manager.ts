@@ -1,3 +1,6 @@
+import {saveXhsDraft} from "./xhs-draft.ts";
+import type {prepare} from "./story-delivery.ts";
+import {XHS_PUBLISH_URL} from "../adapters/xiaohongshu-driver.ts";
 import type { PlatformId } from "../adapters/platforms.ts";
 import { ADAPTER_USER_AGENT } from "../adapters/base-adapter.ts";
 import { getPlatformAdapter } from "../adapters/index.ts";
@@ -57,6 +60,36 @@ export class SessionCaptureManager {
 
   #domains(platform: PlatformId): string[] {
     return [...getPlatformAdapter(platform).definition.cookieDomains];
+  }
+
+  async sendDraft(folder:string,work:Awaited<ReturnType<typeof prepare>>,format:"images"|"video"|"voice"){
+    return saveXhsDraft(async url=>{
+      const platform="xiaohongshu",partition=sessionPartition(platform);
+      const win=this.#options.createWindow({platform,partition,url,userAgent:ADAPTER_USER_AGENT,
+        cookieDomains:this.#domains(platform),width:1180,height:820,show:true,
+        webPreferences:{partition,nodeIntegration:false,contextIsolation:true,sandbox:true}});
+      await win.loadURL(url);win.show();win.focus();
+      return win;
+    },folder,work,format);
+  }
+
+  #editor?:SessionWindow;
+  async openXhsEditor(){
+    // A separate window shares the account partition without navigating away from an unfinished draft.
+    if(this.#editor&&!this.#editor.isDestroyed()){
+      this.#editor.show();this.#editor.focus();return;
+    }
+    const platform="xiaohongshu";
+    const partition=sessionPartition(platform);
+    const window=this.#options.createWindow({
+      platform,partition,url:XHS_PUBLISH_URL,userAgent:ADAPTER_USER_AGENT,cookieDomains:this.#domains(platform),
+      width:1180,height:820,show:true,
+      webPreferences:{partition,nodeIntegration:false,contextIsolation:true,sandbox:true},
+    });
+    this.#editor=window;
+    window.on("closed",()=>{if(this.#editor===window)this.#editor=undefined});
+    try{await window.loadURL(XHS_PUBLISH_URL);window.show();window.focus()}
+    catch(error){if(!window.isDestroyed())window.close();throw error}
   }
 
   async start(

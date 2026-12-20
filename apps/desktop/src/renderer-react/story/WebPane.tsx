@@ -1,0 +1,46 @@
+import {useEffect,useRef,useState} from "react";
+import {call,errorText} from "../ipc.ts";
+
+export function WebPane({page,close,cite}:{page:string;close:()=>void;cite?:(text:string,name:string)=>void}){
+  const [id]=useState(()=>crypto.randomUUID());
+  const box=useRef<HTMLDivElement>(null);
+  const [url,setUrl]=useState("");
+  const [source,setSource]=useState("");
+  const [text,setText]=useState("");
+  const [message,status]=useState("");
+  const [pending,wait]=useState(false);
+  useEffect(()=>()=>{void call("web:side",{id,op:"close"}).catch(()=>{})},[id]);
+  useEffect(()=>{
+    const el=box.current;
+    if(!el||!source)return;
+    const resize=new ResizeObserver(()=>{
+      const {x,y,width,height}=el.getBoundingClientRect();
+      void call("web:side",{id,op:"bounds",x,y,width,height}).catch(()=>{});
+    });
+    resize.observe(el);
+    return ()=>resize.disconnect();
+  },[id,source]);
+  async function run(op:"open"|"read",local=false){
+    wait(true);setText("");status(op==="open"?"正在打开…":"正在读取…");
+    if(op==="open")setSource("");
+    try{
+      const result=await call<string>("web:side",{id,op,url,text:local?page:undefined});
+      if(op==="open")setSource(result);else setText(result);
+      status("");
+    }catch(e){status(errorText(e))}finally{wait(false)}
+  }
+  return <section className="web-pane">
+    <form onSubmit={e=>{e.preventDefault();void run("open")}}>
+      <input aria-label="网页地址" value={url} placeholder="https://" onChange={e=>setUrl(e.target.value)}/>
+      <button disabled={pending||!url}>打开</button>
+      <button type="button" disabled={pending||!page} onClick={()=>void run("open",true)}>作品网页</button>
+      <button type="button" onClick={close}>关闭网页</button>
+    </form>
+    <div className="web-content" ref={box}>{!source&&!message&&"输入 HTTPS 地址，或将当前作品排成网页阅读。"}</div>
+    <div role="status">{message||source}</div>
+    {text&&<textarea aria-label="网页摘录" rows={4} value={text} onChange={e=>setText(e.target.value)} maxLength={16000}/>}
+    <div><button disabled={!source||pending} onClick={()=>void run("read")}>读取本页</button>
+      {text&&<button className="story-dark" disabled={!cite||!text.trim()} onClick={()=>cite?.(text,source)}>{cite?"引用到创作":"请先移除已有附件"}</button>}
+    </div>
+  </section>
+}

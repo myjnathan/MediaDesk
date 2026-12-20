@@ -32,7 +32,7 @@ export class VaultError extends Error {
 
 const FILE_VERSION = 1;
 export const VAULT_STORAGE_KEY = "vault/credentials.json";
-export const LEGACY_KDF_SALT = "mediadesk-core-vault-v1";
+const LEGACY_KDF_SALT = "mediadesk-core-vault-v1";
 const DEFAULT_STORAGE_KEY = VAULT_STORAGE_KEY;
 const KDF_SALT_PATTERN = /^[0-9a-f]{32,128}$/i;
 

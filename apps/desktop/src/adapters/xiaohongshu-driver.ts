@@ -4,7 +4,6 @@ export const XHS_PROFILE_URL =
   "https://creator.xiaohongshu.com/api/galaxy/creator/home/personal_info";
 export const XHS_STATS_URL =
   "https://creator.xiaohongshu.com/api/galaxy/creator/data/note_detail_new";
-export const XHS_CONTEXT_URL = "https://creator.xiaohongshu.com/new/home";
 export const XHS_PUBLISH_URL =
   "https://creator.xiaohongshu.com/publish/publish?from=menu_left&target=image";
 

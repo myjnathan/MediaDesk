@@ -9,6 +9,7 @@ export type {
 } from "../adapters/session-protocol.ts";
 
 export interface SessionWindow {
+  clickDraftOnly?():Promise<boolean>;
   loadURL(url: string): Promise<void>;
   show(): void;
   focus(): void;

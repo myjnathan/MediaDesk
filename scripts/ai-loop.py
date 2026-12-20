@@ -117,7 +117,7 @@ def cmd_next(_args: argparse.Namespace) -> int:
 def run_claude(prompt: str, *, read_only: bool, dry_run: bool) -> int:
     cmd = ["claude", "-p", prompt, "--max-budget-usd", os.environ.get("AI_LOOP_BUDGET_USD", "12")]
     if read_only:
-        cmd.extend(["--allowedTools", "Read,Grep,Glob,Bash(git diff*),Bash(git status),Bash(git log*)"])
+        cmd.extend(["--strict-mcp-config", "--tools", "Read,Grep,Glob,Bash", "--allowedTools", "Read,Grep,Glob,Bash(git diff*),Bash(git status),Bash(git log*)"])
     else:
         cmd.extend([
             "--permission-mode", "acceptEdits",
@@ -130,7 +130,40 @@ def run_claude(prompt: str, *, read_only: bool, dry_run: bool) -> int:
         mode = "READ-ONLY REVIEWER" if read_only else "STATELESS WORKER"
         print(f"[DRY-RUN] Would run {mode}: claude -p <{len(prompt)} chars>")
         return 0
-    return subprocess.run(cmd, cwd=ROOT, check=False).returncode
+    env = os.environ.copy()
+    env.setdefault("CLAUDE_CODE_MAX_OUTPUT_TOKENS", "128000")
+    cmd.extend(["--output-format", "json"])
+    remaining = float(cmd[4])
+    for attempt in range(3):
+        if remaining <= 0 or (ROOT / ".ai" / "PAUSE").exists():
+            return 2
+        cmd[4] = str(remaining)
+        proc = subprocess.run(cmd, cwd=ROOT, env=env, text=True, capture_output=True)
+        try:
+            result = json.loads(proc.stdout)
+        except ValueError:
+            return 2
+        if not isinstance(result, dict):
+            return 2
+        output = str(result.get("result", "")).strip()
+        capped = (result.get("stop_reason") == "max_tokens" or
+                  (result.get("is_error") is True and "output token maximum" in output))
+        if capped and not read_only and attempt < 2:
+            cost = result.get("total_cost_usd")
+            if not isinstance(cost, (int, float)) or not 0 <= cost < remaining:
+                return 2
+            remaining -= cost
+            cmd[2] = prompt + "\nResume from saved artifacts. Complete only missing work. Never replay external writes."
+            print("Output truncated. Continuing within the remaining budget.", file=sys.stderr)
+            continue
+        if capped or proc.returncode or result.get("is_error") is not False:
+            print("Claude invocation failed. Preserve artifacts for inspection.", file=sys.stderr)
+            return 2
+        if read_only:
+            print(output)
+            return 0 if output == "VERDICT: PASS" else 1
+        return 0  # Only verification and independent review can accept the work.
+    return 2
 
 
 def cmd_run(args: argparse.Namespace) -> int:

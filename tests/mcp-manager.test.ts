@@ -1,3 +1,4 @@
+import {VAULT_STORAGE_KEY} from "../packages/core/src/vault/credential-vault.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import http from "node:http";
@@ -180,7 +181,7 @@ test("server presets expose four transports and secret flags", () => {
 
 test("createDesktopServices loads an mcpServers map and persistMcpConfigs round-trips placeholders", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-config-"));
-  let services: ReturnType<typeof createDesktopServices> | undefined;
+  let services: Awaited<ReturnType<typeof createDesktopServices>> | undefined;
   try {
     await fs.writeFile(
       path.join(dir, "mcp-servers.json"),
@@ -192,9 +193,8 @@ test("createDesktopServices loads an mcpServers map and persistMcpConfigs round-
       "utf8",
     );
 
-    services = createDesktopServices({
+    services = await createDesktopServices({
       dataDir: dir,
-      snapshotFilePath: path.join(dir, "snapshots.json"),
       vaultPassphrase: "config-passphrase",
     });
     assert.deepEqual(
@@ -216,7 +216,6 @@ test("createDesktopServices loads an mcpServers map and persistMcpConfigs round-
     assert.equal(reparsed.length, 1);
     assert.equal(resolveConfigSecrets(reparsed[0], vault).headers?.Authorization, AUTH_SECRET);
   } finally {
-    await services?.runtime.close();
     await services?.mcp.close();
     services?.storage.close();
     await fs.rm(dir, { recursive: true, force: true });
@@ -275,4 +274,17 @@ test("upserting during an in-flight connect closes the stale transport and insta
   assert.equal(created.length, 2);
   assert.equal(created[0].state.closed, true);
   assert.equal(created[1].state.closed, false);
+});
+
+test("a broken credential file stops migration before the original config changes",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"md-broken-vault-"));
+  try{
+    const config=path.join(dir,"mcp-servers.json");
+    const raw=JSON.stringify({mcpServers:{notion:{type:"streamableHttp",url:"https://mcp.notion.com/mcp",headers:{Authorization:AUTH_SECRET}}}});
+    await fs.writeFile(config,raw);
+    await fs.mkdir(path.join(dir,"vault"));
+    await fs.writeFile(path.join(dir,VAULT_STORAGE_KEY),"{");
+    await assert.rejects(async()=>await createDesktopServices({dataDir:dir,vaultPassphrase:"config-passphrase"}));
+    assert.equal(await fs.readFile(config,"utf8"),raw);
+  }finally{await fs.rm(dir,{recursive:true,force:true})}
 });
