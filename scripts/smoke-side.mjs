@@ -65,15 +65,59 @@ assert.equal(await p.inputValue("#chat-form textarea"),"保留这段输入");
 assert.equal(await p.locator(".story-board img").getAttribute("alt"),"图文第2页");
 await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1280,840));
 assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].contentView.children.length),0);
-await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus()});
+await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus();w.webContents.focus()});
+const focused=async()=>{
+  await p.waitForFunction(async()=>{
+    const state=await window.creatorhub.invoke("studio:works",{op:"focus-token"});
+    return state.ok&&Number.isInteger(state.data)&&document.hasFocus()&&!document.hidden;
+  });
+};
+// Arm before the user action. Polling from the test process can miss the last 450 ms.
+async function hideDuringCheck(stage){
+  await app.evaluate(async({BrowserWindow},stage)=>{
+    const w=BrowserWindow.getAllWindows()[0],wc=w.webContents;
+    const tag="interrupt-check-"+stage;
+    const listener=(event)=>{
+      if(event.message!==tag)return;
+      wc.removeListener("console-message",listener);
+      w.hide();
+    };
+    wc.on("console-message",listener);
+    await wc.executeJavaScript(`(()=>{
+      const observer=new MutationObserver(()=>{
+        const running=Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="停止检查");
+        if(!running||(${stage}===4&&!document.querySelector('[aria-label="查看第4页"][aria-pressed=true]')))return;
+        observer.disconnect();
+        console.info("${tag}");
+      });
+      observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["aria-pressed"]});
+    })()`);
+  },stage);
+  await click("逐页检查");
+  await app.evaluate(({BrowserWindow})=>{
+    const w=BrowserWindow.getAllWindows()[0];
+    if(!w.isVisible())return;
+    return new Promise((resolve,reject)=>{
+      const deadline=setTimeout(()=>reject(Error("native hide did not occur during check")),8500);
+      w.once("hide",()=>{clearTimeout(deadline);resolve()});
+    });
+  });
+  await p.getByText(/窗口失焦/).waitFor();
+  assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isVisible()),false);
+  assert.equal(await p.getByRole("button",{name:"停止检查"}).count(),0);
+  if(stage===4)assert.equal(await p.locator('[aria-label="查看第4页"][aria-pressed=true]').count(),1);
+}
+await focused();
 assert.equal(await p.getByRole("button",{name:"逐页检查"}).count(),1);
 await click("逐页检查");
 await click("停止检查");
 await p.getByText(/已停止检查/).waitFor();
-await click("逐页检查");
-await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].hide());
-await p.getByText(/窗口失焦/).waitFor();
-await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus()});
+await hideDuringCheck(1);
+await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus();w.webContents.focus()});
+await focused();
+await hideDuringCheck(4);
+await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus();w.webContents.focus()});
+await focused();
 await click("逐页检查");
 await p.getByText(/已核对 4 张图/).waitFor();
 await app.close();

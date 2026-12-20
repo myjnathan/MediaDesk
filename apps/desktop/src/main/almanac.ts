@@ -37,7 +37,7 @@ export function lunarBrief(source?:{url:string;snippet:string}){
   if(events.length<3)throw Error("source");
   const picks=events.slice(-3);
   return {
-    contract:"仅输出JSON数组，恰好4项，每项只有title和caption。封面标题2至11字中文，突出本月月相的具体观察问题。首句用“日期按北京时间”加一个简短的观察邀请。不要说“节点”或“每页”。后三页依次对应"+picks.join("、")+"。内页标题由程序标日期和月相。每条caption是8至23字的中文单句，给初中生一个可执行动作（何时看、看什么、如何记录），如对照亮面变化。三页句式不能重复，不要每页都让读者画图。已经过去的日期用作回顾。禁止用地球遮挡解释月相，禁止堆砌术语，避免生硬的“亮面最圆”等说法。不能含数字、时刻、日期、绝对观测承诺或其他天象，不得把月相时刻当成可见时刻。不加图层、markdown或说明。",
+    contract:"仅输出JSON数组，恰好4项，每项只有title和caption。封面标题2至11字中文，突出本月月相的具体观察问题。首句用“日期按北京时间”加一个简短的观察邀请。不要说“节点”或“每页”。后三页依次对应"+picks.join("、")+"。内页标题由程序标日期和月相。每条caption建议12至16字，硬限制8至23字（含标点），中文单句，给初中生一个可执行动作（何时看、看什么、如何记录），如对照亮面变化。三页句式不能重复，不要每页都让读者画图。已经过去的日期用作回顾。禁止用地球遮挡解释月相，禁止堆砌术语，避免生硬的“亮面最圆”等说法。不能含数字、时刻、日期、绝对观测承诺或其他天象，不得把月相时刻当成可见时刻。不加图层、markdown或说明。",
     scenes(raw:string){
       const pages=JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,""));
       if(!Array.isArray(pages)||pages.length!==4)throw Error("pages");

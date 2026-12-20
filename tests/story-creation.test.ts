@@ -72,3 +72,22 @@ test("explain a selected paragraph without unsolicited background results compet
  assert.equal(fetchMock.mock.callCount(),0);
  assert.ok(result.ok);
 });
+
+test("a single over-budget illustration requests only its layers, preserving other accepted pages",async t=>{
+ const dataDir=await mkdtemp(join(tmpdir(),"story-repair-"));
+ t.after(()=>rm(dataDir,{recursive:true,force:true}));
+ const valid=JSON.parse(scenes),bad=JSON.parse(scenes);
+ while(bad[2].layers.length<19)bad[2].layers.push(["c","#445566",160,170,24]);
+ let calls=0;
+ const run=storyTools({dataDir,vault:{getSecret:(k:string)=>k==="llm:config"?JSON.stringify({model:"local"}):"test"},
+   llmClient:{complete:async(prompt:string)=>{
+     if(++calls===1)return JSON.stringify(bad);
+     assert.match(prompt,/只返回第3页/);
+     return JSON.stringify(valid[2].layers);
+   }}
+ } as unknown as DesktopIpcDependencies);
+ const result=await run({op:"story-create",goal:"做一套街拍示意图"});
+ assert.ok(result.ok);
+ assert.equal(calls,2);
+ assert.deepEqual((result.data as {pages:unknown}).pages,parseStory(scenes));
+});
