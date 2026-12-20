@@ -206,3 +206,15 @@
   --story-photo-paper: #e8e9e4;
   --story-photo-label: #51564f;
 }
+
+:root {
+  --desk-accent: #35634f;
+  --desk-tint: #e7efe9;
+  --desk-dot: #dfe2db;
+  --sky: #eee9de;
+  --ridge: #b1c3b6;
+  --pine: #466958;
+  --sun: #ce704f;
+  --mist: #e3eceb;
+  --cloud: #dae3e6;
+}

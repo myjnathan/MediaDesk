@@ -39,11 +39,11 @@ export function Studio(){
   },[extensions,opened,select]);
   return <div className="md-studio">
     <div className="md-top">
-      <strong>MediaDesk</strong>
+      <strong><i aria-hidden="true"/>MediaDesk</strong>
       <TabBar activeTab={tab} onSelect={select}/>
       <nav>
         {tab==="workshop"&&<button aria-pressed={web} disabled={busy} onClick={()=>setWeb(!web)}><Globe size={17}/>网页</button>}
-        <button title="新创作" aria-label="新创作" disabled={busy} onClick={()=>{select("workshop");clear(n=>n+1)}}><Plus size={18}/></button>
+        <button title="新创作" aria-label="新创作" disabled={busy} onClick={()=>{select("workshop");clear(n=>n+1)}}><Plus size={16}/>新创作</button>
         <button title="技能、搜索与记忆" aria-label="扩展" onClick={()=>show(true)}><Puzzle size={17}/></button>
         <button title="设置 (⌘,)" aria-label="设置" aria-haspopup="dialog" onClick={()=>select("accounts")}><Settings2 size={18}/>设置</button>
       </nav>

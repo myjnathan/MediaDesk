@@ -31,10 +31,10 @@ export function WebPane({page,close,cite}:{page:string;close:()=>void;cite?:(tex
   }
   return <section className="web-pane">
     <form onSubmit={e=>{e.preventDefault();void run("open")}}>
-      <input aria-label="网页地址" value={url} placeholder="https://" onChange={e=>setUrl(e.target.value)}/>
-      <button disabled={pending||!url}>打开</button>
+      <div><input aria-label="网页地址" value={url} placeholder="https://" onChange={e=>setUrl(e.target.value)}/>
+      <button disabled={pending||!url}>打开</button></div><div>
       <button type="button" disabled={pending||!page} onClick={()=>void run("open",true)}>作品网页</button>
-      <button type="button" onClick={close}>关闭网页</button>
+      <button type="button" onClick={close}>关闭网页</button></div>
     </form>
     <div className="web-content" ref={box}>{!source&&!message&&"输入 HTTPS 地址，或将当前作品排成网页阅读。"}</div>
     <div role="status">{message||source}</div>
