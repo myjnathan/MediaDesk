@@ -14,7 +14,7 @@ const launch=async()=>{
   const app=await electron.launch({
     ...(binary?{executablePath:binary}:{}),
     args:[...(binary?[]:[resolve(".")]),"--user-data-dir="+user,"--disable-background-networking"],
-    env:{...smokeDisplay(),HOME:home,PATH:binary?"":process.env.PATH,TMPDIR:home,LANG:"zh_CN.UTF-8",MEDIADESK_DATA_DIR:data,MEDIADESK_E2E:"1",MEDIADESK_COMPANION_PORT:"0",CREATORHUB_VAULT_PASSPHRASE:"temporary-story-fixture"},
+    env:{...smokeDisplay(),HOME:home,PATH:binary?"":process.env.PATH,TMPDIR:home,LANG:process.platform==="linux"?"C.UTF-8":"zh_CN.UTF-8",MEDIADESK_DATA_DIR:data,MEDIADESK_E2E:"1",MEDIADESK_COMPANION_PORT:"0",CREATORHUB_VAULT_PASSPHRASE:"temporary-story-fixture"},
   });
   const p=await app.firstWindow();
   p.setDefaultTimeout(8500);
@@ -93,14 +93,21 @@ try{
   await p.locator(".md-switch button").last().click();
   await p.waitForFunction(()=>document.querySelector(".story-board video")?.videoWidth>0);
   await action("雨天摄影");await wait("还缺 3");
-  await p.locator('.story-desk input[type=file]').setInputFiles(join(dir,files[0]));
+  async function addPhotos(names){
+    const [chooser]=await Promise.all([p.waitForEvent("filechooser"),action("补照片")]);
+    await chooser.setFiles(await Promise.all(names.map(async name=>({
+      name,mimeType:"image/png",buffer:await readFile(join(dir,name)),
+    }))));
+    console.log("Selected saved PNG files",names.length);
+  }
+  await addPhotos(files.slice(0,1));
   await wait("还缺 2");
   assert.equal((await readdir(shelf)).length,3);
   await app.close();
   [app,p]=await launch();
   await wait("还缺 2");
   await p.locator(".story-strip button").nth(2).click();
-  await p.locator('.story-desk input[type=file]').setInputFiles(files.slice(1,3).map(f=>join(dir,f)));
+  await addPhotos(files.slice(1,3));
   await wait("逐张回读");
   assert.equal((await readdir(shelf)).length,4);
   await p.screenshot({path:join(home,"recovered.png")});
