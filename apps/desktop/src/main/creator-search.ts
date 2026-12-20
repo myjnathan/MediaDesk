@@ -186,8 +186,20 @@ export async function searchSources(provider: Provider, query: string, key: stri
   }
   const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   if(calendar)return moonSource(calendar,data.phasedata);
-  const rows = provider === "wiki" ? data.query?.search : provider === "brave" ? data.web?.results : data.results;
+  let rows = provider === "wiki" ? data.query?.search : provider === "brave" ? data.web?.results : data.results;
   if (!Array.isArray(rows)) throw new Error("搜索格式异常");
+  if (provider === "wiki" && /为什么|为何/.test(query)) {
+    const subject = query.replace(/为什么|为何/g, " ");
+    let topic = "";
+    for (const row of rows) {
+      const title = clean(row?.title, 100);
+      if (/^\p{Script=Han}{2,}$/u.test(title) && subject.includes(title) && title.length > topic.length) topic = title;
+    }
+    if (topic) {
+      const matched = rows.filter((row: { title?: unknown }) => clean(row?.title, 100).includes(topic));
+      if (matched.length) rows = matched;
+    }
+  }
   const sources: Source[] = [];
   for (const row of rows) {
     const title = clean(row?.title, 100);

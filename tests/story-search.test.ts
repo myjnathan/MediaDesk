@@ -85,6 +85,22 @@ test("public time-bound briefs need dated evidence and only send the topic",()=>
   }
 });
 
+test("wiki why-questions keep results matching an exact title in the question and keep fallback otherwise", async t => {
+  const rows = [
+    { title: "综艺节目", snippet: "无关" },
+    { title: "彩虹", snippet: "雨后光学现象" },
+    { title: "电影", snippet: "无关" },
+  ];
+  t.mock.method(globalThis, "fetch", async () => Response.json({ query: { search: rows } }));
+  const focused = await research("wiki", "为什么雨后有彩虹", "");
+  assert.deepEqual(focused.sources.map(source => source.title), ["彩虹"]);
+
+  t.mock.reset();
+  t.mock.method(globalThis, "fetch", async () => Response.json({ query: { search: [{ title: "天气", snippet: "无关" }, { title: "光学", snippet: "无关" }] } }));
+  const fallback = await research("wiki", "为什么天空是蓝色", "");
+  assert.deepEqual(fallback.sources.map(source => source.title), ["天气", "光学"]);
+});
+
 test("story search extracts standalone question clauses and avoids sending full prompts when search is forced on",()=>{
   assert.equal(searchNeed("做一篇小红书图文，为什么冬天呼气有白雾"),"background");
   assert.equal(searchQuery("做一篇小红书图文，为什么冬天呼气有白雾","auto",true),"为什么冬天呼气有白雾");
