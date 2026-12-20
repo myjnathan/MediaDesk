@@ -26,10 +26,10 @@ export async function saveWork(dataDir: string, title: string, text: string, fil
       await fs.writeFile(target, bytes, {flag:"wx",mode:0o600});
       if(!(await fs.readFile(target)).equals(Buffer.from(bytes)))throw Error("作品写入校验失败");
     }
-    if (notice) await fs.writeFile(path.join(staging, "资料来源.txt"), notice);
-    await fs.writeFile(path.join(staging, "正文.md"), text);
+    if (notice) await fs.writeFile(path.join(staging, "资料来源.txt"), notice, {flag:"wx",mode:0o600});
+    await fs.writeFile(path.join(staging, "正文.md"), text, {flag:"wx",mode:0o600});
     await fs.writeFile(path.join(staging, "作品.json"), JSON.stringify({title,files:[...files.keys()],
-      edition:files.has("04-图文.png")?edition(title,text,[...files.values()].slice(0,4).map(b=>Buffer.from(b))):undefined}));
+      edition:files.has("04-图文.png")?edition(title,text,[...files.values()].slice(0,4).map(b=>Buffer.from(b))):undefined}), {flag:"wx",mode:0o600});
     await fs.rename(staging, directory);
   } catch (error) {
     await fs.rm(staging, { recursive: true, force: true });
