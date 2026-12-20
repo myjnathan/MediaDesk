@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { protectConfigSecrets } from "../../../../packages/core/src/mcp-client/config.ts";
 import { parseMcpPaste } from "../../../../packages/core/src/mcp-client/bot-tool-paste.ts";
 import { McpClientError } from "../../../../packages/core/src/mcp-client/errors.ts";
@@ -12,12 +13,13 @@ import { fail, isRecord, nonEmptyString, ok } from "./ipc-result.ts";
 
 
 function restoreMcpConfigs(mcp: NonNullable<DesktopIpcDependencies["mcp"]>, previous: McpServerConfig[]): void {
-  const previousIds = new Set(previous.map((config) => config.id));
+  const previousById = new Map(previous.map((config) => [config.id, config]));
   for (const current of mcp.listConfigs()) {
-    if (!previousIds.has(current.id)) mcp.removeServer(current.id);
+    if (!previousById.has(current.id)) mcp.removeServer(current.id);
   }
   for (const config of previous) {
-    mcp.upsertServer(config);
+    const current = mcp.listConfigs().find((entry) => entry.id === config.id);
+    if (!current || !isDeepStrictEqual(current, config)) mcp.upsertServer(config);
   }
 }
 

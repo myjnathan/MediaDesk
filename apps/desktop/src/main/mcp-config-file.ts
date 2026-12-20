@@ -26,7 +26,11 @@ export function persistMcpConfigs(dataDir: string, configs: McpServerConfig[]): 
   fs.mkdirSync(dataDir, { recursive: true });
   const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   try {
-    fs.writeFileSync(tempPath, serializeMcpServers(configs), "utf8");
+    fs.writeFileSync(tempPath, serializeMcpServers(configs), {
+      encoding: "utf8",
+      mode: 0o600,
+      flag: "wx",
+    });
     fs.renameSync(tempPath, filePath);
   } catch (error) {
     try {

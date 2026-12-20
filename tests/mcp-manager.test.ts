@@ -338,3 +338,74 @@ test("MCP save, import, and remove roll back in-memory state when persistence fa
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("persistMcpConfigs keeps the config file private across atomic renames", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "md-mcp-mode-"));
+  try {
+    const filePath = persistMcpConfigs(dir, [baseConfig()]);
+    assert.equal((await fs.stat(filePath)).mode & 0o777, 0o600);
+    const replaced = persistMcpConfigs(dir, [baseConfig({ url: "https://mcp.notion.com/mcp?v=2" })]);
+    assert.equal(replaced, filePath);
+    assert.equal((await fs.stat(filePath)).mode & 0o777, 0o600);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("rollback leaves unchanged server transports open and restores only changed configs", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "md-mcp-scope-"));
+  try {
+    const blockedDir = path.join(dir, "not-a-dir");
+    await fs.writeFile(blockedDir, "file");
+    const vault = new LocalCredentialVault("rollback-passphrase");
+    const created: FakeTransport[] = [];
+    const mcp = new McpClientManager({
+      vault,
+      createTransport: () => {
+        const fake = makeFakeTransport();
+        created.push(fake);
+        return fake.transport;
+      },
+    });
+    mcp.registerServer(baseConfig({ id: "keep", url: "https://keep.test/mcp" }));
+    mcp.registerServer(baseConfig({ id: "other", url: "https://other.test/mcp" }));
+    await mcp.listTools("keep");
+    await mcp.listTools("other");
+    assert.equal(created.length, 2);
+
+    const handlers = createMcpHandlers({
+      dataDir: blockedDir,
+      mcp,
+      vault,
+    } as unknown as DesktopIpcDependencies);
+
+    const invalidRes = await handlers["mcp:save-server"]!({
+      server: { id: "keep", type: "streamableHttp" },
+    });
+    assert.equal(invalidRes.ok, false);
+    assert.equal(created[0].state.closed, false);
+    assert.equal(created[1].state.closed, false);
+
+    const saveRes = await handlers["mcp:save-server"]!({
+      server: { id: "other", name: "Other", type: "streamableHttp", url: "https://other.test/v2" },
+    });
+    assert.equal(saveRes.ok, false);
+    assert.equal(created[0].state.closed, false);
+    assert.equal(mcp.listConfigs().find((config) => config.id === "other")?.url, "https://other.test/mcp");
+
+    const importRes = await handlers["mcp:import-json"]!({
+      json: JSON.stringify({
+        mcpServers: { added: { type: "streamableHttp", url: "https://added.test/mcp" } },
+      }),
+    });
+    assert.equal(importRes.ok, false);
+    assert.deepEqual(mcp.listConfigs().map((config) => config.id).sort(), ["keep", "other"]);
+    assert.equal(created[0].state.closed, false);
+    assert.equal(created.length, 2);
+
+    await mcp.listTools("keep");
+    assert.equal(created.length, 2);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
