@@ -120,7 +120,7 @@ export function searchQuery(message: string, mode: SearchMode, story = false): s
     }
     return null;
   }
-  if (mode === "auto") {
+  if (mode === "auto" || mode === "on") {
     for (const part of clauses(message)) {
       const topic = recentTopic(part);
       if (topic) return topic;
@@ -128,12 +128,13 @@ export function searchQuery(message: string, mode: SearchMode, story = false): s
     if (story) {
       for (const part of clauses(message)) {
         const match = /(?:科普|讲解|介绍|解释|什么是|关于|主题是|主题为|原理是|讲清楚?)(?:一下)?([\p{L}\p{N}· +.-]{2,30})/u.exec(part);
-        const topic = match ? cleanTopic(match[1]) : cleanTopic(part).replace(/(?:的)?(?:历史|百科|原理|是什么|科普|为什么|的起源)$/, "");
-        if ((match || topic!==cleanTopic(part)) && /^[\p{L}\p{N}· +.-]{2,30}$/u.test(topic) &&
+        const question = !match ? /^((?:为什么|为何)[\p{L}\p{N}· +.-]{2,28})/u.exec(trimEdges(part)) : null;
+        const topic = match ? cleanTopic(match[1]) : question ? cleanTopic(question[1]) : cleanTopic(part).replace(/(?:的)?(?:历史|百科|原理|是什么|科普|为什么|的起源)$/, "");
+        if ((match || question || topic!==cleanTopic(part)) && /^[\p{L}\p{N}· +.-]{2,30}$/u.test(topic) &&
             !/我|你|他|她|这篇|这段|以下|上述|小红书|图文|封面|发布|配图|需要|帮忙|做成|写一|生成/.test(topic) && !genericTopic.test(topic)) return topic;
       }
     }
-    return null;
+    if (mode === "auto") return null;
   }
   const fallback = cleanExplicit(message).slice(0, 100);
   return fallback && !genericTopic.test(fallback) ? fallback : null;
@@ -185,8 +186,20 @@ export async function searchSources(provider: Provider, query: string, key: stri
   }
   const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   if(calendar)return moonSource(calendar,data.phasedata);
-  const rows = provider === "wiki" ? data.query?.search : provider === "brave" ? data.web?.results : data.results;
+  let rows = provider === "wiki" ? data.query?.search : provider === "brave" ? data.web?.results : data.results;
   if (!Array.isArray(rows)) throw new Error("搜索格式异常");
+  if (provider === "wiki" && /为什么|为何/.test(query)) {
+    const subject = query.replace(/为什么|为何/g, " ");
+    let topic = "";
+    for (const row of rows) {
+      const title = clean(row?.title, 100);
+      if (/^\p{Script=Han}{2,}$/u.test(title) && subject.includes(title) && title.length > topic.length) topic = title;
+    }
+    if (topic) {
+      const matched = rows.filter((row: { title?: unknown }) => clean(row?.title, 100).includes(topic));
+      if (matched.length) rows = matched;
+    }
+  }
   const sources: Source[] = [];
   for (const row of rows) {
     const title = clean(row?.title, 100);

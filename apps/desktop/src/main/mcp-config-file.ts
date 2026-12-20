@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import {
   MCP_SERVERS_FILE,
   parseMcpServersDocument,
@@ -23,7 +24,22 @@ function isMcpServerConfigEntry(value: unknown): value is McpServerConfig {
 export function persistMcpConfigs(dataDir: string, configs: McpServerConfig[]): string {
   const filePath = path.join(dataDir, MCP_SERVERS_FILE);
   fs.mkdirSync(dataDir, { recursive: true });
-  fs.writeFileSync(filePath, serializeMcpServers(configs), "utf8");
+  const tempPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(tempPath, serializeMcpServers(configs), {
+      encoding: "utf8",
+      mode: 0o600,
+      flag: "wx",
+    });
+    fs.renameSync(tempPath, filePath);
+  } catch (error) {
+    try {
+      fs.rmSync(tempPath, { force: true });
+    } catch {
+      // Preserve the original write/rename error when cleaning up a temp file fails.
+    }
+    throw error;
+  }
   return filePath;
 }
 
