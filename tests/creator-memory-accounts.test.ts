@@ -68,8 +68,10 @@ test("A07-01: photo and knowledge store opposite preferences independently and p
   const parsed = JSON.parse(photoRaw) as { version: number; entries: CreatorMemoryRow[] };
   assert.equal(parsed.version, 1);
   assert.equal(parsed.entries.length, 2);
-  assert.equal((await fsp.stat(memoryFile(dir, "photo"))).mode & 0o777, 0o600);
-  assert.equal((await fsp.stat(memoryFile(dir, "knowledge"))).mode & 0o777, 0o600);
+  if (process.platform !== "win32") {
+    assert.equal((await fsp.stat(memoryFile(dir, "photo"))).mode & 0o777, 0o600);
+    assert.equal((await fsp.stat(memoryFile(dir, "knowledge"))).mode & 0o777, 0o600);
+  }
 
   const created = await fsp.readdir(path.join(dir, "creator"));
   assert.deepEqual(created, ["accounts"]);
