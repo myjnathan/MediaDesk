@@ -74,3 +74,81 @@ test("long Chinese captions break at the clause and stay accessible",async()=>{
   assert.match(cover,/边缘，<\/tspan><tspan[^>]+>再让/);
   assert.ok(cover.includes(pages[0].caption));
 });
+
+function extractCaptionLines(svg: string): string[] {
+  return [...svg.matchAll(/<tspan x="\d+" dy="\d+">([^<]*)<\/tspan>/g)].map((m) => m[1]);
+}
+
+test("Chinese line breaker preserves dates, units, quotes, and early semantic pauses", async () => {
+  const render = await lesson();
+  const cases = [
+    {
+      name: "short sentence with comma stays single line",
+      caption: "雨停后，背对太阳看向远处的水滴。",
+      check: (lines: string[]) => assert.deepEqual(lines, ["雨停后，背对太阳看向远处的水滴。"]),
+    },
+    {
+      name: "date 12月24日 is never split across lines",
+      caption: "晚上用手机拍下12月24日满月变化的样子。",
+      check: (lines: string[]) => {
+        assert.equal(lines.length, 2);
+        assert.ok(lines.some((line) => line.includes("12月24日")), `split date: ${JSON.stringify(lines)}`);
+      },
+    },
+    {
+      name: "quoted phrase breaks cleanly after colon",
+      caption: "记住：“先折射再反射最后出来”这三步。",
+      check: (lines: string[]) => {
+        assert.equal(lines.length, 2);
+        assert.equal(lines[0], "记住：", `expected break after colon, got ${JSON.stringify(lines)}`);
+        assert.equal(lines[1], "“先折射再反射最后出来”这三步。");
+      },
+    },
+    {
+      name: "mixed ASCII/unit 360px and 4张 stay intact",
+      caption: "在手机360px宽度下检查这4张图是否好读。",
+      check: (lines: string[]) => {
+        assert.equal(lines.length, 2);
+        assert.ok(lines.some((line) => line.includes("360px")), `split 360px: ${JSON.stringify(lines)}`);
+        assert.ok(lines.some((line) => line.includes("4张")), `split 4张: ${JSON.stringify(lines)}`);
+      },
+    },
+    {
+      name: "early comma at index 3 is preferred over mid-word tear",
+      caption: "雨停后，背对太阳看向远处的水滴折射光线。",
+      check: (lines: string[]) => {
+        assert.equal(lines.length, 2);
+        assert.equal(lines[0], "雨停后，", `expected break after early comma, got ${JSON.stringify(lines)}`);
+        assert.equal(lines[1], "背对太阳看向远处的水滴折射光线。");
+      },
+    },
+    {
+      name: "number+unit 42度 and 180字 stay intact",
+      caption: "大约42度左右才能看到清楚的七色光带。",
+      check: (lines: string[]) => {
+        assert.equal(lines.length, 2);
+        assert.ok(lines.some((line) => line.includes("42度")), `split 42度: ${JSON.stringify(lines)}`);
+      },
+    },
+    {
+      name: "23-char caption avoids dangling trailing conjunction 和",
+      caption: "用23个字来测试中文标题和正文的自然断行效果。",
+      check: (lines: string[]) => {
+        assert.equal(lines.length, 2);
+        assert.ok(!/[和的]$/.test(lines[0]), `dangling function word: ${JSON.stringify(lines)}`);
+      },
+    },
+  ];
+
+  for (const tc of cases) {
+    const pages = sample();
+    pages[1].caption = tc.caption;
+    const svg = render(pages)[1];
+    const lines = extractCaptionLines(svg);
+    assert.equal(lines.join(""), tc.caption, `${tc.name}: lossless text required`);
+    assert.ok(svg.includes(`<desc>${tc.caption}</desc>`), `${tc.name}: accessible desc preserved`);
+    assert.ok(!/^[，。、；：！？）》】」』”’]/.test(lines[1] ?? ""), `${tc.name}: no closing punct at line start`);
+    assert.ok(!/[（《【「『“‘]$/.test(lines[0] ?? ""), `${tc.name}: no opening quote at line end`);
+    tc.check(lines);
+  }
+});

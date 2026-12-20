@@ -146,6 +146,105 @@ function renderLayer(layer) {
     '" stroke-linecap="round"' + dash + "/>";
 }
 
+const NO_LINE_START = /^[，。、；：！？）》】」』”’…—·.,;:!?)\]}]$/;
+const NO_LINE_END = /^[（《【「『“‘([{]$/;
+const PAUSE_PUNCT = /^[，；：！？。]$/;
+const WEAK_TAIL = /^[和的与及或但而在把被给向从到以用这那最]$/;
+const ATOMIC_PATTERNS = [
+  /\d{4}年\d{1,2}月\d{1,2}日|\d{1,2}月\d{1,2}日|\d{4}年\d{1,2}月|\d{4}年|\d{1,2}月|\d{1,2}日|\d{1,2}:\d{2}/g,
+  /\d+(?:\.\d+)?(?:%|°|℃|px|em|rem|ms|s|m|cm|mm|km|g|kg|MB|GB|KB|Hz|kHz|MHz|GHz|[度字张页条个次倍天小时分钟秒米厘米毫米公里克千克元万亿])?/g,
+  /[A-Za-z][A-Za-z0-9._-]*/g,
+];
+const QUOTE_PAIRS = [
+  ["“", "”"],
+  ["「", "」"],
+  ["『", "』"],
+  ["《", "》"],
+];
+
+function charVisualWidth(ch) {
+  return ch.codePointAt(0) <= 0x7f ? 0.58 : 1;
+}
+
+function collectAtomicRanges(text) {
+  const ranges = [];
+  for (const base of ATOMIC_PATTERNS) {
+    const regex = new RegExp(base.source, base.flags);
+    for (const match of text.matchAll(regex)) {
+      if (match.index === undefined) continue;
+      const start = Array.from(text.slice(0, match.index)).length;
+      const end = start + Array.from(match[0]).length;
+      if (end - start > 1) ranges.push([start, end]);
+    }
+  }
+  return ranges;
+}
+
+function collectQuoteRanges(chars) {
+  const ranges = [];
+  for (const [open, close] of QUOTE_PAIRS) {
+    const stack = [];
+    for (let i = 0; i < chars.length; i += 1) {
+      if (chars[i] === open) stack.push(i);
+      else if (chars[i] === close && stack.length > 0) {
+        ranges.push([stack.pop(), i + 1]);
+      }
+    }
+  }
+  return ranges;
+}
+
+function wrapCaption(rawText) {
+  const text = String(rawText || "").trim();
+  const chars = Array.from(text);
+  if (chars.length <= 16) return [text];
+
+  const widths = chars.map(charVisualWidth);
+  const prefix = [0];
+  for (let i = 0; i < widths.length; i += 1) prefix.push(prefix[i] + widths[i]);
+  const totalWidth = prefix[prefix.length - 1];
+  const targetWidth = totalWidth * 0.54;
+  const maxLineWidth = 17.5;
+  const atomicRanges = collectAtomicRanges(text);
+  const quoteRanges = collectQuoteRanges(chars);
+
+  let bestCut = -1;
+  let bestScore = Infinity;
+
+  for (let cut = 3; cut <= chars.length - 3; cut += 1) {
+    if (NO_LINE_START.test(chars[cut]) || NO_LINE_END.test(chars[cut - 1])) continue;
+    const leftWidth = prefix[cut];
+    const rightWidth = totalWidth - leftWidth;
+    if (leftWidth > maxLineWidth || rightWidth > maxLineWidth) continue;
+
+    let score = Math.abs(leftWidth - targetWidth) * 1.4;
+    if (PAUSE_PUNCT.test(chars[cut - 1])) score -= 22;
+    else if (chars[cut - 1] === "、") score -= 16;
+    else if (/[”」』》]/.test(chars[cut - 1])) score -= 12;
+    else if (/[“「『《]/.test(chars[cut])) score -= 10;
+
+    if (atomicRanges.some(([start, end]) => cut > start && cut < end)) score += 100;
+    if (quoteRanges.some(([start, end]) => cut > start && cut < end)) score += 14;
+    if (WEAK_TAIL.test(chars[cut - 1])) score += 6;
+    if (rightWidth < 4) score += 25;
+
+    if (score < bestScore) {
+      bestScore = score;
+      bestCut = cut;
+    }
+  }
+
+  if (bestCut === -1) {
+    bestCut = Math.ceil(chars.length * 0.54);
+    while (bestCut < chars.length - 1 && NO_LINE_START.test(chars[bestCut])) bestCut += 1;
+    while (bestCut > 1 && NO_LINE_END.test(chars[bestCut - 1])) bestCut -= 1;
+  }
+
+  return bestCut < chars.length
+    ? [chars.slice(0, bestCut).join(""), chars.slice(bestCut).join("")]
+    : [text];
+}
+
 function renderPage(page, index, total) {
   const artwork = page.layers.map(renderLayer).join("");
   const isCover = index === 0, safeTotal = Math.max(1, total);
@@ -163,19 +262,7 @@ function renderPage(page, index, total) {
   const lum = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
   const scale = lum > 155 ? 145 / lum : 1;
   const accent = "#" + rgb.map((v) => Math.round(v * scale).toString(16).padStart(2, "0")).join("");
-  const chars = Array.from(String(page.caption || "").trim());
-  const noStart = /^[，。、；：！？）》】」』”’…—·.,;:!?)\]}]$/, noEnd = /^[（《【「『“‘([{]$/;
-  let lines = [chars.join("")];
-  if (chars.length > 16) {
-    const mid = Math.ceil(chars.length * 0.54);
-    let cut = mid, best = 99;
-    for (let i = Math.max(5, chars.length - 16); i <= Math.min(14, chars.length - 5); i++) {
-      if (/[，、；：！？。]/.test(chars[i]) && Math.abs(i + 1 - mid) < best) { best = Math.abs(i + 1 - mid); cut = i + 1; }
-    }
-    while (cut < chars.length && noStart.test(chars[cut])) cut++;
-    while (cut > 1 && noEnd.test(chars[cut - 1])) cut--;
-    if (cut < chars.length) lines = [chars.slice(0, cut).join(""), chars.slice(cut).join("")];
-  }
+  const lines = wrapCaption(page.caption);
   const capX = isCover ? 82 : 60, capSize = lines.length > 1 ? 40 : 42, capY = lines.length > 1 ? 1266 : 1294;
   const capText = lines.map((line, i) => '<tspan x="' + capX + '" dy="' + (i ? 56 : 0) + '">' + escapeXml(line) + "</tspan>").join("");
   return [
