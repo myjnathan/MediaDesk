@@ -9,7 +9,7 @@ MediaDesk 2.0 按[已确认阶段计划](docs/factory/phase-a.md)推进。旧版
 - **Immutable North Star (Read-Only for Workers)**: `.ai/PROJECT.md` — thesis, non-goals, OS/UI boundaries, OSS benchmarks, `0.1.1xx -> v1.0.0` exit gates.
 - **Machine-Readable Feature Graph**: `.ai/features.json` — ordered backlog (`GC-*`, `FE-*`, `LIVE-*`, `COMP-*`, `PWA-*`, `DSH-*`, `PUB-*`); workers only flip `"passes": true` after verified E2E pass.
 - **Shift Handoff Baton**: `.ai/progress.txt` — factual shift history and next unblocked target.
-- **Role Prompts & Runner**: `.ai/prompts/{initializer,worker,reviewer,gc}.md`, orchestrated by `scripts/ai-loop.py`.
+- **持续研发**：明确启动时按[通用 Loop 方案](docs/factory/agents/loop.md)先发现候选并询问角色分工。现有单一执行器脚本和旧任务清单仅供参考，不预设平台或自动启用。
 - **Legacy Reference Specs**: `.ai/specs/{00-prd-full,01-tech-baseline,02-macos-ui-v7-reference,03-real-capabilities-oss-reference}.md`.
 
 ## 2. Architecture Boundaries & Standard Commands
