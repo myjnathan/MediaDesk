@@ -352,7 +352,7 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
           </div>
           <div hidden={!delivery}>
           {reveal&&<div className="edition"><Check size={15}/>已保存 · {title}<small>{savedAt} · 版本 {reveal.slice(-6)}</small></div>}
-          {reveal&&!edit&&<Delivery key={reveal} id={reveal} disabled={!!busy} preferred={planProduction(story.goal).format} onVideo={async(voice)=>{
+          {reveal&&!edit&&<Delivery key={reveal} id={reveal} disabled={!!busy} preferred={planProduction(story.goal).format} lines={story.pages.map(p=>p.caption)} onVideo={async(voice)=>{
             const restored=await loadClip(reveal,true,voice);
             if(savedId.current!==reveal){URL.revokeObjectURL(restored.url);return}
             setVideo(restored);play(true);setError("");status("MP4 和字幕已就绪。");
