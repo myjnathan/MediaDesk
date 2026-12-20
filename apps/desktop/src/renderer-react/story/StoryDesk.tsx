@@ -10,15 +10,16 @@ import { useShellStore } from "../app-state.ts";
 import { CurrentAccountBadge } from "../components/CurrentAccountBadge.tsx";
 import { errorText } from "../ipc.ts";
 import { renderCardsToVideoReel } from "../domain/video-reel.ts";
-import { verifiedPlan, pending, clearPending, current, body, count, draw, examples, missing, photo, sample, saveStory, verifyStory, validate, work, type Story } from "./art.ts";
+import { verifiedPlan, pending, clearPending, current, body, count, draw, examples, missing, photo, sample, saveStory, verifyStory, validate, work, pageAt, type Story } from "./art.ts";
 import "./story.css";
 
 function wantsMp4(goal:string){
   return planProduction(goal).format!=="images";
 }
 async function loadClip(id:string,mp4:boolean,voice=false){
-  const {video,seconds}=await work<{video:Uint8Array;seconds?:number}>("read",{id,part:voice?"voice":mp4?"mp4":"video"});
-  return {bytes:video,seconds,voice,url:URL.createObjectURL(new Blob([new Uint8Array(video)],{type:mp4?"video/mp4":"video/webm"}))};
+  const {video,seconds,pageDurations}=await work<{video:Uint8Array;seconds?:number;pageDurations?:number[]}>("read",{id,part:voice?"voice":mp4?"mp4":"video"});
+  const pageEnds=pageDurations?.reduce((ends,value)=>[...ends,(ends.at(-1)??0)+value],[] as number[]);
+  return {bytes:video,seconds,voice,pageEnds,url:URL.createObjectURL(new Blob([new Uint8Array(video)],{type:mp4?"video/mp4":"video/webm"}))};
 }
 
 export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;closeWeb:()=>void;active:boolean;reset:number;working:(b:boolean)=>void}){
@@ -47,7 +48,7 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
   useEffect(()=>working(Boolean(busy)||edit),[working,busy,edit]);
   const player=useRef<HTMLVideoElement>(null);
   useEffect(()=>{if(!active||web)player.current?.pause()},[active,web]);
-  const [clipData,setVideo]=useState<{url:string;bytes:Uint8Array;seconds?:number;voice?:boolean}>();
+  const [clipData,setVideo]=useState<{url:string;bytes:Uint8Array;seconds?:number;pageEnds?:number[];voice?:boolean}>();
   const video=clipData?.url;
   const [attachment,attach]=useState<{serverId:string;documentId:string;name:string}|{localText:string;name:string;reference?:string}>();
   useEffect(()=>{
@@ -329,7 +330,7 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
         <div className="md-art">
         <div className="story-board">
           {playing&&video?<video ref={player} controls autoPlay muted={!clipData?.voice} src={video}
-            onTimeUpdate={e=>select(Math.min(images.length-1,Math.floor(e.currentTarget.currentTime/(clipData?.seconds??3))))}
+            onTimeUpdate={e=>select(Math.min(images.length-1,pageAt(e.currentTarget.currentTime,clipData?.seconds??3,clipData?.pageEnds)))}
             onEnded={()=>select(images.length-1)}/>:currentImages.length>0&&<>
             <button disabled={edit||!!busy} aria-label="上一页" onClick={()=>select((index+3)%4)}><ChevronLeft/></button>
             <img alt={"图文第"+(index+1)+"页"} src={currentImages[index]}/>

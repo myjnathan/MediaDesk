@@ -11,19 +11,28 @@ export function Delivery({id,disabled=false,onVideo,preferred="images",lines=[]}
   const [busy,setBusy]=useState(false);
   const [format,choose]=useState<Format>(preferred);
   const [message,show]=useState("");
-  const [speeds,setSpeeds]=useState<SpeechSpeed[]>(()=>lines.map(()=>"standard"));
+  const key=`${id}:${lines.length}`;
+  const [saved,setSaved]=useState<{key:string;speeds:SpeechSpeed[]}|null>(null);
   useEffect(()=>{
     let live=true;
     if(!lines.length)return;
+    const current=`${id}:${lines.length}`;
+    const fallback=lines.map(()=>"standard" as const);
     void call<{speeds:SpeechSpeed[]}|null>("studio:works",{op:"voice-state",id}).then(state=>{
       if(!live)return;
-      setSpeeds(state&&state.speeds.length===lines.length?state.speeds:lines.map(()=>"standard"));
-    }).catch(error=>{if(live)show(errorText(error))});
+      setSaved({key:current,speeds:state&&state.speeds.length===lines.length?[...state.speeds]:fallback});
+    }).catch(error=>{
+      if(!live)return;
+      show(errorText(error));
+      setSaved({key:current,speeds:fallback});
+    });
     return ()=>{live=false};
   },[id,lines.length]);
-  const voiceSpeeds=speeds.length===lines.length?speeds:lines.map(()=>"standard" as const);
+  const loaded=lines.length>0&&saved?.key===key;
+  const voiceReady=lines.length===0||loaded;
+  const voiceSpeeds=loaded?saved.speeds:lines.map(()=>"standard" as const);
   async function run(action:"prepare"|"save-xhs"|"edit-jy",selected:Format){
-    if(busy||disabled)return;
+    if(busy||disabled||!voiceReady)return;
     setBusy(true);choose(selected);
     show(selected==="images"?"正在核对四图和文案…":selected==="voice"?"正在核对中文旁白、字幕与画面…":"正在检查视频…");
     try{
@@ -40,7 +49,7 @@ export function Delivery({id,disabled=false,onVideo,preferred="images",lines=[]}
     }catch(e){show(errorText(e))}
     finally{setBusy(false)}
   }
-  const locked=disabled||busy;
+  const locked=disabled||busy||!voiceReady;
   return <div className="md-delivery">
     <strong>制作与交付</strong>
     <div>
@@ -55,7 +64,7 @@ export function Delivery({id,disabled=false,onVideo,preferred="images",lines=[]}
       </select>
       <button disabled={locked} onClick={()=>void run("save-xhs",format)}>存小红书草稿</button>
     </div>
-    <Voice id={id} lines={lines} speeds={voiceSpeeds} onSpeeds={setSpeeds} disabled={locked} onStatus={show}/>
+    {loaded&&<Voice id={id} lines={lines} speeds={voiceSpeeds} onSpeeds={next=>setSaved({key,speeds:next})} disabled={locked} onStatus={show}/>}
     <small role="status">{message||"素材会上传。小红书草稿仅存于当前浏览器，清除数据会丢失。"}</small>
   </div>;
 }

@@ -9,6 +9,9 @@ const BYTES_PER_SECOND=RATE*2;
 const SILENCE_THRESHOLD=200;
 const DEFAULT_TIMEOUT_MS=20000;
 const MAX_CACHE_BYTES=2*1024*1024;
+const VIDEO_FPS=25;
+const SAMPLES_PER_FRAME=RATE/VIDEO_FPS;
+const TAIL_PAD_SAMPLES=Math.round(0.06*RATE);
 
 export type NarrationFailureReason="offline"|"timeout"|"invalid"|"subtitle-bounds";
 
@@ -93,6 +96,39 @@ export function buildNarrationTrack(clips:readonly Buffer[]){
   header.writeUInt16LE(2,32);header.writeUInt16LE(16,34);header.write("data",36,"ascii");header.writeUInt32LE(audio.length,40);
   const segments=clips.map((_,index)=>({index,startSec:seconds*index,endSec:seconds*(index+1),durationSec:seconds}));
   return {seconds,wave:Buffer.concat([header,audio]),segments};
+}
+
+function buildNarrationTimeline(clips:readonly Buffer[]){
+  if(clips.length===0)throw Error("没有可用的配音片段。");
+  const frameCounts=clips.map(clip=>{
+    if(clip.length%2!==0)throw Error("音频数据长度无效。");
+    return Math.max(1,Math.ceil((clip.length/2+TAIL_PAD_SAMPLES)/SAMPLES_PER_FRAME));
+  });
+  const totalFrames=frameCounts.reduce((sum,count)=>sum+count,0);
+  const audio=Buffer.alloc(totalFrames*SAMPLES_PER_FRAME*2);
+  let frame=0;
+  const segments=frameCounts.map((count,index)=>{
+    const startFrame=frame;
+    frame+=count;
+    clips[index]!.copy(audio,startFrame*SAMPLES_PER_FRAME*2);
+    return {
+      index,
+      startSec:startFrame/VIDEO_FPS,
+      endSec:frame/VIDEO_FPS,
+      durationSec:count/VIDEO_FPS,
+    };
+  });
+  const header=Buffer.alloc(44);
+  header.write("RIFF",0,"ascii");header.writeUInt32LE(audio.length+36,4);header.write("WAVEfmt ",8,"ascii");
+  header.writeUInt32LE(16,16);header.writeUInt16LE(1,20);header.writeUInt16LE(1,22);
+  header.writeUInt32LE(RATE,24);header.writeUInt32LE(BYTES_PER_SECOND,28);
+  header.writeUInt16LE(2,32);header.writeUInt16LE(16,34);header.write("data",36,"ascii");header.writeUInt32LE(audio.length,40);
+  return {
+    seconds:Math.max(...segments.map(segment=>segment.durationSec)),
+    totalSeconds:totalFrames/VIDEO_FPS,
+    wave:Buffer.concat([header,audio]),
+    segments,
+  };
 }
 
 function pcmWave(pcm:Buffer):Buffer{
@@ -200,7 +236,10 @@ interface ClipContext{
 async function obtainClip(context:ClipContext,text:string,index:number,speed:SpeechSpeed):Promise<{pcm:Buffer;reused:boolean;digest:string}>{
   const file=path.join(context.cacheDir,cacheKey(context.voice,speed,text)+".wav");
   if(!context.force.has(index)){
-    const cached=await readCachedClip(file);
+    let cached:Buffer|undefined;
+    try{cached=await readCachedClip(file);}catch{
+      throw new NarrationError(index,"invalid",`第 ${index+1} 段配音缓存不可用，已保留已有音轨。`);
+    }
     if(cached)return {pcm:cached,reused:true,digest:pcmDigest(cached)};
   }
   let raw:Buffer;
@@ -222,7 +261,11 @@ async function obtainClip(context:ClipContext,text:string,index:number,speed:Spe
       throw new NarrationError(index,"subtitle-bounds",`第 ${index+1} 段字幕越界：单段配音不能达到 30 秒，已保留已有音轨。`);
     throw new NarrationError(index,"invalid",`第 ${index+1} 段音频无效：${detail}已保留已有音轨。`);
   }
-  await writeCachedClip(file,pcm);
+  try{await writeCachedClip(file,pcm);}catch(error){
+    const code=(error as NodeJS.ErrnoException).code;
+    const detail=code==="ENOSPC"?"磁盘空间不足":["EACCES","EPERM","EROFS"].includes(String(code))?"缓存目录不可写":"缓存路径不可用";
+    throw new NarrationError(index,"invalid",`第 ${index+1} 段配音缓存写入失败：${detail}，已保留已有音轨。`);
+  }
   return {pcm,reused:false,digest:pcmDigest(pcm)};
 }
 
@@ -272,8 +315,8 @@ export async function narrate(folder:string,lines:string[],options:NarrationOpti
       results.push(await obtainClip({...context,temp},lines[index]!,index,speeds[index]!));
       clips.push(results[index]!.pcm);
     }
-    const track=buildNarrationTrack(clips);
-    const totalSeconds=(track.wave.length-44)/BYTES_PER_SECOND;
+    const track=buildNarrationTimeline(clips);
+    const totalSeconds=track.totalSeconds;
     const segments:NarrationSegment[]=track.segments.map((segment,index)=>({
       ...segment,clipSeconds:clips[index]!.length/BYTES_PER_SECOND,speed:speeds[index]!,digest:results[index]!.digest,reused:results[index]!.reused,
     }));

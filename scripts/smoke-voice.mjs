@@ -181,6 +181,8 @@ async function verifyTrack(label, result, lines, outDir) {
       assert.ok(bounds.startSilenceSec <= 0.25, `${label} 第 ${index + 1} 段开头疑似截断（静音 ${bounds.startSilenceSec.toFixed(3)}s）`);
       assert.ok(bounds.endSilenceSec <= 0.25, `${label} 第 ${index + 1} 段结尾疑似截断（片段尾部静音 ${bounds.endSilenceSec.toFixed(3)}s）`);
       assert.ok(bounds.audibleEndSec < segment.endSec, `${label} 第 ${index + 1} 段波形越过槽位边界`);
+      const padSec = segment.endSec - segment.startSec - segment.clipSeconds;
+      assert.ok(padSec >= 0.05 - 1e-6 && padSec <= 0.15 + 1e-6, `${label} 第 ${index + 1} 段留白 ${padSec.toFixed(3)}s 超出 0.05–0.15s`);
       const clipFrames = Math.round(segment.clipSeconds * RATE);
       const clipBytes = parsed.pcm.subarray(Math.round(segment.startSec * RATE) * 2, Math.round(segment.startSec * RATE) * 2 + clipFrames * 2);
       assert.equal(sha256(clipBytes), segment.digest, `${label} 第 ${index + 1} 段摘要不一致`);
@@ -252,10 +254,14 @@ try {
   for (const index of [0, 2]) {
     assert.equal(second.segments[index].digest, first.segments[index].digest, `第 ${index + 1} 段摘要应保持不变`);
     assert.equal(secondVerification.segments[index].digest, firstVerification.segments[index].digest);
+    const beforeSec = first.segments[index].endSec - first.segments[index].startSec;
+    const afterSec = second.segments[index].endSec - second.segments[index].startSec;
+    assert.ok(Math.abs(afterSec - beforeSec) < 1e-9, `第 ${index + 1} 段时长不应因第二段变化而拉长`);
   }
   assert.notEqual(second.segments[1].digest, first.segments[1].digest, "第二段修改后摘要应变化");
   assert.ok(second.segments[1].clipSeconds > first.segments[1].clipSeconds, "慢速第二段应长于标准语速");
-  assert.ok(second.seconds > first.seconds, "时间轴槽位应随第二段变长而重排");
+  assert.ok(second.seconds > first.seconds, "最长段应随第二段变长而变化");
+  assert.ok(second.totalSeconds - first.totalSeconds < second.segments[1].durationSec - first.segments[1].durationSec + 0.05, "只有第二段变长应只增加对应时长");
 
   const leftovers = (await fs.readdir(work)).filter(name => name.startsWith(".speech-"));
   assert.deepEqual(leftovers, [], "临时 .speech-* 目录应清理");
