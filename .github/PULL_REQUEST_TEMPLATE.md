@@ -1,6 +1,9 @@
-## 变更类型与窄切片（Narrow PR）
-- Associated Spec: `.ai/specs/<YYYY-MM-DD-slug>/spec.md`
-- Gate 0 PRD Outline Alignment: `.ai/specs/00-prd-outline.md`
+## 交付范围
+
+- Refs #… · docs/prd/… · 用例编号…（纯内部变更注明无用户影响）
+- 用户可观察的变化、受影响的其他路径与回退办法
+- 需求改变时附 PRD、流程图、原型和回归例变更理由
+- 工程 / 规格 / 产品分别列出证据和缺口，区分模拟、回放和真实入口
 
 ## 验收证据（Prove It Works）
 - [ ] `./scripts/verify.sh` 在最后一次修改后完整通过（退出码 `0`）

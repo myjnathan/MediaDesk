@@ -1,5 +1,7 @@
 # MediaDesk 产品定义与验收标准
 
+[需求地图与业务流程](prd/README.md) · [交互及验收规则](prd/rules.md) · [本地交互原型](prd/prototype.html)
+
 **执行基线**　[05.1 七项决策与 A 阶段验收](factory/phase-a.md) 已确认。与下文冲突时以该记录为准，旧里程碑保留作历史对照。
 
 2026-12-20 · v2 · 适用于新需求、设计、开发、评审和发版。本文定义目标，能力上线以对应版本的验收证据为准。[工程宪章](../.ai/PROJECT.md)继续约束安全、权限、分层和发布。
@@ -60,9 +62,7 @@ flowchart LR
 
 ### Pi 的取舍
 
-当前 [Pi 会话运行时](../packages/core/src/agent/pi-agent-runtime.ts)已有工具循环、记录和取消能力。[新建稿件](../apps/desktop/src/main/chat-draft-bridge.ts)则在补充上下文后单次生成正文。[自动搜索](../apps/desktop/src/main/creator-search.ts)依赖指令词。[小红书草稿适配器](../apps/desktop/src/adapters/xiaohongshu-driver.ts)只接收标题和正文。这些缺口不能直接归因于 Pi。
-
-先在现有应用内把任务与产物独立持久化。Pi 作为首个执行器，通过统一接口接收步骤、允许的工具、预算和取消信号，返回事件、产物引用和错误。持久任务不得依赖特定模型的会话格式。按需试接 DeepSeek、Claude Code、Codex，禁止每次全部启动。仅在同一组任务、权限与预算下证明现方案无法满足恢复、可控性、质量或成本要求，且替代方案通过回归，才迁移相应执行器。保留旧稿读取和回退路径。
+按 [05.1 阶段决策](factory/phase-a.md) 优先使用内置执行控制，发行包不依赖 Pi。Pi 只在隔离环境用同样任务对照，按恢复能力、可控性和成本决定后续取舍。外部 Agent 按需接入。任务状态、产物引用与取消操作独立于具体模型的会话格式。旧版 Pi 和单次成稿路径已退出当前发行范围。
 
 ### 视觉与视频工具
 
