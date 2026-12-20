@@ -59,7 +59,7 @@ export function PageCheck({report}:{report:(message:string)=>void}){
     };
   },[running,report]);
   return <button ref={root} onClick={()=>{
-    if(running)report("已停止检查，已交还操作。");
+    report(running?"已停止检查，已交还操作。":"正在逐页核对…");
     start(!running);
   }}>{running?"停止检查":"逐页检查"}</button>;
 }

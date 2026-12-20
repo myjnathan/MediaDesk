@@ -128,7 +128,7 @@ export function storyTools(deps: DesktopIpcDependencies) {
             const badQuote = error instanceof Error && error.message === "source";
             if (attempt) throw Error(badQuote ? "source" : "layout");
             if(!badQuote&&!calendar)repair=oneIllustration(response);
-            feedback = badQuote ? "上次引文无法核对。请逐字匹配摘要并核对序号。" : "上次结构或绘图参数不合法。重新检查每页字数、坐标、背景、图层数量和画面差异。";
+            feedback = calendar ? "请保持四项纯文字结构。封面配文须含北京时间。每项配文压缩至12到16字，不含数字，不重复。" : badQuote ? "上次引文无法核对。请逐字匹配摘要并核对序号。" : "上次结构或绘图参数不合法。重新检查每页字数、坐标、背景、图层数量和画面差异。";
           }
         }
         throw Error("layout");
