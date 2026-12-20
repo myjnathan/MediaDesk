@@ -151,6 +151,10 @@ export class LocalCredentialVault {
     return record ? decryptWith(this.#masterKey, record) : null;
   }
 
+  deleteSecret(keyId: string): boolean {
+    return this.#records.delete(keyId);
+  }
+
   listPreviews(): StoredSecretPreview[] {
     return [...this.#records.values()].map((record) => ({ ...record.preview }));
   }
