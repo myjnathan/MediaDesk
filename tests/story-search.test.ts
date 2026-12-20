@@ -84,3 +84,13 @@ test("public time-bound briefs need dated evidence and only send the topic",()=>
     assert.equal(searchQuery("我的"+goal,"auto",true),null);
   }
 });
+
+test("story search extracts standalone question clauses and avoids sending full prompts when search is forced on",()=>{
+  assert.equal(searchNeed("做一篇小红书图文，为什么冬天呼气有白雾"),"background");
+  assert.equal(searchQuery("做一篇小红书图文，为什么冬天呼气有白雾","auto",true),"为什么冬天呼气有白雾");
+  assert.equal(searchQuery("给初中生做一篇小红书图文，解释为什么雨后有彩虹。封面加三张内页，正文 180 字以内，让读者看图就能说出形成过程。","on",true),"为什么雨后有彩虹");
+  assert.equal(searchQuery("总结今天的新闻，做成四张图","on",true),"今天的新闻");
+  assert.equal(searchQuery("故宫","on",true),"故宫");
+  assert.equal(searchQuery("帮我润色，为什么冬天呼气有白雾","on",true),null);
+  assert.equal(searchQuery("不要联网，为什么冬天呼气有白雾","auto",true),null);
+});
