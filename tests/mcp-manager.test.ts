@@ -7,6 +7,8 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createDesktopServices, persistMcpConfigs } from "../apps/desktop/src/main/index.ts";
+import { createMcpHandlers } from "../apps/desktop/src/main/handlers-mcp.ts";
+import type { DesktopIpcDependencies } from "../apps/desktop/src/main/ipc-types.ts";
 import {
   MCP_SERVERS_FILE,
   VAULT_REF_PREFIX,
@@ -287,4 +289,52 @@ test("a broken credential file stops migration before the original config change
     await assert.rejects(async()=>await createDesktopServices({dataDir:dir,vaultPassphrase:"config-passphrase"}));
     assert.equal(await fs.readFile(config,"utf8"),raw);
   }finally{await fs.rm(dir,{recursive:true,force:true})}
+});
+
+test("persistMcpConfigs writes atomically and cleans up temp files when rename fails", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "md-mcp-atomic-"));
+  try {
+    const target = path.join(dir, MCP_SERVERS_FILE);
+    await fs.mkdir(target);
+    assert.throws(() => persistMcpConfigs(dir, [baseConfig()]));
+    const leftover = (await fs.readdir(dir)).filter((name) => name.endsWith(".tmp"));
+    assert.deepEqual(leftover, []);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("MCP save, import, and remove roll back in-memory state when persistence fails", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "md-mcp-rollback-"));
+  try {
+    const blockedDir = path.join(dir, "not-a-dir");
+    await fs.writeFile(blockedDir, "file");
+    const vault = new LocalCredentialVault("rollback-passphrase");
+    const mcp = new McpClientManager({ vault });
+    const existing = baseConfig({ id: "existing", url: "https://mcp.notion.com/mcp" });
+    mcp.registerServer(existing);
+    const handlers = createMcpHandlers({
+      dataDir: blockedDir,
+      mcp,
+      vault,
+    } as unknown as DesktopIpcDependencies);
+
+    const saveRes = await handlers["mcp:save-server"]!({
+      server: { id: "new-one", type: "streamableHttp", url: "https://example.org/mcp" },
+    });
+    assert.equal(saveRes.ok, false);
+    assert.deepEqual(mcp.listServers().map((s) => s.id), ["existing"]);
+
+    const importRes = await handlers["mcp:import-json"]!({
+      json: JSON.stringify({ mcpServers: { added: { type: "streamableHttp", url: "https://example.org/mcp" } } }),
+    });
+    assert.equal(importRes.ok, false);
+    assert.deepEqual(mcp.listServers().map((s) => s.id), ["existing"]);
+
+    const removeRes = await handlers["mcp:remove-server"]!({ id: "existing" });
+    assert.equal(removeRes.ok, false);
+    assert.deepEqual(mcp.listServers().map((s) => s.id), ["existing"]);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });

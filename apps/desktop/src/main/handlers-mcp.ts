@@ -11,6 +11,16 @@ import type { DesktopIpcDependencies, IpcHandlers } from "./ipc-types.ts";
 import { fail, isRecord, nonEmptyString, ok } from "./ipc-result.ts";
 
 
+function restoreMcpConfigs(mcp: NonNullable<DesktopIpcDependencies["mcp"]>, previous: McpServerConfig[]): void {
+  const previousIds = new Set(previous.map((config) => config.id));
+  for (const current of mcp.listConfigs()) {
+    if (!previousIds.has(current.id)) mcp.removeServer(current.id);
+  }
+  for (const config of previous) {
+    mcp.upsertServer(config);
+  }
+}
+
 export function createMcpHandlers(
   deps: DesktopIpcDependencies,
 ): Partial<IpcHandlers> {
@@ -31,6 +41,7 @@ export function createMcpHandlers(
         return fail("MCP_INVALID_JSON");
       }
       if (!deps.mcp) return fail("MCP_NOT_CONFIGURED");
+      const previous = deps.mcp.listConfigs();
       try {
         for (const config of configs) {
           const { config: protectedConfig } = protectConfigSecrets(config, deps.vault);
@@ -40,6 +51,7 @@ export function createMcpHandlers(
         await deps.vault.flush();
         return ok({ imported: deps.mcp.listServers() });
       } catch (error) {
+        restoreMcpConfigs(deps.mcp, previous);
         if (error instanceof McpClientError && error.code === "invalid_config") {
           return fail("MCP_INVALID_JSON");
         }
@@ -50,6 +62,7 @@ export function createMcpHandlers(
     "mcp:save-server": async (payload) => {
       if (!isRecord(payload) || !isRecord(payload.server)) return fail("INVALID_PAYLOAD");
       if (!deps.mcp) return fail("MCP_NOT_CONFIGURED");
+      const previous = deps.mcp.listConfigs();
       try {
         const { config } = protectConfigSecrets(
           payload.server as unknown as McpServerConfig,
@@ -60,6 +73,7 @@ export function createMcpHandlers(
         await deps.vault.flush();
         return ok({ server: summary });
       } catch (error) {
+        restoreMcpConfigs(deps.mcp, previous);
         if (error instanceof McpClientError) return fail("INVALID_PAYLOAD");
         return fail("INTERNAL_ERROR");
       }
@@ -70,8 +84,16 @@ export function createMcpHandlers(
       const id = nonEmptyString(payload.id);
       if (!id) return fail("INVALID_PAYLOAD");
       if (!deps.mcp) return fail("MCP_NOT_CONFIGURED");
+      const previous = deps.mcp.listConfigs();
       const removed = deps.mcp.removeServer(id);
-      if (deps.dataDir) persistMcpConfigs(deps.dataDir, deps.mcp.listConfigs());
+      if (deps.dataDir) {
+        try {
+          persistMcpConfigs(deps.dataDir, deps.mcp.listConfigs());
+        } catch {
+          restoreMcpConfigs(deps.mcp, previous);
+          return fail("INTERNAL_ERROR");
+        }
+      }
       return ok({ id, removed });
     },
 
