@@ -20,7 +20,9 @@ type MemoryKind = "profile" | "note";
 
 const STORE_VERSION = 1;
 const MEMORY_DIR = "creator";
+const ACCOUNTS_DIR = "accounts";
 const MEMORY_FILE = "memory.json";
+const ACCOUNT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const MAX_ACTIVE_RECORDS = 50;
 const MAX_TOTAL_VERSIONS = 120;
 const MAX_TEXT_CHARS = 500;
@@ -33,10 +35,41 @@ const queueByFile = new Map<string, Promise<void>>();
 let idSequence = 0;
 let tempSequence = 0;
 
-function memoryFilePath(dir: string): string {
+function parseAccountId(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !ACCOUNT_ID_PATTERN.test(value)) {
+    throw new Error("账号标识格式无效");
+  }
+  return value;
+}
+
+interface MemoryLocation {
+  root: string;
+  parts: string[];
+  file: string;
+}
+
+function memoryLocation(dir: string, accountId?: string): MemoryLocation {
   const root = typeof dir === "string" ? dir.trim() : "";
   if (root.length === 0) throw new Error("本地记忆目录不可用");
-  return path.join(path.resolve(root), MEMORY_DIR, MEMORY_FILE);
+  const resolved = path.resolve(root);
+  const parts =
+    accountId === undefined
+      ? [MEMORY_DIR, MEMORY_FILE]
+      : [MEMORY_DIR, ACCOUNTS_DIR, accountId, MEMORY_FILE];
+  return { root: resolved, parts, file: path.join(resolved, ...parts) };
+}
+
+async function assertNoSymlinks(location: MemoryLocation): Promise<void> {
+  let current = location.root;
+  for (const part of location.parts) {
+    current = path.join(current, part);
+    const stats = await fs.lstat(current).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return null;
+      throw new Error("无法检查本地记忆路径");
+    });
+    if (stats?.isSymbolicLink()) throw new Error("本地记忆路径不可为软链接");
+  }
 }
 
 async function withFileLock<T>(file: string, task: () => Promise<T>): Promise<T> {
@@ -311,7 +344,6 @@ export async function creatorMemory(
   dir: string,
   action: Record<string, unknown>,
 ): Promise<CreatorMemoryRow[]> {
-  const file = memoryFilePath(dir);
   if (!action || typeof action !== "object" || Array.isArray(action)) {
     throw new Error("记忆操作无效");
   }
@@ -319,24 +351,26 @@ export async function creatorMemory(
   if (op !== "read" && op !== "remember" && op !== "forget" && op !== "capture") {
     throw new Error("未知的记忆操作");
   }
-  return withFileLock(file, async () => {
-    const rows = await readRows(file);
+  const location = memoryLocation(dir, parseAccountId(action.accountId));
+  return withFileLock(location.file, async () => {
+    await assertNoSymlinks(location);
+    const rows = await readRows(location.file);
     if (op === "read") return sortRows(rows);
+    let result: { rows: CreatorMemoryRow[]; changed: boolean };
     if (op === "remember") {
-      const result = applyRemember(rows, action);
-      if (result.changed) await writeRows(file, result.rows, rows);
-      return sortRows(result.rows);
+      result = applyRemember(rows, action);
+    } else if (op === "forget") {
+      result = applyForget(rows, action);
+    } else {
+      const content = extractCaptureContent(action.text);
+      if (!content) return sortRows(rows);
+      const bounded = content.slice(0, MAX_TEXT_CHARS);
+      result = applyRemember(rows, { text: bounded, kind: captureKind(bounded) });
     }
-    if (op === "forget") {
-      const result = applyForget(rows, action);
-      if (result.changed) await writeRows(file, result.rows, rows);
-      return sortRows(result.rows);
+    if (result.changed) {
+      await assertNoSymlinks(location);
+      await writeRows(location.file, result.rows, rows);
     }
-    const content = extractCaptureContent(action.text);
-    if (!content) return sortRows(rows);
-    const bounded = content.slice(0, MAX_TEXT_CHARS);
-    const result = applyRemember(rows, { text: bounded, kind: captureKind(bounded) });
-    if (result.changed) await writeRows(file, result.rows, rows);
     return sortRows(result.rows);
   });
 }
