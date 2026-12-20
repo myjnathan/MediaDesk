@@ -1,5 +1,7 @@
 # MediaDesk - Agent Engineering Contract
 
+开发、分派和评审前，先从[需求地图](docs/prd/README.md)找到对应 PRD，核对[跨模块约定](docs/prd/rules.md)、Issue 和回归编号。发现缺口主动提示，按任务授权补齐。
+
 MediaDesk 2.0 按[已确认阶段计划](docs/factory/phase-a.md)推进。旧版迭代与实验编号仅供回归追溯。
 
 ## 1. Repository Map (Progressive Disclosure)
