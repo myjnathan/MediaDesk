@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Brain, Globe, Plug, RefreshCw, Sparkles, X } from "lucide-react";
 import type { CreatorState } from "../../../shared/creator-tools.ts";
 import { useMcpStore } from "../../stores/mcp-store.ts";
+import { useCreatorAccountStore } from "../../stores/creator-account-store.ts";
 import { McpDrawer } from "../workshop/McpDrawer.tsx";
 import { invokeCreatorTools, type CreatorToolsOp } from "./creator-tools-api.ts";
 import { ExtensionSkillsTab } from "./ExtensionSkillsTab.tsx";
@@ -45,6 +46,8 @@ export function ExtensionCenter({ open, onClose }: ExtensionCenterProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const accountId = useCreatorAccountStore((state) => state.account?.currentId ?? null);
+  const accountName = useCreatorAccountStore((state) => state.account?.currentName ?? "默认账号");
 
   const loadState = useCallback(async () => {
     setLoading(true);
@@ -80,8 +83,13 @@ export function ExtensionCenter({ open, onClose }: ExtensionCenterProps) {
     if (!open) return;
     setNotice(null);
     setActiveTab("apps");
+    void useCreatorAccountStore.getState().load();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     void loadState();
-  }, [open, loadState]);
+  }, [open, accountId, loadState]);
 
   useEffect(() => {
     if (!open || activeTab !== "mcp") return;
@@ -207,6 +215,7 @@ export function ExtensionCenter({ open, onClose }: ExtensionCenterProps) {
             />
           ) : (
             <ExtensionMemoryTab
+              accountName={accountName}
               memoryEnabled={state.memoryEnabled}
               memories={state.memories}
               busy={busy}

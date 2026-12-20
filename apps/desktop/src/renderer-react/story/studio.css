@@ -164,3 +164,50 @@ main:has(.reading) .web-pane{inset:55px 0 66px auto;width:var(--web-width);borde
 .md-copy article+button{margin-top:6px}
 .md-studio .web-pane textarea:focus{outline:2px solid var(--desk-accent)}
 .md-studio .story-layout:not(.welcome) .story-log p{text-wrap:pretty}
+.story-account-badge{display:flex;align-items:center;justify-content:center;gap:8px;font-size:12px;color:var(--story-muted);padding:10px 0 0;flex-wrap:wrap}
+.story-account-badge>span{white-space:nowrap}
+.story-desk .story-account-badge button{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:16px;border:1px solid var(--story-border);background:var(--story-paper);color:var(--story-ink);font-size:12px;min-height:0}
+.story-desk .story-account-badge button:hover{background:var(--story-hover)}
+.story-account-badge [role=alert]{flex-basis:100%;text-align:center}
+.md-account-current{margin:0 0 14px;font-size:13px;color:var(--story-soft)}
+.md-account-current strong{color:var(--story-ink)}
+.md-account-panel{display:grid;gap:16px;max-width:760px}
+.md-account-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.md-account-head h2{margin:0 0 6px;font-size:18px}
+.md-account-head p{margin:0;color:var(--story-muted);font-size:13px;line-height:1.7;max-width:520px}
+.md-account-head>strong{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:12px;background:var(--desk-tint);color:var(--desk-accent);font-size:13px;white-space:nowrap}
+.md-account-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.md-account-list button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;justify-content:flex-start}
+.md-account-list button span{font-weight:600}
+.md-account-list button small{color:var(--story-muted);overflow-wrap:anywhere}
+.md-account-list button em{margin-left:auto;font-style:normal;font-size:12px;color:var(--desk-accent)}
+.md-account-create{display:flex;gap:8px;flex-wrap:wrap}
+.md-account-create input{flex:1;min-width:180px}
+.md-account-add{display:inline-flex;align-items:center;gap:6px}
+.md-account-hint{margin:0;color:var(--story-muted);font-size:12px}
+.md-account-error,.md-migration-error{margin:0;color:var(--status-danger);font-size:13px}
+.md-migration{display:grid;gap:14px;max-width:860px}
+.md-migration h2{margin:0;font-size:18px}
+.md-migration-lead{margin:0;color:var(--story-muted);font-size:13px;line-height:1.7}
+.md-migration-form{display:grid;gap:6px}
+.md-migration-form label{font-size:13px;color:var(--story-soft)}
+.md-migration-form>div{display:flex;gap:8px;flex-wrap:wrap}
+.md-migration-form input{flex:1;min-width:220px}
+.md-migration-form button{display:inline-flex;align-items:center;gap:6px}
+.md-migration-result{border:1px solid var(--story-border);border-radius:14px;padding:14px;display:grid;gap:12px;background:var(--story-paper)}
+.md-migration-result header{display:grid;gap:4px}
+.md-migration-result header strong{font-size:15px}
+.md-migration-result header small,.md-migration-note{color:var(--story-muted);font-size:12px;line-height:1.7}
+.md-migration-result[data-migration-status=failed]{border-color:var(--status-danger)}
+.md-migration-summary{display:flex;flex-wrap:wrap;gap:8px}
+.md-migration-summary span{padding:6px 10px;border-radius:10px;background:var(--story-rail);font-size:12px;border:1px solid var(--story-border)}
+.md-migration-paths{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 12px;margin:0;font-size:12px}
+.md-migration-paths dt{color:var(--story-muted)}
+.md-migration-paths dd{margin:0;overflow-wrap:anywhere;font-family:var(--font-mono)}
+.md-migration-works,.md-migration-works ul,.md-migration-failures{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.md-migration-works summary{cursor:pointer;font-size:13px;overflow-wrap:anywhere}
+.md-migration-works p{margin:8px 0 4px;font-size:12px;color:var(--story-muted);overflow-wrap:anywhere}
+.md-migration-works code{font-family:var(--font-mono);font-size:11px;overflow-wrap:anywhere}
+.md-migration-works li li,.md-migration-failures li{font-size:12px;line-height:1.7;overflow-wrap:anywhere}
+.md-migration-failures li{padding:8px 10px;border-radius:10px;background:var(--status-danger-soft);color:var(--status-danger)}
+.md-migration-note{display:flex;align-items:center;gap:6px;margin:0}

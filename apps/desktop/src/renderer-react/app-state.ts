@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { DraftTargetPlatform } from "../shared/ipc-contract.ts";
 
 export type TabId = "today" | "workshop" | "schedule" | "accounts";
-export type AccountsSection = "platforms" | "ai" | "style" | "mcp" | "remote";
+export type AccountsSection = "platforms" | "ai" | "creator" | "migration" | "style" | "mcp" | "remote";
 export type WorkshopDrawer = "export" | "review" | "cover" | "media" | "import" | null;
 
 interface ShellState {
