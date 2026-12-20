@@ -1,4 +1,5 @@
 import {documentKind} from "../shared/content-connector.ts";
+import {offlineRe} from "../shared/story-intent.ts";
 import { searchNeed } from "./creator-search.ts";
 import { recentEnough, groundedPages } from "./story-evidence.ts";
 import { createHash } from "node:crypto";
@@ -44,7 +45,7 @@ export function storyTools(deps: DesktopIpcDependencies) {
     if (input.op === "story-ready") return ok(Boolean(settings?.model));
     const goal = input.goal;
     if (typeof goal !== "string" || !goal.trim() || goal.length > 1500 || !deps.dataDir) return fail("INVALID_PAYLOAD");
-    if (/离线|仅限本机|仅用本地|禁止外传|不要上传/.test(goal)) return fail("EDIT_FAILED","已遵守本地限制。新主题需要调用模型，请改用离线示例。");
+    if (offlineRe.test(goal.replace(/\s/g,""))) return fail("EDIT_FAILED","已遵守本地限制。新主题需要调用模型，请改用离线示例。");
     if (!settings?.model) return fail("MISSING_API_KEY", "请先在设置中配置模型。");
     if (active) return fail("REQUEST_CONFLICT", "仍有任务执行中，请稍后再试。");
     const controller = new AbortController();
@@ -101,7 +102,7 @@ export function storyTools(deps: DesktopIpcDependencies) {
           try {
             const pages = parseStory(response);
             const evidence = groundedPages(JSON.parse(response.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")),sources);
-            return ok({ pages, notice:evidence || extra.notice, repaired:attempt>0 });
+            return ok({ pages, notice:evidence ? "查询 · "+extra.query+"\n"+evidence : extra.notice, repaired:attempt>0 });
           } catch (error) {
             const badQuote = error instanceof Error && error.message === "source";
             if (attempt) throw Error(badQuote ? "source" : "layout");

@@ -1,8 +1,20 @@
 import {useEffect,useRef,useState} from "react";
 import {call,errorText} from "../ipc.ts";
 
-export function WebPane({page,close,cite}:{page:string;close:()=>void;cite?:(text:string,name:string)=>void}){
+export function WebPane({page,close,cite}:{page:string;close:()=>void;cite?:(text:string,name:string,reference:string)=>void}){
   const [id]=useState(()=>crypto.randomUUID());
+  const excerpt=useRef<HTMLTextAreaElement>(null);
+  async function choose(){
+    const el=excerpt.current;
+    if(!el||!cite||pending)return;
+    const selection=el.value.slice(el.selectionStart,el.selectionEnd).trim();
+    if(!selection){status("请先在摘录中选中要引用的原文。");return}
+    wait(true);
+    try{
+      const reference=await call<string>("web:side",{id,op:"cite",selection});
+      if(excerpt.current===el)cite(selection,source,reference);
+    }catch(e){status(errorText(e))}finally{wait(false)}
+  }
   const box=useRef<HTMLDivElement>(null);
   const [url,setUrl]=useState("");
   const [source,setSource]=useState("");
@@ -26,7 +38,7 @@ export function WebPane({page,close,cite}:{page:string;close:()=>void;cite?:(tex
     try{
       const result=await call<string>("web:side",{id,op,url,text:local?page:undefined});
       if(op==="open")setSource(result);else setText(result);
-      status("");
+      status(op==="read"?"在摘录中选中原文后引用，最多 1200 字。":"");
     }catch(e){status(errorText(e))}finally{wait(false)}
   }
   return <section className="web-pane">
@@ -38,9 +50,9 @@ export function WebPane({page,close,cite}:{page:string;close:()=>void;cite?:(tex
     </form>
     <div className="web-content" ref={box}>{!source&&!message&&"输入 HTTPS 地址，或将当前作品排成网页阅读。"}</div>
     <div role="status">{message||source}</div>
-    {text&&<textarea aria-label="网页摘录" rows={4} value={text} onChange={e=>setText(e.target.value)} maxLength={16000}/>}
+    {text&&<textarea aria-label="网页摘录" rows={4} ref={excerpt} value={text} readOnly maxLength={16000}/>}
     <div><button disabled={!source||pending} onClick={()=>void run("read")}>读取本页</button>
-      {text&&<button className="story-dark" disabled={!cite||!text.trim()} onClick={()=>cite?.(text,source)}>{cite?"引用到创作":"请先移除已有附件"}</button>}
+      {text&&<button className="story-dark" disabled={pending||!cite||!text.trim()} onClick={()=>void choose()}>{cite?"引用到创作":"请先移除已有附件"}</button>}
     </div>
   </section>
 }

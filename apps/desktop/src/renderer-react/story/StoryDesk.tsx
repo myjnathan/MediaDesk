@@ -9,7 +9,7 @@ import { ArrowUp, ArrowUpRight, Copy, Check, ChevronLeft, ChevronRight, FolderOp
 import { useShellStore } from "../app-state.ts";
 import { errorText } from "../ipc.ts";
 import { renderCardsToVideoReel } from "../domain/video-reel.ts";
-import { current, body, count, draw, examples, missing, photo, sample, saveStory, verifyStory, validate, work, type Story } from "./art.ts";
+import { verifiedPlan, pending, clearPending, current, body, count, draw, examples, missing, photo, sample, saveStory, verifyStory, validate, work, type Story } from "./art.ts";
 import "./story.css";
 
 function wantsMp4(goal:string){
@@ -24,6 +24,7 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
   const [initialized,init]=useState(false);
   const [playing,play]=useState(false);
   const [attempt,setAttempt]=useState("");
+  const [resumeGoal,offer]=useState("");
   const previousReset=useRef(reset);
 
   const [story,setStory]=useState<Story>(()=>sample(0));
@@ -47,7 +48,7 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
   useEffect(()=>{if(!active||web)player.current?.pause()},[active,web]);
   const [clipData,setVideo]=useState<{url:string;bytes:Uint8Array;seconds?:number;voice?:boolean}>();
   const video=clipData?.url;
-  const [attachment,attach]=useState<{serverId:string;documentId:string;name:string}|{localText:string;name:string}>();
+  const [attachment,attach]=useState<{serverId:string;documentId:string;name:string}|{localText:string;name:string;reference?:string}>();
   useEffect(()=>{
     const add=(event:Event)=>{
       if(loading.current||edit){setError("请在当前创作或改稿结束后再添加文稿。");return}
@@ -74,6 +75,8 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
     let live=true;
     void (async()=>{
       try {
+        const interrupted=await pending();
+        if(live&&interrupted)offer(interrupted);
         const cached=await current();
         if(cached){
           const id=cached.saved;
@@ -96,8 +99,9 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
   useEffect(()=>{
     if(reset===previousReset.current||!initialized)return;
     previousReset.current=reset;
-    if((goal.trim()||attachment||missing(story))&&!window.confirm("开始新创作会清空未发送的输入和未完成的草稿，继续吗？"))return;
+    if((goal.trim()||attachment||resumeGoal||missing(story))&&!window.confirm("开始新创作会清空未发送的输入和未完成的草稿，继续吗？"))return;
     attach(undefined);setImages([]);setStory(sample(0));setVideo(undefined);setGoal("");setError("");status("");setAttempt("");setEdit(false);select(0);
+    offer("");void clearPending().catch(e=>setError(errorText(e)));
     void current(null).catch(e=>setError(errorText(e)));
     composer.current?.focus();
   },[reset,initialized,story,goal,attachment]);
@@ -106,8 +110,8 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
     loading.current=true;setBusy(label);setError("");
     try{await job()}catch(e){setError(errorText(e))}finally{loading.current=false;setBusy("")}
   }
-  async function commit(next:Story,page=0){
-    const drawn=await draw(next);
+  async function commit(next:Story,page=0,checkpoint=false){
+    const drawn=await draw(next,checkpoint?i=>setBusy("正在绘制第 "+i+" / 4 页…"):undefined);
     if(missing(next)){
       await current(next);setStory(next);setVideo(undefined);play(false);setImages(drawn);select(page);
       status("进度已保存。照片只在本机处理。");return;
@@ -135,10 +139,11 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
       status(clip?"图文和无声短片已保存至作品库。":"四张图和正文已保存到作品库，已逐张回读。");
     } catch(e){if(clip)URL.revokeObjectURL(clip.url);throw e}
   }
-  async function generate(n=-1,submitted=goal){
+  async function generate(n=-1,submitted=goal,resume=false){
     const text=submitted.trim();
     if(!initialized||loading.current||edit)return;
     if(n<0&&!text)return;
+    if(resumeGoal&&!resume&&!window.confirm("重新创作将放弃中断任务，可能再次调用模型。继续吗？"))return;
     const answer=n<0&&localReply(text);
     if(answer){
       setAttempt("");setGoal("");setError("");status(answer);return;
@@ -174,15 +179,27 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
       if(n<0&&wantsMp4(text)&&!await work<boolean>("video-ready"))
         throw Error("未检测到可用的本机 FFmpeg 和 ffprobe。可改为普通无声短片。");
       if(token!==stops.current)return;
+      const checkpoint=n<0&&!attachment&&!localPhotos;
+      if(!resume){
+        if(resumeGoal){await clearPending();offer("")}
+        if(checkpoint)await pending(text);
+      }
       let next:Story;
       if(n>=0) next=sample(n);
       else {
-        const result=await work<Pick<Story,"pages"|"notice">>("story-create",{goal:text,attachment});
-        if(token!==stops.current)return;
+        const create=()=>work<Pick<Story,"pages"|"notice">>("story-create",{goal:text,attachment});
+        const result=await (checkpoint?verifiedPlan(text,resume?undefined:create):create())
+          .catch(async err=>{if(checkpoint&&!resume)await clearPending();throw err});
+        if(checkpoint)offer(text);
+        if(token!==stops.current){await clearPending();offer("");return}
+        if(attachment&&"reference" in attachment&&attachment.reference)
+          result.notice=[attachment.reference,result.notice].filter(Boolean).join("\n\n");
         next={...result,goal:text,mode:localPhotos?"本地照片":"AI 创作",photos:[]};
       }
       setBusy("正在检查画面…");
-      await commit(next);setGoal("");setAttempt("");attach(undefined);
+      await commit(next,0,checkpoint);
+      if(checkpoint){await clearPending();offer("")}
+      setGoal("");setAttempt("");attach(undefined);
     });
   }
   async function importPhotos(files:File[]){
@@ -269,6 +286,11 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
           {(attempt||hasWork)&&<p>{attempt||story.goal}</p>}
           {busy&&attempt&&<small>{planProduction(attempt).steps.join(" → ")}</small>}
           <div role="status">{message}</div>
+          {resumeGoal&&!busy&&!attachment&&!edit&&<>
+            <p>上次创作中断 · {resumeGoal.slice(0,60)}</p>
+            <button onClick={()=>void generate(-1,resumeGoal,true)}>继续创作（不再调用模型）</button>
+            <button onClick={()=>void task("正在清理…",async()=>{await clearPending();offer("")})}>放弃恢复</button>
+          </>}
           {error&&attempt&&images.length>0&&<button onClick={()=>{setAttempt("");setError("");status("已返回上次创作。")}}>查看上次创作</button>}
         </div>
         {!busy&&<div className="story-examples">{["三分构图","留白构图","雨天摄影"].map((x,n)=><button key={x} disabled={edit||!initialized||!!attachment} title={examples[n]} onClick={()=>void generate(n)}>{welcome&&<ExampleArt scene={n}/>}<span>{x}</span>{welcome&&<ArrowUpRight size={15}/>}</button>)}</div>}
@@ -351,7 +373,7 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
           </>}
           <button className="story-dark" disabled={!!busy} title="保存 (⌘S)" onClick={save}><Save size={16}/>{edit?"保存修改":need?"保存草稿":"保存作品"}</button>
         </footer></>}
-        {active&&web&&!busy&&<WebPane close={closeWeb} page={hasWork?story.pages.map(p=>p.title+"\n"+p.caption).join("\n"):""} cite={attachment?undefined:(localText,name)=>{attach({localText,name});closeWeb()}}/>}
+        {active&&web&&!busy&&<WebPane close={closeWeb} page={hasWork?story.pages.map(p=>p.title+"\n"+p.caption).join("\n"):""} cite={attachment?undefined:(localText,name,reference)=>{attach({localText,name,reference});closeWeb()}}/>}
       </main>
     </div>
   </div>

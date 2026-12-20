@@ -1,3 +1,4 @@
+import {citation} from "./citation.ts";
 import {WebContentsView,type BrowserWindow} from "electron";
 import {randomUUID} from "node:crypto";
 import {fail,isRecord,ok} from "./ipc-result.ts";
@@ -13,7 +14,10 @@ function https(raw:string){
 
 export function sidePage(win:BrowserWindow):IpcHandlers["web:side"]{
   let view:WebContentsView|undefined, owner="", generation=0;
+  let snapshot:{article:string;at:Date;original:string;final:string;generation:number}|undefined;
+  let original="";
   function close(){
+    snapshot=undefined;
     generation++;
     const old=view;
     view=undefined;
@@ -37,13 +41,14 @@ export function sidePage(win:BrowserWindow):IpcHandlers["web:side"]{
           return "<"+tag+">"+line.replaceAll("&","&amp;").replaceAll("<","&lt;")+"</"+tag+">";
         }).join("")+"</article>"):String(input.url);
       if(!local&&!https(url))return invalid();
+      original=local?"作品网页":url;
       const current=new WebContentsView({webPreferences:{partition:"reader-"+randomUUID(),sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true}});
       view=current;
       const wc=current.webContents;
       wc.session.setPermissionRequestHandler((_w,_p,reply)=>reply(false));
       wc.session.setPermissionCheckHandler(()=>false);
       wc.session.on("will-download",e=>e.preventDefault());
-      wc.session.webRequest.onBeforeRequest((r,reply)=>reply({cancel:local?r.url!==url:!https(r.url)}));
+      wc.session.webRequest.onBeforeRequest((r,reply)=>reply({cancel:local?r.url!==url:!https(r.url)||(r.resourceType==="mainFrame"&&new URL(r.url).origin!==new URL(url).origin)}));
       wc.setWindowOpenHandler(()=>({action:"deny"}));
       wc.on("will-navigate",e=>e.preventDefault());
       wc.on("did-start-navigation",()=>generation++);
@@ -67,10 +72,18 @@ export function sidePage(win:BrowserWindow):IpcHandlers["web:side"]{
       view.setBounds({x,y,width:Math.min(w,width-x),height:Math.min(h,height-y)});
       return ok(true);
     }
+    if(input.op==="cite"){
+      if(!snapshot||generation!==snapshot.generation||typeof input.selection!=="string")return invalid();
+      try{
+        return ok(citation(snapshot.original,snapshot.final,snapshot.article,input.selection,snapshot.at));
+      }catch{return fail("INVALID_PAYLOAD","请在本页重新选择 1 至 1200 字的连续原文。")}
+    }
     if(input.op!=="read")return invalid();
+    snapshot=undefined;
     const before=generation;
     const text=await view.webContents.executeJavaScriptInIsolatedWorld(1001,[{code:"(()=>{"+__ARTICLE__+"\nreturn Reader.extract()})()"}]);
     if(before!==generation||typeof text!=="string"||!text.trim())return fail("INVALID_PAYLOAD","未读到可引用的正文。");
+    snapshot={article:text,at:new Date(),generation,original,final:original==="作品网页"?original:view.webContents.getURL()};
     return ok(text.slice(0,16000));
   };
 }
