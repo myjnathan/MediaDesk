@@ -17,7 +17,7 @@ export type CheckpointEntry = {
   at: number;
   lastCallStatus?: "unknown";
 };
-export const CHECKPOINT_TTL_MS = 15 * 60 * 1000;
+const CHECKPOINT_TTL_MS = 15 * 60 * 1000;
 
 function hash(value: string): string {
   return createHash("sha256").update(value).digest("hex").slice(0, 32);
@@ -39,7 +39,7 @@ export function storyFingerprint(goal: string, attachment: unknown): string {
   return hash(normalized + "\0" + attachmentFingerprint(attachment));
 }
 
-export function sanitizeSources(input: unknown): StorySource[] {
+function sanitizeSources(input: unknown): StorySource[] {
   if (!Array.isArray(input)) return [];
   const rows: StorySource[] = [];
   for (const value of input) {
