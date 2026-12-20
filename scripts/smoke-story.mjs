@@ -1,3 +1,4 @@
+import {smokeDisplay} from "./smoke-display.mjs";
 import { _electron as electron } from "playwright-core";
 import { mkdtemp, mkdir, realpath, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -13,7 +14,7 @@ const launch=async()=>{
   const app=await electron.launch({
     ...(binary?{executablePath:binary}:{}),
     args:[...(binary?[]:[resolve(".")]),"--user-data-dir="+user,"--disable-background-networking"],
-    env:{HOME:home,PATH:binary?"":process.env.PATH,TMPDIR:home,LANG:"zh_CN.UTF-8",MEDIADESK_DATA_DIR:data,MEDIADESK_E2E:"1",MEDIADESK_COMPANION_PORT:"0",CREATORHUB_VAULT_PASSPHRASE:"temporary-story-fixture"},
+    env:{...smokeDisplay(),HOME:home,PATH:binary?"":process.env.PATH,TMPDIR:home,LANG:"zh_CN.UTF-8",MEDIADESK_DATA_DIR:data,MEDIADESK_E2E:"1",MEDIADESK_COMPANION_PORT:"0",CREATORHUB_VAULT_PASSPHRASE:"temporary-story-fixture"},
   });
   const p=await app.firstWindow();
   p.setDefaultTimeout(8500);
