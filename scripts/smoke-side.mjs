@@ -34,7 +34,18 @@ const click=name=>p.getByRole("button",{name,exact:true}).click();
 await p.locator(".story-examples button").first().click();
 await p.waitForSelector(".story-board img");
 const title=await p.locator(".story-layout main header strong").innerText();
+await click("制作与交付");
+await p.getByRole("button",{name:"存小红书草稿"}).waitFor();
+assert((await p.locator(".edition").innerText()).includes(title));
+await click("文案");
+await click("查看第2页");
+await p.fill("#chat-form textarea","保留这段输入");
+await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(960,640));
 await click("网页");
+assert(await p.locator(".story-board img").evaluate(img=>{
+  const a=img.getBoundingClientRect(), b=document.querySelector(".web-pane").getBoundingClientRect();
+  return a.width>140&&a.right<=b.left;
+}),"web reference must not cover the current artwork");
 await p.getByLabel("网页地址").fill("file:///etc/hosts");
 await click("打开");
 await p.getByText(/请打开 HTTPS/).waitFor();
@@ -47,6 +58,9 @@ const bounds=await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()
 assert(bounds.width>200&&bounds.height>100&&bounds.y>=50);
 await click("引用到创作");
 await p.getByText(/本次发送到模型/).click();
+assert.equal(await p.inputValue("#chat-form textarea"),"保留这段输入");
+assert.equal(await p.locator(".story-board img").getAttribute("alt"),"图文第2页");
+await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1280,840));
 assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].contentView.children.length),0);
 await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus()});
 assert.equal(await p.getByRole("button",{name:"逐页检查"}).count(),1);

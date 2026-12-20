@@ -1,10 +1,11 @@
+import {ExampleArt} from "./ExampleArt.tsx";
 import {PageCheck} from "./PageCheck.tsx";
 import {WebPane} from "./WebPane.tsx";
 import {planProduction,followup} from "../../shared/production-plan.ts";
 import {Delivery} from "./Delivery.tsx";
 import { localReply, wantsReel } from "../../shared/story-intent.ts";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, ChevronLeft, ChevronRight, FolderOpen, Save, Film, ImagePlus, PencilLine } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Copy, Check, ChevronLeft, ChevronRight, FolderOpen, Save, Film, ImagePlus, PencilLine } from "lucide-react";
 import { useShellStore } from "../app-state.ts";
 import { errorText } from "../ipc.ts";
 import { renderCardsToVideoReel } from "../domain/video-reel.ts";
@@ -211,10 +212,16 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
   }
   const page=story.pages[index];
   const reveal=story.saved;
+  const savedAt=reveal&&/^\d{13}-/.test(reveal)
+    ?new Date(Number(reveal.slice(0,13))).toLocaleString("zh-CN",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})
+    :"作品库";
   const savedId=useRef(reveal);
   savedId.current=reveal;
   const copy=body(story);
   const hasWork=images.length>0&&!attempt;
+  const [delivery,showDelivery]=useState(false);
+  useEffect(()=>showDelivery(false),[reveal,edit,reset]);
+  const welcome=!hasWork&&!busy&&!web&&!attempt;
   function save(){
     if(!hasWork||loading.current)return;
     void task(edit?"保存修改…":"正在保存…",async()=>{
@@ -251,12 +258,12 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
   });
   const message=phase||busy||error||(need&&note==="进度已保存。照片只在本机处理。"?"还缺 "+need+" 张不同的照片，已保留草稿。":note);
   return <div className="story-desk">
-    <div className="story-layout">
+    <div className={"story-layout"+(welcome?" welcome":"")}>
       <aside>
         <div className="story-talk">
           <img className="story-pet" alt="Muse" src={"./muse/skins/red-panda/"+(busy?"thinking":error?"alert":"idle")+".webp"}/>
-          <h2>{busy?"正在创作":hasWork?"Muse":"今天想讲什么？"}</h2>
-          {!hasWork&&!busy&&<p>说出主题和读者，我会按需查资料，配好图文。加上「转视频」就能同时制作短片。</p>}
+          <h2>{busy?"正在创作":welcome?"今天想创作什么？":"Muse"}</h2>
+          {!hasWork&&!busy&&<p>告诉我主题和读者，按需查资料、做图文，或转成短片。</p>}
         </div>
         <div className="story-log">
           {(attempt||hasWork)&&<p>{attempt||story.goal}</p>}
@@ -264,16 +271,16 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
           <div role="status">{message}</div>
           {error&&attempt&&images.length>0&&<button onClick={()=>{setAttempt("");setError("");status("已返回上次创作。")}}>查看上次创作</button>}
         </div>
-        {!busy&&<div className="story-examples">{["三分构图","留白构图","雨天摄影"].map((x,n)=><button key={x} disabled={edit||!initialized||!!attachment} title={examples[n]} onClick={()=>void generate(n)}>{x}</button>)}</div>}
+        {!busy&&<div className="story-examples">{["三分构图","留白构图","雨天摄影"].map((x,n)=><button key={x} disabled={edit||!initialized||!!attachment} title={examples[n]} onClick={()=>void generate(n)}>{welcome&&<ExampleArt scene={n}/>}<span>{x}</span>{welcome&&<ArrowUpRight size={15}/>}</button>)}</div>}
         {attachment&&<button disabled={!!busy} onClick={()=>attach(undefined)}>{attachment.name} · 本次发送到模型 ×</button>}
         <form id="chat-form" onSubmit={e=>{e.preventDefault();void generate(attachment?-1:examples.indexOf(goal.trim()))}}>
-          <textarea ref={composer} disabled={!!busy||!initialized} maxLength={1500} aria-label="创作目标" placeholder="告诉 Muse 你想做什么…" value={goal} onChange={e=>setGoal(e.target.value)}
+          <textarea ref={composer} disabled={!!busy||!initialized} maxLength={1500} aria-label="创作目标" placeholder={hasWork?"告诉 Muse 想怎样调整作品…":"例如，给初学者做一篇讲清日食原理的小红书图文…"} value={goal} onChange={e=>setGoal(e.target.value)}
             onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/>
-          <div><small>{ready?"可按需检索 · 自动保存":"示例可离线使用"}</small>
+          <div>{!ready?<button className="choose-model" type="button" onClick={()=>useShellStore.getState().openAccountsSection("ai")}>设置创作模型</button>:<small>按需检索 · 自动保存</small>}
           {busy==="正在生成图文…"?<button type="button" onClick={()=>{stops.current++;void work("story-stop").catch(e=>setError(errorText(e)))}}>停止</button>:<button type="submit" aria-label="生成图文" disabled={edit||!initialized||!!busy||!goal.trim()}><ArrowUp size={18}/></button>}</div>
         </form>
       </aside>
-      <main>
+      <main hidden={welcome}>
         {!hasWork?<div className="md-empty">
           <div className="md-print" aria-hidden="true"><svg viewBox="0 0 160 186" fill="none" stroke="currentColor" strokeWidth="1.5">
             <rect x="17" y="13" width="124" height="158" rx="10" fill="white"/>
@@ -284,17 +291,17 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
           </svg></div>
           <h2>{busy?"正在制作你的作品":error?"这次创作还没完成":"作品预览"}</h2>
           <p>{busy||error?message:"封面、内页和发布文案会出现在这里。"}</p>
-          {!ready&&!busy&&<button className="story-dark" onClick={()=>useShellStore.getState().openAccountsSection("ai")}>设置创作模型</button>}
+
         </div>:<>
         <header><strong>{title}</strong>
           {active&&!web&&!busy&&!playing&&!edit&&currentImages.length>0&&<PageCheck report={status}/>}
-          <small>{edit?"编辑中 · 保存为新版本":need?"草稿已保存":reveal?"已保存到作品库":"未保存"}</small>
+          <small className="save-state">{edit?"编辑中 · 保存为新版本":need?"草稿已保存":reveal?"已保存 · "+savedAt:"未保存"}</small>
           {video&&<div className="md-switch">
             <button aria-pressed={!playing} disabled={edit||!!busy} onClick={()=>play(false)}>图文</button>
             <button aria-pressed={playing} disabled={edit||!!busy} onClick={()=>play(true)}>视频</button>
           </div>}
         </header>
-        <div className="md-output">
+        <div className={web?"md-output reading":"md-output"}>
         <div className="md-art">
         <div className="story-board">
           {playing&&video?<video ref={player} controls autoPlay muted={!clipData?.voice} src={video}
@@ -307,17 +314,26 @@ export function StoryDesk({web,closeWeb,active,reset,working}:{web:boolean;close
         </div>
         <div className="story-strip">{currentImages.map((src,i)=><button key={i} aria-label={"查看第"+(i+1)+"页"} disabled={edit||!!busy} aria-pressed={index===i} onClick={()=>{play(false);select(i);setEdit(false)}}><img src={src} alt=""/></button>)}</div>
         </div>
-        <section className="md-copy">
+        <section className="md-copy" hidden={web}>
+          <div className="md-modes">
+            <button aria-pressed={!delivery} onClick={()=>showDelivery(false)}>文案</button>
+            <button aria-pressed={delivery} disabled={!reveal||edit} onClick={()=>showDelivery(true)}>制作与交付</button>
+          </div>
+          <div hidden={delivery}>
           <small>发布文案 · {count(copy)} 字</small>
           <h2>{title}</h2>
-          <article>{copy}</article>
-          <button onClick={()=>void navigator.clipboard.writeText(title+"\n\n"+copy).then(()=>status("已复制标题和正文。")).catch(()=>setError("请选择文案手动复制。"))}>复制文案</button>
+          <article>{copy.split("\n").map((line,i)=><p key={i}>{line}</p>)}</article>
+          <button onClick={()=>void navigator.clipboard.writeText(title+"\n\n"+copy).then(()=>status("已复制标题和正文。")).catch(()=>setError("请选择文案手动复制。"))}><Copy size={14}/>复制文案</button>
+          {story.notice&&<details><summary>资料来源</summary>{story.notice}</details>}
+          </div>
+          <div hidden={!delivery}>
+          {reveal&&<div className="edition"><Check size={15}/>已保存 · {title}<small>{savedAt} · 版本 {reveal.slice(-6)}</small></div>}
           {reveal&&!edit&&<Delivery key={reveal} id={reveal} disabled={!!busy} preferred={planProduction(story.goal).format} onVideo={async(voice)=>{
             const restored=await loadClip(reveal,true,voice);
             if(savedId.current!==reveal){URL.revokeObjectURL(restored.url);return}
             setVideo(restored);play(true);setError("");status("MP4 和字幕已就绪。");
           }}/>}
-          {story.notice&&<details><summary>资料来源</summary>{story.notice}</details>}
+          </div>
         </section></div>
         {edit&&<div className="story-fields">
           <strong>第 {index+1} 页</strong>
