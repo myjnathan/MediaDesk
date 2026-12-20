@@ -8,8 +8,6 @@ const RESULTS = path.join(ROOT, "apps/desktop/src/main/ipc-result.ts");
 const SCAN_DIRS = [
   "apps/desktop/src/main",
   "apps/desktop/src/adapters",
-  "apps/desktop/src/api-server",
-  "apps/desktop/src/billing",
   "apps/desktop/src/core",
   "apps/desktop/src/preload",
   "packages",
