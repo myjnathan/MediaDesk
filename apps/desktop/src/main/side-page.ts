@@ -1,4 +1,5 @@
 import {citation} from "./citation.ts";
+import {readingPage} from "./reading-page.ts";
 import {WebContentsView,type BrowserWindow} from "electron";
 import {randomUUID} from "node:crypto";
 import {fail,isRecord,ok} from "./ipc-result.ts";
@@ -13,11 +14,12 @@ function https(raw:string){
 }
 
 export function sidePage(win:BrowserWindow):IpcHandlers["web:side"]{
-  let view:WebContentsView|undefined, owner="", generation=0;
+  let view:WebContentsView|undefined, owner="", generation=0, ready=false;
   let snapshot:{article:string;at:Date;original:string;final:string;generation:number}|undefined;
   let original="";
   function close(){
     snapshot=undefined;
+    ready=false;
     generation++;
     const old=view;
     view=undefined;
@@ -33,17 +35,16 @@ export function sidePage(win:BrowserWindow):IpcHandlers["web:side"]{
     if(input.op==="open"){
       close();
       owner=input.id;
-      const local=typeof input.text==="string";
-      const url=local?"data:text/html;charset=utf-8,"+encodeURIComponent(
-        '<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;"><style>body{max-width:36em;margin:5% auto;padding:0 6%;font:18px/1.9 system-ui;color:#252724}p{white-space:pre-wrap}</style><article>'+
-        String(input.text).slice(0,16000).split("\n").map((line,i)=>{
-          const tag=i===0?"h1":"p";
-          return "<"+tag+">"+line.replaceAll("&","&amp;").replaceAll("<","&lt;")+"</"+tag+">";
-        }).join("")+"</article>"):String(input.url);
-      if(!local&&!https(url))return invalid();
+      if(input.text!==undefined&&typeof input.text!=="string")return invalid();
+      const text=typeof input.text==="string"?input.text:undefined;
+      const local=text!==undefined;
+      const raw=text!==undefined?"data:text/html;charset=utf-8,"+encodeURIComponent(readingPage(text.slice(0,16000))):input.url;
+      if(typeof raw!=="string"||(!local&&!https(raw)))return invalid();
+      const url=raw;
       original=local?"作品网页":url;
       const current=new WebContentsView({webPreferences:{partition:"reader-"+randomUUID(),sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true}});
       view=current;
+      ready=false;
       const wc=current.webContents;
       wc.session.setPermissionRequestHandler((_w,_p,reply)=>reply(false));
       wc.session.setPermissionCheckHandler(()=>false);
@@ -51,10 +52,11 @@ export function sidePage(win:BrowserWindow):IpcHandlers["web:side"]{
       wc.session.webRequest.onBeforeRequest((r,reply)=>reply({cancel:local?r.url!==url:!https(r.url)||(r.resourceType==="mainFrame"&&new URL(r.url).origin!==new URL(url).origin)}));
       wc.setWindowOpenHandler(()=>({action:"deny"}));
       wc.on("will-navigate",e=>e.preventDefault());
-      wc.on("did-start-navigation",()=>generation++);
+      wc.on("did-start-navigation",()=>{if(view===current)generation++});
       try{
         await wc.loadURL(url);
         if(view!==current)return invalid();
+        ready=true;
         win.contentView.addChildView(current);
         return ok(local?"作品网页":new URL(wc.getURL()).origin);
       }catch{
@@ -80,10 +82,17 @@ export function sidePage(win:BrowserWindow):IpcHandlers["web:side"]{
     }
     if(input.op!=="read")return invalid();
     snapshot=undefined;
+    const target=view;
+    if(!target||!ready)return fail("INVALID_PAYLOAD","未读到可引用的正文。");
     const before=generation;
-    const text=await view.webContents.executeJavaScriptInIsolatedWorld(1001,[{code:"(()=>{"+__ARTICLE__+"\nreturn Reader.extract()})()"}]);
-    if(before!==generation||typeof text!=="string"||!text.trim())return fail("INVALID_PAYLOAD","未读到可引用的正文。");
-    snapshot={article:text,at:new Date(),generation,original,final:original==="作品网页"?original:view.webContents.getURL()};
+    let text:unknown;
+    try{
+      text=await target.webContents.executeJavaScriptInIsolatedWorld(1001,[{code:"(()=>{"+__ARTICLE__+"\nreturn Reader.extract()})()"}]);
+    }catch{
+      return fail("INVALID_PAYLOAD","未读到可引用的正文。");
+    }
+    if(view!==target||!ready||before!==generation||typeof text!=="string"||!text.trim())return fail("INVALID_PAYLOAD","未读到可引用的正文。");
+    snapshot={article:text,at:new Date(),generation,original,final:original==="作品网页"?original:target.webContents.getURL()};
     return ok(text.slice(0,16000));
   };
 }

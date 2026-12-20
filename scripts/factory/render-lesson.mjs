@@ -147,19 +147,48 @@ function renderLayer(layer) {
 }
 
 function renderPage(page, index, total) {
-  const pageNumber = String(index + 1).padStart(2, "0") + " / " + String(total).padStart(2, "0");
   const artwork = page.layers.map(renderLayer).join("");
-
+  const isCover = index === 0, safeTotal = Math.max(1, total);
+  const cur = String(index + 1).padStart(2, "0"), all = String(safeTotal).padStart(2, "0");
+  const barW = Math.round(960 * Math.max(0, Math.min(1, (index + 1) / safeTotal)));
+  const palette = {};
+  for (const raw of artwork.match(/#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi) || []) {
+    const h = raw.length === 4 ? "#" + raw[1] + raw[1] + raw[2] + raw[2] + raw[3] + raw[3] : raw.toLowerCase();
+    const r = parseInt(h.slice(1, 3), 16), g = parseInt(h.slice(3, 5), 16), b = parseInt(h.slice(5, 7), 16);
+    const ch = Math.max(r, g, b) - Math.min(r, g, b), l = 0.299 * r + 0.587 * g + 0.114 * b;
+    if (ch >= 24 && l >= 25 && l <= 225) palette[h] = (palette[h] || 0) + 1 + ch / 255;
+  }
+  const topHex = Object.keys(palette).sort((a, b) => palette[b] - palette[a])[0] || "#5a5143";
+  const rgb = [1, 3, 5].map((i) => parseInt(topHex.slice(i, i + 2), 16));
+  const lum = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+  const scale = lum > 155 ? 145 / lum : 1;
+  const accent = "#" + rgb.map((v) => Math.round(v * scale).toString(16).padStart(2, "0")).join("");
+  const chars = Array.from(String(page.caption || "").trim());
+  const noStart = /^[，。、；：！？）》】」』”’…—·.,;:!?)\]}]$/, noEnd = /^[（《【「『“‘([{]$/;
+  let lines = [chars.join("")];
+  if (chars.length > 16) {
+    const mid = Math.ceil(chars.length * 0.54);
+    let cut = mid, best = 99;
+    for (let i = Math.max(5, chars.length - 16); i <= Math.min(14, chars.length - 5); i++) {
+      if (/[，、；：！？。]/.test(chars[i]) && Math.abs(i + 1 - mid) < best) { best = Math.abs(i + 1 - mid); cut = i + 1; }
+    }
+    while (cut < chars.length && noStart.test(chars[cut])) cut++;
+    while (cut > 1 && noEnd.test(chars[cut - 1])) cut--;
+    if (cut < chars.length) lines = [chars.slice(0, cut).join(""), chars.slice(cut).join("")];
+  }
+  const capX = isCover ? 82 : 60, capSize = lines.length > 1 ? 40 : 42, capY = lines.length > 1 ? 1266 : 1294;
+  const capText = lines.map((line, i) => '<tspan x="' + capX + '" dy="' + (i ? 56 : 0) + '">' + escapeXml(line) + "</tspan>").join("");
   return [
     '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1440" viewBox="0 0 1080 1440">',
-    '<rect width="1080" height="1440" fill="#f6f1e5"/>',
-    '<text x="60" y="92" font-family="Helvetica,Arial,sans-serif" font-size="22" letter-spacing="4" fill="#8b7f6a">VISUAL LESSON</text>',
-    '<text x="1020" y="92" text-anchor="end" font-family="Helvetica,Arial,sans-serif" font-size="24" letter-spacing="2" fill="#4c4438">' + pageNumber + "</text>",
-    '<text x="60" y="188" font-family="' + FONT + '" font-size="64" font-weight="700" fill="#2a251f">' + escapeXml(page.title) + "</text>",
+    '<desc>'+escapeXml(page.caption)+'</desc>',
+    '<rect width="1080" height="1440" fill="#f7f4ec"/>',
+    isCover ? '<rect width="1080" height="12" fill="' + accent + '"/><rect x="60" y="56" width="46" height="6" rx="3" fill="' + accent + '"/>' : '<line x1="60" y1="92" x2="1020" y2="92" stroke="#ddd6c7" stroke-width="1.5"/><line x1="60" y1="92" x2="112" y2="92" stroke="' + accent + '" stroke-width="3"/>',
+    '<text x="1020" y="70" text-anchor="end" font-family="Helvetica,Arial,sans-serif" font-size="24" letter-spacing="2"><tspan font-weight="700" fill="' + accent + '">' + cur + '</tspan><tspan fill="#948b7d"> / ' + all + "</tspan></text>",
+    (isCover ? '<rect x="60" y="106" width="8" height="72" rx="4" fill="' + accent + '"/>' : "") + '<text x="' + (isCover ? 86 : 60) + '" y="' + (isCover ? 168 : 174) + '" font-family="' + FONT + '" font-size="' + (isCover ? 74 : 62) + '" font-weight="700" letter-spacing="' + (isCover ? 2 : 1.5) + '" fill="#1d1a16">' + escapeXml(page.title || "") + "</text>",
     '<svg x="60" y="220" width="960" height="960" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet">' + artwork + "</svg>",
-    '<text x="60" y="1290" font-family="' + FONT + '" font-size="40" font-weight="500" fill="#2a251f">' + escapeXml(page.caption) + "</text>",
-    '<line x1="60" y1="1372" x2="1020" y2="1372" stroke="#c9c0ad" stroke-width="2"/>',
-    "</svg>"
+    '<rect x="59" y="219" width="962" height="962" fill="none" stroke="' + (isCover ? accent : "#d8d0c1") + '" stroke-opacity="' + (isCover ? "0.42" : "1") + '" stroke-width="' + (isCover ? "2" : "1.5") + '"/>',
+    (isCover ? '<rect x="60" y="' + (lines.length > 1 ? 1232 : 1258) + '" width="4" height="' + (lines.length > 1 ? 96 : 40) + '" rx="2" fill="' + accent + '" fill-opacity="0.78"/>' : "") + '<text x="' + capX + '" y="' + capY + '" font-family="' + FONT + '" font-size="' + capSize + '" font-weight="' + (isCover ? 600 : 500) + '" letter-spacing="1" fill="#2b2620">' + capText + "</text>",
+    '<rect x="60" y="1384" width="960" height="4" rx="2" fill="#e2dacb"/><rect x="60" y="1384" width="' + barW + '" height="4" rx="2" fill="' + accent + '"/></svg>'
   ].join("");
 }
 

@@ -76,6 +76,21 @@ await p.getByText(/窗口失焦/).waitFor();
 await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus()});
 await click("逐页检查");
 await p.getByText(/已核对 4 张图/).waitFor();
+await app.close();
+[app,p]=await launch();
+await p.waitForSelector(".story-board img");
+await p.context().setOffline(true);
+await click("网页");
+await click("作品网页");
+await click("读取本页");
+const reopened=p.getByLabel("网页摘录");
+assert((await reopened.inputValue()).includes(title));
+const layout=await app.evaluate(async({BrowserWindow})=>{
+  const view=BrowserWindow.getAllWindows()[0].contentView.children[0];
+  return view.webContents.executeJavaScript('Array.from(document.querySelectorAll(".path-step")).map(el=>el.textContent)');
+});
+assert.equal(layout.length,4);
+assert(layout[0].includes(title));
 assert.deepEqual(errors,[]);
 console.log("Verified local page, restricted navigation, excerpt, citation and disposal");
 }catch(e){console.log(await p.locator(".story-log").innerText(),(await p.locator(".web-pane").innerText({timeout:300}).catch(()=>"-")),errors);throw e}

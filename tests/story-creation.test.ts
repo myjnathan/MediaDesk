@@ -59,3 +59,16 @@ test("a selected document is read once without writing prompts, fetching other f
   assert.equal((await run({op:"story-create",goal,attachment:{serverId:"notion-remote",documentId:"doc-1"}})).ok,true);
   assert.equal(calls,1);assert.equal(fetchMock.mock.callCount(),0);assert.deepEqual(await readdir(dataDir),[]);
 });
+
+test("explain a selected paragraph without unsolicited background results competing for quotes",async t=>{
+ const dataDir=await mkdtemp(join(tmpdir(),"story-selected-"));
+ t.after(()=>rm(dataDir,{recursive:true,force:true}));
+ const fetchMock=t.mock.method(globalThis,"fetch",async()=>{throw Error("unneeded background lookup")});
+ const run=storyTools({dataDir,vault:{getSecret:(k:string)=>k==="llm:config"?JSON.stringify({model:"local"}):"test"},
+   storage:{readJson:async()=>({disabled:[],custom:[],searchMode:"auto",searchProvider:"wiki",memoryEnabled:false})},
+   llmClient:{complete:async(prompt:string)=>{assert.ok(prompt.includes("only the selected passage"));return scenes}}
+ } as unknown as DesktopIpcDependencies);
+ const result=await run({op:"story-create",goal:"把选段改成四张小红书图解，解释为什么不要用示例域名做服务依赖",attachment:{localText:"only the selected passage"}});
+ assert.equal(fetchMock.mock.callCount(),0);
+ assert.ok(result.ok);
+});
