@@ -7,6 +7,8 @@ MediaDesk 是面向独立创作者的本地优先自媒体生产系统。目标�
 - GitHub 仓库：`https://github.com/myjnathan/MediaDesk`
 - 开发方法论：遵循 **5-Gate（Gate 0 产品与 UI 原型 → Gate 1 窄 Spec → Worktree TDD 循环 → Gate 1.5 独立 Anti-Slop Review → Gate 2 真实证据终审 + CI/CD 镜像）**
 
+- [并行开发入口 · 通用 Prompt、Claude Code 与 Agy 启动指令](docs/factory/agents/README.md)
+
 ## 当前范围
 
 - [05.1 架构与流程图](docs/architecture-review/proposal-05.html) 和 [A 阶段决策与证据](docs/factory/phase-a.md)
