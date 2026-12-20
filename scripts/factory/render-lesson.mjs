@@ -152,7 +152,7 @@ const PAUSE_PUNCT = /^[，；：！？。]$/;
 const WEAK_TAIL = /^[和的与及或但而在把被给向从到以用这那最]$/;
 const ATOMIC_PATTERNS = [
   /\d{4}年\d{1,2}月\d{1,2}日|\d{1,2}月\d{1,2}日|\d{4}年\d{1,2}月|\d{4}年|\d{1,2}月|\d{1,2}日|\d{1,2}:\d{2}/g,
-  /\d+(?:\.\d+)?(?:%|°|℃|px|em|rem|ms|s|m|cm|mm|km|g|kg|MB|GB|KB|Hz|kHz|MHz|GHz|[度字张页条个次倍天小时分钟秒米厘米毫米公里克千克元万亿])?/g,
+  /\d+(?:\.\d+)?(?:rem|kHz|MHz|GHz|px|em|ms|cm|mm|km|kg|MB|GB|KB|Hz|小时|分钟|厘米|毫米|公里|千克|%|°|℃|s|m|g|[度字张页条个次倍天时分秒米克元万亿])?/g,
   /[A-Za-z][A-Za-z0-9._-]*/g,
 ];
 const QUOTE_PAIRS = [

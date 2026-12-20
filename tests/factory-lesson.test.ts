@@ -140,6 +140,14 @@ test("Chinese line breaker preserves dates, units, quotes, and early semantic pa
     },
   ];
 
+  for (const unit of ["30分钟", "10厘米", "15毫米", "10小时", "5公里", "2千克"]) {
+    cases.push({
+      name: "compound unit " + unit,
+      caption: "本次测量结果大约" + unit + "请与上次数据比较",
+      check: (lines: string[]) => assert.ok(lines.some(line => line.includes(unit)), JSON.stringify(lines)),
+    });
+  }
+
   for (const tc of cases) {
     const pages = sample();
     pages[1].caption = tc.caption;
