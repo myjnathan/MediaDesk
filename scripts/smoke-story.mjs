@@ -1,4 +1,4 @@
-import {smokeDisplay} from "./smoke-display.mjs";
+import {smokeDisplay,showWorkspace} from "./smoke-display.mjs";
 import { _electron as electron } from "playwright-core";
 import { mkdtemp, mkdir, realpath, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -18,6 +18,7 @@ const launch=async()=>{
   });
   const p=await app.firstWindow();
   p.setDefaultTimeout(8500);
+  await showWorkspace(app,p);
   p.on("pageerror",err=>errors.push(err.message));
   await p.waitForSelector("#chat-form textarea:enabled");
   assert.equal(await p.locator("#chat-form").count(),1);
