@@ -65,3 +65,12 @@ test("F-01 rejects hidden, degenerate, duplicated or computationally excessive s
   for (const layer of blank[1].layers) layer[1] = "#FFFFFF";
   assert.throws(() => render(blank));
 });
+
+test("long Chinese captions break at the clause and stay accessible",async()=>{
+  const pages=sample();
+  pages[0].caption="先找到窗户的边缘，再让人物走到光线里。";
+  const cover=(await lesson())(pages)[0];
+  assert.doesNotMatch(cover,/VISUAL LESSON/);
+  assert.match(cover,/边缘，<\/tspan><tspan[^>]+>再让/);
+  assert.ok(cover.includes(pages[0].caption));
+});

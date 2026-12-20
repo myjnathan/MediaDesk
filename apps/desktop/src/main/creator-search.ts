@@ -1,3 +1,4 @@
+import {moonCalendar,moonSource} from "./almanac.ts";
 import type { CreatorState } from "../shared/creator-tools.ts";
 
 type Provider = CreatorState["searchProvider"];
@@ -16,7 +17,7 @@ const blocked = /(?:别|不要|不用|禁止|无需|不许|不)(?:再)?(?:联网
 const privateIntent = /润色|改写|翻译|我的|本人|内部|私人|私有|合同|客户|病历|保密|草稿|原文|日记|不外搜|个人档案|仅自己|我司|我们|公司内部|甲方|乙方|报价单|签约|住址|手机号|身份证|通讯录|账号|银行卡|禁止外传|不要上传|我家|我今天|我最近|同事|老板/;
 const command = /(?:^\/search\s+|联网(?:搜索|查找|查询|查一下|检索)?|上网查(?:一下)?|搜索(?:一下|下|查询)?|搜一搜|搜一下|查一下|查一查|查证|检索|查询|查资料|帮我查(?:一下|一查)?|查找)/i;
 const recentMarker = /(?:最新|近期|本周|本月|今天|今日|最近|刚发布|刚上线|这周|上月|新发布|昨天|昨日|上周|上个月|今年|当前|目前|实时|这几天|这两天|这个月)/;
-const subjectMarker = /(?:消息|进展|发布|动态|新闻|政策|趋势|更新|行情|赛事|排名|发布会|价格|天气|事件|结果|版本|变化|情况|活动|票房|股市|比分|股价|汇率|热搜|榜单|新品|报告|天象|流星雨|日食|月食|展览|演出|节庆|通报|新规|电影|赛程|数据|统计|温度|优惠|折扣|公告)/;
+const subjectMarker = /(?:消息|进展|发布|动态|新闻|政策|趋势|更新|行情|赛事|排名|发布会|价格|天气|事件|结果|版本|变化|情况|活动|票房|股市|比分|股价|汇率|热搜|榜单|新品|报告|月相|观月日历|天象|流星雨|日食|月食|展览|演出|节庆|通报|新规|电影|赛程|数据|统计|温度|优惠|折扣|公告)/;
 const backgroundMarker = /(?:关于|什么是|是什么|为什么|为何|如何|怎么|怎样|介绍|讲解|解释|历史|原理|区别|差异|起源|由来|定义|概念|背景|知识|教程|指南|方法|技巧|在哪|哪里|有哪些|多少|含义|意思|特点|优势|缺点|分类|包括|包含|组成|结构|作用|功能|流程|步骤|推荐|排行|对比|百科|科普|资料|查询)/;
 const genericTopic = /^(?:资料|信息|内容|知识|背景|一下|下|一些|东西|素材|参考文献|来源|链接|相关(?:资料|信息|内容|知识)?|背景(?:资料|信息|知识)?|这|这个|它|那|那个|题|话题)$/;
 const aboutMarker = /(?:关于|有关|主题是|主题为|内容是|内容为|题目是|话题是|围绕)/u;
@@ -156,7 +157,9 @@ export async function searchSources(provider: Provider, query: string, key: stri
   const timeout = AbortSignal.timeout(9500);
   const init: RequestInit = { redirect: "error", signal: signal ? AbortSignal.any([signal, timeout]) : timeout };
   let url: string;
-  if (provider === "deepseek") {
+  const calendar=provider==="wiki"?moonCalendar(query):undefined;
+  if(calendar)url=calendar.url;
+  else if (provider === "deepseek") {
     url = "https://api.deepseek.com/v1/tools/search";
     init.method = "POST";
     init.headers = { Authorization: "Bearer " + key, "Content-Type": "application/json" };
@@ -181,6 +184,7 @@ export async function searchSources(provider: Provider, query: string, key: stri
     chunks.push(chunk.value);
   }
   const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  if(calendar)return moonSource(calendar,data.phasedata);
   const rows = provider === "wiki" ? data.query?.search : provider === "brave" ? data.web?.results : data.results;
   if (!Array.isArray(rows)) throw new Error("搜索格式异常");
   const sources: Source[] = [];
@@ -199,7 +203,7 @@ export async function searchSources(provider: Provider, query: string, key: stri
 }
 
 export async function research(provider: Provider, query: string, key: string, signal?: AbortSignal): Promise<{ context: string; notice: string; sources: Source[] }> {
-  const label = labels[provider];
+  const label = provider==="wiki"&&moonCalendar(query)?"美国海军天文台":labels[provider];
   const unavailable = (reason: string) => ({ context: "本次未取得搜索结果，不得声称已联网查证。", notice: label + " · " + reason, sources: [] as Source[] });
   if (provider !== "wiki" && !key) return unavailable("请在扩展中配置搜索密钥");
   try {
