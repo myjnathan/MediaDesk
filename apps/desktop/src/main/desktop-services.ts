@@ -9,6 +9,7 @@ import { resolveVaultPassphrase, type SafeStorageLike } from "./vault-bootstrap.
 import { persistMcpConfigs, readMcpServerConfigs } from "./mcp-config-file.ts";
 import type { SessionCaptureManager } from "./session-manager.ts";
 import {ScheduleStore} from "../../../../packages/core/src/schedule/schedule-store.ts";
+import {StoryCheckpointStore} from "./story-checkpoint.ts";
 export interface CreateDesktopServicesOptions {
   dataDir?:string;vaultPassphrase?:string;safeStorage?:SafeStorageLike|null;
   sessions?:SessionCaptureManager;
@@ -49,7 +50,7 @@ export async function createDesktopServices(options: CreateDesktopServicesOption
       await vault.flush();
       persistMcpConfigs(dataDir, mcp.listConfigs());
     }
-    return {dataDir,storage,vault,mcp,sessions:options.sessions,schedule:new ScheduleStore(storage)};
+    return {dataDir,storage,vault,mcp,sessions:options.sessions,schedule:new ScheduleStore(storage),checkpoints:new StoryCheckpointStore(Date.now,storage)};
   }catch(error){
     storage.close();
     throw error;
