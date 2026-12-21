@@ -107,7 +107,7 @@ test("settings exposes creator account confirmation and isolated legacy migratio
 });
 
 test("creation page always shows the current account and links to settings", () => {
-  const desk = source("story/StoryDesk.tsx");
+  const desk = source("story/StudioConversationPane.tsx");
   assert.ok(desk.includes("<CurrentAccountBadge"));
   const badge = source("components/CurrentAccountBadge.tsx");
   assert.ok(badge.includes("useCreatorAccountStore"));

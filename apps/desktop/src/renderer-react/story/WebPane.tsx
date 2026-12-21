@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {call,errorText} from "../ipc.ts";
 
-export function WebPane({page,close,cite}:{page:string;close:()=>void;cite?:(text:string,name:string,reference:string)=>void}){
+export function WebPane({page,close,cite,visible=true}:{page:string;close:()=>void;cite?:(text:string,name:string,reference:string)=>void;visible?:boolean}){
   const [id]=useState(()=>crypto.randomUUID());
   const seq=useRef(0);
   const excerpt=useRef<HTMLTextAreaElement>(null);
@@ -21,6 +21,13 @@ export function WebPane({page,close,cite}:{page:string;close:()=>void;cite?:(tex
     seq.current++;
     void call("web:side",{id,op:"close"}).catch(()=>{});
   },[id]);
+  useEffect(()=>{
+    if(visible)return;
+    seq.current++;
+    wait(false);
+    void call("web:side",{id,op:"close"}).catch(()=>{});
+    if(sourceRef.current)status("网页视图已收起，输入与摘录已保留；返回创作后可重新打开。");
+  },[id,visible]);
   useEffect(()=>{
     if(clearedPage.current===page)return;
     clearedPage.current=page;

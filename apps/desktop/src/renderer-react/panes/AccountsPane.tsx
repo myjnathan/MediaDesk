@@ -5,6 +5,8 @@ import {useShellStore} from "../app-state.ts";
 import {LlmSection} from "../components/accounts/LlmSection.tsx";
 import {CreatorAccountPanel} from "../components/accounts/CreatorAccountPanel.tsx";
 import {LibraryMigrationPanel} from "../components/accounts/LibraryMigrationPanel.tsx";
+import {StudioAppearancePanel} from "../story/StudioAppearancePanel.tsx";
+import {StudioToolsPanel} from "../story/StudioToolsPanel.tsx";
 import {useCreatorAccountStore} from "../stores/creator-account-store.ts";
 import {call,errorText} from "../ipc.ts";
 
@@ -20,15 +22,24 @@ function Account({id,name}:{id:PlatformId;name:string}){
     <button onClick={()=>void session("refresh")}>检查状态</button>
     <button onClick={()=>void session("open")}>打开后台</button></div>
 }
-export function AccountsPane(){
+export function AccountsPane({onOpenExtensions}:{onOpenExtensions?:()=>void}={}){
   const tab=useShellStore(s=>s.accountsSection),select=useShellStore(s=>s.setAccountsSection);
   const current=useCreatorAccountStore(s=>s.account?.currentName)??"默认账号";
   useEffect(()=>{void useCreatorAccountStore.getState().load()},[]);
-  const tabs=[["platforms","平台账号"],["ai","AI 与密钥"],["creator","创作账号"],["migration","旧库迁移"]] as const;
+  const tabs=[
+    ["platforms","平台账号"],
+    ["ai","API 与密钥"],
+    ["tools","工具与扩展"],
+    ["appearance","外观"],
+    ["creator","创作账号"],
+    ["migration","旧库迁移"],
+  ] as const;
   return <div className="md-config">
     <p className="md-account-current" data-current-account={current}>当前创作账号：<strong>{current}</strong></p>
     <nav>{tabs.map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>select(id)}>{label}</button>)}</nav>
-    {tab==="ai"?<div className="accounts-ai-grid"><LlmSection/></div>
+    {tab==="ai"?<><p className="md-config-note">API 与密钥（AI 与密钥）：配置多供应商与模型，密钥仅加密存于本机保险库。</p><div className="accounts-ai-grid"><LlmSection/></div></>
+      :tab==="tools"?<StudioToolsPanel onOpenExtensions={onOpenExtensions}/>
+      :tab==="appearance"?<StudioAppearancePanel/>
       :tab==="creator"?<CreatorAccountPanel/>
       :tab==="migration"?<LibraryMigrationPanel/>
       :<>

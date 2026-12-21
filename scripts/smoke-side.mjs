@@ -51,6 +51,8 @@ const launch=async()=>{
 };
 let [app,p]=await launch();
 try{
+assert.deepEqual(await p.locator(".liquid-glass-tab .tab-label").allTextContents(),["创作","资料","作品","任务"]);
+assert.equal(await p.locator(".studio-conversation").count(),1);
 assert.equal(await p.getByRole("button",{name:"网页",exact:true}).count(),1);
 const click=name=>p.getByRole("button",{name,exact:true}).click();
 await p.locator(".story-examples button").first().click();

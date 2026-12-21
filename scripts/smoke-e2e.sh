@@ -10,3 +10,5 @@ echo "Production studio: create, edit, video, recovery, library, settings and ex
 node scripts/smoke-story.mjs
 node scripts/smoke-side.mjs
 node scripts/smoke-recovery.mjs
+echo "Unified workbench: 4 tabs, persistent conversation, modes, avatar and settings"
+node scripts/smoke-workbench.mjs

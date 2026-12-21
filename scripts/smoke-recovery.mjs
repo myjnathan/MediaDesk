@@ -45,6 +45,8 @@ const server=createServer(async(req,res)=>{
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
 let [app,p]=await launch();
 try{
+ assert.deepEqual(await p.locator(".liquid-glass-tab .tab-label").allTextContents(),["创作","资料","作品","任务"]);
+ assert.equal(await p.locator(".studio-conversation").count(),1);
  const configured=await p.evaluate(payload=>window.creatorhub.invoke("llm:set-config",payload),{model:"acceptance",apiKey:"local-fixture",baseUrl:"http://127.0.0.1:"+server.address().port});
  assert.ok(configured.ok);
  const submit=async text=>{const field=p.locator("#chat-form textarea");await field.fill(text);await field.press("Enter")};

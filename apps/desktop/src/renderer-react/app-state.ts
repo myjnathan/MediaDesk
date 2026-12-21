@@ -1,13 +1,24 @@
 import { create } from "zustand";
 import type { DraftTargetPlatform } from "../shared/ipc-contract.ts";
 
-export type TabId = "today" | "workshop" | "schedule" | "accounts";
-export type AccountsSection = "platforms" | "ai" | "creator" | "migration" | "style" | "mcp" | "remote";
+export type TabId = "today" | "workshop" | "schedule" | "sources";
+export type AccountsSection =
+  | "platforms"
+  | "ai"
+  | "creator"
+  | "migration"
+  | "tools"
+  | "appearance"
+  | "style"
+  | "mcp"
+  | "remote";
 export type WorkshopDrawer = "export" | "review" | "cover" | "media" | "import" | null;
 
 interface ShellState {
   activeTab: TabId;
   sidebarCollapsed: boolean;
+  settingsOpen: boolean;
+  extensionsOpen: boolean;
   accountsSection: AccountsSection;
   workshopDrawer: WorkshopDrawer;
   activePlatform: DraftTargetPlatform;
@@ -16,6 +27,10 @@ interface ShellState {
   setActivePlatform(platform: DraftTargetPlatform): void;
   setAccountsSection(section: AccountsSection): void;
   openAccountsSection(section: AccountsSection): void;
+  openSettings(): void;
+  closeSettings(): void;
+  openExtensions(): void;
+  closeExtensions(): void;
   setWorkshopDrawer(drawer: WorkshopDrawer): void;
   toggleWorkshopDrawer(drawer: Exclude<WorkshopDrawer, null>): void;
 }
@@ -23,6 +38,8 @@ interface ShellState {
 export const useShellStore = create<ShellState>((set) => ({
   activeTab: "workshop",
   sidebarCollapsed: false,
+  settingsOpen: false,
+  extensionsOpen: false,
   accountsSection: "platforms",
   workshopDrawer: null,
   activePlatform: globalThis.localStorage?.getItem("creator.last-platform") === "xiaohongshu" ? "xiaohongshu" : "wechat-mp",
@@ -34,7 +51,11 @@ export const useShellStore = create<ShellState>((set) => ({
   },
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setAccountsSection: (accountsSection) => set({ accountsSection }),
-  openAccountsSection: (accountsSection) => set({ activeTab: "accounts", accountsSection }),
+  openAccountsSection: (accountsSection) => set({ accountsSection, settingsOpen: true }),
+  openSettings: () => set({ settingsOpen: true }),
+  closeSettings: () => set({ settingsOpen: false }),
+  openExtensions: () => set({ extensionsOpen: true }),
+  closeExtensions: () => set({ extensionsOpen: false }),
   setWorkshopDrawer: (workshopDrawer) => set({ workshopDrawer }),
   toggleWorkshopDrawer: (drawer) =>
     set((state) => ({
