@@ -1,4 +1,4 @@
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {Send} from "lucide-react";
 import {call,errorText} from "../ipc.ts";
 import type {Format} from "../../shared/production-plan.ts";
@@ -81,10 +81,12 @@ export function BilingualDelivery({doc}:{doc:BilingualDocument}){
   const [journal,setJournal]=useState<HandoffJournal|null>(null);
   const [results,setResults]=useState<HandoffResult[]>([]);
   const [failX,setFailX]=useState(false);
+  const [copyStatus,setCopyStatus]=useState("");
+  const copyBox=useRef<HTMLTextAreaElement>(null);
   const bothApproved=doc.xhs.approval==="approved"&&doc.x.approval==="approved";
   useEffect(()=>{
     let live=true;
-    setJournal(null);setResults([]);setPreview(null);setMessage("");
+    setJournal(null);setResults([]);setPreview(null);setMessage("");setCopyStatus("");
     void call<{journal:HandoffJournal}>("studio:works",{op:"bilingual-deliver",id:doc.id,action:"status"}).then(data=>{
       if(live)setJournal(data.journal);
     }).catch(error=>{if(live)setMessage(errorText(error))});
@@ -92,12 +94,37 @@ export function BilingualDelivery({doc}:{doc:BilingualDocument}){
   },[doc.id]);
   async function runPreview(target:HandoffTarget){
     if(busy)return;
-    setBusy("正在生成本地预览…");setMessage("");
+    setBusy("正在生成本地预览…");setMessage("");setCopyStatus("");
     try{
       const data=await call<HandoffPreview>("studio:works",{op:"bilingual-deliver",id:doc.id,action:"preview",target});
       setPreview(data);setMessage("本地预览已生成，未连接平台。");
     }catch(error){setMessage(errorText(error))}
     finally{setBusy("")}
+  }
+  function copyText():string{
+    if(!preview)return "";
+    if(preview.platform==="x"){
+      const posts=preview.posts?.length?preview.posts:preview.text?[preview.text]:[];
+      return posts.join("\n\n");
+    }
+    const tags=(preview.tags??[]).map(tag=>"#"+tag).join(" ");
+    return [preview.title??"",preview.body??"",tags].filter(part=>part.trim().length>0).join("\n\n");
+  }
+  async function copyPreview(){
+    const box=copyBox.current;
+    if(!box)return;
+    const board=typeof navigator==="undefined"?undefined:navigator.clipboard;
+    if(board&&typeof board.writeText==="function"){
+      try{
+        await board.writeText(box.value);
+        setCopyStatus("已复制纯文字，可手动粘贴到目标平台；未自动发送。");
+        return;
+      }catch{
+        // Clipboard permission can be denied; fall back to manual selection below.
+      }
+    }
+    box.focus();box.select();
+    setCopyStatus("剪贴板不可用或未授权，已全选内容，请手动复制。");
   }
   async function runHandoff(){
     if(busy||!bothApproved)return;
@@ -163,6 +190,25 @@ export function BilingualDelivery({doc}:{doc:BilingualDocument}){
         <small>{preview.posts?.length??1} 段 · {preview.cards>0?preview.cards+" 张可选图卡":"纯文字，无图卡"}</small>
       </>}
       <small>{preview.note}</small>
+      <div className="bl-copy" data-copy-for={preview.target}>
+        <label>
+          <span>纯文字交接内容（只读，可手动复制）</span>
+          <textarea
+            ref={copyBox}
+            readOnly
+            rows={4}
+            aria-label="纯文字交接内容"
+            value={copyText()}
+            onFocus={event=>event.currentTarget.select()}
+          />
+        </label>
+        <div className="bl-controls">
+          <button type="button" onClick={()=>void copyPreview()}>复制纯文字</button>
+        </div>
+        <small role="status" className="bl-copy-status">
+          {copyStatus||"未自动发送；复制后由作者到目标平台核对账号并粘贴。"}
+        </small>
+      </div>
     </div>}
     <small role="status" className="bl-delivery-status">{busy||message||"本地模拟：仅核对回执，不发送到任何外部服务。"}</small>
   </div>;

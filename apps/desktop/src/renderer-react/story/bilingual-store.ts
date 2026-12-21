@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { call, errorText } from "../ipc.ts";
+import { useCreatorAccountStore } from "../stores/creator-account-store.ts";
 import { renderLesson } from "../../../../../scripts/factory/render-lesson.mjs";
 import type {
   BilingualCard,
@@ -61,16 +62,26 @@ function announce(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event("bilingual-changed"));
 }
 
+function accountId(): string | null {
+  return useCreatorAccountStore.getState().account?.currentId ?? null;
+}
+
 export const useBilingualStore = create<BilingualState>((set, get) => {
+  let session = 0;
+
   async function mutate(payload: Record<string, unknown>, note: string, label = "正在保存双语版本…"): Promise<BilingualDocument | null> {
     if (get().busy) return null;
+    const mine = session;
+    const owner = accountId();
     set({ busy: label, error: "" });
     try {
       const doc = await call<BilingualDocument>("studio:works", payload);
+      if (mine !== session || accountId() !== owner) return null;
       set({ doc, busy: "", note, error: "" });
       announce();
       return doc;
     } catch (error) {
+      if (mine !== session) return null;
       const message = errorText(error);
       set({ busy: "", error: message, note: message });
       return null;
@@ -86,20 +97,24 @@ export const useBilingualStore = create<BilingualState>((set, get) => {
     error: "",
 
     open: async (id) => {
+      const mine = session;
       set({ busy: "正在打开双语作品…", error: "", note: "" });
       try {
         const doc = await call<BilingualDocument>("studio:works", { op: "bilingual-load", id });
+        if (mine !== session) return;
         const old = get().video?.url;
         if (old) URL.revokeObjectURL(old);
         set({ doc, tab: "xhs", cardIndex: 0, busy: "", note: "", error: "", video: undefined });
         await get().loadVideo();
       } catch (error) {
+        if (mine !== session) return;
         const message = errorText(error);
         set({ busy: "", error: message, note: message });
       }
     },
 
     close: () => {
+      session++;
       const old = get().video?.url;
       if (old) URL.revokeObjectURL(old);
       set({ doc: null, tab: "xhs", cardIndex: 0, busy: "", note: "", error: "", video: undefined });
@@ -109,11 +124,14 @@ export const useBilingualStore = create<BilingualState>((set, get) => {
     setCardIndex: (index) => set({ cardIndex: Math.max(0, index) }),
 
     saveEdition: async (edition, goal, notice, sources) => {
+      const mine = session;
+      const owner = accountId();
       set({ busy: "正在保存双语版本…", error: "" });
       try {
         const doc = await call<BilingualDocument>("studio:works", {
           op: "bilingual-save", edition, goal, notice, sources,
         });
+        if (mine !== session || accountId() !== owner) return null;
         const old = get().video?.url;
         if (old) URL.revokeObjectURL(old);
         set({ doc, tab: "xhs", cardIndex: 0, busy: "", note: "双语版本已保存，可分别改稿与核对。", error: "", video: undefined });
@@ -121,6 +139,7 @@ export const useBilingualStore = create<BilingualState>((set, get) => {
         await get().loadVideo();
         return doc;
       } catch (error) {
+        if (mine !== session) return null;
         const message = errorText(error);
         set({ busy: "", error: message, note: message });
         return null;
@@ -154,14 +173,18 @@ export const useBilingualStore = create<BilingualState>((set, get) => {
       if (index < 0 || index >= cards.length) return "当前版本没有这一页。";
       const card = cards[index]!;
       const edit: BilingualEdit = { source: "chat", cardId: card.id, ...(kind === "title" ? { title: value } : { caption: value }) };
+      const mine = session;
+      const owner = accountId();
       set({ busy: "正在更新双语版本…", error: "" });
       try {
         const next = await call<BilingualDocument>("studio:works", { op: "bilingual-edit", id: doc.id, edition, edit });
+        if (mine !== session || accountId() !== owner) return "创作身份已切换，本次结果已丢弃。";
         const message = "已更新当前版本，可在版本记录中恢复旧稿。";
         set({ doc: next, busy: "", note: message, error: "" });
         announce();
         return message;
       } catch (error) {
+        if (mine !== session) return "创作身份已切换，本次结果已丢弃。";
         const message = errorText(error);
         set({ busy: "", error: message, note: message });
         return message;
@@ -193,6 +216,7 @@ export const useBilingualStore = create<BilingualState>((set, get) => {
     renderVideo: async () => {
       const doc = get().doc;
       if (!doc || get().busy) return;
+      const mine = session;
       set({ busy: "正在生成 3:4 视频…", error: "" });
       try {
         const frames = await renderCardFrames(doc.xhs.cards);
@@ -203,15 +227,23 @@ export const useBilingualStore = create<BilingualState>((set, get) => {
         const url = URL.createObjectURL(new Blob([bytes], { type: "video/mp4" }));
         const old = get().video?.url;
         if (old) URL.revokeObjectURL(old);
-        if (get().doc?.id !== doc.id) { URL.revokeObjectURL(url); return; }
+        if (mine !== session || get().doc?.id !== doc.id) { URL.revokeObjectURL(url); return; }
         set({
           video: { url, bytes, revision: result.meta.revision, seconds: result.meta.seconds },
           busy: "", note: "本地 3:4 视频已生成并逐帧核对。", error: "",
         });
       } catch (error) {
+        if (mine !== session) return;
         const message = errorText(error);
         set({ busy: "", error: message, note: message });
       }
     },
   };
+});
+
+useCreatorAccountStore.subscribe((state, previous) => {
+  const nextId = state.account?.currentId ?? null;
+  const previousId = previous.account?.currentId ?? null;
+  if (nextId === previousId) return;
+  useBilingualStore.getState().close();
 });

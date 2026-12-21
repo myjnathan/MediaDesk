@@ -38,7 +38,7 @@ async function tempDir(t: TestContext, prefix: string) {
   const closers: Array<() => void> = [];
   cleanupStacks.set(t, closers);
   t.after(async () => {
-    for (const close of closers.splice(0).reverse()) close();
+    for (const close of closers.splice(0)) close();
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
   return dir;
@@ -239,17 +239,26 @@ test("storyTools persists cancelled on stop and allows a fresh run after restart
   });
   let release: (value: string) => void = () => undefined;
   let calls = 0;
+  let entered!: () => void;
+  const enteredComplete = new Promise<void>(resolve => { entered = resolve; });
   t.mock.method(globalThis, "fetch", async () => searchPayload());
   const deps = {
     dataDir,
     storage,
     checkpoints: new StoryCheckpointStore(Date.now, storage),
     vault: { getSecret: (key: string) => key === "llm:config" ? JSON.stringify({ model: "local" }) : secret },
-    llmClient: { complete: () => { calls++; return new Promise<string>(resolve => { release = resolve; }); } },
+    llmClient: {
+      complete: () => {
+        calls++;
+        entered();
+        return new Promise<string>(resolve => { release = resolve; });
+      },
+    },
   } as unknown as DesktopIpcDependencies;
   const run = storyTools(deps);
   const pending = run({ op: "story-create", goal });
-  await new Promise(resolve => setTimeout(resolve, 30));
+  await enteredComplete;
+  assert.equal(calls, 1);
   await run({ op: "story-stop" });
   release(groundedResponse());
   assert.equal((await pending).ok, false);
