@@ -201,10 +201,13 @@ export async function migrateLegacyLibrary(
           ? `已迁移 ${summary.versions} 个作品版本到隔离副本，旧库未被修改。`
           : `已迁移 ${summary.versions} 个作品版本，另有 ${summary.failures} 个失败项，详见迁移报告；旧库未被修改。`,
     };
-    await fs.writeFile(path.join(staging, REPORT_FILE), `${JSON.stringify(result, null, 2)}\n`, {
+    const reportBytes = Buffer.from(`${JSON.stringify(result, null, 2)}\n`, "utf8");
+    await fs.writeFile(path.join(staging, REPORT_FILE), reportBytes, {
       flag: "wx",
       mode: 0o600,
     });
+    const reportBack = await fs.readFile(path.join(staging, REPORT_FILE));
+    if (!reportBack.equals(reportBytes)) throw Object.assign(new Error("report verification failed"), { code: "EIO" });
     await fs.rename(staging, destination);
     return result;
   } catch (error) {
