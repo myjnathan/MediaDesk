@@ -316,8 +316,11 @@ export async function pinnedRootReal(folder: StoredFolder): Promise<string | nul
   if (!ancestorsOk) return null;
   const rootReal = await fs.realpath(folder.path).catch(() => null);
   if (!rootReal) return null;
-  const expected = folder.realRoot ?? await canonicalExpectedPath(folder.path);
-  return rootReal === expected ? rootReal : null;
+  if (folder.realRoot !== undefined) return rootReal === folder.realRoot ? rootReal : null;
+  // Legacy folders predate pinned realRoot; on Windows realpath expands 8.3
+  // short names, and lstat/ancestor checks above already ruled out links.
+  if (process.platform === "win32") return rootReal;
+  return rootReal === await canonicalExpectedPath(folder.path) ? rootReal : null;
 }
 
 export async function resolveEntry(folder: StoredFolder, rawRelPath: unknown): Promise<ResolvedEntry> {

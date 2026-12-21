@@ -367,6 +367,22 @@ test("validateFolderPath stores realRoot across platform aliases and pinnedRootR
   assert.equal(await pinnedRootReal(stored), null);
 });
 
+test("pinnedRootReal accepts legacy realRoot-less folders but rejects symlink ancestors", async (t) => {
+  const dirLinkType = process.platform === "win32" ? "junction" : "dir";
+  const root = await tempDir(t, "hardening-legacy-root-");
+  const realParent = path.join(root, "real-parent");
+  const folder = path.join(realParent, "folder");
+  await fsp.mkdir(folder, { recursive: true });
+  const legacy = {
+    id: "legacy-1", name: "folder", path: path.resolve(folder),
+    addedAt: "", readOnly: true as const, organize: false,
+  };
+  assert.equal(await pinnedRootReal(legacy), await fsp.realpath(folder));
+  const linkParent = path.join(root, "link-parent");
+  await fsp.symlink(realParent, linkParent, dirLinkType);
+  assert.equal(await pinnedRootReal({ ...legacy, path: path.join(linkParent, "folder") }), null);
+});
+
 test("xhs draft verification recovers past a stale .tmp remnant", async (t) => {
   const folder = await tempDir(t, "hardening-xhs-");
   const work = {
