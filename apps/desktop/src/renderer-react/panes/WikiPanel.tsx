@@ -18,6 +18,7 @@ import {
   type WikiTopic,
 } from "./library-api.ts";
 import { MemoryModal } from "./MemoryModal.tsx";
+import { consumeFinderFocus, subscribeFinderFocus, takeFinderFocus, type FinderFocus } from "../story/finder-focus.ts";
 
 function wikiLocalText(topic: WikiTopic): string {
   return [
@@ -81,6 +82,17 @@ export function WikiPanel() {
       setBusy("");
     }
   }
+
+  useEffect(() => {
+    const onFocus = (focus: FinderFocus) => {
+      if (focus.kind !== "wiki" || focus.accountKey !== accountKey) return;
+      consumeFinderFocus(focus);
+      void openTopic(focus.topicId);
+    };
+    const pending = takeFinderFocus("wiki", accountKey);
+    if (pending) onFocus(pending);
+    return subscribeFinderFocus(onFocus);
+  }, [accountKey]);
 
   async function startCreate() {
     setCreating(true);
