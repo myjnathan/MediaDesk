@@ -245,5 +245,5 @@ useCreatorAccountStore.subscribe((state, previous) => {
   const nextId = state.account?.currentId ?? null;
   const previousId = previous.account?.currentId ?? null;
   if (nextId === previousId) return;
-  if (useBilingualStore.getState().doc) useBilingualStore.getState().close();
+  useBilingualStore.getState().close();
 });

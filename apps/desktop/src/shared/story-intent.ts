@@ -8,7 +8,7 @@ export function wantsStory(text: string) {
 // Non-mutating questions about an open draft must be answered without editing,
 // replacing or closing it. Explicit hold phrases always count; bare questions
 // only when they ask about changing/removing the current content.
-const consultHold = /(?:先不要|先别|暂不|暂别|请勿|不要|(?<![特区分])别|勿|不)(?:急|先|再)?(?:改|动|写|精简|修改|删|调整|替换|润色|优化|生成|制作)|不改|先别动|只讨论|仅讨论|先讨论|只聊|仅聊|只咨询|仅咨询|只分析|仅分析|会删掉什么|会改什么|会去掉什么|删掉什么/;
+const consultHold = /先不要改|先别改|先不动|暂不修改|只讨论|仅讨论|不要精简|会删掉什么|删掉哪些|不要(?:改|修改|动|重写|覆写)(?:原稿|当前|草稿|文案|文字)?/;
 const consultTopic = /精简|修改|改稿|改写|删|调整|优化|改标题|改配文|改文案|影响|变化|会怎么|会删|会改|能不能|可不可以|能否|要不要|如果|假如/;
 
 export function isConsultation(text: string): boolean {

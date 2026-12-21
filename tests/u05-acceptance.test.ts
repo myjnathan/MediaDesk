@@ -131,10 +131,11 @@ test("U05 (b) non-mutating consultation keeps open draft and bilingual revision 
   for (const text of ["如果精简文案，会删掉什么？先不要改。", "先别改", "不要精简，只讨论", "仅讨论", "会删掉什么", "能不能精简一下？"]) {
     assert.equal(isConsultation(text), true, text);
   }
-  for (const text of ["现在精简当前配文", "第1页标题改为新标题"]) assert.equal(isConsultation(text), false, text);
+  for (const text of ["现在精简当前配文", "第1页标题改为新标题", "不要生成图片，给我写一条英文短帖"]) assert.equal(isConsultation(text), false, text);
   assert.match(consultationReply("如果精简文案，会删掉什么？先不要改。", true, true) ?? "", /双语版本/);
   assert.match(consultationReply("不要精简，只讨论", true, false) ?? "", /草稿/);
   assert.equal(consultationReply("现在精简当前配文", true, true), null);
+  assert.equal(consultationReply("不要生成图片，给我写一条英文短帖", true, true), null);
   assert.equal(consultationReply("不要精简，只讨论", false, false), null);
 
   const doc = approvedDoc("保留当前版本");

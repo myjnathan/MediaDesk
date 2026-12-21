@@ -10,8 +10,7 @@ import { createServer } from "node:http";
 import { mkdtemp, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-const home = await realpath(await mkdtemp(join(tmpdir(), "md-u05-")));
-console.log("Isolated run", home);
+const home = await realpath(await mkdtemp(join(tmpdir(), "md-u05-"))); console.log("Isolated run", home);
 const data = join(home, "data"), user = join(home, "profile"), folder = join(home, "素材库");
 await mkdir(data, { recursive: true });
 await mkdir(user, { recursive: true });
@@ -147,7 +146,8 @@ async function switchAccount(name) {
   await closeAvatar();
 }
 try {
-  // 1. Clean empty-canvas launch, four-nav context preservation, 390px layout  await p.waitForSelector("#chat-form textarea:enabled");
+  // 1. Clean empty-canvas launch, four-nav context preservation, 390px layout
+  await p.waitForSelector("#chat-form textarea:enabled");
   assert.deepEqual(await p.locator("#workspace-tabs .liquid-glass-tab .tab-label").allTextContents(), ["创作", "资料", "作品", "任务"]);
   assert.equal(await p.locator(".md-empty").count(), 1);
   assert.equal(await p.locator(".story-board img").count(), 0, "blank launch must not preload example artwork");
