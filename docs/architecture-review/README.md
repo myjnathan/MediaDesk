@@ -12,9 +12,9 @@
 
 | 已有证据 | 暴露的缺口 | 新架构要证明的行为 |
 | --- | --- | --- |
-| [创建消息路由](../../apps/desktop/src/renderer-react/stores/workshop-store.ts)把新稿送入[单次正文生成](../../apps/desktop/src/main/chat-draft-bridge.ts) | 新建稿件可能绕开多步执行 | 所有目标先进入同一任务入口，简单润色可以一步结束 |
+| [创建消息路由（历史版本）](https://github.com/myjnathan/MediaDesk/blob/17dc234b2f9b072057dfc000d86ee63ddaf9de7a/apps/desktop/src/renderer-react/stores/workshop-store.ts)把新稿送入[单次正文生成（历史版本）](https://github.com/myjnathan/MediaDesk/blob/17dc234b2f9b072057dfc000d86ee63ddaf9de7a/apps/desktop/src/main/chat-draft-bridge.ts) | 新建稿件可能绕开多步执行 | 所有目标先进入同一任务入口，简单润色可以一步结束 |
 | [自动搜索](../../apps/desktop/src/main/creator-search.ts)匹配指令词 | 没说“搜”就可能不查 | 根据时效、证据和素材缺口选工具，遵守离线设置 |
-| [Pi 会话](../../packages/core/src/agent/pi-agent-runtime.ts)已有工具循环和取消 | 不能从这一条失败判断 Pi 的上限 | 同样工具、权限和样本对照执行，记录失败发生在哪一层 |
+| [Pi 会话（历史版本）](https://github.com/myjnathan/MediaDesk/blob/17dc234b2f9b072057dfc000d86ee63ddaf9de7a/packages/core/src/agent/pi-agent-runtime.ts)已有工具循环和取消 | 不能从这一条失败判断 Pi 的上限 | 同样工具、权限和样本对照执行，记录失败发生在哪一层 |
 | [小红书适配器](../../apps/desktop/src/adapters/xiaohongshu-driver.ts)尝试存草稿 | 登录、上传与送达可能混淆 | 每项动作单独探测，接收端未证实就标未确认 |
 
 不建设通用办公套件，不要求用户编排节点，不追求每次多 Agent 并发。只要用户说“把第二页最后一句改短”，就限定在该页和受影响版本，不重做整篇或启动搜索。
@@ -31,11 +31,11 @@
 | 工具网关 | 探测、校验参数和授权、分派、取消、记录费用与证据 | 禁止模型取得账号密钥、绕过发布规则或任意操作整机 |
 | 产物与验证 | 读取真实文件、渲染结果、远端状态，输出通过项和修复项 | 生成器自评仅供参考，不能独自认定成功 |
 
-产品 Harness 负责运行一次创作任务。仓库中的开发 Harness 负责让开发 Agent 按证据交付软件。两者共用目标、验证和复盘方法，运行数据与权限保持独立。个人 PAI 不作为产品依赖。
+产品 Harness 负责运行一次创作任务。仓库中的开发 Harness 负责让开发 Agent 按证据交付软件。两者共用目标、验证和复盘方法，运行数据与权限保持独立。产品可独立运行。
 
 ## 03 运行时选择
 
-**先验收干净电脑的首作，再选技术实现。** 目标环境是未安装开发工具、没有个人 PAI、没有预存账号和配置的普通用户电脑。当前 macOS 安装包包含 Pi 运行库，未找到 Codex 可执行文件。此证据不代表首作已经通过。
+**先验收干净电脑的首作，再选技术实现。** 目标环境是未安装开发工具、没有预存账号和配置的普通用户电脑。当前 macOS 安装包包含 Pi 运行库，未找到 Codex 可执行文件。此证据不代表首作已经通过。
 
 ### 首次启动与能力边界
 

@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MediaDesk · P5.7.6 交互原型</title><link rel="stylesheet" href="../visual/ui.css"><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="archive.css"><link rel="stylesheet" href="journey.css"><link rel="stylesheet" href="reading.css"></head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 32 32" width="29" fill="currentColor"><path d="M2 9Q2 7 4 6L13 2V24L2 29ZM16 2 23 6V28L16 24ZM26 6 31 4V26L26 29Z"/></svg>MediaDesk</div>
+<nav id="nav"></nav><i class="line"></i><button data-do="settings" title="设置" data-icon="settings"></button><button class="avatar" title="个人信息、它了解的我与待我处理" aria-label="个人信息、它了解的我与待我处理" data-do="inbox">林</button></header>
+<main><aside>
+<div class="mate"><button class="mascot" data-do="look" title="调整伙伴外观"></button><strong id="mateName">Muse</strong><i class="online"></i><span class="fill"></span><button data-do="find" data-icon="find" title="全局搜索 · ⌘ K / Ctrl K" aria-label="全局搜索"></button><button data-do="new" data-icon="new" title="新对话"></button></div>
+<div id="alert"></div><div id="chat"></div>
+<div id="composer"><div id="chips"></div><div id="sources"></div><form><textarea rows="2" id="input" placeholder="和 Muse 聊聊，或描述想修改的地方…" aria-label="对话输入"></textarea><div class="flex"><button type="button" data-do="attach" data-icon="plus" title="引用资料或查看本地参考图"></button><button type="button" data-do="tools" class="model">自动选择 <span data-icon="down"></span></button><span class="fill"></span><button title="发送" class="send" data-icon="up"></button></div></form></div>
+</aside>
+<div id="drag" role="separator" aria-label="调整对话区宽度" tabindex="0"></div>
+<div id="pages" hidden><div id="desk" hidden></div><div id="collection" hidden></div></div><section><div id="tabs"></div><div id="stage"></div><div id="tools"></div></section></main>
+<footer><button data-do="guide" class="demo">P5.7.6　·　离线演示</button><div id="modes"></div><button data-do="return" data-icon="history">模拟关窗与返回</button></footer>
+<dialog><div id="drawer"></div></dialog><div id="toast" role="status"></div><input hidden type="file" id="file" accept="image/png,image/jpeg,image/webp">
+<script src="../visual/art.js"></script><script src="../visual/shared.js"></script><script src="state.js"></script><script src="panels.js"></script><script src="media.js"></script><script src="sources.js"></script><script src="directories.js"></script><script src="archive.js"></script><script src="wiki.js"></script><script src="journey.js"></script><script src="reading.js"></script><script src="handoff.js"></script><script src="workspace.js"></script></body></html>
