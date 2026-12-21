@@ -37,7 +37,7 @@ Mac arm64 已安装 0.1.107。隔离 HOME、用户数据和应用数据，子进
 
 ## M-02 · AR-01 局部实验
 
-[宿主实验模块](../../packages/core/src/agent/experiments/local-step.ts)由 Antigravity 开发。Codex 独立编写[验收用例](../../tests/embedded-host.test.ts)，复用已有 KeyedMutex 并修复执行期间输入被改写的问题。初始五项通过，补充第六项后复现旧答案写入，修复后六项通过。运行 `node --test tests/embedded-host.test.ts` 可复核。
+当时的宿主实验模块 `packages/core/src/agent/experiments/local-step.ts` 由 Antigravity 开发。Codex 独立编写验收用例 `tests/embedded-host.test.ts`，复用已有 KeyedMutex 并修复执行期间输入被改写的问题。初始五项通过，补充第六项后复现旧答案写入，修复后六项通过。历史命令为 `node --test tests/embedded-host.test.ts`。当前检出及可见 Git 历史未找到这两个文件，须先取得原实验归档才能复核，不能作为当前回归依据。
 
 - 真实工具边界限定到宿主独占的本地测试目录。只读 source.txt，写入带输入和输出摘要的任务结果。限制名称、文件类型、大小及链接。取消后拒绝迟到的返回值。
 - 另以留白场景 JSON 调用 F-01 渲染器。新进程禁用再次生成，读取原结果，四幅 SVG 与独立验收样本逐字节相同。

@@ -5,10 +5,10 @@
 | 资产 | 结论与理由 | 接纳测试 / 回退 |
 | --- | --- | --- |
 | [桌面打包](../../electron-builder.yml) | 暂留 Electron 和 React，复用窗口与现有用户数据读取能力 | 新装 Mac 与 Windows，无开发环境只配一个 API。失败保留旧版安装与独立数据目录 |
-| [创作入口](../../apps/desktop/src/renderer-react/stores/workshop-store.ts) | 新建稿走单次文本，改为统一任务入口 | 无关键词的近期事实题应发起查证。旧路径只标为手动快写 |
-| [Pi](../../packages/core/src/agent/pi-agent-runtime.ts) | 保留会话与取消作为候选，任务检查点独立 | 同工具对照，重启验证产物；切换前验证授权和数据兼容 |
+| [创作入口](https://github.com/myjnathan/MediaDesk/blob/17dc234b2f9b072057dfc000d86ee63ddaf9de7a/apps/desktop/src/renderer-react/stores/workshop-store.ts) | 新建稿走单次文本，改为统一任务入口 | 无关键词的近期事实题应发起查证。旧路径只标为手动快写 |
+| [Pi](https://github.com/myjnathan/MediaDesk/blob/17dc234b2f9b072057dfc000d86ee63ddaf9de7a/packages/core/src/agent/pi-agent-runtime.ts) | 保留会话与取消作为候选，任务检查点独立 | 同工具对照，重启验证产物；切换前验证授权和数据兼容 |
 | [素材研究](../../apps/desktop/src/main/creator-search.ts) | 复用检索接口，替换关键词决策 | 禁网不外传，缺来源明确标记。不能把纯模型回答标为已查证 |
-| [图卡](../../apps/desktop/src/main/card-capture.ts) | 复用渲染候选，要求输入包含图槽和来源 | 重开每张 PNG，比对画面与指令。缺图时保留草稿，不得替换成通用插画 |
+| [图卡](https://github.com/myjnathan/MediaDesk/blob/17dc234b2f9b072057dfc000d86ee63ddaf9de7a/apps/desktop/src/main/card-capture.ts) | 复用渲染候选，要求输入包含图槽和来源 | 重开每张 PNG，比对画面与指令。缺图时保留草稿，不得替换成通用插画 |
 | [作品](../../apps/desktop/src/main/works.ts) | 已有临时目录写入后重命名。另加任务日志、版本摘要和恢复校验 | 模拟写入中断后只看见完整版本。旧稿只读，成功迁移前不删除 |
 | [视频](../../apps/desktop/src/renderer-react/domain/video-reel.ts) | 隔离编解码差异，验证字幕与音轨 | 双端离线播放。图片序列不能替代要求的视频 |
 | [小红书](../../apps/desktop/src/adapters/xiaohongshu-driver.ts) | 延后真实平台验证 | 不凭点击判成功，恢复前先查接收端。无法确认仅保留应用内成品 |
@@ -27,8 +27,8 @@
 
 Antigravity 复核上述脱敏资产表，Codex 对照现有实现。以下仅决定新架构如何取舍，不认定产品已经可用。阶段顺序见[2.0 计划](../factory/mediadesk-v2.md)。
 
-- 退役旧入口的成功判定。现有 [createDraftFromChat](../../apps/desktop/src/main/chat-draft-bridge.ts) 在文本落盘后返回初稿，保留手动快写。用户要求成品时由宿主创建任务，不能以模型回复代替验收。
-- 复用存储机制和合规的本地素材读取。[图片解析](../../apps/desktop/src/main/card-images.ts)有素材登记、长度和摘要检查，[作品存储](../../apps/desktop/src/main/works.ts)有临时目录重命名。缺少持久任务、接收凭据和版本关联，不能直接充当调度器。
+- 退役旧入口的成功判定。现有 [createDraftFromChat](https://github.com/myjnathan/MediaDesk/blob/17dc234b2f9b072057dfc000d86ee63ddaf9de7a/apps/desktop/src/main/chat-draft-bridge.ts) 在文本落盘后返回初稿，保留手动快写。用户要求成品时由宿主创建任务，不能以模型回复代替验收。
+- 复用存储机制和合规的本地素材读取。[图片解析](https://github.com/myjnathan/MediaDesk/blob/17dc234b2f9b072057dfc000d86ee63ddaf9de7a/apps/desktop/src/main/card-images.ts)有素材登记、长度和摘要检查，[作品存储](../../apps/desktop/src/main/works.ts)有临时目录重命名。缺少持久任务、接收凭据和版本关联，不能直接充当调度器。
 - 移除关键词作为唯一路由。保留搜索、技能与连接器的能力描述。模型只能建议工具，由宿主检查网络、目录、费用、取消和输入来源。外部专业软件缺席时保留可用结果，禁止伪造回执。
 - 旧版技术栈先作为对照。个人偏好与工具记录分存，导入仅用经授权资料。发布适配器不得继承开发机权限。
 
