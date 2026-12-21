@@ -33,7 +33,7 @@ function isHttpUrl(value: unknown): boolean {
   }
 }
 
-function isValidId(id: string): boolean {
+export function isValidId(id: string): boolean {
   if (id.length === 0 || id.length > MAX_ID_LENGTH) return false;
   if (id.includes("/") || id.includes("\\") || id.includes("..")) return false;
   for (let index = 0; index < id.length; index += 1) {

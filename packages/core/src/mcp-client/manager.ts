@@ -353,7 +353,7 @@ export class McpClientManager {
       throw this.#wrap(config, error);
     }
     const effectiveToken = resolveVaultEnvToken(config, resolved, token);
-    this.#secrets.set(config.id, collectSecrets(resolved, effectiveToken));
+    this.#secrets.set(config.id, collectSecrets(resolved, effectiveToken, config));
     this.#transportSignatures.set(config.id, transportSecretSignature(effectiveToken, resolved));
 
     let transport: McpTransport;

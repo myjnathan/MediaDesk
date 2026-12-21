@@ -136,7 +136,8 @@ export type BilingualVideoMeta = {
 
 const bilingualHoldRe = /先不要|先别|暂不|暂时不|只做讨论|仅讨论|先不改|不要改|别改/;
 const bilingualQuestionRe = /^(?:怎么|如何|怎样|为什么|为何|能不能|可不可以|能否|是否|要不要|需要吗|请问)|[?？]\s*$/;
-const bilingualNegationRe = /(?:不要|不用|不需要|无需|不做|别|不)(?:再|要)?(?:生成|制作|创作|写|做|转|改|翻译|出)|(?:不要|不用|不需要|无需|别)(?:英文|英语|双语|小红书|红书)/;
+const bilingualNegationRe = /(?:不要|不用|不需要|无需|不做|别|不)(?:再|要)?(?:生成|制作|创作|写|做|转|改|翻译|出)|(?:不要|不用|不需要|无需|别)(?:英文|英语|双语|小红书|红书)|(?:不要|不用|不需要|无需|别|不)(?:再|要)?(?:把|将)[^，,。！？!?\n]{0,20}?(?:生成|制作|创作|写|做|转|改|翻译|出|整理)/;
+const bilingualPlatformRe = /(?:英文|英语|双语|(?<![A-Za-z])X(?!(?:[A-Za-z]|\s*(?:光|射线|轴|坐标|染色体)))|推特|twitter)/i;
 
 export function wantsBilingualEdition(text: string): boolean {
   const trimmed = text.trim();
@@ -144,7 +145,7 @@ export function wantsBilingualEdition(text: string): boolean {
   if (bilingualHoldRe.test(trimmed) || bilingualQuestionRe.test(trimmed) ||
     bilingualNegationRe.test(trimmed) || isConsultation(trimmed)) return false;
   return /(?:小红书|红书)/.test(trimmed)
-    && /(?:英文|英语|双语|(?<![A-Za-z])X(?![A-Za-z])|推特|twitter)/i.test(trimmed)
+    && bilingualPlatformRe.test(trimmed)
     && /(?:做|生成|创作|写|制作|出|改|转|整理)/.test(trimmed);
 }
 

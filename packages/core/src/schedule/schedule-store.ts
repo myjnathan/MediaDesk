@@ -1,11 +1,7 @@
 import crypto from "node:crypto";
 import type { StorageDriver } from "../storage/storage-driver.ts";
 import { isDraftTarget, type DraftTargetPlatform } from "../studio/draft-first.ts";
-import type {
-  ScheduleCreateInput,
-  ScheduleItem,
-  ScheduleScanResult,
-} from "./types.ts";
+import { scheduleItemDigest, type ScheduleCreateInput, type ScheduleItem, type ScheduleScanResult } from "./types.ts";
 import {
   ScheduleError,
   filterScheduleItems,
@@ -287,8 +283,10 @@ export class ScheduleStore {
       const updated: ScheduleItem[] = [];
       const next = items.map((item) => {
         if (!matches(item) || !matchesScheduleAccount(item, accountId)) return item;
+        if (item.status !== "scheduled") return item;
         const entry = digests?.get(item.id);
         if (entry) {
+          if (scheduleItemDigest(item) !== entry.digest) return item;
           if (Object.prototype.hasOwnProperty.call(entry, "plannedAt") && item.plannedAt !== entry.plannedAt) return item;
           if (Object.prototype.hasOwnProperty.call(entry, "updatedAt") && item.updatedAt !== entry.updatedAt) return item;
           if (Object.prototype.hasOwnProperty.call(entry, "remindedAt") &&

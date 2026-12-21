@@ -159,13 +159,13 @@ export class BackgroundDelegateService {
     if (this.#stopping) return;
     const account = await this.#accountId();
     await this.#lock.run(async () => {
+      if (this.#stopping) return;
       const items = await this.#ensureLoaded();
       const stamp = this.#now().toISOString();
       let changed = false;
       for (const record of items) {
         if (record.accountId !== account || record.status !== "stopped") continue;
-        record.status = "active";
-        delete record.lastError;
+        record.status = "active"; delete record.lastError;
         record.updatedAt = stamp;
         changed = true;
       }

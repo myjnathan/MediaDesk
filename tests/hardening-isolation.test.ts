@@ -6,7 +6,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { MemoryStorageDriver } from "../packages/core/src/storage/storage-driver.ts";
 import {
-  ScheduleError, ScheduleScheduler, ScheduleStore, scheduleItemDigest,
+  SCHEDULE_STORAGE_KEY, ScheduleError, ScheduleScheduler, ScheduleStore, scheduleItemDigest,
 } from "../packages/core/src/schedule/index.ts";
 import { StoryCheckpointStore, storyFingerprint } from "../apps/desktop/src/main/story-checkpoint.ts";
 import { storyTools } from "../apps/desktop/src/main/story-tools.ts";
@@ -266,9 +266,14 @@ test("schedule scan is account-scoped; mutators reject other accounts; reschedul
   assert.equal(afterReschedule.remindedAt, undefined);
   assert.equal(afterReschedule.lastNotifiedDigest, undefined);
 
-  const clearedStore = new ScheduleStore(new MemoryStorageDriver(), { now: () => now, idFactory: () => "cleared-1" });
+  const clearedStorage = new MemoryStorageDriver();
+  const clearedStore = new ScheduleStore(clearedStorage, { now: () => now, idFactory: () => "cleared-1" });
   const cleared = await clearedStore.create({ draftId: "提醒清除", platform: "xiaohongshu", plannedAt });
-  await clearedStore.markNotified([{ id: cleared.id, digest: "stale-digest" }], "2026-12-06T11:01:00.000Z");
+  const seeded = (await clearedStorage.readJson<Array<Record<string, unknown>>>(SCHEDULE_STORAGE_KEY))!;
+  await clearedStorage.writeJson(
+    SCHEDULE_STORAGE_KEY,
+    seeded.map((item) => ({ ...item, remindedAt: "2026-12-06T11:01:00.000Z", lastNotifiedDigest: "stale-digest" })),
+  );
   const clearedScheduler = new ScheduleScheduler({
     store: clearedStore, now: () => now,
     notify: async () => {

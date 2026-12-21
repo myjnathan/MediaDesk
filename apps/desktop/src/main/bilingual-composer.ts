@@ -63,6 +63,7 @@ export function composerWorks(deps: DesktopIpcDependencies) {
     if (!deps.dataDir) return fail("INVALID_PAYLOAD");
     const dataDir = deps.dataDir;
     try {
+      const accountId = await currentCreatorAccountId(dataDir);
       const op = String(payload.op);
       if (op === "bilingual-save") {
         if (typeof payload.goal !== "string") return fail("INVALID_PAYLOAD");
@@ -72,14 +73,14 @@ export function composerWorks(deps: DesktopIpcDependencies) {
           notice: typeof payload.notice === "string" ? payload.notice : undefined,
           sources: payload.sources,
         });
-        await saveBilingualDocument(dataDir, doc);
+        await saveBilingualDocument(dataDir, doc, accountId);
         return ok(doc);
       }
-      if (op === "bilingual-list") return ok(await listBilingualDocuments(dataDir));
+      if (op === "bilingual-list") return ok(await listBilingualDocuments(dataDir, accountId));
       if (typeof payload.id !== "string") return fail("INVALID_PAYLOAD");
       const id = payload.id;
       if (op === "bilingual-load") {
-        const doc: BilingualDocument | null = await loadBilingualDocument(dataDir, id);
+        const doc: BilingualDocument | null = await loadBilingualDocument(dataDir, id, accountId);
         return doc ? ok(doc) : fail("EDIT_FAILED", "未找到双语作品。");
       }
       if (
@@ -92,9 +93,8 @@ export function composerWorks(deps: DesktopIpcDependencies) {
       } else if (op === "bilingual-lock") {
         if (typeof payload.cardId !== "string" || typeof payload.locked !== "boolean") return fail("INVALID_PAYLOAD");
       } else if (typeof payload.revision !== "number") return fail("INVALID_PAYLOAD");
-      const accountId = await currentCreatorAccountId(dataDir);
       const next = await withBilingualDocLock(dataDir, accountId, id, async () => {
-        const doc: BilingualDocument | null = await loadBilingualDocument(dataDir, id);
+        const doc: BilingualDocument | null = await loadBilingualDocument(dataDir, id, accountId);
         if (!doc) throw Error("未找到双语作品。");
         const edition = editionName(payload.edition);
         let nextDoc: BilingualDocument;
@@ -103,7 +103,7 @@ export function composerWorks(deps: DesktopIpcDependencies) {
         else if (op === "bilingual-lock") nextDoc = setEditionCardLock(doc, edition, payload.cardId as string, payload.locked as boolean);
         else if (op === "bilingual-restore") nextDoc = restoreEdition(doc, edition, payload.revision as number);
         else nextDoc = approveEdition(doc, edition, payload.revision as number);
-        if (nextDoc !== doc) await saveBilingualDocument(dataDir, nextDoc);
+        if (nextDoc !== doc) await saveBilingualDocument(dataDir, nextDoc, accountId);
         return nextDoc;
       });
       return ok(next);

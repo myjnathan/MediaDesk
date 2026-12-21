@@ -224,10 +224,10 @@ async function bilingualRoot(dataDir: string, accountId: string | null): Promise
   return safeJoin(path.resolve(dataDir), parts);
 }
 
-export async function bilingualDocDir(dataDir: string, id: string): Promise<string> {
+export async function bilingualDocDir(dataDir: string, id: string, accountId?: string | null): Promise<string> {
   if (!ID_PATTERN.test(id)) throw Error("作品编号无效。");
-  const accountId = await currentCreatorAccountId(dataDir);
-  const root = await bilingualRoot(dataDir, accountId);
+  const account = accountId === undefined ? await currentCreatorAccountId(dataDir) : accountId;
+  const root = await bilingualRoot(dataDir, account);
   return safeJoin(root, [id]);
 }
 
@@ -253,8 +253,12 @@ export async function readDocFile(dir: string, name: string, maxBytes = 64 * 102
   return fs.readFile(file);
 }
 
-export async function saveBilingualDocument(dataDir: string, doc: BilingualDocument): Promise<void> {
-  const dir = await bilingualDocDir(dataDir, doc.id);
+export async function saveBilingualDocument(
+  dataDir: string,
+  doc: BilingualDocument,
+  accountId?: string | null,
+): Promise<void> {
+  const dir = await bilingualDocDir(dataDir, doc.id, accountId);
   await writeDocFile(dir, DOC_FILE, JSON.stringify(doc, null, 2));
 }
 
@@ -281,8 +285,12 @@ export async function withBilingualDocLock<T>(
   }
 }
 
-export async function loadBilingualDocument(dataDir: string, id: string): Promise<BilingualDocument | null> {
-  const dir = await bilingualDocDir(dataDir, id);
+export async function loadBilingualDocument(
+  dataDir: string,
+  id: string,
+  accountId?: string | null,
+): Promise<BilingualDocument | null> {
+  const dir = await bilingualDocDir(dataDir, id, accountId);
   const bytes = await readDocFile(dir, DOC_FILE, MAX_DOC_BYTES);
   if (!bytes) return null;
   let parsed: unknown;
@@ -306,9 +314,12 @@ function summarize(doc: BilingualDocument): BilingualSummary {
   };
 }
 
-export async function listBilingualDocuments(dataDir: string): Promise<BilingualSummary[]> {
-  const accountId = await currentCreatorAccountId(dataDir);
-  const root = await bilingualRoot(dataDir, accountId);
+export async function listBilingualDocuments(
+  dataDir: string,
+  accountId?: string | null,
+): Promise<BilingualSummary[]> {
+  const account = accountId === undefined ? await currentCreatorAccountId(dataDir) : accountId;
+  const root = await bilingualRoot(dataDir, account);
   const entries = await fs.readdir(root, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
     throw error;
@@ -317,7 +328,7 @@ export async function listBilingualDocuments(dataDir: string): Promise<Bilingual
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.isSymbolicLink() || !ID_PATTERN.test(entry.name)) continue;
     try {
-      const doc = await loadBilingualDocument(dataDir, entry.name);
+      const doc = await loadBilingualDocument(dataDir, entry.name, account);
       if (doc) rows.push(summarize(doc));
     } catch {
       continue;

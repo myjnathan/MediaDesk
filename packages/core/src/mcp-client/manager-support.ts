@@ -1,4 +1,4 @@
-import { hasUnresolvedSecrets, isSensitiveField, resolveConfigSecrets, resolveVaultEnvToken } from "./config.ts";
+import { VAULT_REF_PREFIX, hasUnresolvedSecrets, isSensitiveField, isValidId, resolveConfigSecrets, resolveVaultEnvToken } from "./config.ts";
 import { McpClientError, redactSecrets } from "./errors.ts";
 import { isWriteCapableTool } from "./pull-only.ts";
 import type {
@@ -54,14 +54,26 @@ export function validateConfig(config: McpServerConfig): void {
   if (!isRecord(config)) {
     throw new McpClientError("invalid_config", "server configuration must be an object");
   }
-  if (!isNonEmptyString(config.id)) {
-    throw new McpClientError("invalid_config", "server id must be a non-empty string");
+  if (typeof config.id !== "string" || !isValidId(config.id)) {
+    throw new McpClientError("invalid_config", "server id is invalid");
   }
   if (!isNonEmptyString(config.name)) {
     throw new McpClientError(
       "invalid_config",
       `server ${config.id} must have a display name`,
     );
+  }
+  if (config.args !== undefined) {
+    if (!Array.isArray(config.args) || config.args.some((arg) => typeof arg !== "string")) {
+      throw new McpClientError("invalid_config", `server ${config.id} args must be an array of strings`);
+    }
+  }
+  for (const field of ["env", "headers"] as const) {
+    const record = config[field];
+    if (record === undefined) continue;
+    if (!isRecord(record) || Object.values(record).some((value) => typeof value !== "string")) {
+      throw new McpClientError("invalid_config", `server ${config.id} ${field} must be a string map`);
+    }
   }
   if (config.transport === "stdio") {
     if (!isNonEmptyString(config.command)) {
@@ -131,6 +143,8 @@ export function connectionStatus(error: unknown): McpConnectionStatus {
         return "rpc_error";
       case "invalid_response":
         return "invalid_response";
+      case "missing_credential":
+        return "auth_failed";
       default:
         return "network_error";
     }
@@ -138,14 +152,22 @@ export function connectionStatus(error: unknown): McpConnectionStatus {
   return "network_error";
 }
 
-export function collectSecrets(config: McpServerConfig, token: string | null): string[] {
+export function collectSecrets(
+  config: McpServerConfig,
+  token: string | null,
+  source?: McpServerConfig,
+): string[] {
   const secrets: string[] = [];
   if (typeof token === "string" && token.length > 0) secrets.push(token);
   for (const scope of ["env", "headers"] as const) {
     const record = config[scope];
     if (!record) continue;
+    const original = source?.[scope];
     for (const [field, value] of Object.entries(record)) {
-      if (typeof value !== "string" || !isSensitiveField(field)) continue;
+      if (typeof value !== "string") continue;
+      const fromVault = typeof original?.[field] === "string" &&
+        original[field].startsWith(VAULT_REF_PREFIX) && original[field].endsWith("}");
+      if (!fromVault && !isSensitiveField(field)) continue;
       secrets.push(value);
       const bearer = value.match(/^Bearer\s+(.+)$/i);
       if (bearer) secrets.push(bearer[1]);
