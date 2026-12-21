@@ -1,5 +1,7 @@
 # MediaDesk 产品需求地图
 
+> [工程交付地图与领取顺序](../factory/wbs.md) · 首版为小红书中文与英文 X。旧 A–E 专项保留验收终点，先对照 #50 和当前工作包，不按历史排期直接派工。
+
 [P6.1 总体架构 · 已确认](../architecture/README.md) · [P6.2 Agent 与 Harness · 已确认](../architecture/harness.md) · [P6.3 作品与数据 · 已确认](../architecture/works.md) · [P6.4 知识与记忆 · 已确认](../architecture/memory.md) · [P6.5 工具与安全 · 已确认](../architecture/tools.md) · [P6.6 专业内容生产 · 已确认](../architecture/production.md) · [P6.7 平台交付 · 已确认](../architecture/delivery.md) · [P6.8 工程与验收 · 已确认](../architecture/engineering.md) · [P6.9 技术验证与迁移 · 已确认](../architecture/migration.md)
 
 **[P5 一致性审查与首版验收地图](p5-review.md)** · 首版按 P4 / P4.1 与已确认的 P5 执行。旧编号用于追踪专项，不直接决定首版先后。
@@ -95,20 +97,20 @@ flowchart LR
 
 | 需求及页面 | 用户路径 | GitHub |
 | --- | --- | --- |
-| [A01 · 创作](A01.md) | 发送目标 → 判断是否需要资料 → 检索或本地处理 → 制作 → 保存回读 → 继续改稿 | [#4](https://github.com/myjnathan/MediaDesk/issues/4) |
-| [A02 · 网页](A02.md) | 打开侧栏 → 浏览 → 选段 → 核对引用范围 → 创作 → 从作品回到来源 | [#5](https://github.com/myjnathan/MediaDesk/issues/5) |
-| [A03 · 外部操作](A03.md) | 选定窗口与任务 → 观察目标 → 执行一步 → 回读 → 继续或交还 | [#6](https://github.com/myjnathan/MediaDesk/issues/6) |
-| [A04 · 图文](A04.md) | 查看各页与正文 → 选中一页 → 改稿 → 对比 → 保存版本 → 重开 | [#7](https://github.com/myjnathan/MediaDesk/issues/7) |
-| [A05 · 草稿箱](A05.md) | 选择作品版本和账号 → 检查材料 → 暂存一次 → 关闭编辑页 → 重开草稿核对 | [#8](https://github.com/myjnathan/MediaDesk/issues/8) |
-| [A06 · 工具中心](A06.md) | 提出任务 → 发现能力 → 查看可用方式 → 授权范围内准备 → 试调 → 继续原任务 | [#9](https://github.com/myjnathan/MediaDesk/issues/9) |
-| [A07 · 记忆与数据](A07.md) | 确认账号 → 选择资料 → 隔离创作 → 验证后入库 → 查看或更正记忆 → 换账号复核 | [#10](https://github.com/myjnathan/MediaDesk/issues/10) |
-| [B01 · 短片预览](B01.md) | 导入脚本与图片 → 生成样段 → 定点预览 → 导出 → 独立播放 | [#11](https://github.com/myjnathan/MediaDesk/issues/11) |
-| [B02 · 剪映工程](B02.md) | 选择素材 → 预检剪映 → 自动粗剪 → 打开可编辑工程 → 替换一镜 → 重开导出 | [#12](https://github.com/myjnathan/MediaDesk/issues/12) |
-| [B03 · 生成镜头](B03.md) | 选缺口 → 匹配制作方式 → 查看用量与外发范围 → 授权内试一镜 → 预览 → 采用或保留原镜 | [#13](https://github.com/myjnathan/MediaDesk/issues/13) |
-| [B04 · 配音](B04.md) | 选段 → 改词或语速 → 局部试听 → 应用 → 重排时间 → 导出 | [#14](https://github.com/myjnathan/MediaDesk/issues/14) |
-| [B05 · 镜头画布](B05.md) | 播放定位 → 按需展开画布 → 查看引用 → 修改 → 确认影响 → 局部重做 | [#15](https://github.com/myjnathan/MediaDesk/issues/15) |
-| [B06 · 竖屏检查](B06.md) | 选择竖屏 → 看样帧 → 切换静音与平台遮罩 → 定位遮挡 → 局部调整 → 导出 | [#16](https://github.com/myjnathan/MediaDesk/issues/16) |
-| [C01 · 平台版本](C01.md) | 选主稿 → 选平台与账号 → 分别预览 → 局部改稿 → 逐端检查 → 保存草稿 | [#17](https://github.com/myjnathan/MediaDesk/issues/17) |
-| [D01 · 交付排期](D01.md) | 勾选目标 → 核对账号版本和时区 → 按授权执行 → 分端跟踪 → 对账与补救 | [#18](https://github.com/myjnathan/MediaDesk/issues/18) |
-| [E01 · 运营复盘](E01.md) | 选账号和周期 → 查看可用数据 → 回到对应作品 → 采纳或忽略建议 → 建立下一期任务 | [#19](https://github.com/myjnathan/MediaDesk/issues/19) |
-| [A-E2E · 全流程联测](A-E2E.md) | 授权取材 → 制作 → 修改第 2 页 → 重开 → 测试账号暂存 → 对账 | [#32](https://github.com/myjnathan/MediaDesk/issues/32) |
+| [A01 · 创作](A01.md) | 发送目标 → 判断是否需要资料 → 检索或本地处理 → 制作 → 保存回读 → 继续改稿 | [#59](https://github.com/myjnathan/MediaDesk/issues/59) |
+| [A02 · 网页](A02.md) | 打开侧栏 → 浏览 → 选段 → 核对引用范围 → 创作 → 从作品回到来源 | [#57](https://github.com/myjnathan/MediaDesk/issues/57) |
+| [A03 · 外部操作](A03.md) | 选定窗口与任务 → 观察目标 → 执行一步 → 回读 → 继续或交还 | [#57](https://github.com/myjnathan/MediaDesk/issues/57) |
+| [A04 · 图文](A04.md) | 查看各页与正文 → 选中一页 → 改稿 → 对比 → 保存版本 → 重开 | [#59](https://github.com/myjnathan/MediaDesk/issues/59) |
+| [A05 · 草稿箱](A05.md) | 选择作品版本和账号 → 检查材料 → 暂存一次 → 关闭编辑页 → 重开草稿核对 | [#61](https://github.com/myjnathan/MediaDesk/issues/61) |
+| [A06 · 工具中心](A06.md) | 提出任务 → 发现能力 → 查看可用方式 → 授权范围内准备 → 试调 → 继续原任务 | [#57](https://github.com/myjnathan/MediaDesk/issues/57) |
+| [A07 · 记忆与数据](A07.md) | 确认账号 → 选择资料 → 隔离创作 → 验证后入库 → 查看或更正记忆 → 换账号复核 | [#58](https://github.com/myjnathan/MediaDesk/issues/58) |
+| [B01 · 短片预览](B01.md) | 导入脚本与图片 → 生成样段 → 定点预览 → 导出 → 独立播放 | [#59](https://github.com/myjnathan/MediaDesk/issues/59) |
+| [B02 · 剪映工程](B02.md) | 选择素材 → 预检剪映 → 自动粗剪 → 打开可编辑工程 → 替换一镜 → 重开导出 | [#50](https://github.com/myjnathan/MediaDesk/issues/50) |
+| [B03 · 生成镜头](B03.md) | 选缺口 → 匹配制作方式 → 查看用量与外发范围 → 授权内试一镜 → 预览 → 采用或保留原镜 | [#50](https://github.com/myjnathan/MediaDesk/issues/50) |
+| [B04 · 配音](B04.md) | 选段 → 改词或语速 → 局部试听 → 应用 → 重排时间 → 导出 | [#50](https://github.com/myjnathan/MediaDesk/issues/50) |
+| [B05 · 镜头画布](B05.md) | 播放定位 → 按需展开画布 → 查看引用 → 修改 → 确认影响 → 局部重做 | [#50](https://github.com/myjnathan/MediaDesk/issues/50) |
+| [B06 · 竖屏检查](B06.md) | 选择竖屏 → 看样帧 → 切换静音与平台遮罩 → 定位遮挡 → 局部调整 → 导出 | [#59](https://github.com/myjnathan/MediaDesk/issues/59) |
+| [C01 · 平台版本](C01.md) | 选主稿 → 选平台与账号 → 分别预览 → 局部改稿 → 逐端检查 → 保存草稿 | [#50](https://github.com/myjnathan/MediaDesk/issues/50) |
+| [D01 · 交付排期](D01.md) | 勾选目标 → 核对账号版本和时区 → 按授权执行 → 分端跟踪 → 对账与补救 | [#50](https://github.com/myjnathan/MediaDesk/issues/50) |
+| [E01 · 运营复盘](E01.md) | 选账号和周期 → 查看可用数据 → 回到对应作品 → 采纳或忽略建议 → 建立下一期任务 | [#50](https://github.com/myjnathan/MediaDesk/issues/50) |
+| [A-E2E · 全流程联测](A-E2E.md) | 授权取材 → 制作 → 修改第 2 页 → 重开 → 测试账号暂存 → 对账 | [#61](https://github.com/myjnathan/MediaDesk/issues/61) |

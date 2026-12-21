@@ -1,5 +1,7 @@
 # MediaDesk 产品定义与验收标准
 
+> [工程交付地图与领取顺序](factory/wbs.md) · 首版为小红书中文与英文 X。旧 A–E 专项保留验收终点，先对照 #50 和当前工作包，不按历史排期直接派工。
+
 [P6.1 总体架构 · 已确认](architecture/README.md) · [P6.2 Agent 与 Harness · 已确认](architecture/harness.md) · [P6.3 作品与数据 · 已确认](architecture/works.md) · [P6.4 知识与记忆 · 已确认](architecture/memory.md) · [P6.5 工具与安全 · 已确认](architecture/tools.md) · [P6.6 专业内容生产 · 已确认](architecture/production.md) · [P6.7 平台交付 · 已确认](architecture/delivery.md) · [P6.8 工程与验收 · 已确认](architecture/engineering.md) · [P6.9 技术验证与迁移 · 已确认](architecture/migration.md)
 
 [需求地图与业务流程](prd/README.md) · [交互及验收规则](prd/rules.md) · [当前交互原型](prd/studio/index.html)
