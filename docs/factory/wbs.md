@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # MediaDesk 工程交付地图
 
 2026-12-21 · [GitHub 总入口 #50](https://github.com/myjnathan/MediaDesk/issues/50) · 本版范围为 Validate。工作包进度、占用和转入 Build 的决定记录在对应 Issue。

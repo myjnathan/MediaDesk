@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # 资料库专项调研 · 从来源到可发布成品
 
 2026-12-21 · [三轮访谈与决策](source-discovery.md) · [后续三项专项研究](library-research/README.md) · [总定位](strategy.md) · [产品定义](definition.md)

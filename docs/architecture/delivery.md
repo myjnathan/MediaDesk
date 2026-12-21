@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P6.7 · 平台原生适配与交付架构
 
 2026-12-21 · 六项决定已确认，分阶段实现。平台许可、账号能力与实际送达仍须逐端验证。承接 [P5.6.7 已定边界与 P01–08](../prd/content-delivery.md)、[作品修订](works.md)、[工具授权](tools.md)与[生产引擎](production.md)。[源码 A30–34](sources.md)按提交固定，[平台索引 CQ67–80](../discovery/content-quality.md#delivery)按动作复查。只做设计和源码核对，未进行真实账号测试。

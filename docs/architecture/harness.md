@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P6.2 · Agent 与 Harness
 
 2026-12-21 · 六项机制已确认。双层循环、动态规划、按需分工与上下文、干预与手改保护、持久恢复、按成果验收。具体调度器留待 P6.9 对照。上位决定见 [P6.1](README.md)。行为沿用 [P5.5.2 执行](../prd/agent-execution.md)、[记忆](../prd/agent-memory.md)、[工具](../prd/agent-tools.md)、[后台委托](../prd/agent-background.md)、[独立检查](../prd/agent-quality.md)和[平台交付](../prd/content-delivery.md)。本页只讨论实现机制。

@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P5.1 · MediaDesk 核心用户旅程
 
 2026-12-21 · [P4 首版范围](../discovery/definition.md) · [需求地图](README.md) · [跨模块约定](rules.md)

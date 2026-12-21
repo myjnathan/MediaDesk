@@ -1,3 +1,8 @@
+---
+created: 2026-12-20
+updated: 2026-12-21
+---
+
 # 跨模块交互与放行条件
 
 [返回地图](README.md) · [产品定义](../product.md) · [A 阶段专项](../factory/phase-a.md) · [05.1 调研](../architecture-review/proposal-05.html)

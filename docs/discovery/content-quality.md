@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P5.6 · 内容质量调研索引
 
 2026-12-21 · [选题决策已确认](../prd/content-planning.md) · [P5.6.2 已确认](../prd/content-verification.md) · [P5.6.3 已确认](../prd/content-style.md) · [P5.6.4 已确认](../prd/content-visual.md) · [P5.6.5 已确认](../prd/content-cards.md) · [P5.6.6 已确认](../prd/content-video.md) · [P5.6.7 已确认](../prd/content-delivery.md) · [P5.6.8 已确认](../prd/content-quality.md) · [旅程编号](../prd/journeys.md) · [回测与交付](../prd/agent-quality.md)

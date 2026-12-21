@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # MediaDesk · 创作方法与回归样本
 
 2026-12-21 · [产品定位](strategy.md) · [实验设计](validation.md#p33) · [首版范围](definition.md)

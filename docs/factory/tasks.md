@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # 首版工作包与可执行任务
 
 [跨包行为规格](spec.md) · [范围与版本](wbs.md) · [调度入口 #50](https://github.com/myjnathan/MediaDesk/issues/50) · [首轮反例](runs/p69-validation.md) · [P5 验收](../prd/p5-review.md)

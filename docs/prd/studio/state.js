@@ -29,17 +29,51 @@ function work(topic='山水之间，留白的艺术',prompt='用山水摄影讲�
 function profile(label,seed){
  return {label,project:0,projects:[...projects],works:seed?[work()]:[],current:seed?0:-1,
   page:0,tab:0,mode:'A',pinned:[],tabs:[0,3,4,1],input:'',refs:[],scene:false,facts:seed?['图文保持留白，每页只讲一个重点。']:[],
-  job:null,watch:seed,idea:seed?1:0,frequency:'每周',focus:'山野摄影',cost:40,model:'自动选择',access:tools.map((_,i)=>i!==5),done:false}
+  job:null,watch:seed,idea:seed?1:0,frequency:'每周',focus:'山野摄影',cost:40,model:'自动选择',access:tools.map((_,i)=>i!==5),done:false,
+  api:{provider:0,baseUrl:'',modelId:'',keyMask:'',status:'演示模式'},
+  accounts:[
+   {id:'xhs',name:'小红书',handle:'@'+label,connected:seed,cap:'草稿暂存（模拟）'},
+   {id:'x',name:'X',handle:'@fieldnotes',connected:seed,cap:'草稿 / 复制'},
+   {id:'wechat',name:'公众号',handle:label,connected:false,cap:'本地复制（二期）'}
+  ],
+  bg:{autoDraft:false,dnd:false,state:'运行中'},
+  cu:{target:'测试浏览器 · X 草稿页',state:'空闲',step:'等待确认目标窗口'},
+  toolMeta:[
+   {scope:'只读公开网页',state:'可用'},
+   {scope:'本地卡片排版',state:'可用'},
+   {scope:'仅当前身份目录',state:'可用'},
+   {scope:'受控网页侧栏',state:'可用'},
+   {scope:'隔离目录临时代码',state:'可用'},
+   {scope:'仅授权窗口操作',state:'待授权'}
+  ],
+  webQuotes:[]}
 }
 function defaults(){return {id:0,profiles:[profile('山野手记',true),profile('私人空间',false)],name:'Muse',pet:0,size:1,ratio:32,adapt:false,started:false}}
 let db=defaults(),storageOK=true
 try{db=JSON.parse(localStorage.getItem(key))||db}catch{storageOK=false}
 // Fold the original demo preference into its switch, preserving edited notes.
-for(const profile of db.profiles){
- if(profile.scene===undefined){
-  profile.scene=profile.facts[0]==='用具体的场景开篇，少用抽象概念。'
-  if(profile.scene)profile.facts.shift()
+for(const p of db.profiles){
+ if(p.scene===undefined){
+  p.scene=p.facts[0]==='用具体的场景开篇，少用抽象概念。'
+  if(p.scene)p.facts.shift()
  }
+ p.api??={provider:0,baseUrl:'',modelId:'',keyMask:'',status:'演示模式'}
+ p.accounts??=[
+  {id:'xhs',name:'小红书',handle:'@'+p.label,connected:true,cap:'草稿暂存（模拟）'},
+  {id:'x',name:'X',handle:'@fieldnotes',connected:true,cap:'草稿 / 复制'},
+  {id:'wechat',name:'公众号',handle:p.label,connected:false,cap:'本地复制（二期）'}
+ ]
+ p.bg??={autoDraft:false,dnd:false,state:'运行中'}
+ p.cu??={target:'测试浏览器 · X 草稿页',state:'空闲',step:'等待确认目标窗口'}
+ p.toolMeta??=[
+  {scope:'只读公开网页',state:'可用'},
+  {scope:'本地卡片排版',state:'可用'},
+  {scope:'仅当前身份目录',state:'可用'},
+  {scope:'受控网页侧栏',state:'可用'},
+  {scope:'隔离目录临时代码',state:'可用'},
+  {scope:'仅授权窗口操作',state:'待授权'}
+ ]
+ p.webQuotes??=[]
 }
 const me=()=>db.profiles[db.id],cur=()=>me().works[me().current],lang=()=>me().tab===1?1:me().tab===2?cur()?.clip?.lang||0:0
 function pending(){return me().works.flatMap((w,j)=>[...wordPending(w,j),...w.v.flatMap((v,i)=>v.approved?[]:[{j,i,v,w}])])}

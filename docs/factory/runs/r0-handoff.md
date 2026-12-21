@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # R0 隔离验证交接 · 2026-12-21
 
 [交付地图](../wbs.md) · [任务与验收](../tasks.md) · [运行状态 #50](https://github.com/myjnathan/MediaDesk/issues/50)

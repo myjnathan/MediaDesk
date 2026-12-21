@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P5.2 · 资料库信息架构
 
 [审核目录](README.md) · [整体信息架构](../information-architecture.md) · [业务旅程](flows.md)

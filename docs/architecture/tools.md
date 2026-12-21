@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P6.5 · 工具自主执行与安全架构
 
 2026-12-21 · 六项方向已确认，按下文三期实现。遵循 [P5.5.1 作者决策权](../prd/agent-autonomy.md)、[P5.5.4 工具调度](../prd/agent-tools.md)、[A06 工具中心](../prd/A06.md)、[P6.2 执行](harness.md)、[P6.3 成品](works.md)与 [P6.4 记忆](memory.md)。[上游依据 A16–20](sources.md)。本轮只做架构设计。

@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P5.3 · MediaDesk 视觉设计评审
 
 [并排对照](compare.html) · [可操作工作区](index.html) · [信息架构](../information-architecture.md) · [用户旅程](../journeys.md)

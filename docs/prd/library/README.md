@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # MediaDesk 资料库 · 产品审核
 
 [目录与渐进式 Wiki · 本轮审核增补](directories.md)

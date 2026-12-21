@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # 电脑文件夹与目录 Wiki
 
 2026-12-21 · P5.3 / P5.4 审核增补 · [体验原型](../studio/index.html#sources)

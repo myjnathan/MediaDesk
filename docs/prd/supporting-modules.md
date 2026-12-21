@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P5.7.5 · 资料、作品、任务、头像与设置
 
 2026-12-21 · 六项交互取舍已确认，分阶段交付。沿用[信息架构](information-architecture.md)、[工作空间](workspace-states.md)、[对话](conversation.md)与[编辑规则](creative-editing.md)。[连续原型](studio/README.md)仅作走查，客户端与真人验证另行验收。
