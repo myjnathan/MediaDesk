@@ -16,7 +16,9 @@ import {
   listBilingualDocuments,
   loadBilingualDocument,
   saveBilingualDocument,
+  withBilingualDocLock,
 } from "./bilingual-store.ts";
+import { currentCreatorAccountId } from "./creator-account.ts";
 
 function parseEdit(raw: unknown): BilingualEdit {
   if (!isRecord(raw)) throw Error("编辑内容无效。");
@@ -75,26 +77,35 @@ export function composerWorks(deps: DesktopIpcDependencies) {
       }
       if (op === "bilingual-list") return ok(await listBilingualDocuments(dataDir));
       if (typeof payload.id !== "string") return fail("INVALID_PAYLOAD");
-      const doc: BilingualDocument | null = await loadBilingualDocument(dataDir, payload.id);
-      if (op === "bilingual-load") return doc ? ok(doc) : fail("EDIT_FAILED", "未找到双语作品。");
-      if (!doc) return fail("EDIT_FAILED", "未找到双语作品。");
-      const edition = editionName(payload.edition);
-      let next: BilingualDocument;
-      if (op === "bilingual-edit") next = editBilingualEdition(doc, edition, parseEdit(payload.edit));
+      const id = payload.id;
+      if (op === "bilingual-load") {
+        const doc: BilingualDocument | null = await loadBilingualDocument(dataDir, id);
+        return doc ? ok(doc) : fail("EDIT_FAILED", "未找到双语作品。");
+      }
+      if (
+        op !== "bilingual-edit" && op !== "bilingual-reorder" && op !== "bilingual-lock" &&
+        op !== "bilingual-restore" && op !== "bilingual-approve"
+      ) return fail("INVALID_PAYLOAD");
+      if (op === "bilingual-edit") parseEdit(payload.edit);
       else if (op === "bilingual-reorder") {
         if (typeof payload.cardId !== "string" || typeof payload.delta !== "number") return fail("INVALID_PAYLOAD");
-        next = reorderEditionCard(doc, edition, payload.cardId, payload.delta);
       } else if (op === "bilingual-lock") {
         if (typeof payload.cardId !== "string" || typeof payload.locked !== "boolean") return fail("INVALID_PAYLOAD");
-        next = setEditionCardLock(doc, edition, payload.cardId, payload.locked);
-      } else if (op === "bilingual-restore") {
-        if (typeof payload.revision !== "number") return fail("INVALID_PAYLOAD");
-        next = restoreEdition(doc, edition, payload.revision);
-      } else if (op === "bilingual-approve") {
-        if (typeof payload.revision !== "number") return fail("INVALID_PAYLOAD");
-        next = approveEdition(doc, edition, payload.revision);
-      } else return fail("INVALID_PAYLOAD");
-      if (next !== doc) await saveBilingualDocument(dataDir, next);
+      } else if (typeof payload.revision !== "number") return fail("INVALID_PAYLOAD");
+      const accountId = await currentCreatorAccountId(dataDir);
+      const next = await withBilingualDocLock(dataDir, accountId, id, async () => {
+        const doc: BilingualDocument | null = await loadBilingualDocument(dataDir, id);
+        if (!doc) throw Error("未找到双语作品。");
+        const edition = editionName(payload.edition);
+        let nextDoc: BilingualDocument;
+        if (op === "bilingual-edit") nextDoc = editBilingualEdition(doc, edition, parseEdit(payload.edit));
+        else if (op === "bilingual-reorder") nextDoc = reorderEditionCard(doc, edition, payload.cardId as string, payload.delta as number);
+        else if (op === "bilingual-lock") nextDoc = setEditionCardLock(doc, edition, payload.cardId as string, payload.locked as boolean);
+        else if (op === "bilingual-restore") nextDoc = restoreEdition(doc, edition, payload.revision as number);
+        else nextDoc = approveEdition(doc, edition, payload.revision as number);
+        if (nextDoc !== doc) await saveBilingualDocument(dataDir, nextDoc);
+        return nextDoc;
+      });
       return ok(next);
     } catch (error) {
       return fail("EDIT_FAILED", bilingualErrorMessage(error));

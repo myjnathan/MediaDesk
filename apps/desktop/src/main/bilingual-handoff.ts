@@ -16,7 +16,7 @@ import { HANDOFF_TARGETS } from "../shared/bilingual.ts";
 import type { StoryCheckpointStore } from "./story-checkpoint.ts";
 import { bilingualHash } from "./bilingual-store.ts";
 
-const DEFAULT_ACCOUNT = "sim-local-account";
+const DEFAULT_ACCOUNT = "default";
 const PENDING_MESSAGE = "未能核实交付回执，保持待核实状态，未重发。";
 
 export type HandoffMedia = { index: number; sha256: string; size: number };
@@ -230,7 +230,7 @@ export async function runHandoff(
   options: HandoffOptions = {},
 ): Promise<{ journal: HandoffJournal; results: HandoffResult[] }> {
   const targets = request.targets?.length ? [...new Set(request.targets)] : [...HANDOFF_TARGETS];
-  const accountId = options.accountId ?? DEFAULT_ACCOUNT;
+  const accountId = (options.accountId ?? DEFAULT_ACCOUNT).trim() || DEFAULT_ACCOUNT;
   const simulator: HandoffSimulator = options.simulator ?? simulateReadback;
   const checkpoints = options.checkpoints;
   const now = options.now ?? (() => new Date());
@@ -261,7 +261,7 @@ export async function runHandoff(
       continue;
     }
     const action: "submit" | "query" = fresh && prior!.state === "pending" && !prior!.unknown ? "query" : "submit";
-    const key = `handoff:${doc.id}:${target}`;
+    const key = `handoff:${accountId}:${doc.id}:${target}`;
     const op = action === "submit" ? checkpoints?.beginOperation(key) : undefined;
     const attempts = (fresh ? prior!.attempts : 0) + (action === "submit" ? 1 : 0);
     const persist = async (record: HandoffRecord) => {

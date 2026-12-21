@@ -1,3 +1,5 @@
+import { isConsultation } from "./story-intent.ts";
+
 export const BILINGUAL_SCHEMA_VERSION = 1;
 
 export type BilingualLayer = Array<string | number>;
@@ -132,10 +134,18 @@ export type BilingualVideoMeta = {
   at: string;
 };
 
+const bilingualHoldRe = /先不要|先别|暂不|暂时不|只做讨论|仅讨论|先不改|不要改|别改/;
+const bilingualQuestionRe = /^(?:怎么|如何|怎样|为什么|为何|能不能|可不可以|能否|是否|要不要|需要吗|请问)|[?？]\s*$/;
+const bilingualNegationRe = /(?:不要|不用|不需要|无需|不做|别|不)(?:再|要)?(?:生成|制作|创作|写|做|转|改|翻译|出)|(?:不要|不用|不需要|无需|别)(?:英文|英语|双语|小红书|红书)/;
+
 export function wantsBilingualEdition(text: string): boolean {
-  return /(?:小红书|红书)/.test(text)
-    && /(?:英文|英语|双语|(?<![A-Za-z])X(?![A-Za-z])|推特|twitter)/i.test(text)
-    && /(?:做|生成|创作|写|制作|出|改|转|整理)/.test(text);
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (bilingualHoldRe.test(trimmed) || bilingualQuestionRe.test(trimmed) ||
+    bilingualNegationRe.test(trimmed) || isConsultation(trimmed)) return false;
+  return /(?:小红书|红书)/.test(trimmed)
+    && /(?:英文|英语|双语|(?<![A-Za-z])X(?![A-Za-z])|推特|twitter)/i.test(trimmed)
+    && /(?:做|生成|创作|写|制作|出|改|转|整理)/.test(trimmed);
 }
 
 export function xPreviewMode(x: { posts: string[]; text: string }): "single" | "thread" {

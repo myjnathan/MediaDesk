@@ -32,7 +32,7 @@ interface BilingualState {
   setCardLock(edition: BilingualEditionName, cardId: string, locked: boolean): Promise<BilingualDocument | null>;
   restoreVersion(edition: BilingualEditionName, revision: number): Promise<BilingualDocument | null>;
   approveEdition(edition: BilingualEditionName, revision: number): Promise<BilingualDocument | null>;
-  chatEdit(kind: "title" | "caption", value: string, page: number | null): Promise<string>;
+  chatEdit(kind: "title" | "caption", value: string, page: number | null): Promise<string | null>;
   loadVideo(): Promise<void>;
   renderVideo(): Promise<void>;
 }
@@ -163,6 +163,7 @@ export const useBilingualStore = create<BilingualState>((set, get) => {
       mutate({ op: "bilingual-approve", id: get().doc?.id, edition, revision }, "已核对该平台当前版本，未发布。", "正在核对版本…"),
 
     chatEdit: async (kind, value, page) => {
+      if (get().busy) return null;
       const state = get();
       const doc = state.doc;
       if (!doc) return "当前没有打开的双语作品。";
@@ -180,14 +181,16 @@ export const useBilingualStore = create<BilingualState>((set, get) => {
         const next = await call<BilingualDocument>("studio:works", { op: "bilingual-edit", id: doc.id, edition, edit });
         if (mine !== session || accountId() !== owner) return "创作身份已切换，本次结果已丢弃。";
         const message = "已更新当前版本，可在版本记录中恢复旧稿。";
-        set({ doc: next, busy: "", note: message, error: "" });
+        set({ doc: next, note: message, error: "" });
         announce();
         return message;
       } catch (error) {
         if (mine !== session) return "创作身份已切换，本次结果已丢弃。";
         const message = errorText(error);
-        set({ busy: "", error: message, note: message });
+        set({ error: message, note: message });
         return message;
+      } finally {
+        if (mine === session) set({ busy: "" });
       }
     },
 

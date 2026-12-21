@@ -20,7 +20,7 @@ export function LlmSection() {
   const active = providers.find((item) => item.id === activeId) ?? null;
 
   return (
-    <section id="llm-switcher-hub" className="pane-section bento-card accounts-config-card llm-switcher-hub">
+    <section id="llm-switcher-hub" className="pane-section llm-switcher-hub">
       <div className="section-head">
         <div>
           <h3>AI 供应商切换中心</h3>
