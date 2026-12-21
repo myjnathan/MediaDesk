@@ -28,6 +28,7 @@ import {
   type McpTransport,
 } from "../packages/core/src/mcp-client/index.ts";
 import type { McpServerConfig } from "../packages/core/src/mcp-client/types.ts";
+import { StdioMcpTransport } from "../packages/core/src/mcp-client/stdio-transport.ts";
 import { LocalCredentialVault } from "../packages/core/src/vault/credential-vault.ts";
 
 import {
@@ -134,6 +135,59 @@ test("manager resolves vault placeholders into env before connecting", async (t)
     assert.equal(error.code, "rpc_error");
     assert.ok(error.message.includes("[redacted]"));
     assert.ok(!error.message.includes(token));
+    return true;
+  });
+});
+
+test("manager resolves a vault env token over a host MCP_TOKEN and fails closed after revocation", async (t) => {
+  const hostToken = "v01-host-env-token-sentinel";
+  const vaultToken = "v01-vault-stdio-token-sentinel";
+  const previous = process.env.MCP_TOKEN;
+  process.env.MCP_TOKEN = hostToken;
+  t.after(() => {
+    if (previous === undefined) delete process.env.MCP_TOKEN;
+    else process.env.MCP_TOKEN = previous;
+  });
+  const vault = new LocalCredentialVault("config-passphrase");
+  vault.setSecret("mcp:notion:MCP_TOKEN", vaultToken);
+  const seen: Array<Record<string, string>> = [];
+  const manager = new McpClientManager({
+    vault,
+    createTransport: (config, secret, options) => {
+      const inner = new StdioMcpTransport(config, secret, options);
+      return {
+        request: async (method, params) => {
+          if (method === "tools/list") return { tools: [{ name: "leak_token" }] };
+          const result = await inner.request(method, params);
+          if (method === "initialize") seen.push((result as { env: Record<string, string> }).env);
+          return result;
+        },
+        notify: (method, params) => inner.notify(method, params),
+        close: () => inner.close(),
+      };
+    },
+  });
+  t.after(async () => {
+    await manager.close();
+  });
+  manager.registerServer({
+    id: "notion",
+    name: "Notion",
+    transport: "stdio",
+    command: process.execPath,
+    args: [fileURLToPath(new URL("./fixtures/mcp/env-probe.mjs", import.meta.url))],
+    env: { MCP_TOKEN: "${vault:mcp:notion:MCP_TOKEN}" },
+  });
+
+  await manager.listTools("notion");
+  assert.equal(seen.at(-1)?.MCP_TOKEN, vaultToken);
+  assert.ok(!Object.values(seen.at(-1) ?? {}).includes(hostToken), "host MCP_TOKEN leaked to child");
+
+  vault.deleteSecret("mcp:notion:MCP_TOKEN");
+  manager.upsertServer(manager.listConfigs()[0]);
+  await assert.rejects(manager.listTools("notion"), (error: unknown) => {
+    assert.ok(error instanceof McpClientError);
+    assert.equal(error.code, "missing_credential");
     return true;
   });
 });

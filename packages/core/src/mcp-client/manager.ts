@@ -1,4 +1,4 @@
-import { resolveConfigSecrets } from "./config.ts";
+import { resolveConfigSecrets, resolveVaultEnvToken } from "./config.ts";
 import { McpClientError, redactSecrets } from "./errors.ts";
 import {
   buildSummary,
@@ -136,7 +136,8 @@ export class McpClientManager {
         return { status: "auth_failed", toolCount: 0, tools: [], elapsedMs: 0 };
       }
       const resolved = resolveConfigSecrets(config, this.#vault ?? { getSecret: () => null });
-      transport = this.#createTransport(resolved, { token }, {
+      const effectiveToken = resolveVaultEnvToken(config, resolved, token);
+      transport = this.#createTransport(resolved, { token: effectiveToken }, {
         ...this.#transportOptions,
         requestTimeoutMs: this.#testTimeoutMs,
       });
@@ -342,11 +343,12 @@ export class McpClientManager {
     } catch (error) {
       throw this.#wrap(config, error);
     }
-    this.#secrets.set(config.id, collectSecrets(resolved, token));
+    const effectiveToken = resolveVaultEnvToken(config, resolved, token);
+    this.#secrets.set(config.id, collectSecrets(resolved, effectiveToken));
 
     let transport: McpTransport;
     try {
-      transport = this.#createTransport(resolved, { token }, this.#transportOptions);
+      transport = this.#createTransport(resolved, { token: effectiveToken }, this.#transportOptions);
     } catch (error) {
       const wrapped = this.#wrap(config, error);
       this.#secrets.delete(config.id);

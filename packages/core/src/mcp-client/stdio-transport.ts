@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import type { Writable } from "node:stream";
 import { McpClientError, redactSecrets } from "./errors.ts";
-import { isRecord } from "./transport-helpers.ts";
+import { buildChildEnv, isRecord, redactionSecretsFor } from "./transport-helpers.ts";
 import type {
   McpTransport,
   McpTransportOptions,
@@ -10,31 +10,49 @@ import type {
 } from "./transport-contracts.ts";
 import type { McpServerConfig } from "./types.ts";
 
+const MAX_STDERR_CHARS = 2048;
+
 export class StdioMcpTransport implements McpTransport {
   readonly #serverId: string;
-  readonly #token: string | null;
+  readonly #redactionSecrets: string[];
   readonly #timeoutMs: number;
   readonly #child: ChildProcess;
   readonly #stdin: Writable;
   readonly #pending = new Map<number, PendingRequest>();
   #buffer = "";
+  #stderr = "";
   #closed = false;
   #nextId = 1;
 
   constructor(config: McpServerConfig, secret: TransportSecret, options: McpTransportOptions) {
     this.#serverId = config.id;
-    this.#token = secret.token;
+    this.#redactionSecrets = redactionSecretsFor(secret.token, config.env);
     this.#timeoutMs = options.requestTimeoutMs;
 
-    const env: NodeJS.ProcessEnv = { ...process.env, ...config.env };
-    if (secret.token) {
-      env[config.tokenEnv ?? "MCP_TOKEN"] = secret.token;
-    }
+    const env = buildChildEnv({
+      platform: process.platform,
+      parentEnv: process.env,
+      configEnv: config.env,
+      tokenEnv: config.tokenEnv,
+      token: secret.token,
+    });
 
-    const child = spawn(config.command ?? "", config.args ?? [], { env, stdio: "pipe" });
+    let child: ChildProcess;
+    try {
+      child = spawn(config.command ?? "", config.args ?? [], { env, stdio: "pipe" });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new McpClientError(
+        "spawn_failed",
+        this.#redact(`server ${config.id} could not start: ${detail}`),
+      );
+    }
     if (!child.stdin || !child.stdout) {
       child.kill();
-      throw new McpClientError("spawn_failed", `server ${config.id} could not start`);
+      throw new McpClientError(
+        "spawn_failed",
+        this.#redact(`server ${config.id} could not start`),
+      );
     }
     this.#child = child;
     this.#stdin = child.stdin;
@@ -44,17 +62,26 @@ export class StdioMcpTransport implements McpTransport {
       this.#onData(typeof chunk === "string" ? chunk : chunk.toString("utf8"));
     });
     if (child.stderr) {
-      child.stderr.on("data", () => undefined);
+      child.stderr.setEncoding("utf8");
+      child.stderr.on("data", (chunk: string | Buffer) => {
+        const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
+        if (this.#stderr.length < MAX_STDERR_CHARS) {
+          this.#stderr += text.slice(0, MAX_STDERR_CHARS - this.#stderr.length);
+        }
+      });
     }
     child.stdin.on("error", () => this.#failAll("stdin_closed"));
-    child.on("error", () => this.#failAll("spawn_failed"));
-    child.on("exit", () => this.#failAll("process_exited"));
+    child.on("error", (error: Error) => this.#failAll("spawn_failed", error.message));
+    child.on("close", () => this.#failAll("process_exited", this.#stderr));
   }
 
   request(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
     if (this.#closed) {
       return Promise.reject(
-        new McpClientError("closed", `server ${this.#serverId} transport is closed`),
+        new McpClientError(
+          "closed",
+          this.#redact(`server ${this.#serverId} transport is closed`),
+        ),
       );
     }
 
@@ -63,7 +90,10 @@ export class StdioMcpTransport implements McpTransport {
       const timer = setTimeout(() => {
         this.#pending.delete(id);
         reject(
-          new McpClientError("timeout", `server ${this.#serverId} ${method} timed out`),
+          new McpClientError(
+            "timeout",
+            this.#redact(`server ${this.#serverId} ${method} timed out`),
+          ),
         );
       }, this.#timeoutMs);
 
@@ -74,7 +104,10 @@ export class StdioMcpTransport implements McpTransport {
         clearTimeout(timer);
         this.#pending.delete(id);
         reject(
-          new McpClientError("write_failed", `server ${this.#serverId} stdin is closed`),
+          new McpClientError(
+            "write_failed",
+            this.#redact(`server ${this.#serverId} stdin is closed`),
+          ),
         );
       }
     });
@@ -134,7 +167,7 @@ export class StdioMcpTransport implements McpTransport {
       pending.reject(
         new McpClientError(
           "rpc_error",
-          redactSecrets(`server ${this.#serverId} rpc failed: ${raw}`, [this.#token]),
+          this.#redact(`server ${this.#serverId} rpc failed: ${raw}`),
         ),
       );
       return;
@@ -142,14 +175,21 @@ export class StdioMcpTransport implements McpTransport {
     pending.resolve(message.result);
   }
 
-  #failAll(code: string): void {
+  #redact(text: string): string {
+    return redactSecrets(text, this.#redactionSecrets);
+  }
+
+  #failAll(code: string, detail = ""): void {
     if (this.#pending.size === 0) return;
+    const trimmed = detail.trim();
+    const suffix = trimmed.length > 0 ? `: ${trimmed}` : "";
+    const message = this.#redact(
+      `server ${this.#serverId} transport ${code}${suffix}`,
+    );
     for (const [id, pending] of this.#pending) {
       clearTimeout(pending.timer);
       this.#pending.delete(id);
-      pending.reject(
-        new McpClientError(code, `server ${this.#serverId} transport ${code}`),
-      );
+      pending.reject(new McpClientError(code, message));
     }
   }
 }
