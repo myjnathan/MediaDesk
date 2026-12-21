@@ -31,10 +31,23 @@ function searchPayload() {
   });
 }
 
+const cleanupStacks = new WeakMap<TestContext, Array<() => void>>();
+
 async function tempDir(t: TestContext, prefix: string) {
   const dir = await mkdtemp(join(tmpdir(), prefix));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const closers: Array<() => void> = [];
+  cleanupStacks.set(t, closers);
+  t.after(async () => {
+    for (const close of closers.splice(0).reverse()) close();
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
   return dir;
+}
+
+function openSqlite(t: TestContext, rootDir: string) {
+  const storage = new SqliteStorageDriver({ rootDir });
+  cleanupStacks.get(t)?.push(() => storage.close());
+  return storage;
 }
 
 function cachedSources() {
@@ -59,8 +72,7 @@ test("pending and unknown operations survive a real process kill through SQLite"
   const child = spawnSync(process.execPath, [worker], { encoding: "utf8" });
   assert.equal(child.signal, "SIGKILL", child.stderr);
 
-  const storage = new SqliteStorageDriver({ rootDir: dataDir });
-  t.after(() => storage.close());
+  const storage = openSqlite(t, dataDir);
   const reopened = new StoryCheckpointStore(() => 9000, storage);
   const pending = reopened.peek("op-pending");
   assert.equal(pending?.status, "pending");
@@ -73,8 +85,7 @@ test("pending and unknown operations survive a real process kill through SQLite"
 
   reopened.resolveOperation("op-pending", { opId: pending.opId, revision: pending.revision }, { query: "留白构图" });
   storage.close();
-  const second = new SqliteStorageDriver({ rootDir: dataDir });
-  t.after(() => second.close());
+  const second = openSqlite(t, dataDir);
   const reloaded = new StoryCheckpointStore(() => 10000, second);
   assert.equal(reloaded.peek("op-pending")?.status, "done");
   assert.equal(reloaded.peek("op-pending")?.query, "留白构图");
@@ -83,8 +94,7 @@ test("pending and unknown operations survive a real process kill through SQLite"
 
 test("TTL and capacity eviction skip unknown and pending entries", async t => {
   const dataDir = await tempDir(t, "checkpoint-evict-");
-  const storage = new SqliteStorageDriver({ rootDir: dataDir });
-  t.after(() => storage.close());
+  const storage = openSqlite(t, dataDir);
   let now = 1_000_000;
   const store = new StoryCheckpointStore(() => now, storage);
   const pending = store.beginOperation("pending-key");
@@ -108,8 +118,7 @@ test("TTL and capacity eviction skip unknown and pending entries", async t => {
   assert.equal(store.peek("cache-39"), undefined);
 
   storage.close();
-  const reopened = new SqliteStorageDriver({ rootDir: dataDir });
-  t.after(() => reopened.close());
+  const reopened = openSqlite(t, dataDir);
   const restarted = new StoryCheckpointStore(() => now, reopened);
   assert.equal(restarted.peek("pending-key")?.status, "pending");
   assert.equal(restarted.peek("unknown-key")?.status, "unknown");
@@ -117,8 +126,7 @@ test("TTL and capacity eviction skip unknown and pending entries", async t => {
 
 test("late resolution after cancel or manual edit is discarded and never persisted over edits", async t => {
   const dataDir = await tempDir(t, "checkpoint-late-");
-  const storage = new SqliteStorageDriver({ rootDir: dataDir });
-  t.after(() => storage.close());
+  const storage = openSqlite(t, dataDir);
   let now = 2_000_000;
   const store = new StoryCheckpointStore(() => now, storage);
 
@@ -146,8 +154,7 @@ test("late resolution after cancel or manual edit is discarded and never persist
 
   store.cancelOperation("edited-key");
   storage.close();
-  const reopened = new SqliteStorageDriver({ rootDir: dataDir });
-  t.after(() => reopened.close());
+  const reopened = openSqlite(t, dataDir);
   const restarted = new StoryCheckpointStore(() => now, reopened);
   assert.equal(restarted.peek("cancelled-key")?.status, "cancelled");
   assert.equal(restarted.peek("edited-key")?.status, "cancelled");
@@ -177,7 +184,7 @@ test("storyTools persists unknown across restart and blocks automatic re-executi
   let calls = 0;
   t.mock.method(globalThis, "fetch", async () => { requests++; return searchPayload(); });
 
-  const firstStorage = new SqliteStorageDriver({ rootDir: dataDir });
+  const firstStorage = openSqlite(t, dataDir);
   await firstStorage.writeJson("creator/extensions-v1.json", settings);
   const firstDeps = {
     dataDir,
@@ -194,8 +201,7 @@ test("storyTools persists unknown across restart and blocks automatic re-executi
   firstStorage.close();
 
   let retryCalls = 0;
-  const secondStorage = new SqliteStorageDriver({ rootDir: dataDir });
-  t.after(() => secondStorage.close());
+  const secondStorage = openSqlite(t, dataDir);
   const secondDeps = {
     dataDir,
     storage: secondStorage,
@@ -219,7 +225,7 @@ test("storyTools persists unknown across restart and blocks automatic re-executi
 
 test("storyTools persists cancelled on stop and allows a fresh run after restart", async t => {
   const dataDir = await tempDir(t, "checkpoint-stop-");
-  const storage = new SqliteStorageDriver({ rootDir: dataDir });
+  const storage = openSqlite(t, dataDir);
   await storage.writeJson("creator/extensions-v1.json", {
     disabled: [], custom: [], searchMode: "auto", searchProvider: "brave", memoryEnabled: false,
   });
@@ -244,8 +250,7 @@ test("storyTools persists cancelled on stop and allows a fresh run after restart
   assert.equal(deps.checkpoints.peek(key)?.status, "cancelled");
   storage.close();
 
-  const reopened = new SqliteStorageDriver({ rootDir: dataDir });
-  t.after(() => reopened.close());
+  const reopened = openSqlite(t, dataDir);
   const restartedRun = storyTools({
     dataDir,
     storage: reopened,
