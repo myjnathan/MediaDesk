@@ -1,22 +1,10 @@
 import crypto from "node:crypto";
 import { isDraftTarget } from "../../../../packages/core/src/studio/draft-first.ts";
+import { StoryCheckpointStore, type CheckpointOperation } from "./story-checkpoint.ts";
 import {
-  StoryCheckpointStore,
-  type CheckpointOperation,
-} from "./story-checkpoint.ts";
-import {
-  DELEGATE_STEPS,
-  DELEGATES_STORAGE_KEY,
-  applyResult,
-  cloneDelegate,
-  delegateCheckpointKey,
-  parseDelegates,
-  stepPayload,
-  type BackgroundDelegate,
-  type BackgroundDelegateServiceOptions,
-  type CreateDelegateInput,
-  type DelegateAlert,
-  type DelegateRunner,
+  DELEGATE_STEPS, DELEGATES_STORAGE_KEY, SerialLock, applyResult, cloneDelegate, delegateCheckpointKey,
+  parseDelegates, stepPayload, type BackgroundDelegate, type BackgroundDelegateServiceOptions,
+  type CreateDelegateInput, type DelegateAlert, type DelegateRunner,
 } from "./background-delegate-types.ts";
 
 export * from "./background-delegate-types.ts";
@@ -35,8 +23,9 @@ export class BackgroundDelegateService {
   readonly #idFactory: () => string;
   readonly #onError: (error: unknown) => void;
   readonly #runs = new Map<string, RunEntry>();
+  readonly #lock = new SerialLock();
   #records: BackgroundDelegate[] | null = null;
-  #chain: Promise<void> = Promise.resolve();
+  #stopping = false;
 
   constructor(options: BackgroundDelegateServiceOptions) {
     this.#storage = options.storage;
@@ -53,18 +42,20 @@ export class BackgroundDelegateService {
 
   async list(): Promise<BackgroundDelegate[]> {
     const account = await this.#accountId();
-    return this.#locked(async () => {
+    return this.#lock.run(async () => {
       const items = await this.#ensureLoaded();
       return items.filter((item) => item.accountId === account).map(cloneDelegate);
     });
   }
 
   async create(input: CreateDelegateInput): Promise<BackgroundDelegate> {
+    if (this.#stopping) throw new Error("应用正在退出，无法创建后台委托。");
     const draftId = typeof input.draftId === "string" ? input.draftId.trim() : "";
     if (!draftId || draftId.length > 120) throw new Error("委托主题需为 1 至 120 个字符。");
     if (!isDraftTarget(input.platform)) throw new Error("不支持的目标平台。");
     const account = await this.#accountId();
-    const outcome = await this.#locked(async () => {
+    const outcome = await this.#lock.run(async () => {
+      if (this.#stopping) throw new Error("应用正在退出，无法创建后台委托。");
       const items = await this.#ensureLoaded();
       const duplicate = input.scheduleItemId
         ? items.find((item) => item.accountId === account && item.scheduleItemId === input.scheduleItemId &&
@@ -102,14 +93,16 @@ export class BackgroundDelegateService {
   }
 
   async resume(id: string): Promise<BackgroundDelegate | null> {
+    if (this.#stopping) throw new Error("应用正在退出，无法继续后台委托。");
     const updated = await this.#transition(id, (record) => {
+      if (this.#stopping) throw new Error("应用正在退出，无法继续后台委托。");
       if (record.status === "revoked" || record.status === "completed") return false;
       if (record.status === "active") return false;
       record.status = "active";
       delete record.lastError;
       return true;
     });
-    if (updated?.status === "active") void this.#startRun(id);
+    if (updated?.status === "active" && !this.#stopping) void this.#startRun(id);
     return updated;
   }
 
@@ -126,7 +119,7 @@ export class BackgroundDelegateService {
   async setCandidateAlerts(id: string, candidateAlerts: boolean): Promise<BackgroundDelegate | null> {
     if (typeof candidateAlerts !== "boolean") throw new Error("候选提醒开关无效。");
     const account = await this.#accountId();
-    return this.#locked(async () => {
+    return this.#lock.run(async () => {
       const items = await this.#ensureLoaded();
       const record = items.find((item) => item.id === id && item.accountId === account);
       if (!record) return null;
@@ -140,7 +133,8 @@ export class BackgroundDelegateService {
   }
 
   async stopAll(): Promise<void> {
-    await this.#locked(async () => {
+    this.#stopping = true;
+    const runs = await this.#lock.run(async () => {
       const items = await this.#ensureLoaded();
       const stamp = this.#now().toISOString();
       let changed = false;
@@ -151,18 +145,20 @@ export class BackgroundDelegateService {
         changed = true;
       }
       if (changed) await this.#save();
+      const active = [...this.#runs.values()];
+      for (const run of active) {
+        if (run.state.reason === "none") run.state.reason = "quit";
+        run.controller.abort();
+      }
+      return active;
     });
-    const runs = [...this.#runs.values()];
-    for (const run of runs) {
-      if (run.state.reason === "none") run.state.reason = "quit";
-      run.controller.abort();
-    }
     await Promise.all(runs.map((run) => run.promise.catch((error) => this.#onError(error))));
   }
 
   async resumeOnLaunch(): Promise<void> {
+    if (this.#stopping) return;
     const account = await this.#accountId();
-    await this.#locked(async () => {
+    await this.#lock.run(async () => {
       const items = await this.#ensureLoaded();
       const stamp = this.#now().toISOString();
       let changed = false;
@@ -205,7 +201,7 @@ export class BackgroundDelegateService {
     mutate: (record: BackgroundDelegate) => boolean,
   ): Promise<BackgroundDelegate | null> {
     const account = await this.#accountId();
-    return this.#locked(async () => {
+    return this.#lock.run(async () => {
       const items = await this.#ensureLoaded();
       const record = items.find((item) => item.id === id && item.accountId === account);
       if (!record) return null;
@@ -228,22 +224,8 @@ export class BackgroundDelegateService {
     await this.#storage.writeJson(DELEGATES_STORAGE_KEY, this.#records ?? []);
   }
 
-  async #locked<T>(task: () => Promise<T>): Promise<T> {
-    const previous = this.#chain;
-    let release!: () => void;
-    this.#chain = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await previous;
-    try {
-      return await task();
-    } finally {
-      release();
-    }
-  }
-
   async #read(id: string): Promise<BackgroundDelegate | undefined> {
-    return this.#locked(async () => {
+    return this.#lock.run(async () => {
       const items = await this.#ensureLoaded();
       const record = items.find((item) => item.id === id);
       return record ? cloneDelegate(record) : undefined;
@@ -251,7 +233,7 @@ export class BackgroundDelegateService {
   }
 
   async #update(id: string, mutate: (record: BackgroundDelegate) => void): Promise<void> {
-    await this.#locked(async () => {
+    await this.#lock.run(async () => {
       const items = await this.#ensureLoaded();
       const record = items.find((item) => item.id === id);
       if (!record) return;
@@ -274,6 +256,7 @@ export class BackgroundDelegateService {
   }
 
   #startRun(delegateId: string): Promise<void> {
+    if (this.#stopping) return Promise.resolve();
     const existing = this.#runs.get(delegateId);
     if (existing) {
       return existing.state.reason === "none"
@@ -335,6 +318,16 @@ export class BackgroundDelegateService {
           this.#settleAborted(currentKey, currentOp, state.reason);
           return;
         }
+        const activeAccount = await this.#accountId();
+        if (signal.aborted || state.reason !== "none" || this.#stopping) {
+          this.#settleAborted(currentKey, currentOp, state.reason);
+          return;
+        }
+        if (activeAccount !== delegate.accountId) {
+          this.#checkpoints.cancelOperation(currentKey, currentOp.opId);
+          await this.#stop(delegateId, "创作身份已切换，后台委托已停止以隔离数据。");
+          return;
+        }
         if (!this.#checkpoints.resolveOperation(currentKey, currentOp, stepPayload(step, result))) {
           await this.#stop(delegateId, "后台结果在生成期间已被取消或修改，本次结果已丢弃。");
           return;
@@ -370,10 +363,18 @@ export class BackgroundDelegateService {
   }
 
   async #complete(delegateId: string): Promise<void> {
-    const outcome = await this.#locked(async () => {
+    const outcome = await this.#lock.run(async () => {
       const items = await this.#ensureLoaded();
       const record = items.find((item) => item.id === delegateId);
       if (!record || record.status !== "active") return null;
+      const account = await this.#accountId();
+      if (account !== record.accountId) {
+        record.status = "stopped";
+        record.lastError = "创作身份已切换，后台委托已停止以隔离数据。";
+        record.updatedAt = this.#now().toISOString();
+        await this.#save();
+        return null;
+      }
       const stamp = this.#now().toISOString();
       record.status = "completed";
       record.updatedAt = stamp;
@@ -383,7 +384,8 @@ export class BackgroundDelegateService {
       await this.#save();
       return { delegate: cloneDelegate(record), alert };
     });
-    if (!outcome?.alert) return;
+    if (!outcome?.alert || this.#stopping) return;
+    if ((await this.#accountId()) !== outcome.delegate.accountId) return;
     const title = outcome.delegate.candidateTitle ?? outcome.delegate.draftId;
     try {
       await this.#notify({

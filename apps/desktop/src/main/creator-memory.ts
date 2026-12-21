@@ -7,6 +7,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { readTextStore } from "./creator-fs-guard.ts";
 
 export interface CreatorMemoryRow {
   id: string;
@@ -120,13 +121,8 @@ function parseRow(raw: unknown): CreatorMemoryRow | null {
 // Accepts the canonical `{ version, entries }` document, plus legacy plain
 // arrays and `{ memories }` files without dropping readable rows.
 async function readRows(file: string): Promise<CreatorMemoryRow[]> {
-  let raw: string;
-  try {
-    raw = await fs.readFile(file, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw new Error("无法读取本地记忆");
-  }
+  const raw = await readTextStore(file);
+  if (raw === null) return [];
   if (raw.trim().length === 0) return [];
   let parsed: unknown;
   try {

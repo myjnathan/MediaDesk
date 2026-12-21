@@ -1,4 +1,4 @@
-import { hasUnresolvedSecrets, isSensitiveField } from "./config.ts";
+import { hasUnresolvedSecrets, isSensitiveField, resolveConfigSecrets, resolveVaultEnvToken } from "./config.ts";
 import { McpClientError, redactSecrets } from "./errors.ts";
 import { isWriteCapableTool } from "./pull-only.ts";
 import type {
@@ -11,6 +11,29 @@ import type {
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function transportSecretSignature(
+  effectiveToken: string | null,
+  resolved: McpServerConfig,
+): string {
+  return JSON.stringify([effectiveToken ?? null, resolved.env ?? null, resolved.headers ?? null]);
+}
+
+export function credentialSignature(
+  config: McpServerConfig,
+  vault: McpVaultLike | undefined,
+): string | null {
+  try {
+    const raw = config.vaultKeyId && vault ? vault.getSecret(config.vaultKeyId) : null;
+    const storedToken = typeof raw === "string" ? raw : null;
+    if (config.vaultKeyId && storedToken === null) return null;
+    const resolved = resolveConfigSecrets(config, vault ?? { getSecret: () => null });
+    const effectiveToken = resolveVaultEnvToken(config, resolved, storedToken);
+    return transportSecretSignature(effectiveToken, resolved);
+  } catch {
+    return null;
+  }
 }
 
 function isHttpUrl(value: unknown): boolean {

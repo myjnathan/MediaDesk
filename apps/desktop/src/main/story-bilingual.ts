@@ -23,6 +23,7 @@ type BilingualRunContext = {
   settings: LlmSettings;
   checkpoints: StoryCheckpointStore;
   key: string;
+  accountId: string | null;
   signal: AbortSignal;
   need: string;
   plan: StoryPlan;
@@ -268,7 +269,7 @@ export async function runBilingualStory(ctx: BilingualRunContext): Promise<Bilin
     const suppliedMaterial = !!material && ctx.need !== "recent" && ctx.need !== "explicit";
     ctx.controls.setPhase(ctx.need === "none" ? "正在选择技能与创作偏好…" : "正在检索公开资料并核对日期…");
     if (ctx.need !== "none") updatePlanStep(plan, "search", "active");
-    const extra = await creatorTurn(deps, ctx.goal, "xiaohongshu", signal, true, suppliedMaterial);
+    const extra = await creatorTurn(deps, ctx.goal, "xiaohongshu", signal, true, suppliedMaterial, ctx.accountId);
     if (ctx.need !== "none") updatePlanStep(plan, "search", "done");
     const toolState = {
       query: extra.query ?? null,

@@ -7,6 +7,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { readTextStore } from "./creator-fs-guard.ts";
 import {
   CREATOR_ACCOUNT_ID_PATTERN,
   CREATOR_ACCOUNT_NAME_MAX,
@@ -132,13 +133,8 @@ function validateRegistry(raw: unknown): StoredRegistry {
 
 async function loadRegistry(root: string): Promise<StoredRegistry> {
   const file = registryPath(root);
-  let raw: string;
-  try {
-    raw = await fs.readFile(file, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return defaultRegistry();
-    throw new Error("无法读取创作账号配置");
-  }
+  const raw = await readTextStore(file);
+  if (raw === null) return defaultRegistry();
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);

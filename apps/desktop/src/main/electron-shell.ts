@@ -117,7 +117,7 @@ export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
   const notifyDesktop=(title:string,body:string)=>{
     if(!test&&Notification.isSupported())new Notification({title,body}).show();
   };
-  const scheduler=new ScheduleScheduler({store:deps.schedule,notify:({title,body})=>notifyDesktop(title,body)});
+  const scheduler=new ScheduleScheduler({store:deps.schedule,notify:({title,body})=>notifyDesktop(title,body),accountId:()=>currentCreatorAccountId(dataDir)});
   scheduler.start();
   powerMonitor.on("resume",()=>void scheduler.tick().catch(console.error));
   const win=new BrowserWindow({
@@ -141,7 +141,7 @@ export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
     teardown:{
       stopScheduler:()=>scheduler.stop(),
       stopDelegates:()=>delegates.stopAll(),
-      closeServices:()=>deps.mcp.close(),
+      closeServices:async()=>{try{await deps.mcp.close()}finally{deps.storage.close()}},
       exit:()=>{tray?.destroy();tray=null;app.quit()},
     },
   });

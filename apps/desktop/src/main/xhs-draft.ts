@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import {createHash} from "node:crypto";
+import {createHash,randomBytes} from "node:crypto";
 import {XHS_PROFILE_URL,XHS_PUBLISH_URL} from "../adapters/xiaohongshu-driver.ts";
 import type {SessionWindow} from "./session-types.ts";
 import type {prepare} from "./story-delivery.ts";
@@ -211,9 +211,19 @@ export async function saveXhsDraft(open:(url:string)=>Promise<SessionWindow>,fol
   const key=digest([user,work.version,format].join("|"));
   const journal=path.join(folder,".xhs-"+key+".json");
   const record=async(state:string,exclusive=false)=>{
-    const target=exclusive?journal:journal+".tmp";
-    await fs.writeFile(target,JSON.stringify({state,version:work.version,format,at:new Date().toISOString()}),{flag:"wx",mode:0o600});
-    if(!exclusive)await fs.rename(target,journal);
+    const body=JSON.stringify({state,version:work.version,format,at:new Date().toISOString()});
+    if(exclusive){
+      await fs.writeFile(journal,body,{flag:"wx",mode:0o600});
+      return;
+    }
+    const target=journal+`.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+    try{
+      await fs.writeFile(target,body,{flag:"wx",mode:0o600});
+      await fs.rename(target,journal);
+    }catch(error){
+      await fs.rm(target,{force:true}).catch(()=>undefined);
+      throw error;
+    }
   };
   const expected=expectedDraft(user,work);
   const prior=await fs.lstat(journal).catch(e=>{if(e.code!=="ENOENT")throw e;return null});

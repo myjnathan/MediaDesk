@@ -155,3 +155,21 @@ export function applyResult(record: BackgroundDelegate, result: DelegateStepResu
     record.candidateSummary = result.candidateSummary.trim().slice(0, 4000);
   }
 }
+
+export class SerialLock {
+  #chain: Promise<void> = Promise.resolve();
+
+  async run<T>(task: () => Promise<T>): Promise<T> {
+    const previous = this.#chain;
+    let release!: () => void;
+    this.#chain = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
+    try {
+      return await task();
+    } finally {
+      release();
+    }
+  }
+}

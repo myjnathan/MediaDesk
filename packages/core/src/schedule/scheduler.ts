@@ -19,6 +19,7 @@ export interface ScheduleSchedulerOptions {
   setIntervalFn?: typeof setInterval;
   clearIntervalFn?: typeof clearInterval;
   now?: () => Date;
+  accountId?: () => string | null | Promise<string | null>;
   onError?: (error: unknown) => void;
 }
 
@@ -31,6 +32,7 @@ export class ScheduleScheduler {
   readonly #setInterval: typeof setInterval;
   readonly #clearInterval: typeof clearInterval;
   readonly #now: () => Date;
+  readonly #accountId: (() => string | null | Promise<string | null>) | undefined;
   readonly #onError: (error: unknown) => void;
   #timer: ReturnType<typeof setInterval> | null = null;
   #current: Promise<ScheduleScanResult> | null = null;
@@ -43,6 +45,7 @@ export class ScheduleScheduler {
     this.#setInterval = options.setIntervalFn ?? setInterval;
     this.#clearInterval = options.clearIntervalFn ?? clearInterval;
     this.#now = options.now ?? (() => new Date());
+    this.#accountId = options.accountId;
     this.#onError = options.onError ?? ((error) => console.warn("Schedule tick failed.", error));
   }
 
@@ -71,16 +74,20 @@ export class ScheduleScheduler {
   }
 
   async #run(now: Date): Promise<ScheduleScanResult> {
-    const scan = await this.#store.scan(now);
+    const accountId = this.#accountId ? await this.#accountId() : undefined;
+    const scan = await this.#store.scan(now, accountId);
     if (scan.catchUp.length === 0) return scan;
     const digests = scan.catchUp.map((item) => ({
       id: item.id,
       digest: scheduleItemDigest(item),
+      plannedAt: item.plannedAt,
+      updatedAt: item.updatedAt,
+      remindedAt: item.remindedAt ?? null,
     }));
     const digest = scheduleDigest(scan.catchUp);
     if (digest === this.#lastDigest) {
       try {
-        await this.#store.markNotified(digests);
+        await this.#store.markNotified(digests, undefined, accountId);
       } catch (error) {
         this.#onError(error);
       }
@@ -96,7 +103,7 @@ export class ScheduleScheduler {
     try {
       await this.#notify(notification);
       this.#lastDigest = digest;
-      await this.#store.markNotified(digests);
+      await this.#store.markNotified(digests, undefined, accountId);
     } catch (error) {
       this.#onError(error);
     }

@@ -98,10 +98,10 @@ export function creatorHandlers(deps: DesktopIpcDependencies): Partial<IpcHandle
   } };
 }
 
-export async function creatorTurn(deps: Services, message: string, platform = "", signal?: AbortSignal, separateSources = false, suppliedMaterial = false) {
+export async function creatorTurn(deps: Services, message: string, platform = "", signal?: AbortSignal, separateSources = false, suppliedMaterial = false, explicitAccountId?: string | null) {
   if (!deps.storage || !deps.dataDir) return { query: null, context: "", notice: "", sources: [] };
   const config = await readCreatorSettings(deps);
-  const accountId = await currentCreatorAccountId(deps.dataDir);
+  const accountId = explicitAccountId === undefined ? await currentCreatorAccountId(deps.dataDir) : explicitAccountId;
   const pieces: string[] = [];
   const notices: string[] = [];
   const selected = selectSkills(skills(config), message + " " + platform);

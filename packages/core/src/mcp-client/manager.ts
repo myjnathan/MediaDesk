@@ -4,10 +4,12 @@ import {
   buildSummary,
   collectSecrets,
   connectionStatus,
+  credentialSignature,
   isNonEmptyString,
   isRecord,
   parseTools,
   toolErrorText,
+  transportSecretSignature,
   validateConfig,
   wrapError,
 } from "./manager-support.ts";
@@ -48,6 +50,7 @@ export class McpClientManager {
   readonly #connecting = new Map<string, Promise<McpTransport>>();
   readonly #epoch = new Map<string, number>();
   readonly #secrets = new Map<string, string[]>();
+  readonly #transportSignatures = new Map<string, string>();
   readonly #toolCache = new Map<string, Map<string, McpToolDescriptor>>();
   readonly #vault: McpVaultLike | undefined;
   readonly #now: () => Date;
@@ -234,6 +237,7 @@ export class McpClientManager {
     this.#connecting.clear();
     this.#transports.clear();
     this.#secrets.clear();
+    this.#transportSignatures.clear();
     this.#toolCache.clear();
     for (const transport of transports) transport.close();
     const settled = await Promise.allSettled(pending);
@@ -250,6 +254,7 @@ export class McpClientManager {
       this.#transports.delete(id);
     }
     this.#secrets.delete(id);
+    this.#transportSignatures.delete(id);
     this.#toolCache.delete(id);
     this.#connecting.delete(id);
   }
@@ -292,7 +297,11 @@ export class McpClientManager {
 
   async #transport(config: McpServerConfig): Promise<McpTransport> {
     const existing = this.#transports.get(config.id);
-    if (existing) return existing;
+    if (existing) {
+      const current = credentialSignature(config, this.#vault);
+      if (current !== null && current === this.#transportSignatures.get(config.id)) return existing;
+      this.#closeTransport(config.id);
+    }
     const pending = this.#connecting.get(config.id);
     if (pending) return pending;
 
@@ -345,6 +354,7 @@ export class McpClientManager {
     }
     const effectiveToken = resolveVaultEnvToken(config, resolved, token);
     this.#secrets.set(config.id, collectSecrets(resolved, effectiveToken));
+    this.#transportSignatures.set(config.id, transportSecretSignature(effectiveToken, resolved));
 
     let transport: McpTransport;
     try {
@@ -352,6 +362,7 @@ export class McpClientManager {
     } catch (error) {
       const wrapped = this.#wrap(config, error);
       this.#secrets.delete(config.id);
+      this.#transportSignatures.delete(config.id);
       throw wrapped;
     }
 
@@ -366,6 +377,7 @@ export class McpClientManager {
       transport.close();
       const wrapped = this.#wrap(config, error);
       this.#secrets.delete(config.id);
+      this.#transportSignatures.delete(config.id);
       throw wrapped;
     }
     return transport;

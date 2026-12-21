@@ -90,9 +90,9 @@ function attachmentFingerprint(attachment: unknown): string {
   return "none";
 }
 
-export function storyFingerprint(goal: string, attachment: unknown): string {
+export function storyFingerprint(goal: string, attachment: unknown, accountId: string | null = null): string {
   const normalized = goal.trim().replace(/\s+/gu, " ");
-  return hash(normalized + "\0" + attachmentFingerprint(attachment));
+  return hash(normalized + "\0" + attachmentFingerprint(attachment) + "\0acct:" + (accountId ?? ""));
 }
 
 function sanitizeSources(input: unknown): StorySource[] {
@@ -236,6 +236,7 @@ export class StoryCheckpointStore {
       ...(data.context !== undefined ? { context: data.context.slice(0, 4000) } : existing?.context !== undefined ? { context: existing.context } : {}),
     };
     this.entries.set(key, entry);
+    this.#prune();
     this.#persist();
     return { key, opId, revision };
   }
@@ -282,6 +283,7 @@ export class StoryCheckpointStore {
     delete entry.lastCallStatus;
     entry.updatedAt = now;
     entry.at = now;
+    this.#prune();
     this.#persist();
     return true;
   }

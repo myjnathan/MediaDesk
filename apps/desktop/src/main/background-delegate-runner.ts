@@ -27,7 +27,7 @@ export function createBackgroundDelegateRunner(deps: DesktopIpcDependencies): De
     const priorSources = prior?.sources ?? [];
     const turn = priorContext || priorSources.length > 0
       ? null
-      : await creatorTurn(deps, delegate.draftId, delegate.platform, signal, true);
+      : await creatorTurn(deps, delegate.draftId, delegate.platform, signal, true, false, delegate.accountId);
     signal.throwIfAborted();
     const context = priorContext || turn?.context || "";
     const sources = priorSources.length > 0 ? priorSources : (turn?.sources ?? []);

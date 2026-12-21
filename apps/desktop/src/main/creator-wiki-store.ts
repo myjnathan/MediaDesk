@@ -1,7 +1,7 @@
 // Storage schema and tolerant reader for account-scoped Wiki documents.
 
-import fs from "node:fs/promises";
 import { isRecord, now } from "./creator-library-store.ts";
+import { readTextStore } from "./creator-fs-guard.ts";
 
 export interface StoredCitation {
   folderId: string;
@@ -72,13 +72,8 @@ function emptyDoc(): WikiDoc {
 }
 
 export async function readWikiDoc(file: string): Promise<WikiDoc> {
-  let raw: string;
-  try {
-    raw = await fs.readFile(file, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptyDoc();
-    throw new Error("无法读取本地专题库");
-  }
+  const raw = await readTextStore(file);
+  if (raw === null) return emptyDoc();
   if (raw.trim().length === 0) return emptyDoc();
   let parsed: unknown;
   try {
