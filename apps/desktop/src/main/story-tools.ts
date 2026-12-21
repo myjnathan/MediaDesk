@@ -6,7 +6,8 @@ import { recentEnough, groundedPages, type Evidence } from "./story-evidence.ts"
 import { createHash } from "node:crypto";
 import { renderLesson, type Scene } from "../../../../scripts/factory/render-lesson.mjs";
 import { BriefingUpstreamError, createOpenAiCompatibleClient } from "../core/briefing-engine.ts";
-import { creatorTurn } from "./creator-tools.ts";
+import { creatorTurn, readCreatorSettings, restrictedCreatorGoal } from "./creator-tools.ts";
+import { runBilingualStory } from "./story-bilingual.ts";
 import { fail, ok } from "./ipc-result.ts";
 import type { DesktopIpcDependencies } from "./ipc-types.ts";
 import { readLlmSettings } from "./studio-support.ts";
@@ -134,6 +135,47 @@ export function storyTools(deps: DesktopIpcDependencies) {
     }
     const settings = readLlmSettings(deps.vault);
     if (input.op === "story-ready") return ok(Boolean(settings?.model));
+    if (input.op === "story-bilingual") {
+      const goal = input.goal;
+      if (typeof goal !== "string" || !goal.trim() || goal.length > 1500 || !deps.dataDir) return fail("INVALID_PAYLOAD");
+      if (restrictedCreatorGoal(goal)) {
+        return fail("EDIT_FAILED", offlineRe.test(goal.replace(/\s/g, "")) ? "已遵守本地限制。新主题需要调用模型，请改用离线示例。" : "私人内容仅在本机处理，未调用模型或检索。");
+      }
+      const creator = await readCreatorSettings(deps);
+      if (creator.searchMode === "off") return fail("EDIT_FAILED", "已关闭联网检索，未调用模型或检索。请先在扩展设置中开启检索。");
+      if (!settings?.model) return fail("MISSING_API_KEY", "请先在设置中配置模型。");
+      if (active) return fail("REQUEST_CONFLICT", "仍有任务执行中，请稍后再试。");
+      const key = storyFingerprint("bilingual:" + goal, input.attachment);
+      const saved = checkpoints.peek(key);
+      if ((saved?.status === "unknown" || saved?.status === "pending") && input.confirmRetry !== true) {
+        return fail("EDIT_FAILED", "上次模型请求结果未知，可能已经计费。为避免重复扣费已停止自动重试，请核对模型用量后明确选择重试。");
+      }
+      const controller = new AbortController();
+      active = controller;
+      activeKey = key;
+      const signal = controller.signal;
+      const need = searchNeed(goal);
+      const attachmentKind = input.attachment === undefined ? "none" :
+        input.attachment && typeof input.attachment === "object" && "localText" in input.attachment ? "local" : "mcp";
+      plan = createStoryPlan({ intent: need === "none" ? "local" : "public", searchNeed: need, attachment: attachmentKind });
+      modelInFlight = false;
+      try {
+        const outcome = await runBilingualStory({
+          deps, goal, attachment: input.attachment, settings, checkpoints, key, signal, need, plan,
+          controls: {
+            setOperation: next => { activeOp = next; },
+            setPhase: next => { phase = next; },
+            setModelInFlight: next => { modelInFlight = next; },
+          },
+        });
+        if (!outcome.ok) return fail(outcome.code, outcome.message);
+        return ok({ ...outcome.data, plan: planSnapshot(plan) });
+      } catch (err) {
+        return fail("EDIT_FAILED", signal.aborted ? "已停止，本次不会保存新作品。" : failure(err));
+      } finally {
+        phase = ""; plan = undefined; modelInFlight = false; active = undefined; activeKey = undefined; activeOp = undefined;
+      }
+    }
     const goal = input.goal;
     if (typeof goal !== "string" || !goal.trim() || goal.length > 1500 || !deps.dataDir) return fail("INVALID_PAYLOAD");
     if (offlineRe.test(goal.replace(/\s/g,""))) return fail("EDIT_FAILED","已遵守本地限制。新主题需要调用模型，请改用离线示例。");

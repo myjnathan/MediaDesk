@@ -4,8 +4,9 @@ import { fail, isRecord, ok } from "./ipc-result.ts";
 import { creatorMemory, recallCreatorMemory } from "./creator-memory.ts";
 import { currentCreatorAccountId } from "./creator-account.ts";
 import { bundledSkills, importSkill, selectSkills } from "./creator-catalog.ts";
-import { research, searchQuery, isRecentSource } from "./creator-search.ts";
+import { research, searchQuery, isRecentSource, type Source } from "./creator-search.ts";
 import type { StudioInputContext } from "./studio-support.ts";
+import { offlineRe } from "../shared/story-intent.ts";
 
 const STORE = "creator/extensions-v1.json";
 type Settings = Pick<CreatorState, "searchMode" | "searchProvider" | "memoryEnabled"> & {
@@ -14,9 +15,14 @@ type Settings = Pick<CreatorState, "searchMode" | "searchProvider" | "memoryEnab
 };
 type Services = Pick<StudioInputContext, "storage" | "dataDir" | "vault">;
 const keyName = (provider: string) => "creator.search." + provider;
-async function settings(deps: Services): Promise<Settings> {
+export async function readCreatorSettings(deps: Services): Promise<Settings> {
   return await deps.storage?.readJson<Settings>(STORE) ??
     { disabled: [], custom: [], memoryEnabled: true, searchMode: "auto", searchProvider: "wiki" };
+}
+
+const privateIntent = /润色|改写|翻译|我的|本人|内部|私人|私有|合同|客户|病历|保密|草稿|原文|日记|不外搜|个人档案|仅自己|我司|我们|公司内部|甲方|乙方|报价单|签约|住址|手机号|身份证|通讯录|账号|银行卡|禁止外传|不要上传|我家|我今天|我最近|同事|老板/;
+export function restrictedCreatorGoal(goal: string): boolean {
+  return offlineRe.test(goal.replace(/\s/g, "")) || privateIntent.test(goal);
 }
 
 async function scopedMemoryAction(dataDir: string, action: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -33,7 +39,7 @@ function skills(config: Settings) {
 
 async function update(deps: DesktopIpcDependencies, action: Record<string, unknown>): Promise<CreatorState> {
   if (!deps.storage || !deps.dataDir) throw new Error("本地存储不可用");
-  const config = await settings(deps);
+  const config = await readCreatorSettings(deps);
   const { op, id, enabled, searchMode, searchProvider, memoryEnabled, key } = action;
   if (op === "settings") {
     if (searchMode === "off" || searchMode === "on" || searchMode === "auto") config.searchMode = searchMode;
@@ -91,8 +97,8 @@ export function creatorHandlers(deps: DesktopIpcDependencies): Partial<IpcHandle
 }
 
 export async function creatorTurn(deps: Services, message: string, platform = "", signal?: AbortSignal, separateSources = false, suppliedMaterial = false) {
-  if (!deps.storage || !deps.dataDir) return { context: "", notice: "", sources: [] };
-  const config = await settings(deps);
+  if (!deps.storage || !deps.dataDir) return { query: null, context: "", notice: "", sources: [] };
+  const config = await readCreatorSettings(deps);
   const pieces: string[] = [];
   const notices: string[] = [];
   const selected = selectSkills(skills(config), message + " " + platform);
@@ -109,4 +115,14 @@ export async function creatorTurn(deps: Services, message: string, platform = ""
     notices.push(result.notice);
   }
   return { context: pieces.length ? "\n\n" + pieces.join("\n\n") : "", notice: notices.join("\n\n"), query, sources: result?.sources ?? [] };
+}
+
+export async function creatorResearch(deps: Services, query: string, signal?: AbortSignal): Promise<{ query: string | null; context: string; notice: string; sources: Source[] }> {
+  if (!deps.storage || !deps.dataDir) return { query: null, context: "", notice: "", sources: [] };
+  const config = await readCreatorSettings(deps);
+  if (config.searchMode === "off") return { query: null, context: "", notice: "已关闭联网检索", sources: [] };
+  const safe = searchQuery(query, "on", false);
+  if (!safe) return { query: null, context: "", notice: "", sources: [] };
+  const result = await research(config.searchProvider, safe, deps.vault.getSecret(keyName(config.searchProvider)) ?? "", signal);
+  return { query: safe, context: result.context, notice: result.notice, sources: result.sources };
 }
