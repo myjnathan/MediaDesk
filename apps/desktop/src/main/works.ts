@@ -5,6 +5,7 @@ import {isSpeechSpeed,type SpeechSpeed} from "../shared/voice.ts";
 import {videoAvailable} from "./video-encoder.ts";
 import { checkedStoryFiles, storyTools } from "./story-tools.ts";
 import { currentCreatorAccountId } from "./creator-account.ts";
+import { bilingualWorks } from "./bilingual-works.ts";
 import {constants} from "node:fs";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -211,6 +212,7 @@ export async function saveWork(dataDir: string, title: string, text: string, fil
 
 export function workHandlers(deps: DesktopIpcDependencies, focusToken?:()=>number|null): Partial<IpcHandlers> {
   const story = storyTools(deps);
+  const bilingual = bilingualWorks(deps);
   let preparing=false;
   return { "studio:works": async payload => {
     if (!deps.dataDir || !isRecord(payload)) return fail("INVALID_PAYLOAD");
@@ -221,7 +223,8 @@ export function workHandlers(deps: DesktopIpcDependencies, focusToken?:()=>numbe
         await deps.openExternal("https://apps.apple.com/cn/app/id1529999940");return ok(true);
       }
       if(payload.op==="video-ready")return ok(await videoAvailable());
-      if (["story-ready","story-progress","story-create","story-stop"].includes(String(payload.op))) return await story(payload);
+      if (["story-ready","story-progress","story-create","story-stop","story-bilingual"].includes(String(payload.op))) return await story(payload);
+      if (String(payload.op).startsWith("bilingual-")) return await bilingual(payload);
       const accountId = await currentCreatorAccountId(deps.dataDir);
       const dir = await ensureWorkDir(deps.dataDir, accountId);
       if (payload.op === "story-save" && typeof payload.title === "string" && typeof payload.text === "string") {

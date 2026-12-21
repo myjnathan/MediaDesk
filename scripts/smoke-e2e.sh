@@ -14,3 +14,5 @@ echo "Unified workbench: 4 tabs, persistent conversation, modes, avatar and sett
 node scripts/smoke-workbench.mjs
 echo "Authorized folders, progressive Wiki, picker and identity isolation"
 node scripts/smoke-library.mjs
+echo "Bilingual CN/X workspace, code video and simulated multi-target handoff"
+node scripts/smoke-bilingual.mjs

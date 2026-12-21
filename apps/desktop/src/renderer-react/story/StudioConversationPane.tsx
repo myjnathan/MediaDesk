@@ -199,7 +199,7 @@ export function StudioConversationPane({
           >
             <Plus aria-hidden="true" size={16} strokeWidth={1.9} />
           </button>
-          {busy === "正在生成图文…" ? (
+          {busy === "正在生成图文…" || busy.includes("双语") ? (
             <button type="button" onClick={onStop}>
               停止
             </button>

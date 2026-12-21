@@ -4,6 +4,7 @@ import { planProduction } from "../../shared/production-plan.ts";
 import { useCreatorAccountStore } from "../stores/creator-account-store.ts";
 import { count, type Story } from "./art.ts";
 import { Delivery } from "./Delivery.tsx";
+import { BilingualLauncher } from "./BilingualLauncher.tsx";
 
 interface StoryCopyPanelProps {
   story: Story;
@@ -86,6 +87,7 @@ export function StoryCopyPanel({
             {story.notice}
           </details>
         )}
+        {!preview && <BilingualLauncher />}
       </div>
       {!preview && (
         <div hidden={!delivery}>
