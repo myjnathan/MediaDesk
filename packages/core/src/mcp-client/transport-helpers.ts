@@ -99,20 +99,7 @@ export function buildChildEnv(input: ChildEnvInput = {}): Record<string, string>
   if (typeof token === "string" && token.length > 0) {
     setEnvEntry(env, tokenKey, token, caseInsensitive);
   } else {
-    const existingKey = findEnvKey(env, tokenKey, caseInsensitive);
-    const configValue = existingKey === undefined ? undefined : env[existingKey];
-    const parentHadToken = findEnvKey(source, tokenKey, caseInsensitive) !== undefined;
-    // Preserve an explicitly configured env credential (vault-resolved placeholder)
-    // when no token was ever injected and the parent is not supplying a stale key.
-    const keepAuthorizedConfigCredential =
-      token === null &&
-      input.tokenEnv === undefined &&
-      !parentHadToken &&
-      typeof configValue === "string" &&
-      configValue.length > 0;
-    if (!keepAuthorizedConfigCredential) {
-      deleteEnvEntry(env, tokenKey, caseInsensitive);
-    }
+    deleteEnvEntry(env, tokenKey, caseInsensitive);
   }
   return env;
 }

@@ -130,6 +130,33 @@ export function resolveConfigSecrets(
   return next;
 }
 
+function envFieldValue(
+  env: Record<string, string> | undefined,
+  key: string,
+): string | undefined {
+  if (!env) return undefined;
+  if (Object.prototype.hasOwnProperty.call(env, key)) return env[key];
+  if (process.platform !== "win32") return undefined;
+  const needle = key.toLowerCase();
+  for (const [candidate, value] of Object.entries(env)) {
+    if (candidate.toLowerCase() === needle) return value;
+  }
+  return undefined;
+}
+
+export function resolveVaultEnvToken(
+  config: McpServerConfig,
+  resolved: McpServerConfig,
+  storedToken: string | null,
+): string | null {
+  if (config.vaultKeyId) return storedToken;
+  const key = config.tokenEnv ?? "MCP_TOKEN";
+  const original = envFieldValue(config.env, key);
+  if (typeof original !== "string" || !isPlaceholder(original)) return null;
+  const value = envFieldValue(resolved.env, key);
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
 function readStringRecord(
   value: unknown,
   field: string,

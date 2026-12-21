@@ -174,6 +174,70 @@ test("win32 child env replaces an existing token key case-insensitively", async 
   );
 });
 
+test("stdio child env strips a config MCP_TOKEN when token is null and tokenEnv is omitted", async (t) => {
+  const previous = process.env.MCP_TOKEN;
+  delete process.env.MCP_TOKEN;
+  t.after(() => {
+    if (previous === undefined) delete process.env.MCP_TOKEN;
+    else process.env.MCP_TOKEN = previous;
+  });
+
+  const stale = "v01-clean-parent-config-token-sentinel";
+  const transport = new StdioMcpTransport(
+    probeConfig({ env: { MCP_TOKEN: stale, KEEP_FLAG: "kept" } }),
+    { token: null },
+    FAST_TIMEOUT,
+  );
+  t.after(() => transport.close());
+
+  const env = await readChildEnv(transport);
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(env, "MCP_TOKEN"),
+    false,
+    "config MCP_TOKEN survived with a clean parent env and no tokenEnv",
+  );
+  assert.ok(!Object.values(env).includes(stale), "stale config token leaked into child env");
+  assert.equal(env.KEEP_FLAG, "kept");
+});
+
+test("buildChildEnv strips config MCP_TOKEN with clean parentEnv and omitted tokenEnv", async () => {
+  const helpers = (await import(
+    "../packages/core/src/mcp-client/transport-helpers.ts"
+  )) as {
+    buildChildEnv?: (input: Record<string, unknown>) => Record<string, string>;
+  };
+  assert.equal(typeof helpers.buildChildEnv, "function", "buildChildEnv helper missing");
+  const env = helpers.buildChildEnv!({
+    platform: "darwin",
+    parentEnv: { PATH: "/usr/bin" },
+    configEnv: { MCP_TOKEN: "v01-clean-parent-config-token", KEEP_FLAG: "kept" },
+    token: null,
+  });
+  assert.equal(Object.prototype.hasOwnProperty.call(env, "MCP_TOKEN"), false);
+  assert.equal(env.KEEP_FLAG, "kept");
+});
+
+test("win32 child env strips config mcp_token with omitted tokenEnv and token null", async () => {
+  const helpers = (await import(
+    "../packages/core/src/mcp-client/transport-helpers.ts"
+  )) as {
+    buildChildEnv?: (input: Record<string, unknown>) => Record<string, string>;
+  };
+  assert.equal(typeof helpers.buildChildEnv, "function", "buildChildEnv helper missing");
+  const env = helpers.buildChildEnv!({
+    platform: "win32",
+    parentEnv: { Path: "C:\\Windows\\System32" },
+    configEnv: { mcp_token: "v01-win32-config-token", ONLY_EXPLICIT: "yes" },
+    token: null,
+  });
+  assert.equal(
+    Object.keys(env).some((key) => key.toLowerCase() === "mcp_token"),
+    false,
+    "win32 config mcp_token survived revocation",
+  );
+  assert.equal(env.ONLY_EXPLICIT, "yes");
+});
+
 test("config env undefined entries are removed from child env", async () => {
   const helpers = (await import(
     "../packages/core/src/mcp-client/transport-helpers.ts"
