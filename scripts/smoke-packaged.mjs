@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright-core";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
-const TABS = ["创作", "作品库", "排期"];
+const TABS = ["创作", "资料", "作品", "任务"];
 const DB_CANDIDATES = ["mediadesk.db", "mediadesk.sqlite"];
 
 function resolveExecutable() {
@@ -67,9 +67,13 @@ async function verifyBridge(page, problems) {
   }
   const saved=await invoke(page,"llm:set-config",{model:"fixture-118",apiKey:"synthetic-private-value",baseUrl:"https://example.invalid/v1"});
   if(!saved?.ok||JSON.stringify(saved).includes("synthetic-private-value"))problems.push("vault configuration failed or leaked");
+  await page.waitForSelector("#chat-form textarea:enabled", { timeout: 30_000 });
+  if ((await page.locator(".md-empty").count()) === 0) problems.push("clean empty canvas missing on startup");
+  if ((await page.locator(".story-board img").count()) !== 0) problems.push("blank launch preloaded example artwork");
   await page.locator(".story-examples button").first().click();
   await page.waitForSelector(".story-board img");
   await page.getByText(/已逐张回读/).waitFor();
+  if ((await page.locator(".story-strip img").count()) !== 4) problems.push("starter chip did not produce a four-page work");
 }
 
 async function main() {
@@ -103,6 +107,9 @@ async function main() {
     const labels = await page.locator(".liquid-glass-tab .tab-label").allTextContents();
     if (labels.join(",") !== TABS.join(",")) {
       problems.push(`unexpected tab labels: ${labels.join(",")}`);
+    }
+    if ((await page.locator(".liquid-glass-tab").count()) !== TABS.length) {
+      problems.push("unexpected number of workspace tabs");
     }
 
     await verifyBridge(page, problems);
