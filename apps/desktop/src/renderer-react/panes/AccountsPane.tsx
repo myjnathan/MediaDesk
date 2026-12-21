@@ -37,7 +37,7 @@ export function AccountsPane({onOpenExtensions}:{onOpenExtensions?:()=>void}={})
   return <div className="md-config">
     <p className="md-account-current" data-current-account={current}>当前创作账号：<strong>{current}</strong></p>
     <nav>{tabs.map(([id,label])=><button key={id} aria-pressed={tab===id} onClick={()=>select(id)}>{label}</button>)}</nav>
-    {tab==="ai"?<><p className="md-config-note">API 与密钥（AI 与密钥）：配置多供应商与模型，密钥仅加密存于本机保险库。</p><div className="accounts-ai-grid"><LlmSection/></div></>
+    {tab==="ai"?<><p className="md-config-note">API 与密钥：配置多供应商与模型，密钥仅加密存于本机保险库。</p><div className="accounts-ai-grid"><LlmSection/></div></>
       :tab==="tools"?<StudioToolsPanel onOpenExtensions={onOpenExtensions}/>
       :tab==="appearance"?<StudioAppearancePanel/>
       :tab==="creator"?<CreatorAccountPanel/>

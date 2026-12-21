@@ -69,7 +69,7 @@ test("creator-account store loads, creates and switches accounts through creator
 
 test("settings exposes creator account confirmation and isolated legacy migration entries", () => {
   const pane = source("panes/AccountsPane.tsx");
-  for (const label of ["平台账号", "AI 与密钥", "创作账号", "旧库迁移"]) {
+  for (const label of ["平台账号", "API 与密钥", "创作账号", "旧库迁移"]) {
     assert.ok(pane.includes(label), `AccountsPane missing ${label}`);
   }
   assert.ok(pane.includes("CreatorAccountPanel"));
