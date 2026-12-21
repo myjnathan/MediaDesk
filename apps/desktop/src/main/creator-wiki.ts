@@ -18,6 +18,7 @@ import {
   type StoreLocation,
 } from "./creator-library-store.ts";
 import { creatorLibrary } from "./creator-library.ts";
+import { matchesQuery } from "./creator-wiki-query.ts";
 
 import { readWikiDoc, type StoredCitation, type StoredTopic, type WikiDoc } from "./creator-wiki-store.ts";
 
@@ -36,6 +37,7 @@ interface ReferenceItem {
   digest?: string;
   note?: string;
   mediaKind?: string;
+  folderIds?: string[];
 }
 
 function wikiLocation(dataDir: string, accountId: string | null): StoreLocation {
@@ -54,23 +56,32 @@ function cleanOpinion(value: unknown): string {
   if (typeof value !== "string") throw new Error("请填写我的观点");
   if (Array.from(value).length > 2000) throw new Error("我的观点请控制在 2000 字以内");
   const text = value.replace(/\r\n?/g, "\n").trim();
-  if (Array.from(text).some((char) => char.charCodeAt(0) < 32 && char !== "\n" && char !== "\t")) {
+  if (Array.from(text).some((char) => {
+    const code = char.charCodeAt(0);
+    return (code < 32 && char !== "\n" && char !== "\t") || code === 127;
+  })) {
     throw new Error("我的观点包含控制字符");
   }
   return text;
 }
 
 function deriveLayers(citations: StoredCitation[]): { overview: string; points: string[] } {
-  if (citations.length === 0) {
-    return { overview: "尚未关联可用原文依据。写下你的观点，或从授权资料中添加依据。", points: [] };
+  const usable = citations.filter((citation) => citation.status !== "offline");
+  if (usable.length === 0) {
+    return {
+      overview: citations.length > 0
+        ? "原文依据暂时离线，重新连接后会恢复核对。"
+        : "尚未关联可用原文依据。写下你的观点，或从授权资料中添加依据。",
+      points: [],
+    };
   }
-  const points = citations.slice(0, 4).map((citation) => {
+  const points = usable.slice(0, 4).map((citation) => {
     const snippet = (citation.excerpt || citation.note || "仅记录文件摘要，暂无可读正文。").replace(/\s+/g, " ").trim().slice(0, 80);
     return `${citation.name}：${snippet}`;
   });
-  const first = citations[0]!;
+  const first = usable[0]!;
   const lead = (first.excerpt || first.note || first.name).replace(/\s+/g, " ").trim().split(/(?<=[。！？.!?])/)[0] ?? first.name;
-  return { overview: `已关联 ${citations.length} 份可用依据；首要来源《${first.name}》指出：${lead.slice(0, 80)}`, points };
+  return { overview: `已关联 ${usable.length} 份可用依据；首要来源《${first.name}》指出：${lead.slice(0, 80)}`, points };
 }
 
 function requireTopic(doc: WikiDoc, topicId: unknown): StoredTopic {
@@ -92,6 +103,7 @@ function viewTopic(topic: StoredTopic, folders: Map<string, string>) {
     manualOpinion: topic.manualOpinion,
     manualOpinionUpdatedAt: topic.manualOpinionUpdatedAt,
     citations,
+    offlineCitations: citations.filter((citation) => citation.status === "offline").length,
     excludedCitations: topic.excludedCitations + (topic.citations.length - citations.length),
     sourceAlerts: topic.sourceAlerts.filter((alert) => folders.has(alert.folderId)).map((alert) => ({ ...alert })),
     createdAt: topic.createdAt,
@@ -109,17 +121,29 @@ async function activeFolderNames(dataDir: string, accountId: string | null): Pro
 }
 
 async function syncTopic(dataDir: string, accountId: string | null, topic: StoredTopic): Promise<{ changed: boolean; alertsAdded: number }> {
+  const folders = await activeFolderNames(dataDir, accountId);
   const kept: StoredCitation[] = [];
   let alertsAdded = 0;
   let dropped = 0;
+  let offline = 0;
   let changed = false;
   for (const citation of topic.citations) {
+    if (!folders.has(citation.folderId)) {
+      // Revoked folder: removed from derived Wiki content and excluded.
+      dropped += 1;
+      changed = true;
+      continue;
+    }
     try {
       const read = (await creatorLibrary(dataDir, { op: "read", folderId: citation.folderId, relPath: citation.relPath, accountId })) as {
         name?: string; digest?: string; excerpt?: string; note?: string;
       };
       if (typeof read.digest !== "string") throw new Error("来源缺少摘要");
       const at = now();
+      if (citation.status === "offline") {
+        delete citation.status;
+        changed = true;
+      }
       if (read.digest !== citation.digest) {
         const alertId = `${topic.id}|${citation.folderId}/${citation.relPath}|${read.digest}`;
         if (!topic.sourceAlerts.some((item) => item.id === alertId)) {
@@ -142,9 +166,14 @@ async function syncTopic(dataDir: string, accountId: string | null, topic: Store
       }
       kept.push(citation);
     } catch {
-      // Revoked or unavailable sources are excluded from derived Wiki content.
-      dropped += 1;
-      changed = true;
+      // Still-authorized folder is temporarily offline/unavailable: keep the
+      // citation with an offline status instead of permanently excluding it.
+      if (citation.status !== "offline") {
+        citation.status = "offline";
+        changed = true;
+      }
+      offline += 1;
+      kept.push(citation);
     }
   }
   if (dropped > 0) {
@@ -157,25 +186,16 @@ async function syncTopic(dataDir: string, accountId: string | null, topic: Store
     topic.points = layers.points;
     const at = now();
     topic.updatedAt = at;
-    if (alertsAdded > 0 || dropped > 0) {
-      topic.history.unshift({ at, kind: dropped > 0 ? "revoked" : "refresh", summary: `核对来源：${alertsAdded} 处更正，${dropped} 份依据不可用` });
+    if (alertsAdded > 0 || dropped > 0 || offline > 0) {
+      const summary = dropped > 0
+        ? `核对来源：${alertsAdded} 处更正，${dropped} 份依据因撤权移除`
+        : offline > 0
+          ? `核对来源：${alertsAdded} 处更正，${offline} 份依据暂离线`
+          : `核对来源：${alertsAdded} 处更正`;
+      topic.history.unshift({ at, kind: dropped > 0 ? "revoked" : "refresh", summary });
     }
   }
   return { changed, alertsAdded };
-}
-
-function matchesQuery(text: string, query: string): boolean {
-  if (query.length === 0) return true;
-  const hay = text.toLowerCase();
-  const lower = query.toLowerCase();
-  if (hay.includes(lower)) return true;
-  for (const term of lower.split(/\s+/)) if (term.length >= 2 && hay.includes(term)) return true;
-  for (const match of lower.matchAll(/[a-z0-9]{2,}/g)) if (hay.includes(match[0])) return true;
-  for (const match of lower.matchAll(/[㐀-鿿]+/g)) {
-    const run = match[0]!;
-    for (let i = 0; i + 1 < run.length; i += 1) if (hay.includes(run.slice(i, i + 2))) return true;
-  }
-  return false;
 }
 
 async function withWiki<T>(
@@ -278,6 +298,44 @@ export async function creatorWiki(dataDir: string, action: Record<string, unknow
       return { topic: viewTopic(topic, await activeFolderNames(dataDir, accountId)) };
     });
   }
+  if (op === "recall") {
+    return withWiki(dataDir, action, async (doc, accountId, save) => {
+      if (action.query !== undefined && action.query !== null && typeof action.query !== "string") throw new Error("搜索关键词无效");
+      const query = typeof action.query === "string" ? action.query.trim() : "";
+      if (query.length > 100) throw new Error("搜索关键词过长");
+      let mutated = false;
+      for (const topic of doc.topics) if ((await syncTopic(dataDir, accountId, topic)).changed) mutated = true;
+      if (mutated) await save();
+      const folders = await activeFolderNames(dataDir, accountId);
+      const lines: string[] = [];
+      const citations: Array<Record<string, unknown>> = [];
+      let used = 0;
+      for (const topic of doc.topics) {
+        const view = viewTopic(topic, folders);
+        const usable = view.citations.filter((citation) => citation.status !== "offline");
+        const haystack = [
+          view.title, view.overview, view.points.join(" "), view.manualOpinion,
+          ...usable.flatMap((citation) => [citation.name, citation.relPath, citation.excerpt, citation.note ?? ""]),
+        ].join("\n");
+        if (!matchesQuery(haystack, query)) continue;
+        const line = [
+          `专题 Wiki《${view.title}》`,
+          `概览：${view.overview}`,
+          ...(view.points.length > 0 ? [`要点：${view.points.join("；")}`] : []),
+          view.manualOpinion ? `我的观点：${view.manualOpinion}` : "",
+        ].filter(Boolean).join("\n");
+        if (lines.length > 0 && used + line.length > 600) break;
+        lines.push(line);
+        used += line.length + 2;
+        citations.push({
+          topicId: view.id, title: view.title, citations: usable.length,
+          ...(view.manualOpinion ? { opinion: view.manualOpinion } : {}),
+        });
+        if (lines.length >= 4) break;
+      }
+      return { query, text: lines.join("\n\n").slice(0, 600), citations };
+    });
+  }
   if (op === "references") {
     return withWiki(dataDir, action, async (doc, accountId, save) => {
       if (action.query !== undefined && action.query !== null && typeof action.query !== "string") throw new Error("搜索关键词无效");
@@ -307,9 +365,10 @@ export async function creatorWiki(dataDir: string, action: Record<string, unknow
       for (const topic of doc.topics) {
         if (references.length >= 40) break;
         const view = viewTopic(topic, folders);
+        const usable = view.citations.filter((citation) => citation.status !== "offline");
         const haystack = [
           view.title, view.overview, view.points.join(" "), view.manualOpinion,
-          ...view.citations.flatMap((citation) => [citation.name, citation.relPath, citation.excerpt, citation.note ?? ""]),
+          ...usable.flatMap((citation) => [citation.name, citation.relPath, citation.excerpt, citation.note ?? ""]),
         ].join("\n");
         if (!matchesQuery(haystack, query)) continue;
         const localText = [
@@ -319,8 +378,9 @@ export async function creatorWiki(dataDir: string, action: Record<string, unknow
         ].filter(Boolean).join("\n").slice(0, 1400);
         references.push({
           kind: "wiki", id: view.id, topicId: view.id, name: view.title, title: view.title,
-          subtitle: `专题 Wiki · ${view.citations.length} 份依据`, excerpt: view.overview, localText,
-          reference: `专题 Wiki《${view.title}》 · 依据 ${view.citations.length} 份`,
+          subtitle: `专题 Wiki · ${usable.length} 份依据`, excerpt: view.overview, localText,
+          folderIds: [...new Set(usable.map((citation) => citation.folderId))],
+          reference: `专题 Wiki《${view.title}》 · 依据 ${usable.length} 份`,
         });
       }
       return { query, references };

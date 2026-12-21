@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 import { errorText } from "../ipc.ts";
+import { useCreatorAccountStore } from "../stores/creator-account-store.ts";
 import { followup, planProduction } from "../../shared/production-plan.ts";
 import { localReply, wantsReel } from "../../shared/story-intent.ts";
 import {
@@ -73,6 +74,9 @@ export function createStoryCommands(deps: StoryCommandDeps): StoryCommands {
     if (!initialized || loading.current || edit) return;
     if (n < 0 && !text) return;
     if (resumeGoal && !resume && !window.confirm("重新创作将放弃中断任务，可能再次调用模型。继续吗？")) return;
+    const accountId = useCreatorAccountStore.getState().account?.currentId ?? null;
+    const activeAttachment = attachment && (attachment.accountId ?? accountId) === accountId ? attachment : undefined;
+    if (attachment && !activeAttachment) attach(undefined);
     const answer = n < 0 && localReply(text);
     if (answer) { setAttempt(""); setGoal(""); setError(""); status(answer); return; }
     const command = n < 0 && images.length > 0 ? parsePageCommand(text) : null;
@@ -95,7 +99,7 @@ export function createStoryCommands(deps: StoryCommandDeps): StoryCommands {
       });
       return;
     }
-    const action = n < 0 && !attachment && followup(text);
+    const action = n < 0 && !activeAttachment && followup(text);
     if (action && story.saved) {
       const id = story.saved;
       setAttempt("");
@@ -124,7 +128,7 @@ export function createStoryCommands(deps: StoryCommandDeps): StoryCommands {
       if (n < 0 && wantsMp4(text) && !await work<boolean>("video-ready"))
         throw Error("未检测到可用的本机 FFmpeg 和 ffprobe。可改为普通无声短片。");
       if (token !== stops.current) return;
-      const checkpoint = n < 0 && !attachment && !localPhotos;
+      const checkpoint = n < 0 && !activeAttachment && !localPhotos;
       if (!resume) {
         if (resumeGoal) { await clearPending(); offer(""); }
         if (checkpoint) await pending(text);
@@ -132,13 +136,13 @@ export function createStoryCommands(deps: StoryCommandDeps): StoryCommands {
       let next: Story;
       if (n >= 0) next = sample(n);
       else {
-        const create = () => work<Pick<Story, "pages" | "notice">>("story-create", { goal: text, attachment });
+        const create = () => work<Pick<Story, "pages" | "notice">>("story-create", { goal: text, attachment: activeAttachment });
         const result = await (checkpoint ? verifiedPlan(text, resume ? undefined : create) : create())
           .catch(async (err) => { if (checkpoint && !resume) await clearPending(); throw err; });
         if (checkpoint) offer(text);
         if (token !== stops.current) { await clearPending(); offer(""); return; }
-        if (attachment && "reference" in attachment && attachment.reference)
-          result.notice = [attachment.reference, result.notice].filter(Boolean).join("\n\n");
+        if (activeAttachment && "reference" in activeAttachment && activeAttachment.reference)
+          result.notice = [activeAttachment.reference, result.notice].filter(Boolean).join("\n\n");
         next = { ...result, goal: text, mode: localPhotos ? "本地照片" : "AI 创作", photos: [] };
       }
       setBusy("正在检查画面…");

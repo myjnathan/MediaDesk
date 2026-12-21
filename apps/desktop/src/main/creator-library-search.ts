@@ -31,7 +31,15 @@ function searchTerms(query: string): string[] {
 }
 
 async function collectFiles(folder: StoredFolder, limit: number) {
+  const rootStat = await fs.lstat(folder.path).catch(() => null);
+  if (!rootStat || rootStat.isSymbolicLink() || !rootStat.isDirectory()) return [];
+  const rootReal = await fs.realpath(folder.path).catch(() => null);
+  if (!rootReal) return [];
   const out: Array<{ relPath: string; full: string; size: number }> = [];
+  async function inside(full: string): Promise<boolean> {
+    const real = await fs.realpath(full).catch(() => null);
+    return Boolean(real && (real === rootReal || real.startsWith(rootReal + path.sep)));
+  }
   async function walk(rel: string, depth: number) {
     if (out.length >= limit || depth > 4) return;
     const dir = rel ? path.join(folder.path, rel) : folder.path;
@@ -45,6 +53,7 @@ async function collectFiles(folder: StoredFolder, limit: number) {
       const full = path.join(folder.path, childRel);
       const stat = await fs.lstat(full).catch(() => null);
       if (!stat || stat.isSymbolicLink()) continue;
+      if (!(await inside(full))) continue;
       if (stat.isDirectory()) {
         await walk(childRel, depth + 1);
         continue;

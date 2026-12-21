@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, FileText, Image as ImageIcon, Search, Video, X } from "lucide-react";
 import { errorText } from "../ipc.ts";
+import { useCreatorAccountStore } from "../stores/creator-account-store.ts";
 import {
   attachReference,
   libraryCall,
@@ -14,6 +15,8 @@ interface ComposerRefPickerProps {
 }
 
 export function ComposerRefPicker({ open, onClose }: ComposerRefPickerProps) {
+  const accountKey = useCreatorAccountStore((state) => state.account?.currentId ?? "default");
+  const previousAccount = useRef(accountKey);
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<ReferenceItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -21,12 +24,29 @@ export function ComposerRefPicker({ open, onClose }: ComposerRefPickerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (open) return;
+    setQuery("");
+    setItems([]);
+    setError("");
+  }, [open]);
+
+  useEffect(() => {
+    if (previousAccount.current === accountKey) return;
+    previousAccount.current = accountKey;
+    setQuery("");
+    setItems([]);
+    setError("");
+    onClose();
+  }, [accountKey, onClose]);
+
+  useEffect(() => {
     if (!open) return;
     setQuery("");
+    setItems([]);
     setError("");
     const timer = window.setTimeout(() => inputRef.current?.focus(), 20);
     return () => window.clearTimeout(timer);
-  }, [open]);
+  }, [open, accountKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -52,7 +72,7 @@ export function ComposerRefPicker({ open, onClose }: ComposerRefPickerProps) {
       live = false;
       window.clearTimeout(timer);
     };
-  }, [open, query]);
+  }, [open, query, accountKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -69,7 +89,14 @@ export function ComposerRefPicker({ open, onClose }: ComposerRefPickerProps) {
   if (!open) return null;
 
   function pick(item: ReferenceItem) {
-    attachReference({ name: item.name, localText: item.localText, reference: item.reference });
+    attachReference({
+      name: item.name,
+      localText: item.localText,
+      reference: item.reference,
+      ...(item.folderId ? { folderId: item.folderId } : {}),
+      ...(item.folderIds ? { folderIds: item.folderIds } : {}),
+      ...(item.topicId ? { topicId: item.topicId } : {}),
+    });
     onClose();
   }
 

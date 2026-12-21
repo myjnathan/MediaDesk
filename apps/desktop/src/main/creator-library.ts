@@ -33,6 +33,7 @@ import {
   type StoreLocation,
 } from "./creator-library-store.ts";
 import { searchLibrary } from "./creator-library-search.ts";
+import { organizeLibraryFolder } from "./creator-library-organize.ts";
 
 const MAX_ENTRIES = 200;
 const MAX_NOTE = 1200;
@@ -275,7 +276,10 @@ async function handle(doc: LibraryDoc, action: Record<string, unknown>, save: ()
     const cleaned = action.note.replace(/\r\n?/g, "\n");
     const text = cleaned.trim();
     if (text.length === 0) throw new Error("请填写手动说明");
-    if (Array.from(text).some((char) => char.charCodeAt(0) < 32 && char !== "\n" && char !== "\t")) {
+    if (Array.from(text).some((char) => {
+      const code = char.charCodeAt(0);
+      return (code < 32 && char !== "\n" && char !== "\t") || code === 127;
+    })) {
       throw new Error("手动说明包含控制字符");
     }
     const digest = await sha256(entry.full);
@@ -291,6 +295,11 @@ async function handle(doc: LibraryDoc, action: Record<string, unknown>, save: ()
   }
   if (op === "search") {
     return await searchLibrary(doc, action.query);
+  }
+  if (op === "organize") {
+    const folder = requireFolder(doc, action.folderId);
+    const summary = await organizeLibraryFolder(doc, folder);
+    return { folder: folderView(folder), readOnly: true, ...summary };
   }
   if (op === "recall") {
     const result = await searchLibrary(doc, action.query);

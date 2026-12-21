@@ -11,6 +11,7 @@ export interface StoredCitation {
   excerpt: string;
   note?: string;
   addedAt: string;
+  status?: "offline";
 }
 
 export interface StoredSourceAlert {
@@ -102,6 +103,7 @@ export async function readWikiDoc(file: string): Promise<WikiDoc> {
         folderId: citation.folderId, relPath: citation.relPath, name: citation.name, digest: citation.digest,
         excerpt: citation.excerpt, ...(typeof citation.note === "string" ? { note: citation.note } : {}),
         addedAt: typeof citation.addedAt === "string" ? citation.addedAt : now(),
+        ...(citation.status === "offline" ? { status: "offline" as const } : {}),
       })) : [],
       excludedCitations: typeof item.excludedCitations === "number" ? item.excludedCitations : 0,
       sourceAlerts: Array.isArray(item.sourceAlerts) ? item.sourceAlerts.filter(isAlert) : [],

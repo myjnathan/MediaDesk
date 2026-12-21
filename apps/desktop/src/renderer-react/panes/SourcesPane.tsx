@@ -26,6 +26,7 @@ import {
   type LibraryState,
 } from "./library-api.ts";
 import { MemoryModal } from "./MemoryModal.tsx";
+import { LibraryOrganize } from "./LibraryOrganize.tsx";
 import { WikiPanel } from "./WikiPanel.tsx";
 
 interface SourcesPaneProps {
@@ -76,7 +77,9 @@ export function SourcesPane({ attachment, onClear }: SourcesPaneProps) {
       if (file.size > 64000 || !/\.(md|txt)$/i.test(file.name)) throw new Error("unsupported");
       const localText = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
       if (!localText.trim() || localText.length > 16000 || localText.includes("\0")) throw new Error("invalid");
-      window.dispatchEvent(new CustomEvent("story-attach", { detail: { localText, name: file.name } }));
+      window.dispatchEvent(new CustomEvent("story-attach", {
+        detail: { localText, name: file.name, accountId: useCreatorAccountStore.getState().account?.currentId ?? null },
+      }));
       warn("");
     } catch {
       warn("请选择 UTF-8 编码、1 至 16000 字的 Markdown 或 TXT 文稿。");
@@ -113,6 +116,8 @@ export function SourcesPane({ attachment, onClear }: SourcesPaneProps) {
     setError("");
     try {
       await libraryCall({ op: "revoke", folderId });
+      window.dispatchEvent(new CustomEvent("story-detach", { detail: { folderId } }));
+      window.dispatchEvent(new CustomEvent("library-changed"));
       if (browse?.folder.id === folderId) setBrowse(null);
       if (read?.folder.id === folderId) setRead(null);
       await refresh();
@@ -194,6 +199,7 @@ export function SourcesPane({ attachment, onClear }: SourcesPaneProps) {
       name: read.name,
       localText: read.excerpt || read.note || read.name,
       reference: `授权文件夹《${read.folder.name}》 · ${read.relPath} · SHA-256 ${shortDigest(read.digest)}`,
+      folderId: read.folder.id,
     });
     setNotice("已把该资料附加到左侧对话，仅随本次请求发送。");
   }
@@ -295,6 +301,7 @@ export function SourcesPane({ attachment, onClear }: SourcesPaneProps) {
                       撤销授权
                     </button>
                   </div>
+                  <LibraryOrganize folder={folder} />
                 </li>
               ))}
             </ul>

@@ -1,4 +1,5 @@
 import { call } from "../ipc.ts";
+import { useCreatorAccountStore } from "../stores/creator-account-store.ts";
 
 export interface LibraryFolder {
   id: string;
@@ -91,7 +92,9 @@ export interface WikiTopic {
     excerpt: string;
     note?: string;
     addedAt?: string;
+    status?: "offline";
   }>;
+  offlineCitations?: number;
   excludedCitations: number;
   sourceAlerts: Array<{
     id: string;
@@ -117,6 +120,7 @@ export interface ReferenceItem {
   localText: string;
   reference: string;
   folderId?: string;
+  folderIds?: string[];
   relPath?: string;
   topicId?: string;
   digest?: string;
@@ -132,6 +136,14 @@ export function shortDigest(digest?: string): string {
   return digest ? digest.slice(0, 12) : "—";
 }
 
-export function attachReference(detail: { name: string; localText: string; reference: string }): void {
-  window.dispatchEvent(new CustomEvent("story-attach", { detail }));
+export function attachReference(detail: {
+  name: string;
+  localText: string;
+  reference: string;
+  folderId?: string;
+  folderIds?: string[];
+  topicId?: string;
+}): void {
+  const accountId = useCreatorAccountStore.getState().account?.currentId ?? null;
+  window.dispatchEvent(new CustomEvent("story-attach", { detail: { ...detail, accountId } }));
 }

@@ -6,9 +6,10 @@ import { fail, isRecord, ok } from "./ipc-result.ts";
 
 const LIBRARY_OPS = new Set([
   "state", "folders", "attach", "revoke", "browse", "read", "note", "changes", "search", "recall",
+  "organize",
 ]);
 const WIKI_OPS = new Set([
-  "wiki-list", "wiki-read", "wiki-create", "wiki-opinion", "wiki-refresh",
+  "wiki-list", "wiki-read", "wiki-create", "wiki-opinion", "wiki-refresh", "wiki-recall",
 ]);
 
 function failureReason(error: unknown): string {

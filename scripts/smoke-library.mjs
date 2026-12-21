@@ -20,6 +20,13 @@ await writeFile(join(folder, ".hidden"), "hidden", "utf8");
 await writeFile(join(folder, "外景", "湖面.txt"), "清晨的湖面有薄雾。", "utf8");
 await writeFile(join(folder, "外景", "晨雾", "晨雾.md"), "晨雾里远山层次变淡。", "utf8");
 
+const workDir = join(data, "作品", "1766000000000-aaaaaa");
+await mkdir(workDir, { recursive: true });
+await writeFile(join(workDir, "正文.md"), "历史作品正文：引用湖面薄雾资料。", "utf8");
+await writeFile(join(workDir, "资料来源.txt"), "授权文件夹《素材库》 · 外景/湖面.txt · SHA-256 0123456789ab", "utf8");
+await writeFile(join(workDir, "作品.json"), JSON.stringify({ title: "历史引用作品", files: ["正文.md"], schemaVersion: 1 }), "utf8");
+const workSnapshot = await snapshot(workDir);
+
 async function snapshot(dir) {
   const out = {};
   async function walk(cur, rel) {
@@ -117,6 +124,18 @@ try {
   await p.click(".md-memory-actions .md-memory-primary");
   await p.locator(".md-memory-modal").waitFor({ state: "detached" });
   await p.locator(".md-file-note").filter({ hasText: "外景备注：适合片头薄雾镜头" }).waitFor();
+
+  // Read-only organize summary works without mutating originals
+  const beforeOrganize = await snapshot(folder);
+  await p.getByRole("button", { name: "整理摘要", exact: true }).click();
+  await p.waitForSelector(".md-organize");
+  const organizeText = await p.locator(".md-organize").innerText();
+  assert.ok(organizeText.includes("按主题梳理目录") && organizeText.includes("只读"), organizeText);
+  assert.ok(organizeText.includes("外景"), organizeText);
+  assert.deepEqual(await snapshot(folder), beforeOrganize, "organize must not mutate originals");
+  await p.locator(".md-organize").getByRole("button", { name: "收起摘要", exact: true }).click();
+  await p.locator(".md-organize").waitFor({ state: "detached" });
+
   await p.getByRole("button", { name: "引用到对话", exact: true }).click();
   await p.locator(".story-attachment").filter({ hasText: "湖面.txt" }).waitFor();
   await p.locator(".story-attachment").click();
@@ -179,12 +198,12 @@ try {
   await p.fill('input[aria-label="搜索资料引用"]', "雨雾");
   await p.locator(".md-ref-picker-item").filter({ hasText: "雨雾题材" }).click();
   await p.locator(".story-attachment").filter({ hasText: "雨雾题材" }).waitFor();
-  await p.locator(".story-attachment").click();
-  await p.locator(".story-attachment").waitFor({ state: "detached" });
-  await prompt.fill("");
 
-  // Cross-identity isolation: new account sees no folders, notes, Wiki or picker refs
+  // Cross-identity isolation: switching accounts clears and blocks stale attachments
   await switchAccount("摄影号");
+  await p.locator(".story-attachment").waitFor({ state: "detached" });
+  assert.equal(await p.locator(".story-attachment").count(), 0, "account switch must clear active attachment");
+  await prompt.fill("");
   await openSources();
   await p.getByText("尚未接入电脑文件夹", { exact: false }).waitFor();
   assert.equal(await p.locator(".md-folder-row").count(), 0);
@@ -196,11 +215,18 @@ try {
   await p.click('button[aria-label="关闭引用选择器"]');
   await p.locator(".md-ref-picker").waitFor({ state: "detached" });
 
-  // Back to default identity: revoke folder, citations vanish, opinion stays
+  // Back to default identity: revoke folder, active attachment and citations vanish, opinion stays
   await switchAccount("默认账号");
   await openSources();
+  await p.getByRole("button", { name: "引用资料", exact: true }).click();
+  await p.waitForSelector(".md-ref-picker");
+  await p.locator(".md-ref-picker-item").filter({ hasText: "湖面.txt" }).click();
+  await p.locator(".md-ref-picker").waitFor({ state: "detached" });
+  await p.locator(".story-attachment").filter({ hasText: "湖面.txt" }).waitFor();
   await p.locator("#library-folders .md-folder-row").filter({ hasText: "素材库" }).getByRole("button", { name: "撤销授权", exact: true }).click();
   await p.getByText("已撤销《素材库》的授权", { exact: false }).waitFor();
+  await p.locator(".story-attachment").waitFor({ state: "detached" });
+  assert.equal(await p.locator(".story-attachment").count(), 0, "revoking a folder must clear its active attachment");
   assert.equal(await p.locator(".md-folder-row").count(), 0);
   await p.locator("#wiki-panel .md-wiki-list button").filter({ hasText: "雨雾题材" }).click();
   await p.waitForSelector(".md-wiki-topic");
@@ -213,6 +239,15 @@ try {
   assert.equal(await p.locator(".md-ref-picker-item").filter({ hasText: "湖面.txt" }).count(), 0);
   assert.equal(await p.locator(".md-ref-picker-item").filter({ hasText: "街拍笔记.md" }).count(), 0);
   await p.click('button[aria-label="关闭引用选择器"]');
+
+  // Historical work citation is flagged when its authorized folder was revoked
+  await p.click("#tab-today");
+  await p.waitForSelector("#panel-today");
+  await p.locator(".work-row").filter({ hasText: "历史引用作品" }).click();
+  await p.locator(".work-revoked-citations").filter({ hasText: "引用目录已撤销" }).waitFor();
+  const revokedCitation = await p.locator(".work-revoked-citations").innerText();
+  assert.ok(revokedCitation.includes("素材库"), revokedCitation);
+  assert.deepEqual(await snapshot(workDir), workSnapshot, "historical work must not be mutated");
 
   // Only the externally corrected file changed; originals never mutated
   const finalSnapshot = await snapshot(folder);

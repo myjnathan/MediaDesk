@@ -172,6 +172,8 @@ export function WikiPanel() {
       name: topic.title,
       localText: wikiLocalText(topic),
       reference: `专题 Wiki《${topic.title}》 · 依据 ${topic.citations.length} 份`,
+      topicId: topic.id,
+      folderIds: [...new Set(topic.citations.map((citation) => citation.folderId))],
     });
     setNotice("已把专题 Wiki 附加到左侧对话，仅随本次请求发送。");
   }
@@ -311,8 +313,9 @@ export function WikiPanel() {
                     <small>
                       {citation.folderName ? `${citation.folderName} · ` : ""}
                       {citation.relPath} · SHA-256 {shortDigest(citation.digest)}
+                      {citation.status === "offline" ? " · 暂离线，连接后恢复核对" : ""}
                     </small>
-                    <p>{citation.excerpt || citation.note || "暂无文字摘录，可查看手写说明。"}</p>
+                    <p>{citation.status === "offline" ? "所在目录暂时离线，重新连接后会恢复核对。" : citation.excerpt || citation.note || "暂无文字摘录，可查看手写说明。"}</p>
                   </li>
                 ))}
               </ul>
@@ -321,6 +324,9 @@ export function WikiPanel() {
             )}
             {topic.excludedCitations > 0 && (
               <p className="md-source-hint">部分依据不可用，已排除相关引文。</p>
+            )}
+            {(topic.offlineCitations ?? 0) > 0 && (
+              <p className="md-source-hint">部分依据所在目录离线，重新连接后恢复核对。</p>
             )}
           </section>
           <section className="md-wiki-layer" aria-label="我的观点">

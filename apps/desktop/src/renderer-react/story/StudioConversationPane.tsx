@@ -5,6 +5,7 @@ import { useShellStore } from "../app-state.ts";
 import { CurrentAccountBadge } from "../components/CurrentAccountBadge.tsx";
 import { ComposerRefPicker } from "../panes/ComposerRefPicker.tsx";
 import { call } from "../ipc.ts";
+import { useCreatorAccountStore } from "../stores/creator-account-store.ts";
 import { examples, type StoryAttachment } from "./art.ts";
 
 interface ConversationPaneProps {
@@ -62,6 +63,14 @@ export function StudioConversationPane({
   const composer = useRef<HTMLTextAreaElement>(null);
   const [modelLabel, setModelLabel] = useState("演示模式");
   const [pickerOpen, setPickerOpen] = useState(false);
+  const accountKey = useCreatorAccountStore((state) => state.account?.currentId ?? "default");
+  const previousAccount = useRef(accountKey);
+
+  useEffect(() => {
+    if (previousAccount.current === accountKey) return;
+    previousAccount.current = accountKey;
+    setPickerOpen(false);
+  }, [accountKey]);
 
   useEffect(() => {
     let live = true;
