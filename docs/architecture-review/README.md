@@ -12,9 +12,9 @@
 
 | 已有证据 | 暴露的缺口 | 新架构要证明的行为 |
 | --- | --- | --- |
-| [创建消息路由](../../apps/desktop/src/renderer-react/stores/workshop-store.ts)把新稿送入[单次正文生成](../../apps/desktop/src/main/chat-draft-bridge.ts) | 新建稿件可能绕开多步执行 | 所有目标先进入同一任务入口，简单润色可以一步结束 |
+| [创建消息路由（历史版本）](https://github.com/myjnathan/MediaDesk/blob/17dc234b2f9b072057dfc000d86ee63ddaf9de7a/apps/desktop/src/renderer-react/stores/workshop-store.ts)把新稿送入[单次正文生成（历史版本）](https://github.com/myjnathan/MediaDesk/blob/17dc234b2f9b072057dfc000d86ee63ddaf9de7a/apps/desktop/src/main/chat-draft-bridge.ts) | 新建稿件可能绕开多步执行 | 所有目标先进入同一任务入口，简单润色可以一步结束 |
 | [自动搜索](../../apps/desktop/src/main/creator-search.ts)匹配指令词 | 没说“搜”就可能不查 | 根据时效、证据和素材缺口选工具，遵守离线设置 |
-| [Pi 会话](../../packages/core/src/agent/pi-agent-runtime.ts)已有工具循环和取消 | 不能从这一条失败判断 Pi 的上限 | 同样工具、权限和样本对照执行，记录失败发生在哪一层 |
+| [Pi 会话（历史版本）](https://github.com/myjnathan/MediaDesk/blob/17dc234b2f9b072057dfc000d86ee63ddaf9de7a/packages/core/src/agent/pi-agent-runtime.ts)已有工具循环和取消 | 不能从这一条失败判断 Pi 的上限 | 同样工具、权限和样本对照执行，记录失败发生在哪一层 |
 | [小红书适配器](../../apps/desktop/src/adapters/xiaohongshu-driver.ts)尝试存草稿 | 登录、上传与送达可能混淆 | 每项动作单独探测，接收端未证实就标未确认 |
 
 不建设通用办公套件，不要求用户编排节点，不追求每次多 Agent 并发。只要用户说“把第二页最后一句改短”，就限定在该页和受影响版本，不重做整篇或启动搜索。
