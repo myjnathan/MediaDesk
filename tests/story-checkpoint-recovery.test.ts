@@ -68,9 +68,17 @@ test("pending and unknown operations survive a real process kill through SQLite"
     "store.markUnknown('op-unknown');",
     "storage.close();",
     "process.kill(process.pid, 'SIGKILL');",
+    "process.stderr.write('DID_NOT_KILL');",
+    "process.exit(0);",
   ].join("\n"));
   const child = spawnSync(process.execPath, [worker], { encoding: "utf8" });
-  assert.equal(child.signal, "SIGKILL", child.stderr);
+  const childOutput = `${child.stdout ?? ""}${child.stderr ?? ""}`;
+  assert.equal(childOutput.includes("DID_NOT_KILL"), false, childOutput);
+  if (process.platform === "win32") {
+    assert.ok(child.signal !== null || (child.status !== null && child.status !== 0), childOutput);
+  } else {
+    assert.equal(child.signal, "SIGKILL", childOutput);
+  }
 
   const storage = openSqlite(t, dataDir);
   const reopened = new StoryCheckpointStore(() => 9000, storage);
