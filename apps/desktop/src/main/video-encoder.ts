@@ -36,7 +36,7 @@ async function pipe(name:"ffmpeg"|"ffprobe",args:string[],data:Buffer,extras:rea
       else chunks.push(block);
     });
     child.on("error",reject);
-    child.stdin!.on("error",reject);
+    child.stdin!.on("error",(error:NodeJS.ErrnoException)=>{if(error.code!=="EPIPE")reject(error);});
     child.on("close",(code:number|null)=>code===0&&size?resolve(Buffer.concat(chunks)):reject(Error("视频工具未能完成任务。")));
     child.stdin!.end(data);
     extras.forEach((extra,index)=>{
@@ -45,6 +45,24 @@ async function pipe(name:"ffmpeg"|"ffprobe",args:string[],data:Buffer,extras:rea
       stream?.end(extra);
     });
   });
+}
+export type VideoProbe={width:number;height:number;fps:number;frames:number;codec:string};
+export async function inspectVideo(movie:Buffer):Promise<VideoProbe>{
+  const check=await pipe("ffprobe",["-protocol_whitelist","pipe","-f","mov","-count_frames","-show_entries",
+    "stream=codec_name,width,height,nb_read_frames,r_frame_rate","-of","json","pipe:0"],movie);
+  const parsed=JSON.parse(check.toString()) as {streams?:Array<Record<string,unknown>>};
+  const v=parsed.streams?.[0];
+  if(!v||typeof v.width!=="number"||typeof v.height!=="number"||typeof v.codec_name!=="string"||typeof v.r_frame_rate!=="string")throw Error("视频帧校验失败。");
+  const parts=v.r_frame_rate.split("/").map(Number);
+  const fps=parts.length===2&&parts[1]?parts[0]!/parts[1]:Number(v.r_frame_rate);
+  const frames=Number(v.nb_read_frames);
+  if(!Number.isFinite(fps)||!Number.isInteger(frames))throw Error("视频帧校验失败。");
+  return {width:v.width,height:v.height,fps,codec:v.codec_name,frames};
+}
+export async function decodeFirstFrame(movie:Buffer):Promise<Buffer>{
+  const frame=await pipe("ffmpeg",["-nostdin","-protocol_whitelist","pipe","-f","mov","-i","pipe:0","-frames:v","1","-f","image2pipe","-vcodec","png","pipe:1"],movie);
+  if(frame.length<50||frame.subarray(0,8).toString("hex")!=="89504e470d0a1a0a")throw Error("视频解码校验失败。");
+  return frame;
 }
 export async function encodeVideo(pages:Buffer[],seconds:number|readonly number[]=3,audio?:Buffer){
   if(!pages.length)throw Error("没有可编码的画面。");

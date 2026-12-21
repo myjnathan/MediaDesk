@@ -71,7 +71,7 @@ export function useStoryEngine({ active, web, reset, working }: StoryEngineDeps)
   const [busy, setBusy] = useState("");
   const [phase, setPhase] = useState("");
   useEffect(() => {
-    if (busy !== "正在生成图文…") return;
+    if (busy !== "正在生成图文…" && !busy.includes("双语")) return;
     let live = true;
     const timer = setInterval(
       () => void work<string>("story-progress").then((value) => { if (live) setPhase(value); }).catch(() => { if (live) setPhase(""); }),

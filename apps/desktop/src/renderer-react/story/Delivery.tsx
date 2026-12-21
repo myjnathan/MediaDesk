@@ -1,8 +1,10 @@
 import {useEffect,useState} from "react";
+import {Send} from "lucide-react";
 import {call,errorText} from "../ipc.ts";
 import type {Format} from "../../shared/production-plan.ts";
 import type {SpeechSpeed} from "../../shared/voice.ts";
 import {Voice} from "./Voice.tsx";
+import {HANDOFF_TARGETS,type BilingualDocument,type HandoffJournal,type HandoffPreview,type HandoffResult,type HandoffState,type HandoffTarget} from "../../shared/bilingual.ts";
 
 const labels={images:"四图",video:"无声视频",voice:"配音视频"};
 export function Delivery({id,disabled=false,onVideo,preferred="images",lines=[]}:{
@@ -66,5 +68,102 @@ export function Delivery({id,disabled=false,onVideo,preferred="images",lines=[]}
     </div>
     {loaded&&<Voice id={id} lines={lines} speeds={voiceSpeeds} onSpeeds={next=>setSaved({key,speeds:next})} disabled={locked} onStatus={show}/>}
     <small role="status">{message||"素材会上传。小红书草稿仅存于当前浏览器，清除数据会丢失。"}</small>
+  </div>;
+}
+
+const TARGET_LABELS:Record<HandoffTarget,string>={"xiaohongshu-cn":"小红书中文版","x-en":"X 英文版"};
+const STATE_LABELS:Record<HandoffState,string>={idle:"未交接",pending:"待核实",rejected:"已拒绝",done:"已核实（本地模拟）"};
+
+export function BilingualDelivery({doc}:{doc:BilingualDocument}){
+  const [busy,setBusy]=useState("");
+  const [message,setMessage]=useState("");
+  const [preview,setPreview]=useState<HandoffPreview|null>(null);
+  const [journal,setJournal]=useState<HandoffJournal|null>(null);
+  const [results,setResults]=useState<HandoffResult[]>([]);
+  const [failX,setFailX]=useState(false);
+  const bothApproved=doc.xhs.approval==="approved"&&doc.x.approval==="approved";
+  useEffect(()=>{
+    let live=true;
+    setJournal(null);setResults([]);setPreview(null);setMessage("");
+    void call<{journal:HandoffJournal}>("studio:works",{op:"bilingual-deliver",id:doc.id,action:"status"}).then(data=>{
+      if(live)setJournal(data.journal);
+    }).catch(error=>{if(live)setMessage(errorText(error))});
+    return ()=>{live=false};
+  },[doc.id]);
+  async function runPreview(target:HandoffTarget){
+    if(busy)return;
+    setBusy("正在生成本地预览…");setMessage("");
+    try{
+      const data=await call<HandoffPreview>("studio:works",{op:"bilingual-deliver",id:doc.id,action:"preview",target});
+      setPreview(data);setMessage("本地预览已生成，未连接平台。");
+    }catch(error){setMessage(errorText(error))}
+    finally{setBusy("")}
+  }
+  async function runHandoff(){
+    if(busy||!bothApproved)return;
+    setBusy("正在模拟本地交接…");setMessage("");
+    try{
+      const data=await call<{journal:HandoffJournal;results:HandoffResult[]}>("studio:works",{
+        op:"bilingual-deliver",id:doc.id,action:"handoff",
+        ...(failX?{simulate:{"x-en":"mismatch"}}:{}),
+      });
+      setJournal(data.journal);setResults(data.results);
+      const done=data.results.filter(row=>row.state==="done").length;
+      setMessage("本地模拟交接完成 "+done+"/"+data.results.length+" 项；未连接任何平台。");
+      setFailX(false);
+    }catch(error){setMessage(errorText(error))}
+    finally{setBusy("")}
+  }
+  function stateFor(target:HandoffTarget):HandoffState{
+    const last=[...results].reverse().find(row=>row.target===target);
+    if(last)return last.state;
+    const editionRevision=target==="xiaohongshu-cn"?doc.xhs.revision:doc.x.revision;
+    const record=journal?.targets[target];
+    return record&&record.revision===editionRevision?record.state:"idle";
+  }
+  const failed=results.some(row=>row.state==="rejected"||row.state==="pending");
+  return <div className="bl-delivery">
+    <h2>本地预览与模拟交接</h2>
+    <p>两版分别核对与交接。这里只做本机模拟，不连接任何平台账号，不写入真实草稿箱，不公开发布。</p>
+    <ul className="bl-targets">
+      {HANDOFF_TARGETS.map(target=>{
+        const state=stateFor(target);
+        const edition=target==="xiaohongshu-cn"?doc.xhs:doc.x;
+        const note=[...results].reverse().find(row=>row.target===target)?.message
+          ??journal?.targets[target]?.message
+          ??(edition.approval!=="approved"?"请先在对应平台页核对此版本。":"等待模拟交接。");
+        return <li key={target} data-target={target} data-state={state}>
+          <div>
+            <strong>{TARGET_LABELS[target]}</strong>
+            <small>v{edition.revision} · {edition.approval==="approved"?"已核对":"待核对"} · {STATE_LABELS[state]}</small>
+            <small className="bl-target-note">{note}</small>
+          </div>
+          <button type="button" disabled={Boolean(busy)} onClick={()=>void runPreview(target)}>本地预览</button>
+        </li>;
+      })}
+    </ul>
+    <label className="bl-check">
+      <input type="checkbox" aria-label="模拟 X 英文回执不一致" checked={failX} disabled={Boolean(busy)} onChange={event=>setFailX(event.target.checked)}/>
+      本次模拟 X 英文回执不一致（仅演练部分失败）
+    </label>
+    <div className="bl-controls">
+      <button type="button" disabled={Boolean(busy)||!bothApproved} onClick={()=>void runHandoff()}>
+        <Send aria-hidden="true" size={14}/>{failed?"重试未完成项":"模拟交接已核对版本"}
+      </button>
+    </div>
+    {!bothApproved&&<small>两版都核对后才能模拟交接。</small>}
+    {preview&&<div className="bl-preview" role="region" aria-label="本地预览">
+      <strong>本地预览 · {preview.label} · {preview.version} · {preview.approved?"已核对":"待核对"}</strong>
+      {preview.platform==="xiaohongshu"?<>
+        <h3>{preview.title}</h3>
+        <p>{preview.body}</p>
+        <small>{preview.cards} 张图卡 · {(preview.tags??[]).map(tag=>"#"+tag).join(" ")}</small>
+      </>:<>
+        <p>{preview.text}</p>
+        <small>{preview.posts?.length??1} 段 · {preview.cards>0?preview.cards+" 张可选图卡":"纯文字，无图卡"}</small>
+      </>}
+      <small>{preview.note}</small>
+    </div>}
+    <small role="status" className="bl-delivery-status">{busy||message||"本地模拟：仅核对回执，不发送到任何外部服务。"}</small>
   </div>;
 }

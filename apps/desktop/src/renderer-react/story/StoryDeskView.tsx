@@ -3,7 +3,10 @@ import type { TabId } from "../app-state.ts";
 import { LibraryPane } from "../panes/LibraryPane.tsx";
 import { SchedulePane } from "../panes/SchedulePane.tsx";
 import { SourcesPane } from "../panes/SourcesPane.tsx";
+import { BilingualLauncher } from "./BilingualLauncher.tsx";
+import { BilingualWorkspace } from "./BilingualWorkspace.tsx";
 import { StoryStage } from "./StoryStage.tsx";
+import { useBilingualStore } from "./bilingual-store.ts";
 import { StudioConversationPane } from "./StudioConversationPane.tsx";
 import { StudioSplitter } from "./StudioSplitter.tsx";
 import { WebPane } from "./WebPane.tsx";
@@ -31,6 +34,7 @@ export function StoryDeskView({ engine, tab, web, closeWeb, active }: StoryDeskV
   const setConversationWidth = useStudioStore((state) => state.setConversationWidth);
   const partnerName = useStudioStore((state) => state.partnerName);
   const layout = useRef<HTMLDivElement>(null);
+  const bilingualDoc = useBilingualStore((state) => state.doc);
   useEffect(() => {
     layout.current?.style.setProperty("--conversation-width", String(conversationWidth));
   }, [conversationWidth]);
@@ -63,7 +67,9 @@ export function StoryDeskView({ engine, tab, web, closeWeb, active }: StoryDeskV
         <StudioSplitter width={conversationWidth} onChange={setConversationWidth} />
         <main className="md-workspace">
           <div id="panel-workshop" className="md-workspace-panel" hidden={tab !== "workshop"} role="tabpanel" aria-labelledby="tab-workshop">
-            {!hasWork ? (
+            {bilingualDoc ? (
+              <BilingualWorkspace />
+            ) : !hasWork ? (
               <div className="md-empty">
                 <div className="md-print" aria-hidden="true"><svg viewBox="0 0 160 186" fill="none" stroke="currentColor" strokeWidth="1.5">
                   <rect x="17" y="13" width="124" height="158" rx="10" fill="white" />
@@ -74,6 +80,7 @@ export function StoryDeskView({ engine, tab, web, closeWeb, active }: StoryDeskV
                 </svg></div>
                 <h2>{busy ? "正在制作你的作品" : error ? "这次创作还没完成" : "从左侧开始创作"}</h2>
                 <p>{busy || error ? message : "输入一个想法或选择左侧建议，封面、内页和发布文案会出现在这里。"}</p>
+                <BilingualLauncher />
               </div>
             ) : (
               <StoryStage

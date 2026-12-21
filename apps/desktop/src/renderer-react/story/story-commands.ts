@@ -10,6 +10,8 @@ import {
 } from "./art.ts";
 import { pageLocked, parsePageCommand, reorderPages, setPageLock } from "./story-locks.ts";
 import { loadClip, wantsMp4, type ClipData } from "./story-video.ts";
+import { wantsBilingualEdition, type GeneratedBilingualEdition } from "../../shared/bilingual.ts";
+import { useBilingualStore } from "./bilingual-store.ts";
 
 export interface StoryCommandDeps {
   story: Story;
@@ -79,8 +81,17 @@ export function createStoryCommands(deps: StoryCommandDeps): StoryCommands {
     if (attachment && !activeAttachment) attach(undefined);
     const answer = n < 0 && localReply(text);
     if (answer) { setAttempt(""); setGoal(""); setError(""); status(answer); return; }
-    const command = n < 0 && images.length > 0 ? parsePageCommand(text) : null;
+    const bilingualOpen = Boolean(n < 0 && useBilingualStore.getState().doc);
+    const command = n < 0 && (images.length > 0 || bilingualOpen) ? parsePageCommand(text) : null;
     if (command) {
+      if (bilingualOpen) {
+        setAttempt(""); setGoal("");
+        await task("正在更新双语版本…", async () => {
+          const message = await useBilingualStore.getState().chatEdit(command.kind, command.value, command.page);
+          status(message);
+        });
+        return;
+      }
       const target = command.page ?? index;
       if (target < 0 || target >= story.pages.length) { setError("当前版本没有这一页。"); return; }
       if (command.kind === "title" && pageLocked(story, target)) {
@@ -115,6 +126,23 @@ export function createStoryCommands(deps: StoryCommandDeps): StoryCommands {
       });
       return;
     }
+    if (n < 0 && wantsBilingualEdition(text)) {
+      setAttempt(text);
+      await task("正在生成双语版本…", async () => {
+        const token = stops.current;
+        const result = await work<{ edition: GeneratedBilingualEdition; notice?: string; sources?: unknown }>(
+          "story-bilingual",
+          { goal: text, attachment: activeAttachment },
+        );
+        if (token !== stops.current) return;
+        const doc = await useBilingualStore.getState().saveEdition(result.edition, text, result.notice, result.sources);
+        if (!doc) throw Error(useBilingualStore.getState().error || "双语版本未能保存。");
+        setGoal(""); setAttempt(""); attach(undefined);
+        status("双语版本已保存，可在右侧分别改稿、核对与本地模拟交接。");
+      });
+      return;
+    }
+    if (useBilingualStore.getState().doc) useBilingualStore.getState().close();
     if (missing(story) && !window.confirm("当前仍有待补照片。确定替换这份未完成的创作吗？")) return;
     setAttempt(n < 0 ? text : examples[n]);
     if (n < 0 && /(?:[五六七八九]|[5-9]|1\d)张(?:图|照片)|(?:[五六七八九]|[5-9])页/.test(text)) { setError("当前支持一张封面和三张内页，请调整页数。"); return; }
