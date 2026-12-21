@@ -196,6 +196,10 @@ export class SqliteStorageDriver implements SearchableStorageDriver {
   }
 
   async writeJson(key: string, value: unknown): Promise<void> {
+    this.writeJsonSync(key, value);
+  }
+
+  writeJsonSync(key: string, value: unknown): void {
     const normalized = normalizeStorageKey(key);
     const wire = `${JSON.stringify(value, null, 2)}\n`;
     this.#writeEntry(normalized, wire, extractDocuments(value));
