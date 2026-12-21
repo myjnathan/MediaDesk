@@ -355,12 +355,16 @@ test("B04 macOS real say: three-part script, two speeds, subtitle match and sing
     speeds: ["standard", "standard", "standard"],
     timeoutMs: 30000,
   });
-  assert.equal(first.seconds >= 3, true);
+  assert.equal(first.seconds, Math.max(...first.segments.map(segment => segment.durationSec)));
+  assert.ok(Math.abs(first.totalSeconds - first.segments.reduce((sum, segment) => sum + segment.durationSec, 0)) < 1e-9,
+    "total duration must equal the sum of per-segment slots");
   assert.equal(first.segments.length, 3);
   parsePcmWave(first.wave);
   const cues = srtCues(first.subtitles);
   first.segments.forEach((segment, i) => {
     assert.ok(segment.clipSeconds > 0.5 && segment.clipSeconds < 30);
+    const pad = segment.durationSec - segment.clipSeconds;
+    assert.ok(pad >= 0.05 - 1e-6 && pad <= 0.15 + 1e-6, `segment ${i + 1} padding ${pad}`);
     assert.equal(cues[i]!.times, `${timecode(segment.startSec)} --> ${timecode(segment.endSec)}`);
     if (i > 0) assert.equal(segment.startSec, first.segments[i - 1]!.endSec);
   });

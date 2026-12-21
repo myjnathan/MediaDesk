@@ -176,6 +176,14 @@ function pcmDigest(pcm:Buffer):string{
   return createHash("sha256").update(pcm).digest("hex");
 }
 
+async function assertCacheDir(cacheDir:string):Promise<void>{
+  try{
+    if(!(await fs.lstat(cacheDir)).isDirectory())throw Error("缓存目录不可用");
+  }catch(error){
+    if((error as NodeJS.ErrnoException).code!=="ENOENT")throw error;
+  }
+}
+
 async function readCachedClip(file:string):Promise<Buffer|undefined>{
   let stat;
   try{stat=await fs.lstat(file);}catch(error){
@@ -235,6 +243,9 @@ interface ClipContext{
 
 async function obtainClip(context:ClipContext,text:string,index:number,speed:SpeechSpeed):Promise<{pcm:Buffer;reused:boolean;digest:string}>{
   const file=path.join(context.cacheDir,cacheKey(context.voice,speed,text)+".wav");
+  try{await assertCacheDir(context.cacheDir);}catch{
+    throw new NarrationError(index,"invalid",`第 ${index+1} 段配音缓存不可用，已保留已有音轨。`);
+  }
   if(!context.force.has(index)){
     let cached:Buffer|undefined;
     try{cached=await readCachedClip(file);}catch{
