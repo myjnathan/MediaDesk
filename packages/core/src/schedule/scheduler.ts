@@ -1,6 +1,7 @@
 import type {
   ScheduleScanResult,
 } from "./types.ts";
+import { scheduleDigest, scheduleItemDigest } from "./types.ts";
 import type { ScheduleStore } from "./schedule-store.ts";
 
 export interface ScheduleNotification {
@@ -8,6 +9,7 @@ export interface ScheduleNotification {
   body: string;
   dueCount: number;
   itemIds: string[];
+  digest: string;
 }
 
 export interface ScheduleSchedulerOptions {
@@ -32,6 +34,7 @@ export class ScheduleScheduler {
   readonly #onError: (error: unknown) => void;
   #timer: ReturnType<typeof setInterval> | null = null;
   #current: Promise<ScheduleScanResult> | null = null;
+  #lastDigest: string | null = null;
 
   constructor(options: ScheduleSchedulerOptions) {
     this.#store = options.store;
@@ -70,15 +73,30 @@ export class ScheduleScheduler {
   async #run(now: Date): Promise<ScheduleScanResult> {
     const scan = await this.#store.scan(now);
     if (scan.catchUp.length === 0) return scan;
+    const digests = scan.catchUp.map((item) => ({
+      id: item.id,
+      digest: scheduleItemDigest(item),
+    }));
+    const digest = scheduleDigest(scan.catchUp);
+    if (digest === this.#lastDigest) {
+      try {
+        await this.#store.markNotified(digests);
+      } catch (error) {
+        this.#onError(error);
+      }
+      return scan;
+    }
     const notification: ScheduleNotification = {
       title: "创作排期提醒",
       body: scan.summary.message ?? "",
       dueCount: scan.catchUp.length,
       itemIds: scan.catchUp.map((item) => item.id),
+      digest,
     };
     try {
       await this.#notify(notification);
-      await this.#store.markReminded(notification.itemIds);
+      this.#lastDigest = digest;
+      await this.#store.markNotified(digests);
     } catch (error) {
       this.#onError(error);
     }

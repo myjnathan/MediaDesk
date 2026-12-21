@@ -8,8 +8,10 @@ import {
   ScheduleError,
   ScheduleScheduler,
   ScheduleStore,
+  scheduleDigest,
+  scheduleItemDigest,
 } from "../packages/core/src/schedule/index.ts";
-import type { ScheduleNotification } from "../packages/core/src/schedule/index.ts";
+import type { ScheduleItem, ScheduleNotification } from "../packages/core/src/schedule/index.ts";
 
 const FIXED_NOW = new Date("2026-12-06T12:00:00.000Z");
 
@@ -302,6 +304,56 @@ test("ScheduleScheduler skips overlapping ticks and never pushes drafts", async 
   resolveNotify!();
   await Promise.all([first, second]);
   assert.equal(notifications, 1);
+});
+
+test("ScheduleScheduler emits one notification per digest and once more after a real change", async () => {
+  const { store, storage } = makeStore();
+  const due = await store.create({
+    draftId: "digest-due",
+    platform: "xiaohongshu",
+    plannedAt: "2026-12-06T11:00:00.000Z",
+  });
+  const notifications: ScheduleNotification[] = [];
+  const scheduler = new ScheduleScheduler({
+    store,
+    notify: (notification) => {
+      notifications.push(notification);
+    },
+    now: () => FIXED_NOW,
+  });
+
+  await scheduler.tick();
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0]!.digest, scheduleDigest([due]));
+  const firstStored = (await store.list())[0]!;
+  assert.equal(firstStored.lastNotifiedDigest, scheduleItemDigest(due));
+  assert.equal(firstStored.remindedAt, FIXED_NOW.toISOString());
+
+  await scheduler.tick();
+  assert.equal(notifications.length, 1);
+
+  const raw = (await storage.readJson<ScheduleItem[]>(SCHEDULE_STORAGE_KEY))!;
+  await storage.writeJson(
+    SCHEDULE_STORAGE_KEY,
+    raw.map((item) => {
+      const next = { ...item };
+      delete next.remindedAt;
+      delete next.lastNotifiedDigest;
+      return next;
+    }),
+  );
+  await scheduler.tick();
+  assert.equal(notifications.length, 1);
+  assert.equal((await store.list())[0]!.lastNotifiedDigest, scheduleItemDigest(due));
+
+  const rescheduled = await store.reschedule(due.id, "2026-12-06T11:10:00.000Z");
+  assert.equal(rescheduled.remindedAt, undefined);
+  assert.equal(rescheduled.lastNotifiedDigest, undefined);
+  await scheduler.tick();
+  assert.equal(notifications.length, 2);
+  assert.notEqual(notifications[1]!.digest, notifications[0]!.digest);
+  await scheduler.tick();
+  assert.equal(notifications.length, 2);
 });
 
 test("storage corruption surfaces as ScheduleError from the store, not silently cleared", async () => {

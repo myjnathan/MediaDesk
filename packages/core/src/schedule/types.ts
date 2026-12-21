@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { DraftTargetPlatform } from "../studio/draft-first.ts";
 
 export type ScheduleStatus =
@@ -15,6 +16,7 @@ export interface ScheduleItem {
   status: ScheduleStatus;
   lastError?: string;
   remindedAt?: string;
+  lastNotifiedDigest?: string;
   guardrailPassed: boolean;
   remoteDraftId?: string;
   createdAt: string;
@@ -30,6 +32,34 @@ export interface ScheduleCreateInput {
 
 export interface ScheduleScanItem extends ScheduleItem {
   overdueMs: number;
+}
+
+export interface ScheduleDigestItem {
+  id: string;
+  draftId: string;
+  platform: DraftTargetPlatform;
+  plannedAt: string | null;
+  status: ScheduleStatus;
+  guardrailPassed: boolean;
+}
+
+/** Stable digest over reminder-relevant content, independent of timestamps. */
+export function scheduleDigest(items: readonly ScheduleDigestItem[]): string {
+  const canonical = [...items]
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((item) => [
+      item.id,
+      item.draftId,
+      item.platform,
+      item.plannedAt ?? "",
+      item.status,
+      item.guardrailPassed ? "1" : "0",
+    ]);
+  return createHash("sha256").update(JSON.stringify(canonical)).digest("hex").slice(0, 32);
+}
+
+export function scheduleItemDigest(item: ScheduleDigestItem): string {
+  return scheduleDigest([item]);
 }
 
 export interface ScheduleScanResult {
