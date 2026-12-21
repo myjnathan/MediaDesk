@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P6.4 · 个人知识与记忆架构
 
 2026-12-21 · 六项方向已确认，分阶段实现。承接 [P6.2 执行](harness.md)、[P6.3 作品](works.md)。行为以 [P5.5.3 记忆](../prd/agent-memory.md)、[P5.6.3 作者风格](../prd/content-style.md)和[目录 Wiki](../prd/library/directories.md)为准。技术依据见[索引 A05、A13–15](sources.md)。

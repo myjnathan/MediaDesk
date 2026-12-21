@@ -1,12 +1,19 @@
+---
+created: 2026-12-20
+updated: 2026-12-21
+---
+
 # MediaDesk 产品需求地图
 
 > [工程交付地图与领取顺序](../factory/wbs.md) · 首版为小红书中文与英文 X。旧 A–E 专项保留验收终点，先对照 #50 和当前工作包，不按历史排期直接派工。
 
-[P6.1 总体架构 · 已确认](../architecture/README.md) · [P6.2 Agent 与 Harness · 已确认](../architecture/harness.md) · [P6.3 作品与数据 · 已确认](../architecture/works.md) · [P6.4 知识与记忆 · 已确认](../architecture/memory.md) · [P6.5 工具与安全 · 已确认](../architecture/tools.md) · [P6.6 专业内容生产 · 已确认](../architecture/production.md) · [P6.7 平台交付 · 已确认](../architecture/delivery.md) · [P6.8 工程与验收 · 已确认](../architecture/engineering.md) · [P6.9 技术验证与迁移 · 已确认](../architecture/migration.md)
+[文档地图](../README.md) · [首版行为规格草案](../factory/spec.md) · [P6 架构及九项决定](../architecture/README.md)
 
 **[P5 一致性审查与首版验收地图](p5-review.md)** · 首版按 P4 / P4.1 与已确认的 P5 执行。旧编号用于追踪专项，不直接决定首版先后。
 
 ## 开发按需读取
+
+> **目录提示**：`A01–E01` / `A-E2E` 为 05.1 历史专项验收范围，**不作排期入口**（统一从 [tasks.md](../factory/tasks.md) 的 `V01–U05` 领取）；`studio/` 与 `visual/` 为离线交互原型代码，查需求时可跳过。
 
 **L0 · 先定位**　从下表选任务。确认只代表产品方向，讨论稿、原型和旧样稿不可当作实现证据。执行仍须对照[产品约定](../product.md)、[跨模块规则](rules.md)、对应 Issue 和回归编号。若旧规格与新决定冲突，先列出差异，不能凭演示放宽权限。
 
@@ -27,7 +34,7 @@
 
 ## 分阶段入口
 
-[P5.7.1 体验设计原则](experience-principles.md) · 五项原则与六项取舍已确认，T01–06 待验证 · [P5.7.2 工作空间与交互状态 · 已确认](workspace-states.md) · [P5.7.3 个人 Agent 对话体验 · 已确认](conversation.md) · [P5.7.4 成品展示与专业编辑 · 已确认](creative-editing.md) · [P5.7.5 辅助模块交互 · 已确认](supporting-modules.md) · [P5.7.6 连续交互走查 · 待审核](studio/README.md) · [P5.7.7 主流程收尾 · 原型已复测，待审核](experience-review.md) · [UX01–18 调研索引](../discovery/experience-research.md)
+[P5.7.1 体验设计原则](experience-principles.md) · 五项原则与六项取舍已确认，T01–06 待验证 · [P5.7.2 工作空间与交互状态 · 已确认](workspace-states.md) · [P5.7.3 个人 Agent 对话体验 · 已确认](conversation.md) · [P5.7.4 成品展示与专业编辑 · 已确认](creative-editing.md) · [P5.7.5 辅助模块交互 · 已确认](supporting-modules.md) · [P5.7.6 连续交互走查 · 待审核](studio/README.md) · [UX01–18 调研索引](../discovery/experience-research.md)
 
 [P5.1 核心用户旅程](journeys.md) · [P5.2 信息架构](information-architecture.md) · [P5.3 视觉评审](visual/README.md) · [三案对照](visual/compare.html) · [P5.4 交互原型](studio/index.html) · [体验指南](studio/README.md)
 
@@ -39,7 +46,7 @@
 
 一位创作者从一句目标开始，在同一份作品上取材、编辑、交付并复盘。**判断是否完成，看用户回来后能否继续使用最后核实的版本。**
 
-[旧版模块演示](prototype.html) · [跨模块约定与验收](rules.md) · [全流程联测](A-E2E.md) · [通用 Loop 与角色安排](../factory/agents/loop.md)
+[跨模块约定与验收](rules.md) · [全流程联测](A-E2E.md) · [通用 Loop 与角色安排](../factory/agents/loop.md)
 
 体验新版请在本机打开 `studio/index.html`，无需安装依赖。GitHub 阅读者可直接查看下列流程图和各页交互表。所有示例均为设计演练，未连接模型、账号或平台。
 

@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P3.2 · 自用观察记录
 
 [反证报告](counterevidence.md) · [验证总表](validation.md) · 2026-12-21 首次记录

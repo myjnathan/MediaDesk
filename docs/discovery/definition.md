@@ -1,3 +1,8 @@
+---
+created: 2026-12-20
+updated: 2026-12-21
+---
+
 # P4 · MediaDesk 首版产品定义
 
 [产品发现](README.md) · [产品战略](strategy.md) · 2026-12-21 · **五项范围已确认，行为规格见 [P5 验收地图](../prd/p5-review.md)**

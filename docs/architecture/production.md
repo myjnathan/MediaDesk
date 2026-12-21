@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P6.6 · 专业内容生产引擎
 
 2026-12-21 · 六项决定已确认，分阶段实现。确认的是生产方式和验证标准，组件选型待 P6.9 实测。下游见 [P6.7 平台交付](delivery.md)。范围以 [P4](../discovery/definition.md) 为准，工程约束沿用 [P6.2 执行](harness.md)、[P6.3 作品](works.md)、[P6.4 风格](memory.md)和 [P6.5 工具](tools.md)。[调研索引 A21–29](sources.md) 记录组件选择依据，[CQ 系列](../discovery/content-quality.md) 记录产品质量依据。本轮未安装组件、生成样片或接入真实服务。

@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P6.9 · 技术验证与迁移
 
 2026-12-21 · 六项决定已确认，分阶段实现。已启动隔离技术验证，进度见[首轮实验证据](../factory/runs/p69-validation.md)。未改客户端、依赖、脚本、CI 或用户数据。决策依据为 [P4](../discovery/definition.md)、[P5](../prd/p5-review.md)、[P6.1–8](README.md) 和[索引 A41–45](sources.md)。本稿不批准开发、删除或发布。

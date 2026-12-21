@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P4.1 · 资料库的首版边界
 
 [审核目录](../prd/library/README.md) · [整体 P4](definition.md) · [三轮访谈](source-discovery.md) · [专项研究](library-research/README.md)

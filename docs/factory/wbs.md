@@ -1,15 +1,39 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # MediaDesk 工程交付地图
 
 2026-12-21 · [GitHub 总入口 #50](https://github.com/myjnathan/MediaDesk/issues/50) · 本版范围为 Validate。工作包进度、占用和转入 Build 的决定记录在对应 Issue。
 
-**如何接手**　只读当前 Issue、本页对应行及[首批任务](tasks.md)的指定用例。以 [P4](../discovery/definition.md)、[P4.1](../discovery/library-definition.md)、[P5 首版地图](../prd/p5-review.md)和 [P6](../architecture/README.md) 为准。旧 05.1 专项保留独立终点。缺本轮文档时先补齐基线，不能拿旧版说明替代。下文 V、U 是工作包编号，正文核验 V01–08 属于 PRD 用例，引用时写明所属文档。
+**如何接手**　从[文档地图](../README.md)进入，按当前 Issue 查[首版规格](spec.md)对应行及[四步任务](tasks.md)。以 [P4](../discovery/definition.md)、[P4.1](../discovery/library-definition.md)、[P5 首版地图](../prd/p5-review.md)和 [P6](../architecture/README.md) 为准。旧 05.1 专项保留独立终点。缺本轮文档时先补齐基线，不能拿旧版说明替代。下文 V、U 是工作包编号，正文核验 V01–08 属于 PRD 用例，引用时写明所属文档。
 
 ## 接手检查
 
-1. **锁定版本**　运行 `git fetch origin main`，从 #50 取得已确认的基线提交。运行 `git merge-base --is-ancestor <基线提交> origin/main`。失败时只核对文档与现有证据，不能据此启动新开发。通过后从最新 `origin/main` 建独立工作树，记录起点 SHA 和 `git status --short`，不覆盖旧工作区。
+1. **锁定版本**　运行 `git fetch origin main`，从 #50 取得已确认的基线提交。运行 `git merge-base --is-ancestor <基线提交> origin/main`。失败时只核对文档与现有证据，不能据此启动新开发。核实任务持有者和下述准入条件后，新任务才从最新 `origin/main` 建独立工作树，记录起点 SHA 和 `git status --short`，不覆盖旧工作区。
 2. **核对任务**　从 [任务清单](tasks.md) 选择与 Issue 编号对应的唯一工作包。核对 P4 范围、P5 用例、P6 边界及 01–04 四项。缺文件、编号不符或规格冲突时先补基线。历史 `.ai` 清单不参与排期。
 3. **核对证据**　先查持有者、在途 PR、前置证据和[上次 R0 记录](runs/r0-handoff.md)。已有候选先复测，不能从任务未关闭推断尚未开工。验证包只交实验结果，正式开发须有对应范围的 Build 决定。
 4. **交接与恢复**　使用[任务卡](agents/task.md)记录起点、产物版本、角色与权限。按[持续研发规则](agents/loop.md)处理失败、阻塞和续取。组合验收须等有关工作包交回同一轮的变更，固定清单和版本再运行。缺回执先查询，版本变化后重新验证。
+
+**可执行检查**　先读[恢复记录](runs/r0-handoff.md)，禁止用清理工作区代替交接。具备 PAI 时，在实际接手目录运行以下只读检查。变量由当轮调度者按已批准记录提供。BASE 为 #50 确认的规格完整提交号，PKG 为包号，PRD、ARCH 为该包关联的仓库相对路径，PAI_ROOT 为已核实的宿主安装目录。涉及多份契约则追加 `--require`。
+
+```sh
+(
+  set -eu
+  git fetch origin main
+  TIP=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+  test -n "$TIP" && test "$TIP" = "$(git rev-parse origin/main)" || exit 1
+  python3 "${PAI_ROOT:?}/bin/pai-project-check" \
+    --baseline "${BASE:?}" --shared origin/main --tip "$TIP" \
+    --tasks docs/factory/tasks.md --task "${PKG:?}" \
+    --require docs/product.md --require docs/factory/spec.md \
+    --require docs/factory/wbs.md --require docs/factory/agents/task.md \
+    --require docs/prd/rules.md --require "${PRD:?}" --require "${ARCH:?}"
+)
+```
+
+无此工具时人工核对远端、工作树占用与干净状态、基线至远端再至当前提交的祖先关系，以及上述文件和执行入口在三版中存在、非空且一致。无法证明就停。审核稿尚未纳入 #50 时预期被拦截，不借用旧 SHA 或本地副本放行。核对通过后仍须检查阶段、前置验收、权限与交接记录。
 
 ## 成果树与需求覆盖矩阵
 
@@ -23,7 +47,7 @@
 | 4 资料库 · 4.1 目录 / 4.2 Wiki / 4.3 取材 | K0 技术对照，K1–3 原地目录、说明、全文及语义检索、引用定位与撤权。K4 深度研究后续 | [L01–06](../prd/library/flows.md)、P4.1 → P6.3/4 | 资料 U02；V05 只管迁移 |
 | 5 工具 · 5.1 启动边界 / 5.2 工具中心 | 配置模型、MCP、Skills、连接器，验证最小权限与配置回滚。完整自动安装和对外 CLI 后续 | J09、P5.5.4 → P6.5 | 基础 V01 → A06 |
 | 6 安全 · 6.1 侧页和隔离 / 6.2 受控操作 | 网页引用、受限目录编程、失焦停止、交还接管；拒绝越界 | J04、J09、Q07 → P6.5 | 安全 A02、A03、A07，V01 为前置 |
-| 7 专业成品 · 7.1 文图 / 7.2 代码视频 / 7.3 增强 | 选题、核验、风格、选图、卡片，抽卡盲读。独立播放与局部重剪。专业工具另验 | P5.6.1–6，J04–06、I01–06、K01–06、M01–08 → P6.6 | 创作 A04、U03；视频 B01 → B06；B02–15 增强 |
+| 7 专业成品 · 7.1 文图 / 7.2 代码视频 / 7.3 增强 | 选题、核验、风格、选图、卡片，抽卡盲读。独立播放与局部重剪。专业工具另验 | P5.6.1–6，J04–06、I01–06、K01–06、M01–08 → P6.6 | 创作 A04、U03；视频 B01 → B06；B02–05 增强 |
 | 8 作品 · 8.1 迁移 / 8.2 修订 | 旧作可恢复，局改与锁定，迟到结果不覆盖，新文件可重开 | J05、Q01–02 → P6.3 | 存储 V05；A04 负责编辑，U03 集成 |
 | 9 平台 · 9.1 回执 / 9.2 原生双端 / 9.3 草稿 / 9.4 扩展 | 首版中文小红书、英文 X。本地与授权草稿分开，作者公开。未知只查。公众号和排期后续 | J07、P01–08、Q06 → P6.7 | 交付 V02、U03、A05；后续 C01、D01 |
 | 10 工作台 · 10.1 四入口 / 10.2 三模式 | 左侧对话常驻、头像审核、默认创作、专注编辑、发布前预览，纯文字无需图片 | P5.1–4、P5.7、J01–09 → P6.1 | 桌面 U01；#3 是历史基线 |
@@ -46,6 +70,7 @@ flowchart TD
  D --> H[U01 工作台]
  E --> I[U02 连续取材]
  H --> I
+ H --> J
  I --> J[U03 双语作品]
  G --> J
  H --> L
@@ -58,9 +83,11 @@ flowchart TD
  K --> N
  L --> N
  M --> N
- N -->|失败| O[原责任包返修并复测]
+ N -->|失败| O[退回责任包并重验受影响项]
  N -->|通过| P[授权内交付与反馈]
 ~~~
+
+图中箭头表示证据依赖。V01 限制 U01 的工具子项，U01 的基本工作台只依赖 V04。U05 汇总 U03、U04 与专项证据。任何 V → U 路径都须另有对应范围的 Build 决定。
 
 - **R0 验证**　V01–05 可在隔离副本分别推进，V06 依赖 V01、V03。T0–4 依 [P6.9](../architecture/migration.md) 分项判定。T5–8 分别由 B01、V02/A05、A06/U02、U05 验证。正式实施前由负责人按证据将对应范围转为 Build，验证通过不自动切换。
 - **R1a 可检查的首条路径**　U01 → U02 → U03。无需等真实草稿接口，保留真实交付专项。U03 同时依赖 V02、V06，包内验证 A04 局部改稿。其他 R0 验证失败只阻塞依赖项。

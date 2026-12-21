@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P5.2 · MediaDesk 信息架构
 
 2026-12-21 · [核心用户旅程](journeys.md) · [首版范围](../discovery/definition.md) · [需求地图](README.md)

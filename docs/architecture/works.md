@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P6.3 · 作品与数据架构
 
 2026-12-21 · 六项决定已确认，分阶段实现。承接 [P6.2](harness.md)，遵守 [ED05](../prd/creative-editing.md)、[真实目录](../prd/library/directories.md)、[身份隔离](../prd/agent-memory.md)及[平台交付](../prd/content-delivery.md)。[研究依据 A05、A06、A10–12](sources.md)。已确认作品独立组织、关键修订留版、原件原地引用、分层存储与去重、来源影响追踪、按需归档与迁移。本文定义逻辑关系与验证条件，未定表结构，未改动数据。

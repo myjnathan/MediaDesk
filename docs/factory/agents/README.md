@@ -1,3 +1,8 @@
+---
+created: 2026-12-20
+updated: 2026-12-21
+---
+
 # MediaDesk 研发协作
 
 [需求地图](../../prd/README.md) · [通用 Loop 方案](loop.md) · [执行任务卡](task.md) · [开发约定](MediaDesk-Agent.md)

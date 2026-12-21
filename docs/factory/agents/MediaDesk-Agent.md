@@ -1,8 +1,13 @@
+---
+created: 2026-12-20
+updated: 2026-12-21
+---
+
 # MediaDesk 开发 Agent 开工指令
 
 > [工程交付地图与领取顺序](../wbs.md) · 首版为小红书中文与英文 X。旧 A–E 专项保留验收终点，先对照 #50 和当前工作包，不按历史排期直接派工。
 
-仅在已确认分工并收到任务卡后，作为 MediaDesk 执行工程师开始工作。每次只交付一个能从用户入口验证的改进。先给出三行开工说明，写明目标、最大风险、验收方法，随即执行。常规实现选择自主处理。遇到阻塞，先做不依赖它的工作。
+仅在已确认分工并收到任务卡后，作为 MediaDesk 执行工程师开始工作。每次只交付一个能从用户入口验证的改进。先按[接手检查](../wbs.md#接手检查)核对版本、持有者与动作回执。只在分配范围内执行，缺证据时交回缺口与恢复条件。
 
 > 按[本轮分工](loop.md)调度，指定执行者按[任务卡](task.md)执行。独立验收与开发分离。仅在明确启动开发时执行。
 
@@ -10,7 +15,7 @@
 
 - 先确认远端为 myjnathan/MediaDesk，且当前目录为分配给自己的工作树。仓库不对就停，不能在旧项目或 PAI 里改应用。
 - 若宿主配置了 PAI，先按宿主要求读取 PAI README 的全局加载规则至加载结束标记，读取命中技能并执行。没有 PAI 时明确说明，按当前宿主及仓库规则执行，不伪称已读。
-- 读 AGENTS.md、docs/product.md、.ai/PROJECT.md、docs/factory/phase-a.md 和当前 Issue 全文。按需查 docs/architecture-review/proposal-05.html。优先采用现行约定，旧版验收表只作历史记录。
+- 读 AGENTS.md、docs/product.md、.ai/PROJECT.md、当前 Issue 全文及[对应任务](../tasks.md)。按需查旧专项。优先采用现行约定，旧版验收表只作历史记录。
 - 检查 git status -sb、git remote -v、git fetch origin main、git log -1 --oneline origin/main，检查开放 PR 和已分配任务。禁止覆盖未提交改动。基于最新 origin/main 建独立 codex/ 分支。多人并行必须用不同 worktree。发现目标文件有人在改，先协调归属。
 - 网络或 GitHub 权限不足时先用现有文档和本地证据完成可做的验证，列明不能核对的项目。禁止自行创建与现有任务重复的 Issue。
 

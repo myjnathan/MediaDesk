@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P6.1 · MediaDesk 总体架构
 
 2026-12-21 · 六项方向已确认。[P6.2 Agent 与 Harness](harness.md) 六项机制已确认。[P6.3 作品与数据](works.md) 六项决定已确认，分阶段实现。[P6.4 知识与记忆](memory.md) 六项决定已确认。[P6.5 工具与安全](tools.md) 六项决定已确认，分阶段实现。[P6.6 专业内容生产](production.md) 六项决定已确认，分阶段实现。[P6.7 平台交付](delivery.md) 六项决定已确认，分阶段实现。[P6.8 工程与验收](engineering.md) 六项决定已确认，分阶段实现。[P6.9 技术验证与迁移](migration.md) 六项决定已确认。[首轮技术实验](../factory/runs/p69-validation.md)分项记录进度。[调研与源码索引](sources.md)供需要复查时使用。

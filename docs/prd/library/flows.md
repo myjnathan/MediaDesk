@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P5.1 · 六条资料库业务旅程
 
 [审核目录](README.md) · [首版边界](../../discovery/library-definition.md) · [全产品旅程](../journeys.md) · [信息架构](architecture.md)

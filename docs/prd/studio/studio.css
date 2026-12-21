@@ -78,3 +78,4 @@ dialog.archive{width:min(940px,96vw);max-height:94dvh;padding:26px}
 #answers button{white-space:normal;overflow-wrap:anywhere}
 #reader .actions{flex-wrap:wrap}
 @media(max-width:740px){dialog.archive{padding:15px}.shelves{display:block}#matches{height:auto;max-height:22vh;border-right:0;padding:6px 0}#reader{padding:10px 0;height:auto}#facets button{padding:6px;font-size:12px}.docRow img{width:30px}}
+@media(max-width:600px){dialog,dialog.side{width:calc(100vw - 20px);max-width:calc(100vw - 20px);min-width:0;padding:16px;box-sizing:border-box;overflow-x:hidden}dialog .row{flex-wrap:wrap;gap:8px}dialog .flex{flex-wrap:wrap;gap:8px}}

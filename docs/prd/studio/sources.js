@@ -26,7 +26,8 @@ function takeSources(){
  return docs
 }
 function chips(){
- $('#sources').innerHTML=selectedDocs().map(d=>btn('dropDoc:'+d.id,esc(d.title)+' ×','','移除引用 · '+esc(d.title),'soft')).join('')
+ const web=(me().webQuotes||[]).map((q,i)=>btn('dropwebq:'+i,'网页选段：'+esc(q.text.slice(0,10))+'… ×','','移除网页选段','soft')).join('')
+ $('#sources').innerHTML=selectedDocs().map(d=>btn('dropDoc:'+d.id,esc(d.title)+' ×','','移除引用 · '+esc(d.title),'soft')).join('')+web
 }
 function openSources(pick=false){
  libraryState={pick,filter:0,q:'',topic:'',question:'',id:null}

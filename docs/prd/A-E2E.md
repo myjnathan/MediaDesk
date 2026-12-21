@@ -1,3 +1,8 @@
+---
+created: 2026-12-20
+updated: 2026-12-21
+---
+
 # A-E2E · 全流程联测
 
 [需求目录](README.md)　/　[#61](https://github.com/myjnathan/MediaDesk/issues/61)　/　[本地原型](prototype.html#A-E2E)　/　[通用约定](rules.md)

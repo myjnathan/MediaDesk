@@ -1,3 +1,8 @@
+---
+created: 2026-12-21
+updated: 2026-12-21
+---
+
 # P5.7.1 · 个人 Agent 与专业创作软件交互索引
 
 2026-12-21 · [已确认原则与体验取舍](../prd/experience-principles.md) · [P5 审查](../prd/p5-review.md)
