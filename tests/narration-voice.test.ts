@@ -120,15 +120,15 @@ test("B04-01: two speeds produce valid uniform track whose SRT cues equal segmen
   assert.equal(SPEECH_SPEEDS.standard.rate, 205);
   assert.equal(SPEECH_SPEEDS.slow.rate, 170);
   assert.equal(first.voice, "Tingting");
-  assert.equal(first.seconds, 4);
-  assert.equal(first.totalSeconds, 12);
+  assert.equal(first.seconds, 3.48);
+  assert.equal(first.totalSeconds, 8.92);
   assert.deepEqual(first.reused, []);
   assert.deepEqual(first.synthesized, [0, 1, 2]);
-  assert.deepEqual(first.segments.map(segment => [segment.startSec, segment.endSec]), [[0, 4], [4, 8], [8, 12]]);
+  assert.deepEqual(first.segments.map(segment => [segment.startSec, segment.endSec]), [[0, 2.96], [2.96, 6.44], [6.44, 8.92]]);
   assert.deepEqual(first.segments.map(segment => Number(segment.clipSeconds.toFixed(3))), [2.9, 3.4, 2.4]);
   for (let i = 0; i < first.segments.length; i++) {
     assert.equal(first.segments[i]!.index, i);
-    assert.equal(first.segments[i]!.durationSec, 4);
+    assert.equal(first.segments[i]!.durationSec, [2.96, 3.48, 2.48][i]);
     if (i > 0) assert.equal(first.segments[i]!.startSec, first.segments[i - 1]!.endSec);
     assert.ok(first.segments[i]!.clipSeconds <= first.segments[i]!.durationSec);
   }
@@ -142,11 +142,12 @@ test("B04-01: two speeds produce valid uniform track whose SRT cues equal segmen
   const pcm = parsePcmWave(first.wave);
   assert.equal(pcm.length, first.totalSeconds * BYTES_PER_SECOND);
   first.segments.forEach((segment, i) => {
-    const slot = 44 + 4 * BYTES_PER_SECOND * i;
+    const slot = 44 + Math.round(segment.startSec * BYTES_PER_SECOND);
+    const slotEnd = 44 + Math.round(segment.endSec * BYTES_PER_SECOND);
     const clipBytes = Math.round(segment.clipSeconds * BYTES_PER_SECOND);
-    assert.ok(clipBytes < 4 * BYTES_PER_SECOND, "clip must not overflow into next segment");
+    assert.ok(clipBytes < slotEnd - slot, "clip must not overflow into next segment");
     assert.equal(digest(first.wave.subarray(slot, slot + clipBytes)), segment.digest);
-    assert.ok(first.wave.subarray(slot + clipBytes, slot + 4 * BYTES_PER_SECOND).every(byte => byte === 0));
+    assert.ok(first.wave.subarray(slot + clipBytes, slotEnd).every(byte => byte === 0));
   });
   const entries = await fs.readdir(folder);
   assert.ok(entries.every(name => !name.startsWith(".speech-")), "temporary speech folders must be cleaned");
@@ -170,9 +171,9 @@ test("B04-01: editing and slowing segment two reuses segments one and three", as
   assert.deepEqual(calls[0], {text: EDITED_LINES[1], rate: 170, voice: "Tingting"});
   assert.deepEqual(second.reused, [0, 2]);
   assert.deepEqual(second.synthesized, [1]);
-  assert.equal(second.seconds, 6);
-  assert.equal(second.totalSeconds, 18);
-  assert.deepEqual(second.segments.map(segment => [segment.startSec, segment.endSec]), [[0, 6], [6, 12], [12, 18]]);
+  assert.equal(second.seconds, 4.88);
+  assert.equal(second.totalSeconds, 10.32);
+  assert.deepEqual(second.segments.map(segment => [segment.startSec, segment.endSec]), [[0, 2.96], [2.96, 7.84], [7.84, 10.32]]);
   assert.equal(second.segments[0]!.digest, first.segments[0]!.digest);
   assert.equal(second.segments[2]!.digest, first.segments[2]!.digest);
   assert.notEqual(second.segments[1]!.digest, first.segments[1]!.digest);
@@ -183,13 +184,13 @@ test("B04-01: editing and slowing segment two reuses segments one and three", as
     assert.equal(cues[i]!.times, `${timecode(segment.startSec)} --> ${timecode(segment.endSec)}`);
     if (i > 0) assert.equal(segment.startSec, second.segments[i - 1]!.endSec);
   });
-  assert.equal(cues[2]!.times, "00:00:12,000 --> 00:00:18,000");
+  assert.equal(cues[2]!.times, "00:00:07,840 --> 00:00:10,320");
   parsePcmWave(second.wave);
   // Unchanged clips moved to new offsets with identical PCM bytes.
   [0, 2].forEach((index) => {
-    const oldOffset = 44 + 4 * BYTES_PER_SECOND * index;
+    const oldOffset = 44 + Math.round(first.segments[index]!.startSec * BYTES_PER_SECOND);
     const oldLength = Math.round(first.segments[index]!.clipSeconds * BYTES_PER_SECOND);
-    const newOffset = 44 + 6 * BYTES_PER_SECOND * index;
+    const newOffset = 44 + Math.round(second.segments[index]!.startSec * BYTES_PER_SECOND);
     const newLength = Math.round(second.segments[index]!.clipSeconds * BYTES_PER_SECOND);
     const rebuilt = second.wave.subarray(newOffset, newOffset + newLength);
     assert.equal(rebuilt.length, oldLength);
@@ -354,12 +355,16 @@ test("B04 macOS real say: three-part script, two speeds, subtitle match and sing
     speeds: ["standard", "standard", "standard"],
     timeoutMs: 30000,
   });
-  assert.equal(first.seconds >= 3, true);
+  assert.equal(first.seconds, Math.max(...first.segments.map(segment => segment.durationSec)));
+  assert.ok(Math.abs(first.totalSeconds - first.segments.reduce((sum, segment) => sum + segment.durationSec, 0)) < 1e-9,
+    "total duration must equal the sum of per-segment slots");
   assert.equal(first.segments.length, 3);
   parsePcmWave(first.wave);
   const cues = srtCues(first.subtitles);
   first.segments.forEach((segment, i) => {
     assert.ok(segment.clipSeconds > 0.5 && segment.clipSeconds < 30);
+    const pad = segment.durationSec - segment.clipSeconds;
+    assert.ok(pad >= 0.05 - 1e-6 && pad <= 0.15 + 1e-6, `segment ${i + 1} padding ${pad}`);
     assert.equal(cues[i]!.times, `${timecode(segment.startSec)} --> ${timecode(segment.endSec)}`);
     if (i > 0) assert.equal(segment.startSec, first.segments[i - 1]!.endSec);
   });

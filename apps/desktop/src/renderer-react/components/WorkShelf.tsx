@@ -1,4 +1,5 @@
 import {Delivery} from "../story/Delivery.tsx";
+import {voiceLines} from "../story/voice-lines.ts";
 import { useEffect, useState } from "react";
 import { FolderOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import { call, errorText } from "../ipc.ts";
@@ -54,7 +55,7 @@ export function WorkShelf({ query }: {query: string}) {
         {work.video&&work.count>1&&<button className="btn" onClick={()=>play(!movie)}>{movie?"查看图文":"播放短片"}</button>}
         <button className="btn small" onClick={() => void call("studio:works", {op:"reveal", id:work.id}).catch(e => warn(errorText(e)))}><FolderOpen size={15}/>查看文件</button>
       </div>
-      {work.count===4&&<Delivery key={work.id} id={work.id}/>}
+      {work.count===4&&<Delivery key={work.id} id={work.id} lines={voiceLines(copy.text)}/>}
       {view.html && <iframe sandbox="" referrerPolicy="no-referrer" title="文章预览" className="saved-article"
         srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>body{max-width:660px;margin:20px auto;padding:12px}</style>` + view.html}/>}
       {view.video && <video className="saved-page" controls controlsList="nodownload" src={player}/>}

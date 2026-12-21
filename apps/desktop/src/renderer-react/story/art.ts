@@ -21,6 +21,10 @@ export function sample(n:number): Story {
 }
 export const count=(text:string)=>[...text.replace(/\s/g,"")].length;
 export const body=(s:Story)=>s.pages.map(p=>p.caption).join("\n");
+export function pageAt(time:number,seconds=3,ends?:number[]){
+  if(ends?.length){const found=ends.findIndex(end=>time<end-0.001);return found<0?ends.length-1:found;}
+  return Math.max(0,Math.floor(time/seconds));
+}
 export const missing=(s:Story)=>s.mode==="本地照片"?3-new Set(s.photos.filter(Boolean)).size:0;
 export function validate(s:Story) {
   if(missing(s)) throw Error("还缺 "+missing(s)+" 张不同的示例照片。");

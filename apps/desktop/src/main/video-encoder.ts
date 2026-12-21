@@ -1,5 +1,5 @@
 import type {Writable} from "node:stream";
-import {spawn} from "node:child_process";
+import {spawn, type StdioOptions} from "node:child_process";
 import {realpath,access} from "node:fs/promises";
 
 // No shell, user paths, URLs, inherited keys or filesystem output.
@@ -22,11 +22,12 @@ export async function videoAvailable(){
   try{await Promise.all([executable("ffmpeg"),executable("ffprobe")]);return true}
   catch{return false}
 }
-async function pipe(name:"ffmpeg"|"ffprobe",args:string[],data:Buffer,audio?:Buffer){
+async function pipe(name:"ffmpeg"|"ffprobe",args:string[],data:Buffer,extras:readonly Buffer[]=[]){
   const tool=await executable(name);
   return new Promise<Buffer>((resolve,reject)=>{
+    const stdio=["pipe","pipe","ignore",...extras.map(()=>"pipe")] as StdioOptions;
     const child=spawn("/usr/bin/sandbox-exec",["-D","TOOL="+tool,"-p",profile,tool,"-v","error",...args],
-      {cwd:"/",env:{LANG:"C"},timeout:60000,killSignal:"SIGKILL",stdio:["pipe","pipe","ignore","pipe"]});
+      {cwd:"/",env:{LANG:"C"},timeout:60000,killSignal:"SIGKILL",stdio});
     const chunks:Buffer[]=[];
     let size=0;
     child.stdout!.on("data",(block:Buffer)=>{
@@ -36,21 +37,37 @@ async function pipe(name:"ffmpeg"|"ffprobe",args:string[],data:Buffer,audio?:Buf
     });
     child.on("error",reject);
     child.stdin!.on("error",reject);
-    child.on("close",code=>code===0&&size?resolve(Buffer.concat(chunks)):reject(Error("视频工具未能完成任务。")));
-    const extra=child.stdio[3] as Writable;
-    extra.on("error",reject);extra.end(audio);
+    child.on("close",(code:number|null)=>code===0&&size?resolve(Buffer.concat(chunks)):reject(Error("视频工具未能完成任务。")));
     child.stdin!.end(data);
+    extras.forEach((extra,index)=>{
+      const stream=child.stdio[3+index] as Writable|undefined;
+      stream?.on("error",reject);
+      stream?.end(extra);
+    });
   });
 }
-export async function encodeVideo(pages:Buffer[],seconds=3,audio?:Buffer){
-  const movie=await pipe("ffmpeg",["-nostdin","-protocol_whitelist","pipe","-f","image2pipe","-framerate","1/"+seconds,
-    "-c:v","png","-i","pipe:0",...(audio?["-protocol_whitelist","pipe","-f","wav","-i","pipe:3","-c:a","aac","-b:a","96k"]:[]),"-vf","fps=25,format=yuv420p","-threads","3","-c:v","libx264","-preset","veryfast",
-    "-movflags","frag_keyframe+empty_moov","-f","mp4","pipe:1"],Buffer.concat(pages),audio);
+export async function encodeVideo(pages:Buffer[],seconds:number|readonly number[]=3,audio?:Buffer){
+  if(!pages.length)throw Error("没有可编码的画面。");
+  const durations=typeof seconds==="number"?pages.map(()=>seconds):[...seconds];
+  if(durations.length!==pages.length||durations.some(value=>!Number.isFinite(value)||value<=0))throw Error("视频帧时长无效。");
+  const frameCounts=durations.map(value=>Math.max(1,Math.round(value*25)));
+  const totalFrames=frameCounts.reduce((sum,count)=>sum+count,0);
+  const totalSeconds=totalFrames/25;
+  const points=[0];
+  for(const count of frameCounts)points.push(points.at(-1)!+count);
+  let expr=String(points.at(-1));
+  for(let index=points.length-2;index>=0;index--)expr=`if(eq(N,${index}),${points[index]},${expr})`;
+  const args=["-nostdin","-protocol_whitelist","pipe","-f","image2pipe","-framerate","25","-c:v","png","-i","pipe:0"];
+  if(audio)args.push("-f","wav","-i","pipe:3");
+  args.push("-filter_complex",`[0:v]setpts='${expr}',fps=25,format=yuv420p[v]`,
+    "-map","[v]",...(audio?["-map","1:a:0","-c:a","aac","-b:a","96k"]:[]),
+    "-threads","3","-c:v","libx264","-preset","veryfast","-movflags","frag_keyframe+empty_moov","-f","mp4","pipe:1");
+  const movie=await pipe("ffmpeg",args,Buffer.concat([...pages,pages.at(-1)!]),audio?[audio]:[]);
   const check=await pipe("ffprobe",["-protocol_whitelist","pipe","-f","mov","-count_frames","-show_entries",
     "stream=codec_name,width,height,nb_read_frames,r_frame_rate","-of","json","pipe:0"],movie);
   const {streams}=JSON.parse(check.toString());
   const v=streams[0];
-  if(streams.length!==(audio?2:1)||(audio&&(streams[1]?.codec_name!=="aac"||Number(streams[1].nb_read_frames)<seconds*4*20))||v.codec_name!=="h264"||v.width!==1080||v.height!==1440||v.r_frame_rate!=="25/1"||Number(v.nb_read_frames)!==seconds*100)
+  if(streams.length!==(audio?2:1)||(audio&&(streams[1]?.codec_name!=="aac"||Number(streams[1].nb_read_frames)<totalSeconds*20))||v.codec_name!=="h264"||v.width!==1080||v.height!==1440||v.r_frame_rate!=="25/1"||Number(v.nb_read_frames)!==totalFrames)
     throw Error("视频帧校验失败。");
   return movie;
 }

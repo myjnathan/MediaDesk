@@ -14,6 +14,16 @@ function root(dataDir: string) {
   return path.join(dataDir, "作品");
 }
 
+const SAFE_DELIVERY=/^(第 \d+ 段|音色未获授权|配音文稿|音频|字幕|语速|文案不完整|配音时长无效|交接文件已变更|交接内容变化|版本已变更|请重新核对版本|交接文件尚未生成|交付文件尚未生成|文件不可用|文件变化|正文或页数不符|视频帧校验失败|视频工具未能完成任务|当前隔离编码仅支持 macOS|编码程序位置不受支持)/;
+function deliveryFailure(error:unknown,format?:string){
+  const message=error instanceof Error?error.message.trim():"";
+  if(message&&message.length<=240&&SAFE_DELIVERY.test(message)&&!/[\\/]/.test(message)&&!/(?:api[_-]?key|token|secret|password)\s*[:=]/i.test(message))return message;
+  const code=error&&typeof error==="object"&&"code" in error?String((error as {code?:unknown}).code):"";
+  if(["EACCES","EPERM","EROFS","ENOSPC","EMFILE","ENFILE"].includes(code))
+    return format==="voice"?"本机写入失败，请检查存储空间与文件权限，已保留已有音轨。":"本机写入失败，请检查存储空间与文件权限，原作未覆盖。";
+  return "";
+}
+
 export async function saveWork(dataDir: string, title: string, text: string, files: Map<string, Uint8Array | string>, notice = "") {
   const dir = root(dataDir);
   await fs.mkdir(dir, { recursive: true });
@@ -105,8 +115,7 @@ export function workHandlers(deps: DesktopIpcDependencies, focusToken?:()=>numbe
           });
           return ok({wave:new Uint8Array(clip.wave),durationSec:clip.durationSec,digest:clip.digest,reused:clip.reused,speed:clip.speed});
         }catch(error){
-          const reason=error instanceof Error&&error.message.trim()?error.message:"配音失败，已保留已有音轨。";
-          return fail("EDIT_FAILED",reason);
+          return fail("EDIT_FAILED",deliveryFailure(error,"voice")||"配音失败，已保留已有音轨。");
         }
       }
       if(payload.op==="open-xhs"){
@@ -134,8 +143,9 @@ export function workHandlers(deps: DesktopIpcDependencies, focusToken?:()=>numbe
           if(!deps.sessions)return fail("EDIT_FAILED","当前环境没有小红书会话。");
           return ok(await deps.sessions.sendDraft(folder,checked,payload.format));
         }catch(error){
-          const reason=error instanceof Error?error.message:"";
-          return fail("EDIT_FAILED",/^(请|已|未|账号|素材|无法|没有|交接|版本)/.test(reason)?reason:"操作中断，请先核对平台窗口，未自动重发。");
+          const reason=error instanceof Error?error.message.trim():"";
+          const safe=deliveryFailure(error,String(payload.format));
+          return fail("EDIT_FAILED",safe||(/^(请|已|未|账号|素材|无法|没有|交接|版本)/.test(reason)&&reason.length<=240&&!/[\\/]/.test(reason)?reason:"操作中断，请先核对平台窗口，未自动重发。"));
         }finally{preparing=false}
       }
       if(payload.op==="prepare"){
@@ -150,12 +160,10 @@ export function workHandlers(deps: DesktopIpcDependencies, focusToken?:()=>numbe
           if(payload.reveal===true)deps.revealPath?.(destination);
           return ok({reused,version});
         }catch(error){
-          const reason=error instanceof Error?error.message:"";
-          return fail("EDIT_FAILED",/^(第 \d+ 段|音色未获授权|配音文稿|音频|字幕|语速)/.test(reason)
-            ?reason
-            :payload.format!=="images"&&!await videoAvailable()
-              ?"未检测到受支持的本机 FFmpeg 和 ffprobe，已保留原作。"
-              :"未通过交付检查，请核对作品与交接目录中的文件，原作未覆盖。");
+          const reason=deliveryFailure(error,String(payload.format));
+          return fail("EDIT_FAILED",reason||(payload.format!=="images"&&!await videoAvailable()
+            ?"未检测到受支持的本机 FFmpeg 和 ffprobe，已保留原作。"
+            :"未通过交付检查，请核对作品与交接目录中的文件，原作未覆盖。"));
         }finally{preparing=false}
       }
       if (payload.op === "reveal" && deps.revealPath) {
@@ -174,8 +182,8 @@ export function workHandlers(deps: DesktopIpcDependencies, focusToken?:()=>numbe
           return ok({ text:await read("正文.md"), notice:await read("资料来源.txt") });
         }
         if(payload.part==="voice"||(payload.part==="video"&&await fs.lstat(path.join(folder,"中文配音")).then(s=>s.isDirectory(),()=>false))){
-          const {video,seconds}=await prepare(folder,"voice",true);
-          return ok({video,mime:"video/mp4",seconds});
+          const {video,seconds,pageDurations}=await prepare(folder,"voice",true);
+          return ok({video,mime:"video/mp4",seconds,pageDurations});
         }
         if(payload.part==="mp4"||(payload.part==="video"&&!names.includes("视频.webm"))){
           const {video}=await prepare(folder,"video",true);
