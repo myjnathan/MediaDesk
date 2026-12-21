@@ -143,6 +143,7 @@ function parseXhsContent(value: unknown): BilingualXhsContent {
   const { title, body, tags, cards } = value;
   if (typeof title !== "string" || typeof body !== "string" || !Array.isArray(tags) || tags.some(tag => typeof tag !== "string")) throw corrupt();
   if (!Array.isArray(cards)) throw corrupt();
+  if (cards.length !== 4) throw corrupt();
   return { title, body, tags: tags as string[], cards: cards.map(parseCard) };
 }
 
@@ -151,6 +152,8 @@ function parseXContent(value: unknown): BilingualXContent {
   const { text, posts, includeCards, cards } = value;
   if (typeof text !== "string" || !Array.isArray(posts) || posts.some(post => typeof post !== "string")) throw corrupt();
   if (typeof includeCards !== "boolean" || !Array.isArray(cards)) throw corrupt();
+  if (cards.length !== 0 && cards.length !== 4) throw corrupt();
+  if (includeCards && cards.length !== 4) throw corrupt();
   return { text, posts: posts as string[], includeCards, cards: cards.map(parseCard) };
 }
 
@@ -253,6 +256,29 @@ export async function readDocFile(dir: string, name: string, maxBytes = 64 * 102
 export async function saveBilingualDocument(dataDir: string, doc: BilingualDocument): Promise<void> {
   const dir = await bilingualDocDir(dataDir, doc.id);
   await writeDocFile(dir, DOC_FILE, JSON.stringify(doc, null, 2));
+}
+
+const docLocks = new Map<string, Promise<void>>();
+
+export async function withBilingualDocLock<T>(
+  dataDir: string,
+  accountId: string | null,
+  id: string,
+  task: () => Promise<T>,
+): Promise<T> {
+  const key = `${path.resolve(dataDir)}\u0000${accountId ?? "default"}\u0000${id}`;
+  const previous = docLocks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const queued = previous.then(() => gate);
+  docLocks.set(key, queued);
+  await previous.catch(() => undefined);
+  try {
+    return await task();
+  } finally {
+    release();
+    if (docLocks.get(key) === queued) docLocks.delete(key);
+  }
 }
 
 export async function loadBilingualDocument(dataDir: string, id: string): Promise<BilingualDocument | null> {

@@ -278,7 +278,8 @@ test("U05 (d) U01-U04 state integration persists across restart with FIFO SQLite
   await saveBilingualDocument(dataDir, doc);
   await writeDocFile(await bilingualDocDir(dataDir, doc.id), "video.mp4", new Uint8Array([0, 0, 0, 0, 9]));
   await writeDocFile(await bilingualDocDir(dataDir, doc.id), "video.json", JSON.stringify({
-    revision: 1, seconds: 3, width: 1080, height: 1440, fps: 25, frames: 300, sha256: "a".repeat(64), at: clock.toISOString(),
+    revision: 1, seconds: 3, width: 1080, height: 1440, fps: 25, frames: 300,
+    sha256: "3fcf9b057372c9fa967442c894be5c2706ad90d9a54833bc4a9058eecb5a0f69", at: clock.toISOString(),
   }));
   const fetchMock = t.mock.method(globalThis, "fetch", async () => {
     throw Error("handoff and local video readback must not touch the network");
@@ -400,7 +401,7 @@ test("U05 (d) U01-U04 state integration persists across restart with FIFO SQLite
   assert.equal(checkpoints.cancelOperation("story-cancel", cancelledOp.opId), true);
   assert.equal(checkpoints.resolveOperation("story-cancel", cancelledOp, { notice: "迟到结果" }), false);
   assert.equal(checkpoints.peek("story-cancel")?.notice, undefined);
-  assert.equal(checkpoints.peek(`handoff:${doc.id}:x-en`)?.status, "done");
+  assert.equal(checkpoints.peek(`handoff:default:${doc.id}:x-en`)?.status, "done");
   assert.equal((await loadBilingualDocument(dataDir, doc.id))?.xhs.revision, 1);
 
   const workHandler = workHandlers({ dataDir, storage, checkpoints, vault: { getSecret: () => null } } as unknown as DesktopIpcDependencies)["studio:works"]!;

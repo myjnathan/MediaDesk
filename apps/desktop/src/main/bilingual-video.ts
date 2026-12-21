@@ -9,12 +9,19 @@ import {
   bilingualErrorMessage,
   loadBilingualDocument,
   readDocFile,
+  withBilingualDocLock,
   writeDocFile,
 } from "./bilingual-store.ts";
+import { currentCreatorAccountId } from "./creator-account.ts";
 
 const VIDEO_FILE = "video.mp4";
 const META_FILE = "video.json";
 const PNG_SIGNATURE = "89504e470d0a1a0a";
+const VIDEO_INVALID_MESSAGE = "短片校验未通过或与当前图文版本不一致，请重新生成短片。";
+
+function sha256Hex(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
 
 function validateFrames(raw: unknown, cards: number): Buffer[] {
   if (!Array.isArray(raw) || raw.length !== 4 || raw.length !== cards) throw Error("视频画面需与四张卡片一致。");
@@ -65,10 +72,13 @@ export async function renderBilingualVideo(
   if (!(await available())) throw Error("未检测到受支持的本机 FFmpeg 和 ffprobe，已保留原稿。");
   const encode = options.encode ?? encodeVideo;
   const mp4 = await encode(pages, seconds);
+  const freshAfterEncode = await loadBilingualDocument(dataDir, id);
+  if (!freshAfterEncode || freshAfterEncode.xhs.revision !== revision) {
+    throw Error("源稿已更新，请重新生成视频。");
+  }
   await decodeFirstFrame(mp4);
   const probe = await inspectVideo(mp4);
   if (probe.width !== 1080 || probe.height !== 1440) throw Error("视频帧校验失败。");
-  const dir = await bilingualDocDir(dataDir, id);
   const meta: BilingualVideoMeta = {
     revision,
     seconds,
@@ -76,37 +86,55 @@ export async function renderBilingualVideo(
     height: probe.height,
     fps: probe.fps,
     frames: probe.frames,
-    sha256: createHash("sha256").update(mp4).digest("hex"),
+    sha256: sha256Hex(mp4),
     at: new Date().toISOString(),
   };
-  await writeDocFile(dir, VIDEO_FILE, mp4);
-  await writeDocFile(dir, META_FILE, JSON.stringify(meta, null, 2));
+  const accountId = await currentCreatorAccountId(dataDir);
+  await withBilingualDocLock(dataDir, accountId, id, async () => {
+    const fresh = await loadBilingualDocument(dataDir, id);
+    if (!fresh || fresh.xhs.revision !== revision) throw Error("源稿已更新，请重新生成视频。");
+    const dir = await bilingualDocDir(dataDir, id);
+    await writeDocFile(dir, VIDEO_FILE, mp4);
+    await writeDocFile(dir, META_FILE, JSON.stringify(meta, null, 2));
+  });
   return { video: new Uint8Array(mp4), meta };
 }
 
 export function videoWorks(deps: DesktopIpcDependencies) {
   return async (payload: Record<string, unknown>): Promise<IpcResult<unknown>> => {
-    if (!deps.dataDir || typeof payload.id !== "string") return fail("INVALID_PAYLOAD");
+    const dataDir = deps.dataDir;
+    if (!dataDir || typeof payload.id !== "string") return fail("INVALID_PAYLOAD");
+    const id = payload.id;
     try {
       if (payload.op === "bilingual-video-render") {
         if (typeof payload.revision !== "number") return fail("INVALID_PAYLOAD");
         const seconds = payload.seconds === undefined ? 3 : payload.seconds;
         if (typeof seconds !== "number") return fail("INVALID_PAYLOAD");
-        const result = await renderBilingualVideo(deps.dataDir, payload.id, payload.revision, payload.frames, seconds);
+        const result = await renderBilingualVideo(dataDir, id, payload.revision, payload.frames, seconds);
         return ok(result);
       }
       if (payload.op === "bilingual-video-read") {
-        const dir = await bilingualDocDir(deps.dataDir, payload.id);
-        const mp4 = await readDocFile(dir, VIDEO_FILE, 128 * 1024 * 1024);
-        const metaBytes = await readDocFile(dir, META_FILE, 65536);
-        if (!mp4 || !metaBytes) return ok(null);
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(metaBytes.toString("utf8"));
-        } catch {
-          throw Error("视频记录损坏。");
-        }
-        return ok({ video: new Uint8Array(mp4), meta: parseMeta(parsed) });
+        const accountId = await currentCreatorAccountId(dataDir);
+        const result = await withBilingualDocLock(dataDir, accountId, id, async () => {
+          const dir = await bilingualDocDir(dataDir, id);
+          const mp4 = await readDocFile(dir, VIDEO_FILE, 128 * 1024 * 1024);
+          const metaBytes = await readDocFile(dir, META_FILE, 65536);
+          if (!mp4 || !metaBytes) return null;
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(metaBytes.toString("utf8"));
+          } catch {
+            throw Error("视频记录损坏。");
+          }
+          const meta = parseMeta(parsed);
+          const doc = await loadBilingualDocument(dataDir, id);
+          if (!doc) throw Error("未找到双语作品。");
+          if (meta.revision !== doc.xhs.revision || sha256Hex(mp4) !== meta.sha256) {
+            throw Error(VIDEO_INVALID_MESSAGE);
+          }
+          return { video: new Uint8Array(mp4), meta };
+        });
+        return ok(result);
       }
       return fail("INVALID_PAYLOAD");
     } catch (error) {

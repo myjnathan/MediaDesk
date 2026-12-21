@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "../renderer/design-tokens.css";
 import "./styles/llm-switcher.css";
+import "./styles/llm-hub-flat.css";
 import { Studio } from "./story/Studio.tsx";
 
 function platformId(): "darwin" | "win32" | "linux" {
