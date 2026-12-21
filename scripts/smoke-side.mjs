@@ -1,9 +1,31 @@
 import {smokeDisplay,showWorkspace} from "./smoke-display.mjs";
+import { execFileSync } from "node:child_process";
 import { _electron as electron } from "playwright-core";
 import { mkdtemp, mkdir, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
+
+const BLOCKED_FOCUS="BLOCKED: native focus unavailable (lockscreen/headless display)";
+function nonInteractiveDisplay(){
+  if(process.platform==="darwin"){
+    try{
+      const state=execFileSync("/usr/sbin/ioreg",["-n","Root","-d1"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],maxBuffer:8*1024*1024});
+      return /"CGSSessionScreenIsLocked"\s*=\s*Yes|"IOConsoleLocked"\s*=\s*Yes/.test(state);
+    }catch{return false}
+  }
+  if(process.platform==="linux"){
+    if(!process.env.DISPLAY&&!process.env.WAYLAND_DISPLAY)return true;
+    for(const binary of ["/usr/bin/loginctl","/bin/loginctl"]){
+      try{
+        const locked=execFileSync(binary,["show-session",String(process.env.XDG_SESSION_ID??""),"--property=LockedHint","--value"],{encoding:"utf8",stdio:["ignore","pipe","ignore"]});
+        return locked.trim()==="yes";
+      }catch{/* try next absolute binary path */}
+    }
+    return false;
+  }
+  return false;
+}
 const home=await realpath(await mkdtemp(join(tmpdir(),"md-story-")));
 console.log("Isolated run",home);
 const data=join(home,"data"), user=join(home,"profile");
@@ -123,19 +145,33 @@ async function hideDuringCheck(stage){
   assert.equal(await p.getByRole("button",{name:"停止检查"}).count(),0);
   if(stage===4)assert.equal(await p.locator('[aria-label="查看第4页"][aria-pressed=true]').count(),1);
 }
-await focused();
-assert.equal(await p.getByRole("button",{name:"逐页检查"}).count(),1);
-await click("逐页检查");
-await click("停止检查");
-await p.getByText(/已停止检查/).waitFor();
-await hideDuringCheck(1);
-await focusWindow();
-await focused();
-await hideDuringCheck(4);
-await focusWindow();
-await focused();
-await click("逐页检查");
-await p.getByText(/已核对 4 张图/).waitFor();
+async function runFocusChecks(){
+  await focusWindow();
+  await focused();
+  assert.equal(await p.getByRole("button",{name:"逐页检查"}).count(),1);
+  await click("逐页检查");
+  await click("停止检查");
+  await p.getByText(/已停止检查/).waitFor();
+  await hideDuringCheck(1);
+  await focusWindow();
+  await focused();
+  await hideDuringCheck(4);
+  await focusWindow();
+  await focused();
+  await click("逐页检查");
+  await p.getByText(/已核对 4 张图/).waitFor();
+}
+if(!nonInteractiveDisplay()){
+  try{
+    await runFocusChecks();
+  }catch(error){
+    const message=error instanceof Error?error.message:String(error);
+    if(!nonInteractiveDisplay()||!(/native focus did not settle|native hide did not occur|Timeout \d+ms exceeded/.test(message)))throw error;
+    console.log(BLOCKED_FOCUS);
+  }
+}else{
+  console.log(BLOCKED_FOCUS);
+}
 await app.close();
 [app,p]=await launch();
 await p.waitForSelector(".story-board img");
