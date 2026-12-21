@@ -107,9 +107,9 @@ export function parseStory(raw: string): Scene[] {
 }
 function failure(err:unknown) {
   if (err instanceof BriefingUpstreamError) {
-    if (err.reason==="timeout") return "模型响应超时。请稍后重试，或在「AI 与密钥」中换用更快的模型。";
+    if (err.reason==="timeout") return "模型响应超时。请稍后重试，或在「API 与密钥」中换用更快的模型。";
     if (err.reason==="network") return "无法连接模型，请检查网络和模型服务地址。";
-    if ([401,403].includes(err.status)) return "模型鉴权失败，请在「AI 与密钥」中检查密钥和访问权限。";
+    if ([401,403].includes(err.status)) return "模型鉴权失败，请在「API 与密钥」中检查密钥和访问权限。";
     if (err.status===429) return "模型服务限流或额度不足，请检查用量后重试。";
     if (err.status===402) return "模型服务要求付费，请检查可用余额。";
     if (err.status>=400) return "模型服务返回错误（"+err.status+"），请核对模型和服务地址。";
