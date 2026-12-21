@@ -2,7 +2,7 @@ import type { RefObject } from "react";
 import { errorText } from "../ipc.ts";
 import { useCreatorAccountStore } from "../stores/creator-account-store.ts";
 import { followup, planProduction } from "../../shared/production-plan.ts";
-import { localReply, wantsReel } from "../../shared/story-intent.ts";
+import { consultationReply, localReply, wantsReel } from "../../shared/story-intent.ts";
 import {
   clearPending, count, current, examples, missing, pending, photo, sample,
   validate, verifiedPlan, verifyStory, work,
@@ -75,13 +75,17 @@ export function createStoryCommands(deps: StoryCommandDeps): StoryCommands {
     const text = submitted.trim();
     if (!initialized || loading.current || edit) return;
     if (n < 0 && !text) return;
+    const answer = n < 0 && localReply(text);
+    if (answer) { setAttempt(""); setGoal(""); setError(""); status(answer); return; }
+    const bilingualOpen = Boolean(n < 0 && useBilingualStore.getState().doc);
+    if (n < 0) {
+      const reply = consultationReply(text, images.length > 0 || bilingualOpen, bilingualOpen);
+      if (reply) { setAttempt(""); setGoal(""); setError(""); status(reply); return; }
+    }
     if (resumeGoal && !resume && !window.confirm("重新创作将放弃中断任务，可能再次调用模型。继续吗？")) return;
     const accountId = useCreatorAccountStore.getState().account?.currentId ?? null;
     const activeAttachment = attachment && (attachment.accountId ?? accountId) === accountId ? attachment : undefined;
     if (attachment && !activeAttachment) attach(undefined);
-    const answer = n < 0 && localReply(text);
-    if (answer) { setAttempt(""); setGoal(""); setError(""); status(answer); return; }
-    const bilingualOpen = Boolean(n < 0 && useBilingualStore.getState().doc);
     const command = n < 0 && (images.length > 0 || bilingualOpen) ? parsePageCommand(text) : null;
     if (command) {
       if (bilingualOpen) {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { call, errorText } from "../ipc.ts";
+import { useCreatorAccountStore } from "../stores/creator-account-store.ts";
 import type { BilingualSummary } from "../../shared/bilingual.ts";
 import { useBilingualStore } from "./bilingual-store.ts";
 
@@ -9,9 +10,11 @@ export function BilingualLauncher() {
   const [error, setError] = useState("");
   const doc = useBilingualStore((state) => state.doc);
   const open = useBilingualStore((state) => state.open);
+  const accountKey = useCreatorAccountStore((state) => state.account?.currentId ?? "default");
 
   useEffect(() => {
     let live = true;
+    setItems([]);
     const refresh = () => {
       void call<BilingualSummary[]>("studio:works", { op: "bilingual-list" })
         .then(rows => { if (live) { setItems(rows); setError(""); } })
@@ -23,7 +26,7 @@ export function BilingualLauncher() {
       live = false;
       window.removeEventListener("bilingual-changed", refresh);
     };
-  }, []);
+  }, [accountKey]);
 
   if (doc || !items.length) return error ? <small role="alert">{error}</small> : null;
   return (

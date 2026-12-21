@@ -4,6 +4,26 @@ export function wantsStory(text: string) {
   if (!/制作|生成|做[个篇一份组条]|创作|帮我写|写[个一篇份条]|给我|出一|整理成|做成/.test(text)) return false;
   return /图文|小红书(?:笔记|帖子)?|四张图|三张示意图|三张示例照片|三分构图教程|留白构图教程|图解|配图|无声短片|卡片视频/.test(text);
 }
+
+// Non-mutating questions about an open draft must be answered without editing,
+// replacing or closing it. Explicit hold phrases always count; bare questions
+// only when they ask about changing/removing the current content.
+const consultHold = /(?:先不要|先别|暂不|暂别|请勿|不要|(?<![特区分])别|勿|不)(?:急|先|再)?(?:改|动|写|精简|修改|删|调整|替换|润色|优化|生成|制作)|不改|先别动|只讨论|仅讨论|先讨论|只聊|仅聊|只咨询|仅咨询|只分析|仅分析|会删掉什么|会改什么|会去掉什么|删掉什么/;
+const consultTopic = /精简|修改|改稿|改写|删|调整|优化|改标题|改配文|改文案|影响|变化|会怎么|会删|会改|能不能|可不可以|能否|要不要|如果|假如/;
+
+export function isConsultation(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (consultHold.test(trimmed)) return true;
+  return /[?？]\s*$/.test(trimmed) && consultTopic.test(trimmed);
+}
+
+export function consultationReply(text: string, hasDraft: boolean, bilingualOpen: boolean): string | null {
+  if (!hasDraft || !isConsultation(text)) return null;
+  return bilingualOpen
+    ? "只做讨论，未改动当前双语版本；需要修改时请直接说明目标卡片或文案。"
+    : "只做讨论，未改动当前草稿；需要修改时请直接说明目标卡片或文案。";
+}
 export function wantsReel(text: string) {
   return !/(?:不要|不用|无需|不做|不转).{0,5}(?:视频|短片)/.test(text) &&
     /无声短片|卡片视频|转(?:成|为)?(?:一条)?(?:短)?视频|(?:生成|制作|做成|附上|再做)(?:一个|一条)?(?:短)?视频/.test(text);
