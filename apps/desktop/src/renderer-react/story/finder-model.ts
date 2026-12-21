@@ -38,6 +38,7 @@ export type FinderFileRow = {
   name: string;
   excerpt?: string;
   note?: string;
+  matched?: boolean;
 };
 export type FinderWikiRow = { id: string; title: string; overview?: string; manualOpinion?: string };
 export type FinderTaskRow = { id: string; title: string; detail: string; keywords?: string };
@@ -116,8 +117,8 @@ export function buildFinderGroups(rawIndex: FinderIndex, rawQuery: string, limit
   const query = normalizeFinderQuery(rawQuery);
   const cap = query ? limit : EMPTY_LIMIT;
   const buckets = new Map<string, FinderEntry[]>();
-  const add = (item: FinderEntry) => {
-    if (query && !item.haystack.includes(query)) return;
+  const add = (item: FinderEntry, alreadyMatched = false) => {
+    if (query && !alreadyMatched && !item.haystack.includes(query)) return;
     const bucket = buckets.get(item.group) ?? [];
     if (bucket.length >= cap) return;
     bucket.push(item);
@@ -143,7 +144,7 @@ export function buildFinderGroups(rawIndex: FinderIndex, rawQuery: string, limit
       snippet ? `${where} — ${snippet}` : where,
       `${file.excerpt ?? ""} ${file.note ?? ""}`,
       { kind: "source", folderId: file.folderId, relPath: file.relPath },
-    ));
+    ), Boolean(file.matched));
   }
   for (const topic of index.wikis) {
     const detail = topic.overview?.trim() ? `专题 Wiki · ${topic.overview.trim().slice(0, 90)}` : "专题 Wiki";

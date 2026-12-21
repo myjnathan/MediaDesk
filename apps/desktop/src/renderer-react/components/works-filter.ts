@@ -49,6 +49,15 @@ export function bilingualItems(
   );
 }
 
+export function worksEmptyVisible(
+  filter: WorksFilter,
+  standardCount: number,
+  bilingualCount: number,
+): boolean {
+  if (filter === "bilingual" || standardCount > 0) return false;
+  return filter === "all" ? bilingualCount === 0 : true;
+}
+
 export function approvalLabel(approval: "approved" | "unapproved"): string {
   return approval === "approved" ? "已核对" : "待核对";
 }

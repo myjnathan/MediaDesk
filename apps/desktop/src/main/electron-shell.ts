@@ -176,16 +176,17 @@ export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
     "schedule:local":async input=>{
       if(!isRecord(input))return fail("INVALID_PAYLOAD");
       try{
+        const accountId=await currentCreatorAccountId(deps.dataDir);
         switch(input.op){
           case "new":
             if(typeof input.title==="string"&&input.title.trim()&&input.title.length<=120&&typeof input.time==="string")
-              await deps.schedule.create({draftId:input.title.trim(),plannedAt:input.time,platform:"xiaohongshu"});
-            return ok(await deps.schedule.list());
+              await deps.schedule.create({draftId:input.title.trim(),plannedAt:input.time,platform:"xiaohongshu",accountId});
+            return ok(await deps.schedule.list(accountId));
           case "done":
-            if(typeof input.id==="string")await deps.schedule.complete(input.id);
-            return ok(await deps.schedule.list());
+            if(typeof input.id==="string")await deps.schedule.complete(input.id,accountId);
+            return ok(await deps.schedule.list(accountId));
           case "list":
-            return ok(await deps.schedule.list());
+            return ok(await deps.schedule.list(accountId));
           case "delegate-list":
             return ok(await delegates.list());
           case "delegate-create":{
@@ -193,7 +194,7 @@ export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
             let platform:unknown=input.platform;
             let scheduleItemId:string|undefined;
             if(typeof input.scheduleId==="string"&&input.scheduleId){
-              const item=(await deps.schedule.list()).find(row=>row.id===input.scheduleId);
+              const item=(await deps.schedule.list(accountId)).find(row=>row.id===input.scheduleId);
               if(!item)return fail("INVALID_PAYLOAD","未找到对应的排期记录。");
               draftId=item.draftId;platform=item.platform;scheduleItemId=item.id;
             }

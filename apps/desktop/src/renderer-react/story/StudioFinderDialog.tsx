@@ -178,10 +178,8 @@ export function StudioFinderDialog({ open, onClose }: { open: boolean; onClose()
   useEffect(() => {
     if (!open) return;
     const query = normalizeFinderQuery(state.query);
-    if (!query) {
-      setFiles([]);
-      return undefined;
-    }
+    setFiles([]);
+    if (!query) return undefined;
     let live = true;
     const owner = accountKey;
     const timer = setTimeout(() => {
@@ -194,6 +192,7 @@ export function StudioFinderDialog({ open, onClose }: { open: boolean; onClose()
           name: hit.name,
           excerpt: hit.excerpt,
           note: hit.note,
+          matched: true,
         })));
       }).catch((err) => {
         if (!live) return;

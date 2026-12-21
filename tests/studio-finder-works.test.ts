@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import fsp from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { searchLibrary } from "../apps/desktop/src/main/creator-library-search.ts";
+import type { LibraryDoc } from "../apps/desktop/src/main/creator-library-store.ts";
 import {
   accountKeyOf,
   buildFinderGroups,
@@ -12,6 +16,7 @@ import {
   initialFinderState,
   isStaleResult,
   normalizeFinderQuery,
+  type FinderFileRow,
   type FinderIndex,
 } from "../apps/desktop/src/renderer-react/story/finder-model.ts";
 import {
@@ -29,6 +34,7 @@ import {
   standardItems,
   WORKS_FILTERS,
   workKindBadges,
+  worksEmptyVisible,
 } from "../apps/desktop/src/renderer-react/components/works-filter.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -259,6 +265,65 @@ test("Craft Floor: new and modified studio files stay token-only, icon-only and 
   }
 });
 
+test("Finder keeps tokenized file hits already matched by creator-library-search", async (t) => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "md-finder-search-"));
+  t.after(() => fsp.rm(dir, { recursive: true, force: true }));
+  await fsp.writeFile(path.join(dir, "街角笔记.md"), "# 街角\n雨天的街角有反光，适合练习三分构图。", "utf8");
+  const doc: LibraryDoc = {
+    version: 1,
+    folders: [{
+      id: "fl_1", name: "素材库", path: dir, addedAt: "2026-12-21T00:00:00.000Z",
+      readOnly: true, organize: false,
+    }],
+    notes: {},
+    files: {},
+    alerts: {},
+  };
+  const query = "雨天街角";
+  const result = await searchLibrary(doc, query);
+  assert.equal(result.hits.length, 1, "bigram tokenization should match the file");
+  const hit = result.hits[0]!;
+  assert.equal(hit.name, "街角笔记.md");
+  assert.equal("雨天的街角有反光，适合练习三分构图。".includes(query), false);
+  const files: FinderFileRow[] = result.hits.map((row) => ({
+    folderId: row.folderId,
+    folderName: row.folderName,
+    relPath: row.relPath,
+    name: row.name,
+    excerpt: row.excerpt,
+    note: row.note,
+    matched: true,
+  }));
+  const groups = buildFinderGroups({ ...INDEX, files }, query);
+  const sources = groups.find((group) => group.name === "资料与 Wiki");
+  assert.ok(sources, "pre-matched file hits stay visible in Finder");
+  assert.ok(sources.items.some((item) => item.id === "file:fl_1/街角笔记.md"));
+  const strict = buildFinderGroups(
+    { ...INDEX, files: files.map((row) => ({ ...row, matched: false })) },
+    query,
+  );
+  assert.equal(strict.some((group) => group.name === "资料与 Wiki"), false);
+});
+
+test("WorkShelf empty message accounts for bilingual-only search hits", () => {
+  assert.equal(worksEmptyVisible("all", 0, 1), false);
+  assert.equal(worksEmptyVisible("all", 0, 0), true);
+  assert.equal(worksEmptyVisible("all", 1, 0), false);
+  assert.equal(worksEmptyVisible("media", 0, 1), true);
+  assert.equal(worksEmptyVisible("bilingual", 0, 1), false);
+
+  const docs = [{
+    id: "bl-1", goal: "雨雾题材", updatedAt: "2026-12-21T00:00:00.000Z",
+    xhs: { title: "雨天手机摄影避坑", revision: 1, approval: "approved" as const, cards: 4 },
+    x: { text: "Rainy street framing notes", revision: 1, approval: "unapproved" as const, posts: 1 },
+  }];
+  const standards = standardItems("all", [{ id: "w1", title: "历史引用作品" }], "避坑");
+  const bilingual = bilingualItems("all", docs, "避坑");
+  assert.equal(standards.length, 0);
+  assert.equal(bilingual.length, 1);
+  assert.equal(worksEmptyVisible("all", standards.length, bilingual.length), false);
+});
+
 test("Craft Floor: Finder dialog, works shelf and smoke wiring expose the required affordances", () => {
   const studio = source("story/Studio.tsx");
   assert.match(studio, /from "lucide-react"/);
@@ -289,16 +354,21 @@ test("Craft Floor: Finder dialog, works shelf and smoke wiring expose the requir
   assert.match(shelf, /setActiveTab\("workshop"\)/);
   assert.match(shelf, /bilingual-deliver/);
   assert.match(shelf, /打开编辑/);
+  assert.match(shelf, /onVisibleCount/);
 
   const pane = source("panes/LibraryPane.tsx");
   assert.match(pane, /WORKS_FILTERS/);
   assert.match(pane, /md-works-filter/);
   assert.match(source("components/WorkShelf.tsx"), /BilingualWorkList/);
   assert.match(source("components/WorkShelf.tsx"), /workKindBadges/);
+  assert.match(source("components/WorkShelf.tsx"), /worksEmptyVisible/);
+  assert.match(source("panes/SchedulePane.tsx"), /useCreatorAccountStore/);
+  assert.match(source("panes/SchedulePane.tsx"), /accountKey/);
 
   const e2e = fs.readFileSync(path.join(ROOT, "scripts/smoke-e2e.sh"), "utf8");
   assert.match(e2e, /node scripts\/smoke-finder-works\.mjs/);
   const smoke = fs.readFileSync(path.join(ROOT, "scripts/smoke-finder-works.mjs"), "utf8");
   assert.match(smoke, /P6_SCREENSHOT_DIR/);
+  assert.match(smoke, /data-finder-id\^="schedule:"/);
   assert.ok(smoke.split("\n").length <= 400, "smoke-finder-works.mjs exceeds 400 LOC");
 });

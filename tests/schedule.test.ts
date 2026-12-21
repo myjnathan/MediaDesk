@@ -366,3 +366,44 @@ test("storage corruption surfaces as ScheduleError from the store, not silently 
   });
   assert.equal(await storage.readText(SCHEDULE_STORAGE_KEY), "");
 });
+
+test("ScheduleStore scopes list and completion strictly by creator account", async () => {
+  const { store } = makeStore();
+  const plannedAt = "2026-12-07T09:30:00.000Z";
+  const defaultItem = await store.create({ draftId: "默认提醒", platform: "xiaohongshu", plannedAt });
+  const accountA = await store.create({
+    draftId: "账号A提醒", platform: "xiaohongshu", plannedAt, accountId: "acct_a",
+  });
+  const accountB = await store.create({
+    draftId: "账号B提醒", platform: "xiaohongshu", plannedAt, accountId: "acct_b",
+  });
+
+  assert.equal(defaultItem.accountId, null);
+  assert.equal(accountA.accountId, "acct_a");
+  assert.equal((await store.list()).length, 3);
+  assert.deepEqual((await store.list("acct_a")).map((row) => row.id), [accountA.id]);
+  assert.deepEqual((await store.list("acct_b")).map((row) => row.id), [accountB.id]);
+  assert.deepEqual((await store.list(null)).map((row) => row.id), [defaultItem.id]);
+  assert.equal(
+    (await store.list("acct_b")).some((row) => row.id === accountA.id),
+    false,
+    "account B must not see account A reminders",
+  );
+
+  await assert.rejects(store.complete(accountA.id, "acct_b"), (error) => {
+    expectScheduleError(error, "not_found");
+    return true;
+  });
+  assert.equal((await store.list("acct_a"))[0]!.status, "scheduled");
+  const completed = await store.complete(accountA.id, "acct_a");
+  assert.equal(completed.status, "completed");
+  assert.equal((await store.list("acct_a"))[0]!.status, "completed");
+
+  await assert.rejects(
+    store.create({ draftId: "bad", platform: "x", accountId: 123 as never }),
+    (error) => {
+      expectScheduleError(error, "invalid_input");
+      return true;
+    },
+  );
+});

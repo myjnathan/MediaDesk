@@ -213,6 +213,7 @@ try {
   assert.equal(await p.locator('.md-finder [data-finder-id^="bilingual:"]').count(), 0);
   assert.equal(await p.locator('.md-finder [data-finder-id^="file:"]').count(), 0);
   assert.equal(await p.locator('.md-finder [data-finder-id^="wiki:"]').count(), 0);
+  assert.equal(await p.locator('.md-finder [data-finder-id^="schedule:"]').count(), 0);
   await finderInput.fill("避坑");
   await p.locator(".md-finder-empty").filter({ hasText: "当前身份下无匹配结果" }).waitFor();
   assert.equal(await p.locator(".md-finder-group").count(), 0);

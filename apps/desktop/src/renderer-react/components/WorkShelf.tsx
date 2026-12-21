@@ -16,6 +16,7 @@ import {
   revokedCitationFolders,
   standardItems,
   workKindBadges,
+  worksEmptyVisible,
   type WorksFilter,
 } from "./works-filter.ts";
 
@@ -25,6 +26,7 @@ type View = { mime?: string; html?: string; video?: Uint8Array; image?: string; 
 export function WorkShelf({ query, filter = "all" }: { query: string; filter?: WorksFilter }) {
   const accountKey = useCreatorAccountStore((state) => state.account?.currentId ?? "default");
   const [items, setItems] = useState<Work[]>([]);
+  const [bilingualCount, setBilingualCount] = useState(0);
   const [work, select] = useState<Work | null>(null);
   const [movie, play] = useState(false);
   const [copy, setCopy] = useState({ text: "", notice: "" });
@@ -158,10 +160,10 @@ export function WorkShelf({ query, filter = "all" }: { query: string; filter?: W
       {copy.text && <article className="saved-text">{copy.text}</article>}
       {copy.notice && <details className="saved-text"><summary>资料来源</summary>{copy.notice}</details>}
     </> : <>
-      <BilingualWorkList filter={filter} query={query} heading={filter === "all"} />
+      <BilingualWorkList filter={filter} query={query} heading={filter === "all"} onVisibleCount={setBilingualCount} />
       {filter !== "bilingual" && <>
         {filter === "all" && filtered.length > 0 && <h3 className="md-shelf-heading">图文视频</h3>}
-        {!filtered.length && !error && <p className="empty-line">{query ? "没有匹配的作品" : "保存后的图文和文章会出现在这里。"}</p>}
+        {worksEmptyVisible(filter, filtered.length, bilingualCount) && !error && <p className="empty-line">{query ? "没有匹配的作品" : "保存后的图文和文章会出现在这里。"}</p>}
         {filtered.map(row => <button className="work-row" key={row.id} data-work-id={row.id} onClick={() => { play(false); move(0); select(row); }}>
           <strong>{row.title}</strong>
           <span className="work-badges">

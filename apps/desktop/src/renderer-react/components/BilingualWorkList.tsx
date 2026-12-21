@@ -19,9 +19,10 @@ interface BilingualWorkListProps {
   filter: WorksFilter;
   query: string;
   heading?: boolean;
+  onVisibleCount?: (count: number) => void;
 }
 
-export function BilingualWorkList({ filter, query, heading = false }: BilingualWorkListProps) {
+export function BilingualWorkList({ filter, query, heading = false, onVisibleCount }: BilingualWorkListProps) {
   const accountKey = useCreatorAccountStore((state) => accountKeyOf(state.account?.currentId));
   const [items, setItems] = useState<BilingualSummary[]>([]);
   const [journals, setJournals] = useState<Record<string, HandoffJournal>>({});
@@ -53,6 +54,11 @@ export function BilingualWorkList({ filter, query, heading = false }: BilingualW
   }, [accountKey]);
 
   const visible = bilingualItems(filter, items, query);
+  const visibleCount = visible.length;
+
+  useEffect(() => {
+    onVisibleCount?.(visibleCount);
+  }, [onVisibleCount, visibleCount]);
 
   useEffect(() => {
     if (!visible.length) {
