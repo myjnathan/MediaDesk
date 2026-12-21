@@ -2,6 +2,8 @@ import {useState,useEffect} from "react";
 import type {ScheduleItem} from "../../../../../packages/core/src/schedule/types.ts";
 import type {BackgroundDelegate} from "../../main/background-delegate.ts";
 import {call,errorText} from "../ipc.ts";
+import {accountKeyOf} from "../story/finder-model.ts";
+import {useCreatorAccountStore} from "../stores/creator-account-store.ts";
 
 const DELEGATE_STATUS:Record<BackgroundDelegate["status"],string>={
   active:"后台进行中",paused:"已暂停",revoked:"已撤权",completed:"候选已就绪",stopped:"已停止",
@@ -10,6 +12,7 @@ const PLATFORM_LABEL:Record<string,string>={
   xiaohongshu:"小红书",x:"X","wechat-mp":"公众号",douyin:"抖音",sspai:"少数派",woshipm:"人人都是产品经理",uisdc:"优设","wechat-channels":"视频号",
 };
 export function SchedulePane(){
+  const accountKey=useCreatorAccountStore(state=>accountKeyOf(state.account?.currentId));
   const [items,setItems]=useState<ScheduleItem[]>([]);
   const [delegates,setDelegates]=useState<BackgroundDelegate[]>([]);
   const [title,edit]=useState(""),[time,plan]=useState(""),[error,warn]=useState("");
@@ -23,7 +26,7 @@ export function SchedulePane(){
     try{setDelegates(await call<BackgroundDelegate[]>("schedule:local",{op:"delegate-list"}))}
     catch(e){warn(errorText(e))}
   }
-  useEffect(()=>{void loadSchedule();void loadDelegates()},[]);
+  useEffect(()=>{warn("");setItems([]);setDelegates([]);void loadSchedule();void loadDelegates()},[accountKey]);
   useEffect(()=>{
     if(!delegates.some(row=>row.status==="active"))return;
     const timer=setInterval(()=>{void loadDelegates()},1500);

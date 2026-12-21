@@ -18,3 +18,5 @@ echo "Bilingual CN/X workspace, code video and simulated multi-target handoff"
 node scripts/smoke-bilingual.mjs
 echo "U05 independent acceptance: workbench, library isolation, bilingual copy/handoff and delegates"
 node scripts/smoke-u05-acceptance.mjs
+echo "Studio parity: ⌘K finder, A07 identity scope, unified works shelf and optional screenshots"
+node scripts/smoke-finder-works.mjs

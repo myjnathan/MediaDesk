@@ -19,6 +19,7 @@ export interface ScheduleItem {
   lastNotifiedDigest?: string;
   guardrailPassed: boolean;
   remoteDraftId?: string;
+  accountId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -28,6 +29,7 @@ export interface ScheduleCreateInput {
   platform: DraftTargetPlatform;
   plannedAt?: string | null;
   guardrailPassed?: boolean;
+  accountId?: string | null;
 }
 
 export interface ScheduleScanItem extends ScheduleItem {

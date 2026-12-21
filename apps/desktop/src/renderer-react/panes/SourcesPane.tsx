@@ -28,6 +28,7 @@ import {
 import { MemoryModal } from "./MemoryModal.tsx";
 import { LibraryOrganize } from "./LibraryOrganize.tsx";
 import { WikiPanel } from "./WikiPanel.tsx";
+import { useSourceFocus } from "./source-focus.ts";
 
 interface SourcesPaneProps {
   attachment?: StoryAttachment;
@@ -71,6 +72,8 @@ export function SourcesPane({ attachment, onClear }: SourcesPaneProps) {
     setError("");
     void refresh();
   }, [accountKey, refresh]);
+
+  useSourceFocus(accountKey, (nextBrowse, nextRead) => { setBrowse(nextBrowse); setRead(nextRead); }, setError, refresh);
 
   async function load(file: File) {
     try {

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { Globe, Plus, Puzzle, Settings2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Globe, Plus, Puzzle, Search, Settings2 } from "lucide-react";
 import { useShellStore } from "../app-state.ts";
 import { ExtensionCenter } from "../components/extensions/ExtensionCenter.tsx";
 import { TabBar } from "../components/TabBar.tsx";
 import { StoryDesk } from "./StoryDesk.tsx";
 import { StudioAvatarMenu } from "./StudioAvatarMenu.tsx";
+import { StudioFinderDialog } from "./StudioFinderDialog.tsx";
 import { StudioSettingsDialog } from "./StudioSettingsDialog.tsx";
 import { modeForKey } from "./mode-shortcuts.ts";
 import { useStudioStore } from "./studio-store.ts";
@@ -24,10 +25,12 @@ export function Studio() {
   const theme = useStudioStore((state) => state.theme);
   const partnerSize = useStudioStore((state) => state.partnerSize);
   const [avatarOpen, setAvatarOpen] = useState(false);
+  const [finderOpen, setFinderOpen] = useState(false);
   const [web, setWeb] = useState(false);
   const [busy, working] = useState(false);
   const [reset, clear] = useState(0);
   const root = useRef<HTMLDivElement>(null);
+  const closeFinder = useCallback(() => setFinderOpen(false), []);
 
   useEffect(() => {
     root.current?.style.setProperty("--partner-size", String(partnerSize));
@@ -36,13 +39,20 @@ export function Studio() {
   useEffect(() => {
     function key(event: KeyboardEvent) {
       if (event.metaKey || event.ctrlKey) {
-        if (event.key === "," && !extensionsOpen && !avatarOpen) {
+        if (event.key.toLowerCase() === "k") {
+          event.preventDefault();
+          if (settingsOpen || extensionsOpen) return;
+          setAvatarOpen(false);
+          setFinderOpen((value) => !value);
+          return;
+        }
+        if (event.key === "," && !extensionsOpen && !avatarOpen && !finderOpen) {
           event.preventDefault();
           openSettings();
         }
         return;
       }
-      if (avatarOpen || settingsOpen || extensionsOpen) return;
+      if (avatarOpen || settingsOpen || extensionsOpen || finderOpen) return;
       const target = event.target as HTMLElement | null;
       const dialogOpen = Boolean(document.querySelector("dialog[open]"));
       const next = modeForKey(event.key, {
@@ -60,7 +70,7 @@ export function Studio() {
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [avatarOpen, settingsOpen, extensionsOpen, openSettings, setMode]);
+  }, [avatarOpen, settingsOpen, extensionsOpen, finderOpen, openSettings, setMode]);
 
   return (
     <div
@@ -72,6 +82,22 @@ export function Studio() {
         <strong><i aria-hidden="true" />MediaDesk</strong>
         <TabBar activeTab={tab} onSelect={select} />
         <nav>
+          <button
+            id="studio-finder-button"
+            type="button"
+            title="查找 (⌘K)"
+            aria-label="查找"
+            aria-keyshortcuts="Meta+K Control+K"
+            aria-haspopup="dialog"
+            aria-expanded={finderOpen}
+            onClick={() => {
+              setAvatarOpen(false);
+              setFinderOpen(true);
+            }}
+          >
+            <Search aria-hidden="true" size={17} strokeWidth={1.8} />
+            <span className="md-hide-narrow">查找 ⌘K</span>
+          </button>
           {tab === "workshop" && (
             <button type="button" aria-pressed={web} disabled={busy} onClick={() => setWeb(!web)}>
               <Globe aria-hidden="true" size={17} strokeWidth={1.8} />
@@ -135,6 +161,7 @@ export function Studio() {
         }}
       />
       <ExtensionCenter open={extensionsOpen} onClose={closeExtensions} />
+      <StudioFinderDialog open={finderOpen} onClose={closeFinder} />
     </div>
   );
 }

@@ -8,6 +8,11 @@ import type {
   ScheduleScanResult,
 } from "./types.ts";
 import { scheduleItemDigest } from "./types.ts";
+import {
+  filterScheduleItems,
+  isValidScheduleDate,
+  matchesScheduleAccount,
+} from "./schedule-partition.ts";
 
 export const SCHEDULE_STORAGE_KEY = "schedule/items.json";
 const MAX_DRAFT_ID = 256;
@@ -27,20 +32,6 @@ export class ScheduleError extends Error {
 
 type ScheduleStorage = Pick<StorageDriver, "readJson" | "writeJson">;
 
-function isValidDate(value: string): boolean {
-  return typeof value === "string" && !Number.isNaN(Date.parse(value));
-}
-
-function compareItems(a: ScheduleItem, b: ScheduleItem): number {
-  if (a.plannedAt === null && b.plannedAt !== null) return 1;
-  if (a.plannedAt !== null && b.plannedAt === null) return -1;
-  if (a.plannedAt !== null && b.plannedAt !== null && a.plannedAt !== b.plannedAt) {
-    return a.plannedAt < b.plannedAt ? -1 : 1;
-  }
-  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-}
-
 export class ScheduleStore {
   readonly #storage: ScheduleStorage;
   readonly #now: () => Date;
@@ -56,8 +47,8 @@ export class ScheduleStore {
     this.#idFactory = options.idFactory ?? (() => crypto.randomUUID());
   }
 
-  async list(): Promise<ScheduleItem[]> {
-    return (await this.#readAll()).sort(compareItems);
+  async list(accountId?: string | null): Promise<ScheduleItem[]> {
+    return filterScheduleItems(await this.#readAll(), accountId);
   }
 
   async create(input: ScheduleCreateInput): Promise<ScheduleItem> {
@@ -70,7 +61,7 @@ export class ScheduleStore {
     }
     let plannedAt: string | null = null;
     if (input.plannedAt !== undefined && input.plannedAt !== null) {
-      if (!isValidDate(input.plannedAt)) {
+      if (!isValidScheduleDate(input.plannedAt)) {
         throw new ScheduleError("invalid_input", "plannedAt must be a valid ISO date");
       }
       plannedAt = input.plannedAt;
@@ -78,6 +69,10 @@ export class ScheduleStore {
     if (input.guardrailPassed !== undefined && typeof input.guardrailPassed !== "boolean") {
       throw new ScheduleError("invalid_input", "guardrailPassed must be a boolean");
     }
+    if (input.accountId !== undefined && input.accountId !== null && typeof input.accountId !== "string") {
+      throw new ScheduleError("invalid_input", "accountId must be a string or null");
+    }
+    const accountId = input.accountId ?? null;
 
     return this.#exclusive(async () => {
       const items = await this.#readAll();
@@ -90,6 +85,7 @@ export class ScheduleStore {
         plannedAt,
         status: plannedAt === null ? "draft" : "scheduled",
         guardrailPassed: input.guardrailPassed ?? false,
+        accountId,
         createdAt: now,
         updatedAt: now,
       };
@@ -100,7 +96,7 @@ export class ScheduleStore {
   }
 
   async reschedule(id: string, plannedAt: string): Promise<ScheduleItem> {
-    if (!isValidDate(plannedAt)) {
+    if (!isValidScheduleDate(plannedAt)) {
       throw new ScheduleError("invalid_input", "plannedAt must be a valid ISO date");
     }
     return this.#transition(id, (item) => {
@@ -118,7 +114,7 @@ export class ScheduleStore {
     });
   }
 
-  async complete(id: string): Promise<ScheduleItem> {
+  async complete(id: string, accountId?: string | null): Promise<ScheduleItem> {
     return this.#transition(id, (item) => {
       if (item.status === "completed") return item;
       if (
@@ -129,7 +125,7 @@ export class ScheduleStore {
         throw new ScheduleError("invalid_transition", "item cannot be completed");
       }
       return { ...item, status: "completed" };
-    });
+    }, accountId);
   }
 
   async markReady(id: string, remoteDraftId?: string): Promise<ScheduleItem> {
@@ -152,7 +148,7 @@ export class ScheduleStore {
   }
 
   async markReminded(ids: readonly string[], remindedAt?: string): Promise<ScheduleItem[]> {
-    if (remindedAt !== undefined && !isValidDate(remindedAt)) {
+    if (remindedAt !== undefined && !isValidScheduleDate(remindedAt)) {
       throw new ScheduleError("invalid_input", "remindedAt must be a valid ISO date");
     }
     const target = new Set(ids);
@@ -164,7 +160,7 @@ export class ScheduleStore {
     entries: ReadonlyArray<{ id: string; digest: string }>,
     remindedAt?: string,
   ): Promise<ScheduleItem[]> {
-    if (remindedAt !== undefined && !isValidDate(remindedAt)) {
+    if (remindedAt !== undefined && !isValidScheduleDate(remindedAt)) {
       throw new ScheduleError("invalid_input", "remindedAt must be a valid ISO date");
     }
     const digests = new Map<string, string>();
@@ -233,7 +229,7 @@ export class ScheduleStore {
         throw new ScheduleError("invalid_input", "update ids must be unique and non-empty");
       }
       seen.add(update.id);
-      if (!isValidDate(update.plannedAt)) {
+      if (!isValidScheduleDate(update.plannedAt)) {
         throw new ScheduleError("invalid_input", "plannedAt must be a valid ISO date");
       }
     }
@@ -341,10 +337,11 @@ export class ScheduleStore {
   async #transition(
     id: string,
     mutator: (item: ScheduleItem) => ScheduleItem,
+    accountId?: string | null,
   ): Promise<ScheduleItem> {
     return this.#exclusive(async () => {
       const items = await this.#readAll();
-      const index = items.findIndex((item) => item.id === id);
+      const index = items.findIndex((item) => item.id === id && matchesScheduleAccount(item, accountId));
       if (index < 0) throw new ScheduleError("not_found", `unknown schedule item: ${id}`);
       const current = items[index]!;
       const changed = mutator(current);
