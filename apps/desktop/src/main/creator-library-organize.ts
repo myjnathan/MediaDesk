@@ -8,6 +8,7 @@ import path from "node:path";
 import {
   hasControl,
   mediaKindOf,
+  pinnedRootReal,
   type LibraryDoc,
   type StoredFolder,
 } from "./creator-library-store.ts";
@@ -31,14 +32,8 @@ export interface OrganizeSummary {
   generatedAt: string;
 }
 
-async function resolveRoot(folder: StoredFolder): Promise<string | null> {
-  const stat = await fs.lstat(folder.path).catch(() => null);
-  if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) return null;
-  return await fs.realpath(folder.path).catch(() => null);
-}
-
 export async function organizeLibraryFolder(doc: LibraryDoc, folder: StoredFolder): Promise<OrganizeSummary> {
-  const rootReal = await resolveRoot(folder);
+  const rootReal = await pinnedRootReal(folder);
   const groups = new Map<string, OrganizeGroup>();
   let total = 0;
   if (rootReal) {

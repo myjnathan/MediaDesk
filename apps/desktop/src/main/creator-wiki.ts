@@ -311,6 +311,7 @@ export async function creatorWiki(dataDir: string, action: Record<string, unknow
       const citations: Array<Record<string, unknown>> = [];
       let used = 0;
       for (const topic of doc.topics) {
+        if (topic.excludedCitations > 0 && topic.citations.length === 0) continue;
         const view = viewTopic(topic, folders);
         const usable = view.citations.filter((citation) => citation.status !== "offline");
         const haystack = [

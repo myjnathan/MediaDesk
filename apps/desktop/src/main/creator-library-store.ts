@@ -4,9 +4,14 @@
 // and JSON stores are written atomically under a per-file lock.
 
 import crypto from "node:crypto";
-import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import {
+  openLibraryFile,
+  readLibraryFile,
+  readTextStore,
+  type FileIdentity,
+} from "./creator-fs-guard.ts";
 
 export type MediaKind = "image" | "video" | "document" | "text" | "other";
 
@@ -14,6 +19,7 @@ export interface StoredFolder {
   id: string;
   name: string;
   path: string;
+  realRoot?: string;
   addedAt: string;
   readOnly: true;
   organize: boolean;
@@ -54,7 +60,7 @@ export interface LibraryDoc {
 export interface ResolvedEntry {
   relPath: string;
   full: string;
-  stat: Awaited<ReturnType<typeof fs.lstat>>;
+  stat: import("node:fs").Stats;
 }
 
 export interface SearchHit {
@@ -146,13 +152,8 @@ function emptyLibraryDoc(): LibraryDoc {
 }
 
 export async function readLibraryDoc(file: string): Promise<LibraryDoc> {
-  let raw: string;
-  try {
-    raw = await fs.readFile(file, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptyLibraryDoc();
-    throw new Error("无法读取本地资料库");
-  }
+  const raw = await readTextStore(file);
+  if (raw === null) return emptyLibraryDoc();
   if (raw.trim().length === 0) return emptyLibraryDoc();
   let parsed: unknown;
   try {
@@ -175,6 +176,7 @@ export async function readLibraryDoc(file: string): Promise<LibraryDoc> {
       organize: Boolean(item.organize),
     };
     if (typeof item.revokedAt === "string") folder.revokedAt = item.revokedAt;
+    if (typeof item.realRoot === "string" && item.realRoot) folder.realRoot = item.realRoot;
     doc.folders.push(folder);
   }
   for (const [key, value] of Object.entries(isRecord(parsed.notes) ? parsed.notes : {})) {
@@ -257,26 +259,76 @@ function normalizeRelPath(value: unknown): string {
   return parts.join("/");
 }
 
-export async function validateFolderPath(value: unknown): Promise<string> {
+const SYSTEM_ALIASES = process.platform === "darwin" ? ["/tmp", "/var", "/etc"] : [];
+
+async function canonicalExpectedPath(resolved: string): Promise<string> {
+  if (process.platform !== "darwin") return resolved;
+  for (const alias of SYSTEM_ALIASES) {
+    if (resolved === alias || resolved.startsWith(alias + "/")) {
+      const realAlias = await fs.realpath(alias).catch(() => alias);
+      return realAlias + resolved.slice(alias.length);
+    }
+  }
+  return resolved;
+}
+
+async function assertNoSymlinkAncestors(resolved: string): Promise<void> {
+  const root = path.parse(resolved).root;
+  const segments = resolved.slice(root.length).split(path.sep).filter((part) => part.length > 0);
+  let current = root;
+  for (let index = 0; index < segments.length; index += 1) {
+    current = path.join(current, segments[index]!);
+    if (SYSTEM_ALIASES.includes(current)) continue;
+    const stats = await fs.lstat(current).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") throw new Error("文件夹不存在");
+      throw new Error("无法读取文件夹");
+    });
+    if (stats.isSymbolicLink()) throw new Error("资料路径不可为软链接");
+    if (index < segments.length - 1 && !stats.isDirectory()) throw new Error("资料路径无效");
+  }
+}
+
+export async function validateFolderPath(value: unknown): Promise<{ path: string; realRoot: string }> {
   if (typeof value !== "string") throw new Error("请选择绝对路径的文件夹");
   if (hasControl(value)) throw new Error("资料路径包含控制字符");
   const raw = value.trim();
   if (raw.length === 0 || !path.isAbsolute(raw)) throw new Error("请选择绝对路径的文件夹");
   if (raw.split(/[\\/]+/).includes("..")) throw new Error("资料路径不可包含相对跳转");
   const resolved = path.resolve(raw);
+  await assertNoSymlinkAncestors(resolved);
   const stat = await fs.lstat(resolved).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") throw new Error("文件夹不存在");
     throw new Error("无法读取文件夹");
   });
   if (stat.isSymbolicLink()) throw new Error("不可授权软链接文件夹");
   if (!stat.isDirectory()) throw new Error("请选择文件夹");
-  return resolved;
+  const realRoot = await fs.realpath(resolved).catch(() => {
+    throw new Error("无法读取文件夹");
+  });
+  if (process.platform !== "win32" && realRoot !== await canonicalExpectedPath(resolved)) throw new Error("资料路径不可为软链接");
+  return { path: resolved, realRoot };
+}
+
+export async function pinnedRootReal(folder: StoredFolder): Promise<string | null> {
+  const rootStat = await fs.lstat(folder.path).catch(() => null);
+  if (!rootStat || rootStat.isSymbolicLink() || !rootStat.isDirectory()) return null;
+  const ancestorsOk = await assertNoSymlinkAncestors(folder.path).then(() => true, () => false);
+  if (!ancestorsOk) return null;
+  const rootReal = await fs.realpath(folder.path).catch(() => null);
+  if (!rootReal) return null;
+  if (folder.realRoot !== undefined) return rootReal === folder.realRoot ? rootReal : null;
+  // Legacy folders predate pinned realRoot; on Windows realpath expands 8.3
+  // short names, and lstat/ancestor checks above already ruled out links.
+  if (process.platform === "win32") return rootReal;
+  return rootReal === await canonicalExpectedPath(folder.path) ? rootReal : null;
 }
 
 export async function resolveEntry(folder: StoredFolder, rawRelPath: unknown): Promise<ResolvedEntry> {
   const relPath = normalizeRelPath(rawRelPath);
   const rootStat = await fs.lstat(folder.path).catch(() => null);
   if (!rootStat || rootStat.isSymbolicLink() || !rootStat.isDirectory()) throw new Error("授权的文件夹不可用");
+  const rootReal = await pinnedRootReal(folder);
+  if (!rootReal) throw new Error("授权文件夹路径已变化");
   let full = folder.path;
   let stat = rootStat;
   if (relPath.length > 0) {
@@ -292,8 +344,9 @@ export async function resolveEntry(folder: StoredFolder, rawRelPath: unknown): P
       stat = next;
     }
   }
-  const rootReal = await fs.realpath(folder.path);
-  const real = await fs.realpath(full);
+  const real = await fs.realpath(full).catch(() => {
+    throw new Error("资料不存在");
+  });
   if (real !== rootReal && !real.startsWith(rootReal + path.sep)) throw new Error("资料路径超出授权目录");
   return { relPath, full, stat };
 }
@@ -301,28 +354,34 @@ export async function resolveEntry(folder: StoredFolder, rawRelPath: unknown): P
 export function assertRegularFile(entry: ResolvedEntry): void {
   if (entry.stat.isSymbolicLink()) throw new Error("资料路径不可为软链接");
   if (!entry.stat.isFile()) throw new Error("资料不是可读取的文件");
-  if (entry.stat.nlink > 1) throw new Error("硬链接文件不可读取");
+  if (entry.stat.nlink !== 1) throw new Error("硬链接文件不可读取");
 }
 
-export async function sha256(file: string): Promise<string> {
+export async function sha256(file: string, expected?: FileIdentity): Promise<string> {
   const hash = crypto.createHash("sha256");
+  const { handle, stat } = await openLibraryFile(file, expected);
+  let total = 0;
   try {
-    await new Promise<void>((resolve, reject) => {
-      const stream = createReadStream(file);
-      stream.on("data", (chunk) => hash.update(chunk));
-      stream.on("error", (error) => reject(error));
-      stream.on("end", () => resolve());
-    });
+    const chunk = Buffer.allocUnsafe(64 * 1024);
+    while (true) {
+      const { bytesRead } = await handle.read(chunk, 0, chunk.length, total);
+      if (bytesRead === 0) break;
+      hash.update(chunk.subarray(0, bytesRead));
+      total += bytesRead;
+    }
   } catch (error) {
     throw new Error("无法读取资料文件", { cause: error });
+  } finally {
+    await handle.close();
   }
+  if (total !== stat.size) throw new Error("资料文件在读取时发生变化");
   return hash.digest("hex");
 }
 
-export async function excerptOf(file: string, fileName: string, size: number): Promise<string> {
+export async function excerptOf(file: string, fileName: string, size: number, expected?: FileIdentity): Promise<string> {
   const ext = path.extname(fileName).toLowerCase();
   if (!TEXT_EXT.has(ext) || size > 2_000_000) return "";
-  const buffer = await fs.readFile(file);
+  const buffer = await readLibraryFile(file, expected, 2_000_000);
   try {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
     return text.replace(/\r\n?/g, "\n").replace(/[ \t　]+/g, " ").trim().slice(0, EXCERPT_MAX);
@@ -332,9 +391,9 @@ export async function excerptOf(file: string, fileName: string, size: number): P
   }
 }
 
-export async function previewOf(file: string, fileName: string, size: number): Promise<string | undefined> {
+export async function previewOf(file: string, fileName: string, size: number, expected?: FileIdentity): Promise<string | undefined> {
   const mime = PREVIEW_MIME[path.extname(fileName).toLowerCase()];
   if (!mime || size > PREVIEW_MAX) return undefined;
-  const buffer = await fs.readFile(file);
+  const buffer = await readLibraryFile(file, expected, PREVIEW_MAX);
   return `data:${mime};base64,${buffer.toString("base64")}`;
 }

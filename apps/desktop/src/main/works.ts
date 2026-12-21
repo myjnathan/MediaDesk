@@ -228,6 +228,7 @@ export function workHandlers(deps: DesktopIpcDependencies, focusToken?:()=>numbe
       const accountId = await currentCreatorAccountId(deps.dataDir);
       const dir = await ensureWorkDir(deps.dataDir, accountId);
       if (payload.op === "story-save" && typeof payload.title === "string" && typeof payload.text === "string") {
+        if (!payload.title.trim()) return fail("INVALID_PAYLOAD", "请填写作品标题。");
         const files = checkedStoryFiles(payload.pages, payload.text);
         if(payload.reel!==undefined){
           const movie=payload.reel;
@@ -240,7 +241,8 @@ export function workHandlers(deps: DesktopIpcDependencies, focusToken?:()=>numbe
       }
       if (payload.op === "media") {
         const { bytes, title, video } = payload;
-        if (!(bytes instanceof Uint8Array) || bytes.length > 128 * 1024 * 1024 || typeof title !== "string" ||
+        if (typeof title !== "string" || !title.trim()) return fail("INVALID_PAYLOAD", "请填写作品标题。");
+        if (!(bytes instanceof Uint8Array) || bytes.length > 128 * 1024 * 1024 ||
           typeof video !== "boolean" || !Buffer.from(bytes.subarray(0, 4)).equals(Buffer.from(video ?
             [26, 69, 223, 163] : [137, 80, 78, 71]))) return fail("INVALID_PAYLOAD", "媒体格式无效或超过 128 MB。");
         await saveWork(deps.dataDir, title.slice(0, 120), "", new Map([[video ? "视频.webm" : "封面.png", bytes]]));

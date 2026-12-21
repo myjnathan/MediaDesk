@@ -128,7 +128,7 @@ async function scanChanges(doc: LibraryDoc): Promise<boolean> {
       // Removed or unavailable tracked files stop producing derived alerts.
       continue;
     }
-    const digest = await sha256(entry.full);
+    const digest = await sha256(entry.full, entry.stat);
     const size = Number(entry.stat.size);
     const at = now();
     const previous = doc.files[key]?.digest ?? doc.notes[key]?.digest;
@@ -165,12 +165,13 @@ async function handle(doc: LibraryDoc, action: Record<string, unknown>, save: ()
   }
   if (op === "attach") {
     const target = await validateFolderPath(action.path);
-    const existing = doc.folders.find((folder) => folder.path === target && !folder.revokedAt);
+    const existing = doc.folders.find((folder) => folder.path === target.path && !folder.revokedAt);
     if (existing) return { folder: folderView(existing), folders: activeFolders(doc).map(folderView) };
     const folder: StoredFolder = {
       id: `fl_${Date.now().toString(36)}_${crypto.randomBytes(4).toString("hex")}`,
-      name: path.basename(target) || target,
-      path: target,
+      name: path.basename(target.path) || target.path,
+      path: target.path,
+      realRoot: target.realRoot,
       addedAt: now(),
       readOnly: true,
       organize: Boolean(action.organize),
@@ -239,7 +240,7 @@ async function handle(doc: LibraryDoc, action: Record<string, unknown>, save: ()
     assertRegularFile(entry);
     const name = path.posix.basename(entry.relPath);
     const size = Number(entry.stat.size);
-    const digest = await sha256(entry.full);
+    const digest = await sha256(entry.full, entry.stat);
     const key = `${folder.id}/${entry.relPath}`;
     const at = now();
     const previous = doc.files[key]?.digest ?? doc.notes[key]?.digest;
@@ -248,8 +249,8 @@ async function handle(doc: LibraryDoc, action: Record<string, unknown>, save: ()
     if (changedFile) doc.files[key] = { digest, size, updatedAt: at };
     if (changedFile || alert) await save();
     const mediaKind: MediaKind = mediaKindOf(name);
-    const excerpt = await excerptOf(entry.full, name, size);
-    const preview = mediaKind === "image" ? await previewOf(entry.full, name, size) : undefined;
+    const excerpt = await excerptOf(entry.full, name, size, entry.stat);
+    const preview = mediaKind === "image" ? await previewOf(entry.full, name, size, entry.stat) : undefined;
     const note = doc.notes[key];
     return {
       folder: folderView(folder),
@@ -282,7 +283,7 @@ async function handle(doc: LibraryDoc, action: Record<string, unknown>, save: ()
     })) {
       throw new Error("手动说明包含控制字符");
     }
-    const digest = await sha256(entry.full);
+    const digest = await sha256(entry.full, entry.stat);
     const size = Number(entry.stat.size);
     const key = `${folder.id}/${entry.relPath}`;
     const at = now();

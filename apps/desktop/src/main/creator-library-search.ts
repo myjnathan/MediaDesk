@@ -8,6 +8,7 @@ import {
   excerptOf,
   hasControl,
   mediaKindOf,
+  pinnedRootReal,
   sha256,
   TEXT_EXT,
   type LibraryDoc,
@@ -16,6 +17,8 @@ import {
 } from "./creator-library-store.ts";
 
 const SEARCH_FILE_LIMIT = 250;
+type SearchFile = { relPath: string; full: string; size: number; dev: number; ino: number };
+type SearchHitWithIdentity = SearchHit & { full?: string; expected?: { dev: number; ino: number } };
 
 function searchTerms(query: string): string[] {
   const lower = query.toLowerCase();
@@ -30,12 +33,10 @@ function searchTerms(query: string): string[] {
   return [...terms];
 }
 
-async function collectFiles(folder: StoredFolder, limit: number) {
-  const rootStat = await fs.lstat(folder.path).catch(() => null);
-  if (!rootStat || rootStat.isSymbolicLink() || !rootStat.isDirectory()) return [];
-  const rootReal = await fs.realpath(folder.path).catch(() => null);
+async function collectFiles(folder: StoredFolder, limit: number): Promise<SearchFile[]> {
+  const rootReal = await pinnedRootReal(folder);
   if (!rootReal) return [];
-  const out: Array<{ relPath: string; full: string; size: number }> = [];
+  const out: SearchFile[] = [];
   async function inside(full: string): Promise<boolean> {
     const real = await fs.realpath(full).catch(() => null);
     return Boolean(real && (real === rootReal || real.startsWith(rootReal + path.sep)));
@@ -58,7 +59,9 @@ async function collectFiles(folder: StoredFolder, limit: number) {
         await walk(childRel, depth + 1);
         continue;
       }
-      if (stat.isFile() && stat.nlink === 1) out.push({ relPath: childRel, full, size: stat.size });
+      if (stat.isFile() && stat.nlink === 1) {
+        out.push({ relPath: childRel, full, size: stat.size, dev: stat.dev, ino: stat.ino });
+      }
     }
   }
   await walk("", 0);
@@ -71,14 +74,16 @@ export async function searchLibrary(doc: LibraryDoc, rawQuery: unknown) {
   if (query.length > 100) throw new Error("搜索关键词过长");
   const terms = searchTerms(query);
   const lowered = query.toLowerCase();
-  const hits: SearchHit[] = [];
+  const hits: SearchHitWithIdentity[] = [];
   for (const folder of doc.folders.filter((item) => !item.revokedAt)) {
     for (const file of await collectFiles(folder, SEARCH_FILE_LIMIT)) {
       const key = `${folder.id}/${file.relPath}`;
       const note = doc.notes[key]?.note;
       const name = path.posix.basename(file.relPath);
       const textLike = TEXT_EXT.has(path.extname(name).toLowerCase());
-      const excerpt = textLike && file.size <= 128 * 1024 ? await excerptOf(file.full, name, file.size) : "";
+      const excerpt = textLike && file.size <= 128 * 1024
+        ? await excerptOf(file.full, name, file.size, file)
+        : "";
       const haystack = `${file.relPath}\n${name}\n${note ?? ""}\n${excerpt}`.toLowerCase();
       let score = 0;
       if (query.length > 0) {
@@ -100,6 +105,7 @@ export async function searchLibrary(doc: LibraryDoc, rawQuery: unknown) {
         digest: doc.files[key]?.digest ?? doc.notes[key]?.digest,
         score,
         full: file.full,
+        expected: { dev: file.dev, ino: file.ino },
       });
     }
   }
@@ -111,13 +117,14 @@ export async function searchLibrary(doc: LibraryDoc, rawQuery: unknown) {
     let digest = hit.digest;
     if (index < 20 && hit.full) {
       try {
-        digest = await sha256(hit.full);
+        digest = await sha256(hit.full, hit.expected);
       } catch {
         // Keep the last stored digest when the file cannot be re-read.
       }
     }
     const rest = { ...hit };
     delete rest.full;
+    delete rest.expected;
     result.push({ ...rest, ...(digest ? { digest } : {}) });
   }
   return { query, hits: result };

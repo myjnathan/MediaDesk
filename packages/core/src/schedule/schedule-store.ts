@@ -4,30 +4,28 @@ import { isDraftTarget, type DraftTargetPlatform } from "../studio/draft-first.t
 import type {
   ScheduleCreateInput,
   ScheduleItem,
-  ScheduleScanItem,
   ScheduleScanResult,
 } from "./types.ts";
-import { scheduleItemDigest } from "./types.ts";
 import {
+  ScheduleError,
   filterScheduleItems,
   isValidScheduleDate,
   matchesScheduleAccount,
+  scanScheduleItems,
 } from "./schedule-partition.ts";
+
+export { ScheduleError } from "./schedule-partition.ts";
 
 export const SCHEDULE_STORAGE_KEY = "schedule/items.json";
 const MAX_DRAFT_ID = 256;
 const CATCH_UP_LIMIT_MS = 24 * 60 * 60 * 1000;
 
-export class ScheduleError extends Error {
-  readonly code: string;
-  readonly detail: string;
-
-  constructor(code: string, message: string) {
-    super(`ScheduleError: ${code}: ${message}`);
-    this.name = "ScheduleError";
-    this.code = code;
-    this.detail = message;
-  }
+export interface ScheduleNotifiedEntry {
+  id: string;
+  digest: string;
+  plannedAt?: string | null;
+  updatedAt?: string;
+  remindedAt?: string | null;
 }
 
 type ScheduleStorage = Pick<StorageDriver, "readJson" | "writeJson">;
@@ -95,7 +93,7 @@ export class ScheduleStore {
     });
   }
 
-  async reschedule(id: string, plannedAt: string): Promise<ScheduleItem> {
+  async reschedule(id: string, plannedAt: string, accountId?: string | null): Promise<ScheduleItem> {
     if (!isValidScheduleDate(plannedAt)) {
       throw new ScheduleError("invalid_input", "plannedAt must be a valid ISO date");
     }
@@ -111,7 +109,7 @@ export class ScheduleStore {
         lastNotifiedDigest: undefined,
         lastError: undefined,
       };
-    });
+    }, accountId);
   }
 
   async complete(id: string, accountId?: string | null): Promise<ScheduleItem> {
@@ -128,15 +126,15 @@ export class ScheduleStore {
     }, accountId);
   }
 
-  async markReady(id: string, remoteDraftId?: string): Promise<ScheduleItem> {
+  async markReady(id: string, remoteDraftId?: string, accountId?: string | null): Promise<ScheduleItem> {
     return this.#transition(id, (item) => {
       const next: ScheduleItem = { ...item, status: "ready_in_draftbox" };
       if (remoteDraftId !== undefined) next.remoteDraftId = remoteDraftId;
       return next;
-    });
+    }, accountId);
   }
 
-  async markAttention(id: string, reason: string): Promise<ScheduleItem> {
+  async markAttention(id: string, reason: string, accountId?: string | null): Promise<ScheduleItem> {
     if (typeof reason !== "string" || reason.trim().length === 0) {
       throw new ScheduleError("invalid_input", "reason must not be empty");
     }
@@ -144,26 +142,27 @@ export class ScheduleStore {
       ...item,
       status: "attention_needed",
       lastError: reason,
-    }));
+    }), accountId);
   }
 
-  async markReminded(ids: readonly string[], remindedAt?: string): Promise<ScheduleItem[]> {
+  async markReminded(ids: readonly string[], remindedAt?: string, accountId?: string | null): Promise<ScheduleItem[]> {
     if (remindedAt !== undefined && !isValidScheduleDate(remindedAt)) {
       throw new ScheduleError("invalid_input", "remindedAt must be a valid ISO date");
     }
     const target = new Set(ids);
     if (target.size === 0) return [];
-    return this.#writeNotified((item) => target.has(item.id), undefined, remindedAt);
+    return this.#writeNotified((item) => target.has(item.id), undefined, remindedAt, accountId);
   }
 
   async markNotified(
-    entries: ReadonlyArray<{ id: string; digest: string }>,
+    entries: ReadonlyArray<ScheduleNotifiedEntry>,
     remindedAt?: string,
+    accountId?: string | null,
   ): Promise<ScheduleItem[]> {
     if (remindedAt !== undefined && !isValidScheduleDate(remindedAt)) {
       throw new ScheduleError("invalid_input", "remindedAt must be a valid ISO date");
     }
-    const digests = new Map<string, string>();
+    const digests = new Map<string, ScheduleNotifiedEntry>();
     for (const entry of entries) {
       if (!entry || typeof entry.id !== "string" || !entry.id) {
         throw new ScheduleError("invalid_input", "notified items need ids");
@@ -171,28 +170,39 @@ export class ScheduleStore {
       if (typeof entry.digest !== "string" || !entry.digest || entry.digest.length > 128) {
         throw new ScheduleError("invalid_input", "notified items need digests");
       }
-      digests.set(entry.id, entry.digest);
+      if (entry.plannedAt !== undefined && entry.plannedAt !== null && typeof entry.plannedAt !== "string") {
+        throw new ScheduleError("invalid_input", "notified plannedAt must be a string or null");
+      }
+      if (entry.updatedAt !== undefined && typeof entry.updatedAt !== "string") {
+        throw new ScheduleError("invalid_input", "notified updatedAt must be a string");
+      }
+      if (entry.remindedAt !== undefined && entry.remindedAt !== null && typeof entry.remindedAt !== "string") {
+        throw new ScheduleError("invalid_input", "notified remindedAt must be a string or null");
+      }
+      digests.set(entry.id, entry);
     }
     if (digests.size === 0) return [];
-    return this.#writeNotified((item) => digests.has(item.id), digests, remindedAt);
+    return this.#writeNotified((item) => digests.has(item.id), digests, remindedAt, accountId);
   }
 
   async markReadyForDraft(
     draftId: string,
     platform: DraftTargetPlatform,
     remoteDraftId?: string,
+    accountId?: string | null,
   ): Promise<ScheduleItem[]> {
     return this.#updateMatching(draftId, platform, (item) => {
       const next: ScheduleItem = { ...item, status: "ready_in_draftbox" };
       if (remoteDraftId !== undefined) next.remoteDraftId = remoteDraftId;
       return next;
-    });
+    }, (item) => item.status === "scheduled", accountId);
   }
 
   async markAttentionForDraft(
     draftId: string,
     platform: DraftTargetPlatform,
     reason: string,
+    accountId?: string | null,
   ): Promise<ScheduleItem[]> {
     return this.#updateMatching(
       draftId,
@@ -203,15 +213,17 @@ export class ScheduleStore {
         lastError: reason,
       }),
       (item) => item.status !== "completed",
+      accountId,
     );
   }
 
-  async remove(id: string): Promise<boolean> {
+  async remove(id: string, accountId?: string | null): Promise<boolean> {
     return this.#exclusive(async () => {
       const items = await this.#readAll();
-      const next = items.filter((item) => item.id !== id);
-      if (next.length === items.length) return false;
-      await this.#writeAll(next);
+      const index = items.findIndex((item) => item.id === id && matchesScheduleAccount(item, accountId));
+      if (index < 0) return false;
+      items.splice(index, 1);
+      await this.#writeAll(items);
       return true;
     });
   }
@@ -219,6 +231,7 @@ export class ScheduleStore {
   /** Swaps plannedAt instants across scheduled items without touching content or status. */
   async applyPlannedAt(
     updates: ReadonlyArray<{ id: string; plannedAt: string }>,
+    accountId?: string | null,
   ): Promise<ScheduleItem[]> {
     if (!Array.isArray(updates) || updates.length === 0) {
       throw new ScheduleError("invalid_input", "updates must not be empty");
@@ -238,7 +251,9 @@ export class ScheduleStore {
       const index = new Map(items.map((item, position) => [item.id, position]));
       for (const update of updates) {
         const item = items[index.get(update.id) ?? -1];
-        if (!item) throw new ScheduleError("not_found", `unknown schedule item: ${update.id}`);
+        if (!item || !matchesScheduleAccount(item, accountId)) {
+          throw new ScheduleError("not_found", `unknown schedule item: ${update.id}`);
+        }
         if (item.status !== "scheduled") {
           throw new ScheduleError("invalid_transition", "item cannot be reordered");
         }
@@ -256,52 +271,33 @@ export class ScheduleStore {
     });
   }
 
-  async scan(now: Date = this.#now()): Promise<ScheduleScanResult> {
-    const items = await this.list();
-    const due: ScheduleScanItem[] = [];
-    for (const item of items) {
-      if (item.status !== "scheduled" || item.plannedAt === null) continue;
-      const planned = Date.parse(item.plannedAt);
-      if (Number.isNaN(planned) || planned > now.getTime()) continue;
-      if (item.remindedAt && (item.lastNotifiedDigest === undefined ||
-        item.lastNotifiedDigest === scheduleItemDigest(item))) continue;
-      due.push({ ...item, overdueMs: now.getTime() - planned });
-    }
-    const catchUp = due.filter((item) => item.overdueMs <= CATCH_UP_LIMIT_MS);
-    const stale = due.filter((item) => item.overdueMs > CATCH_UP_LIMIT_MS);
-    return {
-      now: now.toISOString(),
-      due,
-      catchUp,
-      stale,
-      summary: {
-        dueCount: due.length,
-        catchUpCount: catchUp.length,
-        staleCount: stale.length,
-        message:
-          catchUp.length > 0
-            ? `您有 ${catchUp.length} 条定时创作计划已到时间`
-            : null,
-      },
-    };
+  async scan(now: Date = this.#now(), accountId?: string | null): Promise<ScheduleScanResult> {
+    return scanScheduleItems(await this.list(accountId), now, CATCH_UP_LIMIT_MS);
   }
 
   async #writeNotified(
     matches: (item: ScheduleItem) => boolean,
-    digests: Map<string, string> | undefined,
+    digests: ReadonlyMap<string, ScheduleNotifiedEntry> | undefined,
     remindedAt?: string,
+    accountId?: string | null,
   ): Promise<ScheduleItem[]> {
     return this.#exclusive(async () => {
       const items = await this.#readAll();
       const stamp = remindedAt ?? this.#now().toISOString();
       const updated: ScheduleItem[] = [];
       const next = items.map((item) => {
-        if (!matches(item)) return item;
-        const digest = digests?.get(item.id);
+        if (!matches(item) || !matchesScheduleAccount(item, accountId)) return item;
+        const entry = digests?.get(item.id);
+        if (entry) {
+          if (Object.prototype.hasOwnProperty.call(entry, "plannedAt") && item.plannedAt !== entry.plannedAt) return item;
+          if (Object.prototype.hasOwnProperty.call(entry, "updatedAt") && item.updatedAt !== entry.updatedAt) return item;
+          if (Object.prototype.hasOwnProperty.call(entry, "remindedAt") &&
+            (item.remindedAt ?? null) !== (entry.remindedAt ?? null)) return item;
+        }
         const changed: ScheduleItem = {
           ...item,
           remindedAt: stamp,
-          ...(digest !== undefined ? { lastNotifiedDigest: digest } : {}),
+          ...(entry ? { lastNotifiedDigest: entry.digest } : {}),
           updatedAt: stamp,
         };
         updated.push(changed);
@@ -317,6 +313,7 @@ export class ScheduleStore {
     platform: DraftTargetPlatform,
     mutator: (item: ScheduleItem) => ScheduleItem,
     matches: (item: ScheduleItem) => boolean = (item) => item.status === "scheduled",
+    accountId?: string | null,
   ): Promise<ScheduleItem[]> {
     return this.#exclusive(async () => {
       const items = await this.#readAll();
@@ -325,6 +322,7 @@ export class ScheduleStore {
         if (item.draftId !== draftId || item.platform !== platform || !matches(item)) {
           return item;
         }
+        if (!matchesScheduleAccount(item, accountId)) return item;
         const changed = { ...mutator(item), updatedAt: this.#now().toISOString() };
         updated.push(changed);
         return changed;
