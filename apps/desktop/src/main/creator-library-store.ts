@@ -305,13 +305,15 @@ export async function validateFolderPath(value: unknown): Promise<{ path: string
   const realRoot = await fs.realpath(resolved).catch(() => {
     throw new Error("无法读取文件夹");
   });
-  if (realRoot !== await canonicalExpectedPath(resolved)) throw new Error("资料路径不可为软链接");
+  if (process.platform !== "win32" && realRoot !== await canonicalExpectedPath(resolved)) throw new Error("资料路径不可为软链接");
   return { path: resolved, realRoot };
 }
 
 export async function pinnedRootReal(folder: StoredFolder): Promise<string | null> {
   const rootStat = await fs.lstat(folder.path).catch(() => null);
   if (!rootStat || rootStat.isSymbolicLink() || !rootStat.isDirectory()) return null;
+  const ancestorsOk = await assertNoSymlinkAncestors(folder.path).then(() => true, () => false);
+  if (!ancestorsOk) return null;
   const rootReal = await fs.realpath(folder.path).catch(() => null);
   if (!rootReal) return null;
   const expected = folder.realRoot ?? await canonicalExpectedPath(folder.path);

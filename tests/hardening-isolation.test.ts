@@ -21,6 +21,7 @@ import {
 } from "../apps/desktop/src/main/background-delegate.ts";
 import { creatorLibrary } from "../apps/desktop/src/main/creator-library.ts";
 import { creatorWiki } from "../apps/desktop/src/main/creator-wiki.ts";
+import { pinnedRootReal, validateFolderPath } from "../apps/desktop/src/main/creator-library-store.ts";
 import { saveXhsDraft } from "../apps/desktop/src/main/xhs-draft.ts";
 import { workHandlers } from "../apps/desktop/src/main/works.ts";
 import { loadDeepSeekLocalConfig } from "../apps/desktop/src/main/deepseek-local-config.ts";
@@ -283,6 +284,7 @@ test("schedule scan is account-scoped; mutators reject other accounts; reschedul
 });
 
 test("creator library rejects ancestor symlinks, pinned root swaps, hardlinked JSON stores and revoked wiki recall", async (t) => {
+  const dirLinkType = process.platform === "win32" ? "junction" : "dir";
   const root = await tempDir(t, "hardening-library-");
   const dataDir = path.join(root, "data");
   const realParent = path.join(root, "real-parent");
@@ -290,7 +292,7 @@ test("creator library rejects ancestor symlinks, pinned root swaps, hardlinked J
   await fsp.mkdir(folder, { recursive: true });
   await fsp.writeFile(path.join(folder, "资料.txt"), "已授权内容", "utf8");
   const linkParent = path.join(root, "link-parent");
-  await fsp.symlink(realParent, linkParent, "dir");
+  await fsp.symlink(realParent, linkParent, dirLinkType);
   await assert.rejects(
     () => creatorLibrary(dataDir, { op: "attach", path: path.join(linkParent, "folder") }),
     /软链接/,
@@ -306,7 +308,7 @@ test("creator library rejects ancestor symlinks, pinned root swaps, hardlinked J
   await fsp.mkdir(outsideFolder, { recursive: true });
   await fsp.writeFile(path.join(outsideFolder, "外部.txt"), "外部秘密词 HARDENZQX", "utf8");
   await fsp.rename(realParent, path.join(root, "real-parent-moved"));
-  await fsp.symlink(outsideParent, realParent, "dir");
+  await fsp.symlink(outsideParent, realParent, dirLinkType);
   const search = (await creatorLibrary(dataDir, { op: "search", query: "HARDENZQX" })) as { hits: unknown[] };
   assert.equal(search.hits.length, 0);
   await assert.rejects(
@@ -340,6 +342,29 @@ test("creator library rejects ancestor symlinks, pinned root swaps, hardlinked J
   await fsp.writeFile(outside, JSON.stringify([{ id: "m1", kind: "note", text: "x", at: "2026-01-01T00:00:00.000Z" }]));
   await fsp.link(outside, path.join(creatorDir, "memory.json"));
   await assert.rejects(() => creatorMemory(storeRoot, { op: "read" }), /硬链接/);
+});
+
+test("validateFolderPath stores realRoot across platform aliases and pinnedRootReal enforces it", async (t) => {
+  const dirLinkType = process.platform === "win32" ? "junction" : "dir";
+  const root = await tempDir(t, "hardening-alias-");
+  const parent = path.join(root, "parent");
+  const folder = path.join(parent, "folder");
+  await fsp.mkdir(folder, { recursive: true });
+  const validated = await validateFolderPath(folder);
+  assert.equal(validated.path, path.resolve(folder));
+  const real = await fsp.realpath(folder);
+  assert.equal(validated.realRoot, real);
+  const stored = {
+    id: "alias-1", name: "folder", path: validated.path, realRoot: validated.realRoot,
+    addedAt: "", readOnly: true as const, organize: false,
+  };
+  assert.equal(await pinnedRootReal(stored), real);
+  assert.equal(await pinnedRootReal({ ...stored, realRoot: `${real}-stale` }), null);
+
+  const relocated = path.join(root, "relocated");
+  await fsp.rename(parent, relocated);
+  await fsp.symlink(relocated, parent, dirLinkType);
+  assert.equal(await pinnedRootReal(stored), null);
 });
 
 test("xhs draft verification recovers past a stale .tmp remnant", async (t) => {
