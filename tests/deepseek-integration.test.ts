@@ -40,9 +40,15 @@ const RESEARCH_TOOL = {
   },
 };
 
+const closeHooks = new WeakMap<TestContext, Array<() => void>>();
 async function tempDir(t: TestContext, prefix: string) {
   const dir = await mkdtemp(join(tmpdir(), prefix));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const closers = closeHooks.get(t) ?? [];
+  closeHooks.set(t, closers);
+  t.after(async () => {
+    for (const close of closers.splice(0)) close();
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
   return dir;
 }
 
@@ -336,7 +342,7 @@ test("story-bilingual refuses searchMode off and private/offline goals with zero
 test("story-bilingual stop cancels in-flight requests; unknown failure blocks auto-retry", async t => {
   const dataDir = await tempDir(t, "bilingual-checkpoint-");
   const storage = new SqliteStorageDriver({ rootDir: dataDir });
-  t.after(() => storage.close());
+  closeHooks.get(t)?.push(() => storage.close());
   const checkpoints = new StoryCheckpointStore(Date.now, storage);
   let mode: "hang" | "fail" | "ok" = "hang";
   let chatCalls = 0;
