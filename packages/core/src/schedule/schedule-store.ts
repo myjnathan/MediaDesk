@@ -7,6 +7,7 @@ import type {
   ScheduleScanItem,
   ScheduleScanResult,
 } from "./types.ts";
+import { scheduleItemDigest } from "./types.ts";
 
 export const SCHEDULE_STORAGE_KEY = "schedule/items.json";
 const MAX_DRAFT_ID = 256;
@@ -111,6 +112,7 @@ export class ScheduleStore {
         status: "scheduled",
         plannedAt,
         remindedAt: undefined,
+        lastNotifiedDigest: undefined,
         lastError: undefined,
       };
     });
@@ -155,19 +157,28 @@ export class ScheduleStore {
     }
     const target = new Set(ids);
     if (target.size === 0) return [];
-    return this.#exclusive(async () => {
-      const items = await this.#readAll();
-      const stamp = remindedAt ?? this.#now().toISOString();
-      const updated: ScheduleItem[] = [];
-      const next = items.map((item) => {
-        if (!target.has(item.id)) return item;
-        const changed: ScheduleItem = { ...item, remindedAt: stamp, updatedAt: stamp };
-        updated.push(changed);
-        return changed;
-      });
-      await this.#writeAll(next);
-      return updated;
-    });
+    return this.#writeNotified((item) => target.has(item.id), undefined, remindedAt);
+  }
+
+  async markNotified(
+    entries: ReadonlyArray<{ id: string; digest: string }>,
+    remindedAt?: string,
+  ): Promise<ScheduleItem[]> {
+    if (remindedAt !== undefined && !isValidDate(remindedAt)) {
+      throw new ScheduleError("invalid_input", "remindedAt must be a valid ISO date");
+    }
+    const digests = new Map<string, string>();
+    for (const entry of entries) {
+      if (!entry || typeof entry.id !== "string" || !entry.id) {
+        throw new ScheduleError("invalid_input", "notified items need ids");
+      }
+      if (typeof entry.digest !== "string" || !entry.digest || entry.digest.length > 128) {
+        throw new ScheduleError("invalid_input", "notified items need digests");
+      }
+      digests.set(entry.id, entry.digest);
+    }
+    if (digests.size === 0) return [];
+    return this.#writeNotified((item) => digests.has(item.id), digests, remindedAt);
   }
 
   async markReadyForDraft(
@@ -253,9 +264,11 @@ export class ScheduleStore {
     const items = await this.list();
     const due: ScheduleScanItem[] = [];
     for (const item of items) {
-      if (item.status !== "scheduled" || item.plannedAt === null || item.remindedAt) continue;
+      if (item.status !== "scheduled" || item.plannedAt === null) continue;
       const planned = Date.parse(item.plannedAt);
       if (Number.isNaN(planned) || planned > now.getTime()) continue;
+      if (item.remindedAt && (item.lastNotifiedDigest === undefined ||
+        item.lastNotifiedDigest === scheduleItemDigest(item))) continue;
       due.push({ ...item, overdueMs: now.getTime() - planned });
     }
     const catchUp = due.filter((item) => item.overdueMs <= CATCH_UP_LIMIT_MS);
@@ -275,6 +288,32 @@ export class ScheduleStore {
             : null,
       },
     };
+  }
+
+  async #writeNotified(
+    matches: (item: ScheduleItem) => boolean,
+    digests: Map<string, string> | undefined,
+    remindedAt?: string,
+  ): Promise<ScheduleItem[]> {
+    return this.#exclusive(async () => {
+      const items = await this.#readAll();
+      const stamp = remindedAt ?? this.#now().toISOString();
+      const updated: ScheduleItem[] = [];
+      const next = items.map((item) => {
+        if (!matches(item)) return item;
+        const digest = digests?.get(item.id);
+        const changed: ScheduleItem = {
+          ...item,
+          remindedAt: stamp,
+          ...(digest !== undefined ? { lastNotifiedDigest: digest } : {}),
+          updatedAt: stamp,
+        };
+        updated.push(changed);
+        return changed;
+      });
+      if (updated.length > 0) await this.#writeAll(next);
+      return updated;
+    });
   }
 
   async #updateMatching(
