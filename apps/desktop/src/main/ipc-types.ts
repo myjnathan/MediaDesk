@@ -6,5 +6,6 @@ import type {probeLlmConnection} from "../core/llm-connection.ts";
 export type DesktopIpcDependencies=Awaited<ReturnType<typeof createDesktopServices>>&{
   llmClient?:LlmClient;probeLlm?:typeof probeLlmConnection;checkpoints?:StoryCheckpointStore;
   openExternal?:(url:string)=>Promise<void>;revealPath?:(target:string)=>void;
+  pickLibraryFolder?:()=>Promise<string|null>;
 };
 export type IpcHandlers=Record<IpcChannel,(input?:unknown)=>Promise<IpcResult<unknown>>>;

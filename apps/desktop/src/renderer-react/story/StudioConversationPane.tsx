@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Sparkles } from "lucide-react";
+import { ArrowUp, Plus, Sparkles } from "lucide-react";
 import { planProduction } from "../../shared/production-plan.ts";
 import { useShellStore } from "../app-state.ts";
 import { CurrentAccountBadge } from "../components/CurrentAccountBadge.tsx";
+import { ComposerRefPicker } from "../panes/ComposerRefPicker.tsx";
 import { call } from "../ipc.ts";
 import { examples, type StoryAttachment } from "./art.ts";
 
@@ -60,6 +61,7 @@ export function StudioConversationPane({
 }: ConversationPaneProps) {
   const composer = useRef<HTMLTextAreaElement>(null);
   const [modelLabel, setModelLabel] = useState("演示模式");
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -141,6 +143,7 @@ export function StudioConversationPane({
           {attachment.name} · 本次发送到模型 ×
         </button>
       )}
+      <ComposerRefPicker open={pickerOpen} onClose={() => setPickerOpen(false)} />
       <form
         id="chat-form"
         onSubmit={(event) => {
@@ -155,7 +158,19 @@ export function StudioConversationPane({
           aria-label="创作目标"
           placeholder={hasWork ? "告诉 " + partnerName + " 想怎样调整作品…" : "例如，给初学者做一篇讲清日食原理的小红书图文…"}
           value={goal}
-          onChange={(event) => onChangeGoal(event.target.value)}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (
+              next.endsWith("@") &&
+              (next.length === 1 || /\s/.test(next.charAt(next.length - 2))) &&
+              !goal.endsWith("@")
+            ) {
+              onChangeGoal(next.slice(0, -1));
+              setPickerOpen(true);
+              return;
+            }
+            onChangeGoal(next);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
@@ -165,6 +180,16 @@ export function StudioConversationPane({
         />
         <div>
           <small>按需检索 · 自动保存</small>
+          <button
+            type="button"
+            className="md-ref-open"
+            aria-label="引用资料"
+            title="引用当前身份的资料 (@)"
+            disabled={!!busy || !initialized || edit}
+            onClick={() => setPickerOpen(true)}
+          >
+            <Plus aria-hidden="true" size={16} strokeWidth={1.9} />
+          </button>
           {busy === "正在生成图文…" ? (
             <button type="button" onClick={onStop}>
               停止
