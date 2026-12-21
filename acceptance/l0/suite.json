@@ -1,0 +1,135 @@
+{
+ "suite_id": "mediadesk-a04-single-page-revision",
+ "criteria_version": "2",
+ "probe": [
+  "node",
+  "probe.mjs"
+ ],
+ "probe_timeout": 240,
+ "trusted_files": [
+  "probe.mjs",
+  "build-id.mjs"
+ ],
+ "checks": [
+  {
+   "id": "saved_new_version",
+   "kind": "product",
+   "need": [
+    "disk.versions"
+   ],
+   "assert": {
+    "op": "eq",
+    "path": "disk.versions",
+    "value": 2
+   }
+  },
+  {
+   "id": "page2_changed",
+   "kind": "product",
+   "need": [
+    "disk.v2.pages",
+    "disk.v1.pages"
+   ],
+   "assert": {
+    "op": "ne",
+    "path": "disk.v2.pages.1",
+    "ref": "disk.v1.pages.1"
+   },
+   "after": [
+    "saved_new_version"
+   ]
+  },
+  {
+   "id": "page1_unchanged",
+   "kind": "product",
+   "need": [
+    "disk.v2.pages",
+    "disk.v1.pages"
+   ],
+   "assert": {
+    "op": "eq",
+    "path": "disk.v2.pages.0",
+    "ref": "disk.v1.pages.0"
+   },
+   "after": [
+    "saved_new_version"
+   ]
+  },
+  {
+   "id": "page3_unchanged",
+   "kind": "product",
+   "need": [
+    "disk.v2.pages",
+    "disk.v1.pages"
+   ],
+   "assert": {
+    "op": "eq",
+    "path": "disk.v2.pages.2",
+    "ref": "disk.v1.pages.2"
+   },
+   "after": [
+    "saved_new_version"
+   ]
+  },
+  {
+   "id": "page4_unchanged",
+   "kind": "product",
+   "need": [
+    "disk.v2.pages",
+    "disk.v1.pages"
+   ],
+   "assert": {
+    "op": "eq",
+    "path": "disk.v2.pages.3",
+    "ref": "disk.v1.pages.3"
+   },
+   "after": [
+    "saved_new_version"
+   ]
+  },
+  {
+   "id": "previous_version_intact",
+   "kind": "product",
+   "need": [
+    "disk.v1_final.pages",
+    "disk.v1.pages"
+   ],
+   "assert": {
+    "op": "eq",
+    "path": "disk.v1_final.pages",
+    "ref": "disk.v1.pages"
+   },
+   "after": [
+    "saved_new_version"
+   ]
+  },
+  {
+   "id": "reopen_shows_new_version",
+   "kind": "product",
+   "need": [
+    "ui.reopen_pages",
+    "disk.v2.pages"
+   ],
+   "assert": {
+    "op": "eq",
+    "path": "ui.reopen_pages",
+    "ref": "disk.v2.pages"
+   },
+   "after": [
+    "saved_new_version"
+   ]
+  },
+  {
+   "id": "no_staging_leftovers",
+   "kind": "product",
+   "need": [
+    "disk.staging_leftovers"
+   ],
+   "assert": {
+    "op": "eq",
+    "path": "disk.staging_leftovers",
+    "value": 0
+   }
+  }
+ ]
+}

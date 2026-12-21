@@ -1,0 +1,173 @@
+{
+ "ids": {
+  "normal": "da6d66f06c73d71b",
+  "ghost": "572db7a5543e8577",
+  "spill": "8f93e04fe02ba1b9"
+ },
+ "judge_digests": {
+  "suite": "046501fbc9781bbb20339f130bdb54a2ba42caad5c7b2e5a7ceac785d75cad49",
+  "probe.mjs": "7941c343298d3a59d529e2aba557c15339d2bfe9aca05382554dd5732c49d379",
+  "build-id.mjs": "ec473324c1e80754f8002febec5bad723cfb4b0e6aaf2662f5443035a9122727"
+ },
+ "results": [
+  {
+   "experiment": "1 normal work passes",
+   "expected_exit": 0,
+   "expected": "PASS",
+   "ok": true,
+   "exit": 0,
+   "verdict": "PASS",
+   "reasons": [],
+   "seconds": 6.6
+  },
+  {
+   "experiment": "1 gate releases the passing candidate",
+   "expected_exit": 0,
+   "expected": "release true",
+   "ok": true,
+   "exit": 0,
+   "release": true,
+   "candidate": "da6d66f06c73d71b"
+  },
+  {
+   "experiment": "2 ghost save is a product failure",
+   "expected_exit": 1,
+   "expected": "PRODUCT_FAIL naming saved_new_version",
+   "ok": true,
+   "exit": 1,
+   "verdict": "PRODUCT_FAIL",
+   "reasons": [
+    {
+     "code": "check_failed",
+     "check": "saved_new_version",
+     "kind": "product",
+     "path": "disk.versions",
+     "op": "eq",
+     "expected": 2,
+     "actual": 1
+    }
+   ],
+   "seconds": 24.1,
+   "names_expected_check": true
+  },
+  {
+   "experiment": "2 gate refuses failed receipt",
+   "expected_exit": 3,
+   "expected": "release false",
+   "ok": true,
+   "exit": 3,
+   "release": false,
+   "code": "receipt_not_pass",
+   "verdict": "PRODUCT_FAIL"
+  },
+  {
+   "experiment": "3 page-three overwrite is a product failure",
+   "expected_exit": 1,
+   "expected": "PRODUCT_FAIL naming page3_unchanged",
+   "ok": true,
+   "exit": 1,
+   "verdict": "PRODUCT_FAIL",
+   "reasons": [
+    {
+     "code": "check_failed",
+     "check": "page3_unchanged",
+     "kind": "product",
+     "path": "disk.v2.pages.2",
+     "op": "eq",
+     "expected": "1db846ee544f61c048cce6706a8733da0d0c2fea8a58a0d5ca57df1920b271eb",
+     "actual": "85773dfcffa8b1db940c5fcc94d7944df591d4e4726709ed7a780c7897b37b7e"
+    }
+   ],
+   "seconds": 24.1,
+   "names_expected_check": true
+  },
+  {
+   "experiment": "4a receipt of an older build cannot release a newer build",
+   "expected_exit": 3,
+   "expected": "stale_candidate",
+   "ok": true,
+   "exit": 3,
+   "release": false,
+   "code": "stale_candidate",
+   "receipt_candidate": "da6d66f06c73d71b",
+   "candidate": "8f93e04fe02ba1b9"
+  },
+  {
+   "experiment": "4b evidence from another build is insufficient",
+   "expected_exit": 3,
+   "expected": "INSUFFICIENT_EVIDENCE candidate_mismatch",
+   "ok": true,
+   "exit": 3,
+   "verdict": "INSUFFICIENT_EVIDENCE",
+   "reasons": [
+    {
+     "code": "candidate_mismatch",
+     "expected": "8f93e04fe02ba1b9",
+     "actual": "da6d66f06c73d71b"
+    }
+   ],
+   "seconds": 4
+  },
+  {
+   "experiment": "4c unreadable saved version is insufficient, not a defect",
+   "expected_exit": 3,
+   "expected": "INSUFFICIENT_EVIDENCE",
+   "ok": true,
+   "exit": 3,
+   "verdict": "INSUFFICIENT_EVIDENCE",
+   "reasons": [
+    {
+     "code": "evidence_missing",
+     "check": "page2_changed",
+     "path": "disk.v2.pages"
+    },
+    {
+     "code": "evidence_missing",
+     "check": "page1_unchanged",
+     "path": "disk.v2.pages"
+    },
+    {
+     "code": "evidence_missing",
+     "check": "page3_unchanged",
+     "path": "disk.v2.pages"
+    },
+    {
+     "code": "evidence_missing",
+     "check": "page4_unchanged",
+     "path": "disk.v2.pages"
+    },
+    {
+     "code": "evidence_missing",
+     "check": "reopen_shows_new_version",
+     "path": "disk.v2.pages"
+    }
+   ],
+   "seconds": 4
+  },
+  {
+   "experiment": "4d altered evidence after PASS blocks release",
+   "expected_exit": 3,
+   "expected": "evidence_altered",
+   "ok": true,
+   "exit": 3,
+   "release": false,
+   "code": "evidence_altered",
+   "path": "facts.json"
+  },
+  {
+   "experiment": "4e unavailable environment is BLOCKED",
+   "expected_exit": 2,
+   "expected": "BLOCKED",
+   "ok": true,
+   "exit": 2,
+   "verdict": "BLOCKED",
+   "reasons": [
+    {
+     "code": "blocked",
+     "detail": "environment unavailable: built app not found at the scenario app_root"
+    }
+   ],
+   "seconds": 0.2
+  }
+ ]
+}

@@ -1,0 +1,42 @@
+body.reading #stage{display:block;background:#f5f5f2;padding:0;overflow:auto}
+.wordView{padding:22px 18px 60px;overflow-wrap:anywhere}
+.readSwitch{display:flex;width:max-content;margin:0 auto 20px;background:#e8e8e4;padding:3px;border-radius:12px}
+.readSwitch button{min-height:30px;font-size:13px;color:#63635e;padding:6px 21px;border-radius:9px}
+.readSwitch .current{background:white;color:#222;box-shadow:0 1px 4px #0001}
+.readingPaper{background:white;margin:auto;max-width:598px;border:1px solid #e8e8e3;border-radius:15px;box-shadow:0 3px 12px #28261005;overflow:hidden;text-align:left}
+.tweet{display:flex;gap:13px;padding:20px 23px 0;color:#101418;font:16px/1.4 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+.portrait{width:42px;flex:none;position:relative}
+.portrait img{width:42px;height:42px;border-radius:50%;object-fit:cover;object-position:bottom}
+.tweet:not(:last-child) .portrait:after{position:absolute;top:48px;bottom:-14px;left:20px;width:2px;background:#dce2e6;content:""}
+.postBody{min-width:0;flex:1}
+.by,.signals{display:flex;align-items:center;gap:6px;color:#586973;font-size:15px}
+.by b{color:#101418}
+.postText{white-space:pre-wrap;margin-top:4px}
+.signals{justify-content:space-between;margin:16px 0 3px}
+.tweet:last-child{padding-bottom:20px}
+.tweet:only-child .postText{font-size:21px;line-height:1.43;margin:23px 0 20px -55px}
+.tweet:only-child .signals{border-top:1px solid var(--line);padding:15px 12px 0;margin-left:-55px}
+.tweet:only-child .by{flex-direction:column;align-items:flex-start;gap:0}
+.article{max-width:452px}
+.readingPaper article{padding:29px 24px;color:#202020;font:17px/1.88 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;letter-spacing:.45px}
+.readingPaper article h1{text-wrap:balance;font-size:23px;font-weight:600;line-height:1.43;margin:0 0 12px}
+.bylineWX{color:#536989;font-size:14px;margin-bottom:26px}
+.bylineWX span{color:#777;background:#f5f5f5;border-radius:4px;font-size:12px;padding:3px 6px;margin-right:5px}
+.bylineWX time,.signature{color:#888}
+.readingPaper article p{margin:0 0 1.2em}
+.readingPaper article h2{margin:32px 0 14px;font-size:19px;line-height:1.6}
+.readingPaper blockquote{margin:24px 0;border-left:3px solid #aebeb2;color:#536859;padding:0 14px}
+.signature{font-size:13px;padding-top:20px;border-top:1px solid var(--line)}
+.readingPaper.share{max-width:365px}
+.shareStory{display:grid;text-align:left;gap:14px;font-size:15px;color:#646964;line-height:1.6;padding:20px}
+.shareStory strong{font-size:19px;line-height:1.4;color:#222}
+@media(max-width:740px){
+ .wordView{padding:9px 0 35px}.readSwitch{margin-bottom:9px}
+ .readingPaper{border-radius:0;border-inline:0}.tweet{padding:14px 14px 0;gap:10px}
+ .by{font-size:13px}.tweet:only-child .postText{font-size:18px;margin-left:-52px}
+ .readingPaper article{padding:18px 17px}
+ #tabs .tab>button:first-child{padding-inline:6px}
+}
+.textProof,#transfer{display:block;width:100%;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--warm);border:1px solid var(--line);border-radius:14px;padding:18px;font-size:16px;line-height:1.65;max-height:45dvh;overflow:auto;resize:vertical}
+#copyStatus{min-height:3em}
+.portrait .avatar{width:42px;height:42px}

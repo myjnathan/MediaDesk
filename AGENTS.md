@@ -1,14 +1,15 @@
 # MediaDesk - Agent Engineering Contract
 
+> [工程交付地图与领取顺序](docs/factory/wbs.md) · 首版为小红书中文与英文 X。旧 A–E 专项保留验收终点，先对照 #50 和当前工作包，不按历史排期直接派工。
+
 开发、分派和评审前，先从[需求地图](docs/prd/README.md)找到对应 PRD，核对[跨模块约定](docs/prd/rules.md)、Issue 和回归编号。发现缺口主动提示，按任务授权补齐。
 
-MediaDesk 2.0 按[已确认阶段计划](docs/factory/phase-a.md)推进。旧版迭代与实验编号仅供回归追溯。
+首版按 [#50](https://github.com/myjnathan/MediaDesk/issues/50) 和 [任务卡](docs/factory/tasks.md) 领取。先执行 [基线核对](docs/factory/wbs.md#接手检查)，再根据授权和证据决定能否执行。[旧阶段计划](docs/factory/phase-a.md)保留专项验收条件。
 
 ## 1. Repository Map (Progressive Disclosure)
 - **Required product contract**: read [docs/product.md](docs/product.md) before planning, coding or reviewing. Map each change to a user outcome, a failure case and observable evidence. Resolve conflicting legacy scope in planning before implementation. Preserve permission and release gates.
 - **Immutable North Star (Read-Only for Workers)**: `.ai/PROJECT.md` — thesis, non-goals, OS/UI boundaries, OSS benchmarks, `0.1.1xx -> v1.0.0` exit gates.
-- **Machine-Readable Feature Graph**: `.ai/features.json` — ordered backlog (`GC-*`, `FE-*`, `LIVE-*`, `COMP-*`, `PWA-*`, `DSH-*`, `PUB-*`); workers only flip `"passes": true` after verified E2E pass.
-- **Shift Handoff Baton**: `.ai/progress.txt` — factual shift history and next unblocked target.
+- **旧迭代记录**　`.ai/features.json` 和 `.ai/progress.txt` 仅供回归追溯，不从中领任务，不改历史通过标记。
 - **持续研发**：明确启动时按[通用 Loop 方案](docs/factory/agents/loop.md)先发现候选并询问角色分工。现有单一执行器脚本和旧任务清单仅供参考，不预设平台或自动启用。
 - **Legacy Reference Specs**: `.ai/specs/{00-prd-full,01-tech-baseline,02-macos-ui-v7-reference,03-real-capabilities-oss-reference}.md`.
 

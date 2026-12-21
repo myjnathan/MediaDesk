@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 596" width="940" height="596" role="img"><title>信息架构 · 四个主入口与两个辅助入口</title><defs><marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path fill="none" stroke="#888e91" stroke-width="1.2" d="M1 1L5 4L1 7"/></marker></defs><rect width="100%" height="100%" fill="white"/><g font-family="PingFang SC,Microsoft YaHei,Noto Sans CJK SC,sans-serif" text-anchor="middle">
+<rect x="320.0" y="10.0" width="300" height="60" rx="15" fill="#eaf3ef" stroke="#c9cfcc" stroke-width="1.4"/>
+<text x="470" y="46.5" font-size="19" fill="#232827" font-weight="600">当前创作身份</text>
+<path d="M470 70V97M118 97H820" fill="none" stroke="#888e91" stroke-width="1.6"/>
+<path d="M118 97v28" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="11.0" y="128.0" width="214" height="70" rx="15" fill="#f3f4f3" stroke="#c9cfcc" stroke-width="1.4"/>
+<text x="118" y="157.1" font-size="18" fill="#232827" font-weight="600">创作</text>
+<text x="118" y="182.1" font-size="15" fill="#565e5b" font-weight="400">提出目标与取材</text>
+<path d="M118 198v27" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="11" y="228" width="214" height="148" rx="16" fill="#fff" stroke="#c9cfcc"/>
+<text x="118" y="265.4" font-size="16" fill="#34403c" font-weight="500">对话与临时附件</text>
+<text x="118" y="307.4" font-size="16" fill="#34403c" font-weight="500">@ 与 ＋ 共用选择器</text>
+<text x="118" y="349.4" font-size="16" fill="#34403c" font-weight="500">当前成品与局部修改</text>
+<path d="M352 97v28" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="245.0" y="128.0" width="214" height="70" rx="15" fill="#eaf3ef" stroke="#c9cfcc" stroke-width="1.4"/>
+<text x="352" y="157.1" font-size="18" fill="#232827" font-weight="600">资料</text>
+<text x="352" y="182.1" font-size="15" fill="#565e5b" font-weight="400">管理来源与证据</text>
+<path d="M352 198v27" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="245" y="228" width="214" height="148" rx="16" fill="#fff" stroke="#c9cfcc"/>
+<text x="352" y="265.4" font-size="16" fill="#34403c" font-weight="500">文件夹 · 原始材料</text>
+<text x="352" y="307.4" font-size="16" fill="#34403c" font-weight="500">Wiki · 专题与反证</text>
+<text x="352" y="349.4" font-size="16" fill="#34403c" font-weight="500">来源 · 同步与撤权</text>
+<path d="M586 97v28" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="479.0" y="128.0" width="214" height="70" rx="15" fill="#f3f4f3" stroke="#c9cfcc" stroke-width="1.4"/>
+<text x="586" y="157.1" font-size="18" fill="#232827" font-weight="600">作品</text>
+<text x="586" y="182.1" font-size="15" fill="#565e5b" font-weight="400">保管已保存成果</text>
+<path d="M586 198v27" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="479" y="228" width="214" height="148" rx="16" fill="#fff" stroke="#c9cfcc"/>
+<text x="586" y="265.4" font-size="16" fill="#34403c" font-weight="500">主题与项目归属</text>
+<text x="586" y="307.4" font-size="16" fill="#34403c" font-weight="500">平台版本与引用</text>
+<text x="586" y="349.4" font-size="16" fill="#34403c" font-weight="500">交付记录与反馈</text>
+<path d="M820 97v28" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="713.0" y="128.0" width="214" height="70" rx="15" fill="#f3f4f3" stroke="#c9cfcc" stroke-width="1.4"/>
+<text x="820" y="157.1" font-size="18" fill="#232827" font-weight="600">任务</text>
+<text x="820" y="182.1" font-size="15" fill="#565e5b" font-weight="400">管理持续委托</text>
+<path d="M820 198v27" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="713" y="228" width="214" height="148" rx="16" fill="#fff" stroke="#c9cfcc"/>
+<text x="820" y="265.4" font-size="16" fill="#34403c" font-weight="500">研究范围与预算</text>
+<text x="820" y="307.4" font-size="16" fill="#34403c" font-weight="500">进度、暂停与恢复</text>
+<text x="820" y="349.4" font-size="16" fill="#34403c" font-weight="500">变化提醒与执行记录</text>
+<text x="470" y="419.4" font-size="16" fill="#606b67" font-weight="500">辅助入口  ·  随当前身份生效</text>
+<rect x="12.0" y="441.0" width="440" height="80" rx="15" fill="#f3f4f3" stroke="#c9cfcc" stroke-width="1.4"/>
+<text x="232" y="475.1" font-size="18" fill="#232827" font-weight="600">头像</text>
+<text x="232" y="500.1" font-size="15" fill="#565e5b" font-weight="400">管理身份  ·  它了解的我  ·  待我处理</text>
+<rect x="488.0" y="441.0" width="440" height="80" rx="15" fill="#f3f4f3" stroke="#c9cfcc" stroke-width="1.4"/>
+<text x="708" y="475.1" font-size="18" fill="#232827" font-weight="600">设置</text>
+<text x="708" y="500.1" font-size="15" fill="#565e5b" font-weight="400">模型与工具  ·  连接器凭证  ·  平台账号</text>
+<text x="470" y="565.8" font-size="17" fill="#436457" font-weight="500">跨入口只引用同一份记录。切换身份时，资料、任务、作品和记忆一起切换。</text>
+</g></svg>
