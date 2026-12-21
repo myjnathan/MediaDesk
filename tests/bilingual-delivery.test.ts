@@ -313,7 +313,7 @@ test("simulated multi-target handoff enforces strict readback and partial failur
   assert.equal(find(first.results, "x-en").state, "rejected");
   assert.deepEqual(calls, ["xiaohongshu-cn:submit:ok", "x-en:submit:mismatch"]);
   assert.equal(first.journal.targets["xiaohongshu-cn"]?.receipt?.version, xhs.version);
-  assert.equal(checkpoints.peek("handoff:" + approved.id + ":xiaohongshu-cn")?.status, "done");
+  assert.equal(checkpoints.peek("handoff:default:" + approved.id + ":xiaohongshu-cn")?.status, "done");
   const second = await runHandoff(approved, first.journal, {}, { simulator, checkpoints });
   assert.equal(find(second.results, "xiaohongshu-cn").state, "done");
   assert.equal(find(second.results, "xiaohongshu-cn").reused, true);
@@ -350,7 +350,7 @@ test("simulated multi-target handoff enforces strict readback and partial failur
   }, { simulator: unknownSim, checkpoints });
   assert.equal(find(unknown.results, "x-en").state, "pending");
   assert.equal(unknown.journal.targets["x-en"]?.unknown, true);
-  assert.equal(checkpoints.peek("handoff:" + approved.id + ":x-en")?.status, "unknown");
+  assert.equal(checkpoints.peek("handoff:default:" + approved.id + ":x-en")?.status, "unknown");
   const blocked = await runHandoff(approved, unknown.journal, { targets: ["x-en"] }, { simulator: unknownSim, checkpoints });
   assert.equal(find(blocked.results, "x-en").state, "pending");
   assert.equal(find(blocked.results, "x-en").reused, true);
@@ -359,7 +359,7 @@ test("simulated multi-target handoff enforces strict readback and partial failur
     targets: ["x-en"], confirmRetry: true,
   }, { simulator: unknownSim, checkpoints });
   assert.equal(find(confirmed.results, "x-en").state, "done");
-  assert.equal(checkpoints.peek("handoff:" + approved.id + ":x-en")?.status, "done");
+  assert.equal(checkpoints.peek("handoff:default:" + approved.id + ":x-en")?.status, "done");
   assert.deepEqual(unknownCalls, ["submit", "submit"]);
 
   const preview = previewTarget(approved, "x-en");

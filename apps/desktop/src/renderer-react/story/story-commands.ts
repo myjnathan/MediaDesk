@@ -92,7 +92,7 @@ export function createStoryCommands(deps: StoryCommandDeps): StoryCommands {
         setAttempt(""); setGoal("");
         await task("正在更新双语版本…", async () => {
           const message = await useBilingualStore.getState().chatEdit(command.kind, command.value, command.page);
-          status(message);
+          status(message ?? "正在处理当前操作，请稍候再试。");
         });
         return;
       }

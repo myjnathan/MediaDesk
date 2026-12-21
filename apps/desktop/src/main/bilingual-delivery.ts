@@ -14,8 +14,10 @@ import {
   bilingualErrorMessage,
   loadBilingualDocument,
   readDocFile,
+  withBilingualDocLock,
   writeDocFile,
 } from "./bilingual-store.ts";
+import { currentCreatorAccountId } from "./creator-account.ts";
 import { previewTarget, runHandoff, type HandoffRequest } from "./bilingual-handoff.ts";
 
 const JOURNAL_FILE = "handoff.json";
@@ -67,8 +69,7 @@ async function readHandoffJournal(dir: string): Promise<HandoffJournal> {
   if (!isRecord(parsed) || parsed.schemaVersion !== 1 || !isRecord(parsed.targets)) throw Error("交接记录损坏，未自动重发。");
   const journal = emptyHandoffJournal();
   for (const [key, value] of Object.entries(parsed.targets)) {
-    if (key !== "xiaohongshu-cn" && key !== "x-en") continue;
-    if (value === undefined || value === null) continue;
+    if (key !== "xiaohongshu-cn" && key !== "x-en") throw Error("交接记录损坏，未自动重发。");
     journal.targets[key] = parseRecord(value, key);
   }
   return journal;
@@ -90,7 +91,7 @@ function parseHandoffRequest(payload: Record<string, unknown>): HandoffRequest {
     if (!isRecord(payload.simulate)) throw Error("模拟参数无效。");
     const simulate: Partial<Record<HandoffTarget, HandoffFailure>> = {};
     for (const [key, value] of Object.entries(payload.simulate)) {
-      if (key !== "xiaohongshu-cn" && key !== "x-en") continue;
+      if (key !== "xiaohongshu-cn" && key !== "x-en") throw Error("模拟参数无效。");
       if (value !== "mismatch" && value !== "missing" && value !== "error") throw Error("模拟参数无效。");
       simulate[key] = value;
     }
@@ -103,26 +104,32 @@ function parseHandoffRequest(payload: Record<string, unknown>): HandoffRequest {
 export function deliveryWorks(deps: DesktopIpcDependencies) {
   const checkpoints = deps.checkpoints ?? new StoryCheckpointStore(Date.now, deps.storage);
   return async (payload: Record<string, unknown>): Promise<IpcResult<unknown>> => {
-    if (!deps.dataDir || typeof payload.id !== "string") return fail("INVALID_PAYLOAD");
+    const dataDir = deps.dataDir;
+    if (!dataDir || typeof payload.id !== "string") return fail("INVALID_PAYLOAD");
+    const id = payload.id;
     try {
-      const doc = await loadBilingualDocument(deps.dataDir, payload.id);
-      if (!doc) return fail("EDIT_FAILED", "未找到双语作品。");
-      const action = String(payload.action ?? "status");
-      const dir = await bilingualDocDir(deps.dataDir, payload.id);
-      if (action === "preview") {
-        const target = payload.target;
-        if (target !== "xiaohongshu-cn" && target !== "x-en") return fail("INVALID_PAYLOAD");
-        return ok(previewTarget(doc, target));
-      }
-      const journal = await readHandoffJournal(dir);
-      if (action === "status") return ok({ journal });
-      if (action !== "handoff") return fail("INVALID_PAYLOAD");
-      const request = parseHandoffRequest(payload);
-      const outcome = await runHandoff(doc, journal, request, {
-        checkpoints,
-        persist: next => writeHandoffJournal(dir, next),
+      const accountId = await currentCreatorAccountId(dataDir);
+      return await withBilingualDocLock(dataDir, accountId, id, async () => {
+        const doc = await loadBilingualDocument(dataDir, id);
+        if (!doc) return fail("EDIT_FAILED", "未找到双语作品。");
+        const action = String(payload.action ?? "status");
+        const dir = await bilingualDocDir(dataDir, id);
+        if (action === "preview") {
+          const target = payload.target;
+          if (target !== "xiaohongshu-cn" && target !== "x-en") return fail("INVALID_PAYLOAD");
+          return ok(previewTarget(doc, target));
+        }
+        const journal = await readHandoffJournal(dir);
+        if (action === "status") return ok({ journal });
+        if (action !== "handoff") return fail("INVALID_PAYLOAD");
+        const request = parseHandoffRequest(payload);
+        const outcome = await runHandoff(doc, journal, request, {
+          accountId: accountId ?? "default",
+          checkpoints,
+          persist: next => writeHandoffJournal(dir, next),
+        });
+        return ok({ ...outcome, simulated: true, network: "none" });
       });
-      return ok({ ...outcome, simulated: true, network: "none" });
     } catch (error) {
       return fail("EDIT_FAILED", bilingualErrorMessage(error));
     }
