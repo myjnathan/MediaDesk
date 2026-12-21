@@ -7,7 +7,73 @@ import type {prepare} from "./story-delivery.ts";
 
 type Work=Awaited<ReturnType<typeof prepare>>;
 const origin="https://creator.xiaohongshu.com";
-const digest=(s:string)=>createHash("sha256").update(s).digest("hex");
+const digest=(value:string|Buffer)=>createHash("sha256").update(value).digest("hex");
+const clean=(s:string)=>s.replace(/\s+/g,"");
+const PENDING_MESSAGE="未能核实草稿完整内容，保持待核实状态，未重发。";
+
+export interface DraftMedia{
+  index?: number;
+  sha256?: string;
+  size?: number;
+  name?: string;
+}
+export interface DraftReadback{
+  accountId?: string | null;
+  version?: string | null;
+  title?: string | null;
+  body?: string | null;
+  media?: DraftMedia[] | null;
+}
+interface ExpectedDraft{
+  accountId: string;
+  version: string;
+  title: string;
+  body: string;
+  media: Array<{index: number; sha256: string; size: number}>;
+}
+type DraftCheck=
+  | {state:"verified"}
+  | {state:"pending";reason:string}
+  | {state:"rejected";reason:string};
+type RecordState=(state:string,exclusive?:boolean)=>Promise<void>;
+
+function expectedDraft(accountId:string,work:Work):ExpectedDraft{
+  return {
+    accountId,
+    version:work.version,
+    title:work.title,
+    body:work.text,
+    media:work.media.map((bytes,index)=>{
+      const buffer=Buffer.from(bytes);
+      return {index,sha256:digest(buffer),size:buffer.length};
+    }),
+  };
+}
+
+function verifyReadback(expected:ExpectedDraft,readback:DraftReadback|null):DraftCheck{
+  if(!readback||typeof readback!=="object")return {state:"pending",reason:PENDING_MESSAGE};
+  const {accountId,version,title,body,media}=readback;
+  if(
+    typeof accountId!=="string"||!accountId.trim()||
+    typeof version!=="string"||!version.trim()||
+    typeof title!=="string"||!title.trim()||
+    typeof body!=="string"||!body.trim()||
+    !Array.isArray(media)||
+    media.some(item=>!item||typeof item!=="object"||typeof item.sha256!=="string"||!item.sha256.trim())
+  )return {state:"pending",reason:PENDING_MESSAGE};
+  if(accountId!==expected.accountId)return {state:"rejected",reason:"账号与本次交付不符，已拒绝确认草稿，未公开发布。"};
+  if(version!==expected.version)return {state:"rejected",reason:"版本与本次交付不符，已拒绝确认草稿，未公开发布。"};
+  if(clean(title)!==clean(expected.title))return {state:"rejected",reason:"未通过标题核对，已拒绝确认草稿，未公开发布。"};
+  if(clean(body)!==clean(expected.body))return {state:"rejected",reason:"未通过正文核对，已拒绝确认草稿，未公开发布。"};
+  if(media.length!==expected.media.length)return {state:"rejected",reason:"未通过素材数量核对，已拒绝确认草稿，未公开发布。"};
+  for(const [index,item] of media.entries()){
+    const want=expected.media[index]!;
+    if(item.sha256!==want.sha256||(typeof item.size==="number"&&item.size!==want.size))
+      return {state:"rejected",reason:"未通过素材顺序核对，已拒绝确认草稿，未公开发布。"};
+  }
+  return {state:"verified"};
+}
+
 async function evaluate<T>(win:SessionWindow,code:string):Promise<T>{
   if(win.isDestroyed()||new URL(win.currentUrl()).origin!==origin)throw Error("请在小红书登录，完成验证后重试。");
   let timer:ReturnType<typeof setTimeout>|undefined;
@@ -22,6 +88,7 @@ async function evaluate<T>(win:SessionWindow,code:string):Promise<T>{
     })()`),new Promise<never>((_,fail)=>{timer=setTimeout(()=>fail(Error("页面响应超时")),26000)})]) as T;
   }finally{clearTimeout(timer)}
 }
+
 async function identity(win:SessionWindow){
   const value=await evaluate<string>(win,`
     const account=await fetch(${JSON.stringify(XHS_PROFILE_URL)},{credentials:"include"})
@@ -46,8 +113,9 @@ async function identity(win:SessionWindow){
   if(!value||typeof value!=="string")throw Error("无法核实小红书账号，请先登录。");
   return digest(value);
 }
-async function findDraft(win:SessionWindow,title:string,movie:boolean){
-  return evaluate<boolean>(win,`
+
+async function findDraft(win:SessionWindow,title:string,movie:boolean):Promise<DraftReadback|null>{
+  return evaluate<DraftReadback|null>(win,`
     const trigger=await wait(()=>Array.from(document.querySelectorAll("span,button,div,a"))
       .filter(e=>visible(e)&&/^草稿箱[（(]\\d+[)）]$/.test(clean(e.innerText))).pop());
     if(!trigger)throw Error("未找到草稿箱入口");
@@ -63,9 +131,34 @@ async function findDraft(win:SessionWindow,title:string,movie:boolean){
       if(!await wait(()=>document.body.innerText.includes(group+"最多支持")||document.body.innerText.includes("暂无草稿")||document.body.innerText.includes("保存于")))throw Error("未能核对草稿分组");
     }
     await new Promise(r=>setTimeout(r,1200));
-    return !!one("div,span,p,h3,a",e=>clean(e.innerText)===clean(${JSON.stringify(title)}));
+    const wanted=clean(${JSON.stringify(title)});
+    const parse=raw=>{try{return JSON.parse(raw)}catch{return null}};
+    const structured=one("[data-xhs-draft-readback]",()=>true);
+    if(structured){
+      const raw=structured.getAttribute("data-xhs-draft-readback")||structured.textContent||"";
+      const data=parse(raw);
+      const items=Array.isArray(data)?data:data&&typeof data==="object"?[data]:[];
+      const item=items.find(entry=>entry&&typeof entry==="object"&&clean(String(entry.title??""))===wanted);
+      if(!item)return null;
+      return {
+        accountId:item.accountId??null,
+        version:item.version??null,
+        title:item.title??null,
+        body:item.body??null,
+        media:Array.isArray(item.media)?item.media.map(m=>({
+          index:m&&typeof m.index==="number"?m.index:undefined,
+          sha256:m&&typeof m.sha256==="string"?m.sha256:undefined,
+          size:m&&typeof m.size==="number"?m.size:undefined,
+          name:m&&typeof m.name==="string"?m.name:undefined,
+        })):null,
+      };
+    }
+    const matched=one("div,span,p,h3,a",e=>clean(e.innerText)===wanted);
+    if(!matched)return null;
+    return {title:matched.innerText.trim()};
   `);
 }
+
 async function upload(win:SessionWindow,work:Work,movie:boolean){
   const uploaded=await evaluate<boolean>(win,`
     const input=await wait(()=>Array.from(document.querySelectorAll('input[type=file]')).find(el=>
@@ -98,6 +191,18 @@ async function upload(win:SessionWindow,work:Work,movie:boolean){
     });
   `);
 }
+
+async function verifyExisting(win:SessionWindow,expected:ExpectedDraft,movie:boolean,record:RecordState){
+  const readback=await findDraft(win,expected.title,movie);
+  const verdict=verifyReadback(expected,readback);
+  if(verdict.state==="verified"){
+    await record("verified");
+    return "已在草稿箱核实完整草稿，未重复上传。";
+  }
+  await record(verdict.state);
+  throw Error(verdict.reason);
+}
+
 export async function saveXhsDraft(open:(url:string)=>Promise<SessionWindow>,folder:string,work:Work,format:"images"|"video"|"voice"){
   const movie=format!=="images";
   const url=movie?XHS_PUBLISH_URL.replace("target=image","target=video"):XHS_PUBLISH_URL;
@@ -110,13 +215,9 @@ export async function saveXhsDraft(open:(url:string)=>Promise<SessionWindow>,fol
     await fs.writeFile(target,JSON.stringify({state,version:work.version,format,at:new Date().toISOString()}),{flag:"wx",mode:0o600});
     if(!exclusive)await fs.rename(target,journal);
   };
+  const expected=expectedDraft(user,work);
   const prior=await fs.lstat(journal).catch(e=>{if(e.code!=="ENOENT")throw e;return null});
-  if(prior){
-    if(await findDraft(win,work.title,movie)){
-      await record("verified");return "已在草稿箱找到同名稿，未重复上传。";
-    }
-    throw Error("已有上传记录，草稿箱暂未核实。请核对原窗口，未重发。");
-  }
+  if(prior)return verifyExisting(win,expected,movie,record);
   const ready=await evaluate<string>(win,`
     const box=await wait(()=>one("span,button,div",e=>/^草稿箱[（(]\\d+[)）]$/.test(clean(e.textContent))));
     return box?clean(box.textContent):"";
@@ -165,10 +266,20 @@ export async function saveXhsDraft(open:(url:string)=>Promise<SessionWindow>,fol
     return !!await wait(()=>document.body.innerText.includes("草稿存储于")&&
       one("div,span,p,h3,a",e=>clean(e.innerText)===clean(${JSON.stringify(work.title)})));
   `).catch(()=>false);
-  if(!savedHere){
+  let readback:DraftReadback|null;
+  if(savedHere){
+    if(await identity(win)!==user)throw Error("账号变化，请核对草稿箱。");
+    readback=await findDraft(win,work.title,movie);
+  }else{
     const check=await open(url);
-    if(await identity(check)!==user||!await findDraft(check,work.title,movie))throw Error("已请求暂存，未能从草稿箱确认。只会复查，不会重发。");
-  }else if(await identity(win)!==user)throw Error("账号变化，请核对草稿箱。");
+    if(await identity(check)!==user)throw Error("账号变化，请核对草稿箱。");
+    readback=await findDraft(check,work.title,movie);
+  }
+  const verdict=verifyReadback(expected,readback);
+  if(verdict.state!=="verified"){
+    await record(verdict.state);
+    throw Error(verdict.reason);
+  }
   await record("verified");
-  return "已在小红书当前浏览器的本地草稿箱核对标题，未公开发布。";
+  return "已在小红书当前浏览器的本地草稿箱核对完整草稿，未公开发布。";
 }
