@@ -41,6 +41,7 @@
 .work-row strong {flex:1;color:var(--text-primary);font-size:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .saved-page {display:block;max-height:55vh;max-width:100%;margin:18px auto;border-radius:12px}
 .saved-text {white-space:pre-wrap;line-height:1.9;max-width:660px;overflow-wrap:anywhere;margin:24px auto}
+.work-revoked-citations {display:flex;align-items:center;gap:6px;max-width:660px;margin:10px auto 0;padding:6px 10px;border-radius:8px;background:var(--status-danger-soft);color:var(--status-danger);font-size:12px;line-height:1.6}
 .shelf-pages {justify-content:center}
 @media(max-width:1080px) {
  .shell-main-column .workshop-layout:not(.is-inspector-closed) {grid-template-columns: minmax(0,1fr);}

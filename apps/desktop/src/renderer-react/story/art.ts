@@ -4,9 +4,15 @@ import first from "../../../../../tests/fixtures/factory/thirds/response.txt?raw
 import second from "../../../../../tests/fixtures/factory/holdout/response.txt?raw";
 
 export const examples = ["制作一篇给摄影新手看的三分构图教程，包含封面和三张示意图，正文不超过180字。","给摄影初学者设计留白构图教程，封面加三张独立示意图，正文不超过180字。","雨天手机摄影，封面加三张示例照片，每张一个机位和一个避坑动作，正文不超过180字。"];
+export type StoryAttachmentProvenance = {
+  accountId?: string | null;
+  folderId?: string;
+  folderIds?: string[];
+  topicId?: string;
+};
 export type StoryAttachment =
-  | { serverId: string; documentId: string; name: string }
-  | { localText: string; name: string; reference?: string };
+  | ({ serverId: string; documentId: string; name: string } & StoryAttachmentProvenance)
+  | ({ localText: string; name: string; reference?: string } & StoryAttachmentProvenance);
 export type Story = { goal:string; mode:string; pages:Scene[]; photos:string[]; notice:string; saved?:string; locks?:boolean[] };
 export const work = <T,>(op:string, args:Record<string, unknown>={}) => call<T>("studio:works",{op,...args});
 export function sample(n:number): Story {

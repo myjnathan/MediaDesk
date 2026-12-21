@@ -7,6 +7,9 @@ import { createHash } from "node:crypto";
 import { renderLesson, type Scene } from "../../../../scripts/factory/render-lesson.mjs";
 import { BriefingUpstreamError, createOpenAiCompatibleClient } from "../core/briefing-engine.ts";
 import { creatorTurn, readCreatorSettings, restrictedCreatorGoal } from "./creator-tools.ts";
+import { currentCreatorAccountId } from "./creator-account.ts";
+import { accountLocation, assertNoSymlinks, readLibraryDoc } from "./creator-library-store.ts";
+import { readWikiDoc } from "./creator-wiki-store.ts";
 import { runBilingualStory } from "./story-bilingual.ts";
 import { fail, ok } from "./ipc-result.ts";
 import type { DesktopIpcDependencies } from "./ipc-types.ts";
@@ -118,6 +121,47 @@ function failure(err:unknown) {
   return "创作中断，未保存新作品。请重试。";
 }
 
+async function attachmentBlocked(dataDir: string, attachment: unknown): Promise<string | null> {
+  if (!attachment || typeof attachment !== "object" || Array.isArray(attachment)) return null;
+  const record = attachment as Record<string, unknown>;
+  const folderIds = new Set<string>();
+  if (typeof record.folderId === "string") folderIds.add(record.folderId);
+  if (Array.isArray(record.folderIds)) for (const value of record.folderIds) if (typeof value === "string") folderIds.add(value);
+  const topicId = typeof record.topicId === "string" ? record.topicId : undefined;
+  const hasAccount = "accountId" in record && record.accountId !== undefined;
+  if (folderIds.size === 0 && !topicId && !hasAccount) return null;
+  try {
+    const accountId = await currentCreatorAccountId(dataDir);
+    if (hasAccount && (record.accountId ?? null) !== accountId) {
+      return "本次引用来自其他创作身份，请重新选择资料。";
+    }
+    if (folderIds.size === 0 && !topicId) return null;
+    const libraryLocation = accountLocation(dataDir, "library.json", accountId);
+    await assertNoSymlinks(libraryLocation);
+    const library = await readLibraryDoc(libraryLocation.file);
+    const active = new Set(library.folders.filter((folder) => !folder.revokedAt).map((folder) => folder.id));
+    if (topicId) {
+      const wikiLocation = accountLocation(dataDir, "wiki.json", accountId);
+      await assertNoSymlinks(wikiLocation);
+      const wiki = await readWikiDoc(wikiLocation.file);
+      const topic = wiki.topics.find((item) => item.id === topicId);
+      if (!topic) return "引用的专题已不可用，请重新选择资料。";
+      for (const citation of topic.citations) {
+        if (!active.has(citation.folderId)) return "引用的资料已撤销授权或不属于当前身份，请重新选择资料。";
+      }
+      if (topic.excludedCitations > 0) {
+        return "引用的专题依据已撤销授权，请重新选择资料。";
+      }
+    }
+    for (const id of folderIds) {
+      if (!active.has(id)) return "引用的资料已撤销授权或不属于当前身份，请重新选择资料。";
+    }
+    return null;
+  } catch {
+    return "无法核对引用的资料，请重新选择资料。";
+  }
+}
+
 export function storyTools(deps: DesktopIpcDependencies) {
   let phase = "";
   let active: AbortController | undefined;
@@ -138,6 +182,8 @@ export function storyTools(deps: DesktopIpcDependencies) {
     if (input.op === "story-bilingual") {
       const goal = input.goal;
       if (typeof goal !== "string" || !goal.trim() || goal.length > 1500 || !deps.dataDir) return fail("INVALID_PAYLOAD");
+      const blocked = await attachmentBlocked(deps.dataDir, input.attachment);
+      if (blocked) return fail("EDIT_FAILED", blocked);
       if (restrictedCreatorGoal(goal)) {
         return fail("EDIT_FAILED", offlineRe.test(goal.replace(/\s/g, "")) ? "已遵守本地限制。新主题需要调用模型，请改用离线示例。" : "私人内容仅在本机处理，未调用模型或检索。");
       }
@@ -178,6 +224,8 @@ export function storyTools(deps: DesktopIpcDependencies) {
     }
     const goal = input.goal;
     if (typeof goal !== "string" || !goal.trim() || goal.length > 1500 || !deps.dataDir) return fail("INVALID_PAYLOAD");
+    const blocked = await attachmentBlocked(deps.dataDir, input.attachment);
+    if (blocked) return fail("EDIT_FAILED", blocked);
     if (offlineRe.test(goal.replace(/\s/g,""))) return fail("EDIT_FAILED","已遵守本地限制。新主题需要调用模型，请改用离线示例。");
     if (!settings?.model) return fail("MISSING_API_KEY", "请先在设置中配置模型。");
     if (active) return fail("REQUEST_CONFLICT", "仍有任务执行中，请稍后再试。");

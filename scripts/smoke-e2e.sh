@@ -12,3 +12,5 @@ node scripts/smoke-side.mjs
 node scripts/smoke-recovery.mjs
 echo "Unified workbench: 4 tabs, persistent conversation, modes, avatar and settings"
 node scripts/smoke-workbench.mjs
+echo "Authorized folders, progressive Wiki, picker and identity isolation"
+node scripts/smoke-library.mjs

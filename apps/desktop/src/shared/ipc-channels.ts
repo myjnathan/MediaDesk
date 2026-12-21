@@ -3,6 +3,7 @@ export const IPC_CHANNELS = [
   "web:side",
   "creator:tools",
   "creator:accounts",
+  "creator:library",
   "library:migrate",
   "account:session",
   "schedule:local",

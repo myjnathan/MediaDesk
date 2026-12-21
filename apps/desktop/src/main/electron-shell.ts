@@ -2,7 +2,7 @@ import {sidePage} from "./side-page.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {app, BrowserWindow, ipcMain, safeStorage, shell, Notification, powerMonitor} from "electron";
+import {app, BrowserWindow, dialog, ipcMain, safeStorage, shell, Notification, powerMonitor} from "electron";
 import {ScheduleScheduler} from "../../../../packages/core/src/schedule/scheduler.ts";
 import {resolveDataDir} from "../../../../packages/core/src/storage/storage-driver.ts";
 import {createDesktopServices} from "./desktop-services.ts";
@@ -13,6 +13,7 @@ import {createLlmHandlers} from "./handlers-llm.ts";
 import {createMcpHandlers} from "./handlers-mcp.ts";
 import {creatorHandlers} from "./creator-tools.ts";
 import {creatorAccountHandlers} from "./handlers-accounts.ts";
+import {libraryHandlers} from "./handlers-library.ts";
 import {libraryMigrationHandlers} from "./handlers-migration.ts";
 import {workHandlers} from "./works.ts";
 import {SUPPORTED_PLATFORMS} from "../adapters/platforms.ts";
@@ -73,6 +74,11 @@ export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
     ...await createDesktopServices({dataDir,vaultPassphrase:pass.passphrase,sessions}),
     revealPath:target=>{if(!test)shell.showItemInFolder(target)},
     openExternal:async url=>{if(!test)await shell.openExternal(url)},
+    pickLibraryFolder:async()=>{
+      if(test)return null;
+      const result=await dialog.showOpenDialog({title:"选择只读授权的文件夹",properties:["openDirectory"]});
+      return result.canceled?null:result.filePaths[0]??null;
+    },
   };
   const scheduler=new ScheduleScheduler({store:deps.schedule,notify:({title,body})=>{
     if(!test&&Notification.isSupported())new Notification({title,body}).show();
@@ -94,7 +100,7 @@ export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
   attachWebContentsSecurityGuards(win.webContents as unknown as Parameters<typeof attachWebContentsSecurityGuards>[0]);
   const handlers:Partial<IpcHandlers>={
     "web:side":sidePage(win),
-    ...workHandlers(deps,focusToken),...creatorHandlers(deps),...creatorAccountHandlers(deps),...libraryMigrationHandlers(deps),...createLlmHandlers(deps),...createMcpHandlers(deps),
+    ...workHandlers(deps,focusToken),...creatorHandlers(deps),...creatorAccountHandlers(deps),...libraryHandlers(deps),...libraryMigrationHandlers(deps),...createLlmHandlers(deps),...createMcpHandlers(deps),
     "account:session":async input=>{
       if(!sessions||!isRecord(input))return fail("INVALID_PAYLOAD");
       const platform=SUPPORTED_PLATFORMS.find(x=>x.id===input.platform)?.id;

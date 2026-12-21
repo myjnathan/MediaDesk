@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { errorText } from "../ipc.ts";
+import { useCreatorAccountStore } from "../stores/creator-account-store.ts";
 import { planProduction } from "../../shared/production-plan.ts";
 import { wantsReel } from "../../shared/story-intent.ts";
 import {
@@ -88,6 +89,8 @@ export function useStoryEngine({ active, web, reset, working }: StoryEngineDeps)
   const [clipData, setVideo] = useState<ClipData>();
   const video = clipData?.url;
   const [attachment, attach] = useState<StoryAttachment>();
+  const accountKey = useCreatorAccountStore((state) => state.account?.currentId ?? "default");
+  const accountRef = useRef(accountKey);
   const input = useRef<HTMLInputElement>(null);
   const loading = useRef(false);
   const stops = useRef(0);
@@ -105,11 +108,38 @@ export function useStoryEngine({ active, web, reset, working }: StoryEngineDeps)
         setError("请在当前创作或改稿结束后再添加文稿。");
         return;
       }
-      attach((event as CustomEvent<StoryAttachment>).detail);
+      const detail = (event as CustomEvent<StoryAttachment>).detail;
+      if (!detail || typeof detail !== "object") return;
+      const accountId = useCreatorAccountStore.getState().account?.currentId ?? null;
+      if (detail.accountId !== undefined && detail.accountId !== accountId) return;
+      attach({ ...detail, accountId });
     };
     window.addEventListener("story-attach", add);
     return () => window.removeEventListener("story-attach", add);
   }, [edit]);
+  useEffect(() => {
+    if (accountRef.current === accountKey) return;
+    accountRef.current = accountKey;
+    attach(undefined);
+  }, [accountKey]);
+  useEffect(() => {
+    const detach = (event: Event) => {
+      const folderId = (event as CustomEvent<{ folderId?: string }>).detail?.folderId;
+      if (typeof folderId !== "string" || !folderId) return;
+      attach((value) => (value && (value.folderId === folderId || value.folderIds?.includes(folderId)) ? undefined : value));
+    };
+    window.addEventListener("story-detach", detach);
+    return () => window.removeEventListener("story-detach", detach);
+  }, []);
+  function setAttachment(value?: StoryAttachment) {
+    if (!value) {
+      attach(undefined);
+      return;
+    }
+    const accountId = useCreatorAccountStore.getState().account?.currentId ?? null;
+    if (value.accountId !== undefined && value.accountId !== accountId) return;
+    attach({ ...value, accountId });
+  }
   useEffect(() => () => { if (video) URL.revokeObjectURL(video); }, [video]);
   useEffect(() => {
     let live = true;
@@ -218,7 +248,7 @@ export function useStoryEngine({ active, web, reset, working }: StoryEngineDeps)
   return {
     ...commands,
     story, images, index, select, busy, phase, error, setError, status, goal, setGoal, edit, setEdit,
-    attachment, setAttachment: (value) => attach(value), resumeGoal, attempt, initialized, hasWork, need, title, copy, detail, setDetail,
+    attachment, setAttachment, resumeGoal, attempt, initialized, hasWork, need, title, copy, detail, setDetail,
     playing, setPlaying: play, clipData, reveal, savedId, savedAt, delivery, showDelivery, message,
     locked: pageLocked(story, index), player, input, restoreVideo,
   };

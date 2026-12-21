@@ -4,6 +4,7 @@ import {useEffect,useState,useRef} from "react";
 import {BookOpen,Clapperboard,Database,FileText,Globe,Plug,Plus,Search,Sparkles,ArrowUpRight} from "lucide-react";
 import {useMcpStore} from "../../stores/mcp-store.ts";
 import {useShellStore} from "../../app-state.ts";
+import {useCreatorAccountStore} from "../../stores/creator-account-store.ts";
 import type {CreatorState} from "../../../shared/creator-tools.ts";
 
 type Page="mcp"|"skills"|"search"|"memory";
@@ -31,7 +32,7 @@ export function Connections({state,go,close}:{state:CreatorState;go:(id:Page)=>v
       if(file.size>64000||!/\.(md|txt)$/i.test(file.name))throw Error();
       const localText=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
       if(!localText.trim()||localText.length>16000||localText.includes("\0"))throw Error();
-      window.dispatchEvent(new CustomEvent("story-attach",{detail:{localText,name:file.name}}));
+      window.dispatchEvent(new CustomEvent("story-attach",{detail:{localText,name:file.name,accountId:useCreatorAccountStore.getState().account?.currentId??null}}));
       useShellStore.getState().setActiveTab("workshop");close();
     }catch{warn("请选择 UTF-8 编码、1 至 16000 字的 Markdown 或 TXT 文稿。")}
   }
@@ -77,7 +78,7 @@ export function Connections({state,go,close}:{state:CreatorState;go:(id:Page)=>v
     {!list.length&&!custom.length&&<p>没有匹配的应用。可通过右上角添加 MCP 服务。</p>}
     {active&&<form onSubmit={e=>{
       e.preventDefault();
-      window.dispatchEvent(new CustomEvent("story-attach",{detail:{serverId,documentId:documentId.trim(),name:active.name}}));
+      window.dispatchEvent(new CustomEvent("story-attach",{detail:{serverId,documentId:documentId.trim(),name:active.name,accountId:useCreatorAccountStore.getState().account?.currentId??null}}));
       useShellStore.getState().setActiveTab("workshop");close();
     }}>
       <select aria-label="已配置的文档服务" value={serverId} onChange={e=>select(e.target.value)}>{servers.filter(s=>s.configured&&documentKind(s)===documentKind(active)).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>
