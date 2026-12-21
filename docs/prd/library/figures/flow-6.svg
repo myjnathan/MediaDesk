@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 640" width="850" height="640" role="img"><title>权限与遗忘</title><defs><marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path fill="none" stroke="#888e91" stroke-width="1.2" d="M1 1L5 4L1 7"/></marker></defs><rect width="100%" height="100%" fill="white"/><g font-family="PingFang SC,Microsoft YaHei,Noto Sans CJK SC,sans-serif" text-anchor="middle">
+<path d="M198 78v42" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="11.0" y="14.0" width="374" height="64" rx="15" fill="#f3f4f3" stroke="#c9cfcc" stroke-width="1.4"/>
+<text x="198" y="52.5" font-size="19" fill="#232827" font-weight="600">撤销授权或发现来源失权</text>
+<path d="M198 187v42" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="11.0" y="123.0" width="374" height="64" rx="15" fill="#f3f4f3" stroke="#c9cfcc" stroke-width="1.4"/>
+<text x="198" y="161.5" font-size="19" fill="#232827" font-weight="600">立即停止读取、外发及排队调用</text>
+<path d="M198 296v42" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="11.0" y="232.0" width="374" height="64" rx="15" fill="#f3f4f3" stroke="#c9cfcc" stroke-width="1.4"/>
+<text x="198" y="270.5" font-size="19" fill="#232827" font-weight="600">列出受影响资料、知识和作品</text>
+<path d="M385 264h112" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="500.0" y="225.0" width="342" height="78" rx="15" fill="#fff" stroke="#c9cfcc" stroke-width="1.4"/>
+<text x="671" y="258.1" font-size="18" fill="#232827" font-weight="600">隔离迟到结果与受限草稿</text>
+<text x="671" y="283.1" font-size="15" fill="#565e5b" font-weight="400">不依赖该来源的工作继续</text>
+<rect x="401.0" y="251" width="80" height="26" rx="13" fill="#fff" stroke="#ccd2cf"/>
+<text x="441" y="268.8" font-size="14" fill="#48534f" font-weight="500">在途任务</text>
+<rect x="158.0" y="305" width="80" height="26" rx="13" fill="#fff" stroke="#ccd2cf"/>
+<text x="198" y="322.8" font-size="14" fill="#48534f" font-weight="500">核对影响</text>
+<path d="M198 405v42" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="11.0" y="341.0" width="374" height="64" rx="15" fill="#fafafa" stroke="#c9cfcc" stroke-width="1.4" stroke-dasharray="4 4"/>
+<text x="198" y="379.5" font-size="19" fill="#232827" font-weight="600">是否选择彻底遗忘？</text>
+<path d="M385 373h112" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="500.0" y="334.0" width="342" height="78" rx="15" fill="#fff" stroke="#c9cfcc" stroke-width="1.4"/>
+<text x="671" y="367.1" font-size="18" fill="#232827" font-weight="600">保持禁用，保留停用记录</text>
+<text x="671" y="392.1" font-size="15" fill="#565e5b" font-weight="400">重新授权前不可恢复调用</text>
+<rect x="408.5" y="360" width="65" height="26" rx="13" fill="#fff" stroke="#ccd2cf"/>
+<text x="441" y="377.8" font-size="14" fill="#48534f" font-weight="500">仅撤权</text>
+<rect x="173.0" y="414" width="50" height="26" rx="13" fill="#fff" stroke="#ccd2cf"/>
+<text x="198" y="431.8" font-size="14" fill="#48534f" font-weight="500">遗忘</text>
+<path d="M198 514v42" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="11.0" y="450.0" width="374" height="64" rx="15" fill="#f3f4f3" stroke="#c9cfcc" stroke-width="1.4"/>
+<text x="198" y="488.5" font-size="19" fill="#232827" font-weight="600">清理衍生记录，重算共享结论</text>
+<path d="M385 482h112" fill="none" stroke="#888e91" stroke-width="1.6" marker-end="url(#arr)"/>
+<rect x="500.0" y="443.0" width="342" height="78" rx="15" fill="#fff" stroke="#c9cfcc" stroke-width="1.4"/>
+<text x="671" y="476.1" font-size="18" fill="#232827" font-weight="600">列明成品中残留的引用</text>
+<text x="671" y="501.1" font-size="15" fill="#565e5b" font-weight="400">不得经由旧作重新取材</text>
+<rect x="401.0" y="469" width="80" height="26" rx="13" fill="#fff" stroke="#ccd2cf"/>
+<text x="441" y="486.8" font-size="14" fill="#48534f" font-weight="500">保留成品</text>
+<rect x="158.0" y="523" width="80" height="26" rx="13" fill="#fff" stroke="#ccd2cf"/>
+<text x="198" y="540.8" font-size="14" fill="#48534f" font-weight="500">核查结果</text>
+<rect x="11.0" y="559.0" width="374" height="64" rx="15" fill="#eaf3ef" stroke="#c9cfcc" stroke-width="1.4"/>
+<text x="198" y="597.5" font-size="19" fill="#232827" font-weight="600">回报清理结果及保留例外</text>
+</g></svg>
