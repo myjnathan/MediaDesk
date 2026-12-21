@@ -364,6 +364,7 @@ export async function creatorWiki(dataDir: string, action: Record<string, unknow
         });
       }
       for (const topic of doc.topics) {
+        if (topic.excludedCitations > 0 && topic.citations.length === 0) continue;
         if (references.length >= 40) break;
         const view = viewTopic(topic, folders);
         const usable = view.citations.filter((citation) => citation.status !== "offline");

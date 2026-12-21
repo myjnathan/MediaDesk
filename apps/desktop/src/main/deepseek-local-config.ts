@@ -7,6 +7,12 @@ export type DeepSeekLocalConfig = {
 };
 
 const DEFAULT_BASE_URL = "https://api.deepseek.com/v1";
+const RECOGNIZED_KEYS = new Set(["api_key", "apiKey", "base_url", "baseUrl", "model"]);
+const MULTI_WORD_KEYS = new Set(["model", "base_url", "baseUrl"]);
+const HTTP_AUTHORITY = /^https?:\/\/[^/\s@#?]+/i;
+const KEY_PREFIX = /^(?:api_key|apiKey|base_url|baseUrl|model)(?:\s|$)/;
+
+type ParsedScalar = { value: string; quoted: boolean };
 
 function parseQuoted(value: string, quote: string): string | null {
   let out = "";
@@ -33,17 +39,22 @@ function parseQuoted(value: string, quote: string): string | null {
   return null;
 }
 
-function parseValue(raw: string): string | null {
+function parseValue(raw: string): ParsedScalar | null {
   const value = raw.trim();
-  if (value.length === 0) return "";
-  if (value[0] === '"' || value[0] === "'") return parseQuoted(value, value[0]);
-  return value.replace(/\s+#.*$/, "").trim();
+  if (value.length === 0) return { value: "", quoted: false };
+  if (value[0] === '"' || value[0] === "'") {
+    const parsed = parseQuoted(value, value[0]);
+    return parsed === null ? null : { value: parsed, quoted: true };
+  }
+  return { value: value.replace(/\s+#.*$/, "").trim(), quoted: false };
 }
 
 function isHttpBaseUrl(value: string): boolean {
+  if (!HTTP_AUTHORITY.test(value) || /\s/.test(value)) return false;
   try {
     const url = new URL(value);
-    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname.length > 0;
+    return (url.protocol === "http:" || url.protocol === "https:") &&
+      url.hostname.length > 0 && !url.username && !url.password;
   } catch {
     return false;
   }
@@ -57,21 +68,26 @@ export function loadDeepSeekLocalConfig(filePath: string): DeepSeekLocalConfig |
     return null;
   }
   const fields: Record<string, string> = {};
-  let malformedBaseUrl = false;
+  let malformed = false;
   for (const line of raw.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#")) continue;
     const colon = trimmed.indexOf(":");
-    if (colon <= 0) continue;
+    if (colon <= 0) {
+      if (KEY_PREFIX.test(trimmed)) malformed = true;
+      continue;
+    }
     const key = trimmed.slice(0, colon).trim();
     const value = parseValue(trimmed.slice(colon + 1));
     if (value === null) {
-      if (key === "base_url" || key === "baseUrl") malformedBaseUrl = true;
+      if (RECOGNIZED_KEYS.has(key)) malformed = true;
       continue;
     }
-    if (value) fields[key] = value;
+    if (RECOGNIZED_KEYS.has(key) && value.value.length === 0) malformed = true;
+    if (!value.quoted && /\s/.test(value.value) && MULTI_WORD_KEYS.has(key)) malformed = true;
+    if (value.value) fields[key] = value.value;
   }
-  if (malformedBaseUrl) return null;
+  if (malformed) return null;
   const apiKey = fields.api_key ?? fields.apiKey ?? "";
   const model = fields.model ?? "";
   if (!apiKey || !model) return null;

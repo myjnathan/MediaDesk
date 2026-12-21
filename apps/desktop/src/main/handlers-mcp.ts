@@ -150,11 +150,10 @@ export function createMcpHandlers(
       return serializeMutation(async () => {
         const previous = mcp.listConfigs();
         try {
+          const server = payload.server as unknown as McpServerConfig;
+          validateConfig(server);
           const staged = new Map<string, string>();
-          const protectedConfig = stageConfigSecrets(
-            payload.server as unknown as McpServerConfig,
-            staged,
-          );
+          const protectedConfig = stageConfigSecrets(server, staged);
           validateConfig(protectedConfig);
           const summary = await commitMcpMutation(
             mcp,

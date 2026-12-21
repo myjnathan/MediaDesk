@@ -235,7 +235,8 @@ try {
   assert.ok((await p.locator(".md-wiki-opinion").innerText()).includes("我的观点：只写现场经验。"));
   await p.getByRole("button", { name: "引用资料", exact: true }).click();
   await p.waitForSelector(".md-ref-picker");
-  await p.locator(".md-ref-picker-item").filter({ hasText: "雨雾题材" }).waitFor();
+  await p.getByText("没有可引用的资料", { exact: false }).waitFor();
+  assert.equal(await p.locator(".md-ref-picker-item").filter({ hasText: "雨雾题材" }).count(), 0);
   assert.equal(await p.locator(".md-ref-picker-item").filter({ hasText: "湖面.txt" }).count(), 0);
   assert.equal(await p.locator(".md-ref-picker-item").filter({ hasText: "街拍笔记.md" }).count(), 0);
   await p.click('button[aria-label="关闭引用选择器"]');

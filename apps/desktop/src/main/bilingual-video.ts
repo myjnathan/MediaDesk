@@ -63,7 +63,8 @@ export async function renderBilingualVideo(
   seconds: number,
   options: RenderVideoOptions = {},
 ): Promise<{ video: Uint8Array; meta: BilingualVideoMeta }> {
-  const doc: BilingualDocument | null = await loadBilingualDocument(dataDir, id);
+  const accountId = await currentCreatorAccountId(dataDir);
+  const doc: BilingualDocument | null = await loadBilingualDocument(dataDir, id, accountId);
   if (!doc) throw Error("未找到双语作品。");
   if (!Number.isInteger(revision) || revision !== doc.xhs.revision) throw Error("源稿已更新，请重新生成视频。");
   if (!Number.isFinite(seconds) || seconds < 2 || seconds > 10) throw Error("单张卡片时长需为 2 至 10 秒。");
@@ -72,7 +73,7 @@ export async function renderBilingualVideo(
   if (!(await available())) throw Error("未检测到受支持的本机 FFmpeg 和 ffprobe，已保留原稿。");
   const encode = options.encode ?? encodeVideo;
   const mp4 = await encode(pages, seconds);
-  const freshAfterEncode = await loadBilingualDocument(dataDir, id);
+  const freshAfterEncode = await loadBilingualDocument(dataDir, id, accountId);
   if (!freshAfterEncode || freshAfterEncode.xhs.revision !== revision) {
     throw Error("源稿已更新，请重新生成视频。");
   }
@@ -89,15 +90,40 @@ export async function renderBilingualVideo(
     sha256: sha256Hex(mp4),
     at: new Date().toISOString(),
   };
-  const accountId = await currentCreatorAccountId(dataDir);
   await withBilingualDocLock(dataDir, accountId, id, async () => {
-    const fresh = await loadBilingualDocument(dataDir, id);
+    const fresh = await loadBilingualDocument(dataDir, id, accountId);
     if (!fresh || fresh.xhs.revision !== revision) throw Error("源稿已更新，请重新生成视频。");
-    const dir = await bilingualDocDir(dataDir, id);
+    const dir = await bilingualDocDir(dataDir, id, accountId);
     await writeDocFile(dir, VIDEO_FILE, mp4);
     await writeDocFile(dir, META_FILE, JSON.stringify(meta, null, 2));
   });
   return { video: new Uint8Array(mp4), meta };
+}
+
+export async function readBilingualVideo(
+  dataDir: string,
+  id: string,
+): Promise<{ video: Uint8Array; meta: BilingualVideoMeta } | null> {
+  const accountId = await currentCreatorAccountId(dataDir);
+  return await withBilingualDocLock(dataDir, accountId, id, async () => {
+    const dir = await bilingualDocDir(dataDir, id, accountId);
+    const mp4 = await readDocFile(dir, VIDEO_FILE, 128 * 1024 * 1024);
+    const metaBytes = await readDocFile(dir, META_FILE, 65536);
+    if (!mp4 || !metaBytes) return null;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(metaBytes.toString("utf8"));
+    } catch {
+      throw Error("视频记录损坏。");
+    }
+    const meta = parseMeta(parsed);
+    const doc = await loadBilingualDocument(dataDir, id, accountId);
+    if (!doc) throw Error("未找到双语作品。");
+    if (meta.revision !== doc.xhs.revision || sha256Hex(mp4) !== meta.sha256) {
+      throw Error(VIDEO_INVALID_MESSAGE);
+    }
+    return { video: new Uint8Array(mp4), meta };
+  });
 }
 
 export function videoWorks(deps: DesktopIpcDependencies) {
@@ -114,27 +140,7 @@ export function videoWorks(deps: DesktopIpcDependencies) {
         return ok(result);
       }
       if (payload.op === "bilingual-video-read") {
-        const accountId = await currentCreatorAccountId(dataDir);
-        const result = await withBilingualDocLock(dataDir, accountId, id, async () => {
-          const dir = await bilingualDocDir(dataDir, id);
-          const mp4 = await readDocFile(dir, VIDEO_FILE, 128 * 1024 * 1024);
-          const metaBytes = await readDocFile(dir, META_FILE, 65536);
-          if (!mp4 || !metaBytes) return null;
-          let parsed: unknown;
-          try {
-            parsed = JSON.parse(metaBytes.toString("utf8"));
-          } catch {
-            throw Error("视频记录损坏。");
-          }
-          const meta = parseMeta(parsed);
-          const doc = await loadBilingualDocument(dataDir, id);
-          if (!doc) throw Error("未找到双语作品。");
-          if (meta.revision !== doc.xhs.revision || sha256Hex(mp4) !== meta.sha256) {
-            throw Error(VIDEO_INVALID_MESSAGE);
-          }
-          return { video: new Uint8Array(mp4), meta };
-        });
-        return ok(result);
+        return ok(await readBilingualVideo(dataDir, id));
       }
       return fail("INVALID_PAYLOAD");
     } catch (error) {

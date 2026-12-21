@@ -110,10 +110,10 @@ export function deliveryWorks(deps: DesktopIpcDependencies) {
     try {
       const accountId = await currentCreatorAccountId(dataDir);
       return await withBilingualDocLock(dataDir, accountId, id, async () => {
-        const doc = await loadBilingualDocument(dataDir, id);
+        const doc = await loadBilingualDocument(dataDir, id, accountId);
         if (!doc) return fail("EDIT_FAILED", "未找到双语作品。");
         const action = String(payload.action ?? "status");
-        const dir = await bilingualDocDir(dataDir, id);
+        const dir = await bilingualDocDir(dataDir, id, accountId);
         if (action === "preview") {
           const target = payload.target;
           if (target !== "xiaohongshu-cn" && target !== "x-en") return fail("INVALID_PAYLOAD");
