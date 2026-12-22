@@ -400,18 +400,20 @@ details[open] summary svg:last-child { transform: rotate(90deg); }
 
 .md-toast {
   position: fixed;
-  top: 58px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 10px;
+  left: 250px;
   background: var(--proto-action-bg);
   color: var(--proto-white);
-  border-radius: 16px;
-  padding: 13px 21px;
+  border-radius: 999px;
+  padding: 7px 14px;
   z-index: 60;
   pointer-events: none;
-  max-width: 90vw;
-  font-size: 13px;
-  line-height: 1.5;
+  max-width: min(320px, calc(100vw - 690px));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .md-error { color: var(--status-danger); font-size: 13px; line-height: 1.5; }
@@ -433,6 +435,17 @@ details[open] summary svg:last-child { transform: rotate(90deg); }
 @media (max-width: 960px) {
   .md-main { grid-template-columns: minmax(285px, var(--p, 32%)) 1px minmax(0, 1fr); }
   .mate { height: 62px; }
+}
+
+@media (max-width: 760px) {
+  .md-toast {
+    top: auto;
+    bottom: 54px;
+    left: 12px;
+    right: 12px;
+    max-width: none;
+    text-align: center;
+  }
 }
 
 @media (max-width: 740px) {
