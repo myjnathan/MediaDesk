@@ -153,7 +153,7 @@ function braveDate(value: unknown): string {
 }
 
 async function searchSources(provider: Provider, query: string, key: string, signal?: AbortSignal): Promise<Source[]> {
-  if (provider !== "wiki" && !key) throw new Error("请先在扩展中配置搜索密钥");
+  if (provider !== "wiki" && !key) throw new Error("请先在「工具中心 → 联网检索」中配置搜索密钥");
   const timeout = AbortSignal.timeout(9500);
   const init: RequestInit = { redirect: "error", signal: signal ? AbortSignal.any([signal, timeout]) : timeout };
   let url: string;
@@ -214,7 +214,7 @@ async function searchSources(provider: Provider, query: string, key: string, sig
 export async function research(provider: Provider, query: string, key: string, signal?: AbortSignal): Promise<{ context: string; notice: string; sources: Source[] }> {
   const label = labels[provider];
   const unavailable = (reason: string) => ({ context: "本次未取得搜索结果，不得声称已联网查证。", notice: label + " · " + reason, sources: [] as Source[] });
-  if (provider !== "wiki" && !key) return unavailable("请在扩展中配置搜索密钥");
+  if (provider !== "wiki" && !key) return unavailable("请在「工具中心 → 联网检索」中配置搜索密钥");
   try {
     const rows = await searchSources(provider, query, key, signal);
     if (!rows.length) return unavailable("未找到相关资料");

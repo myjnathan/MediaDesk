@@ -207,3 +207,26 @@ flowchart TD
 - [ ] **多身份切换观感**：切换身份后画布清空、标签与 chip 同步消失、头像/名称立即一致；切换过程无旧内容闪现或短暂残留。
 - [ ] **动效与可访问性**：抽屉/模态框出现收起不抢滚动；键盘 Tab 顺序与 `aria-label`、`aria-pressed`、`role=tab` 选中态在视觉上可辨；对比度符合设计 token。
 - [ ] **短视频与分发预览**：视频控制条、静音/平台遮罩切换、本地分发状态行与回执结果在真实窗口尺寸下对齐、无溢出，状态徽标（已审核/待审核/待核实/已回读）颜色与文案一致。
+
+## 6. 联网检索配置与阻断恢复（F18）
+
+> 背景：本机升级后若 `creator/extensions-v1.json` 残留 `searchMode: "off"`，后端 `story-bilingual` 会按零出网契约拒绝调用模型与检索，但新版 `ToolsDrawer` 缺少 `searchMode` / `searchProvider` / 搜索密钥设置入口，报错文案仍指向旧名称「扩展设置」，且空态报错无直达恢复按钮。
+
+```mermaid
+flowchart TD
+  A["creator/extensions-v1.json: searchMode=off"] --> B["用户在对话栏提交创作目标"]
+  B --> C["story-tools 零出网拦截并提示设置路径"]
+  C --> D["空态错误区显示 alert + 前往开启联网检索 CTA"]
+  D --> E["打开 ToolsDrawer（设置 → 工具中心）"]
+  E --> F["联网检索分区：模式(auto/on/off) · 来源(wiki/deepseek/brave) · 搜索 Key"]
+  F -->|"来源为 deepseek/brave"| G["显示搜索 API Key 密码框与已保存状态"]
+  F -->|"点击保存检索设置"| H["creator:tools op=settings 持久化并弹出 toast"]
+  H --> I["关闭并重开 ToolsDrawer 校验持久化"]
+  I --> J["回到创作页重新发起，恢复正常检索与生成"]
+```
+
+| 层级 | 编号 | 验证目标 |
+| --- | --- | --- |
+| L1 纯 Node | T08 | `getErrorRecoveryAction` 正确将联网检索/搜索密钥错误映射到 `tools`、模型/API 密钥错误映射到 `api`、普通错误返回 `null`，且 `pushDrawer` 保持返回栈 |
+| L2 无头 E2E | E11 | 置 `searchMode: "off"` 后发送消息 → 空态报错出现 `前往开启联网检索` → 点击打开 `ToolsDrawer` → 切换 `deepseek`/`brave`/`wiki` 校验密钥输入框显隐 → 切回 `auto` + `wiki` 保存并提示 toast → 关开抽屉确认持久化 |
+| L3 视觉终验 | L3-F18 | 核查报错恢复按钮、设置抽屉文案、`ToolsDrawer` `联网检索` 三态（`off` / `deepseek` / `auto` 已保存）布局、对齐、可读性与 toast 零遮挡 |

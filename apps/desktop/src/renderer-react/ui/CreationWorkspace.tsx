@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Check, Expand, History, Pencil, Save, Send, Shrink } from "lucide-react";
 import type { BilingualEditionName } from "../../shared/bilingual.ts";
 import { useAppStore, type ViewTab } from "../state/app-store.ts";
+import { getErrorRecoveryAction } from "../domain/error-recovery.ts";
 import { CardStage } from "./CardStage.tsx";
 import { DeliveryStage } from "./DeliveryStage.tsx";
 import { TextReadingStage } from "./TextReadingStage.tsx";
@@ -27,11 +28,13 @@ export function CreationWorkspace() {
   const setViewTab = useAppStore((state) => state.setViewTab);
   const toggleFullscreen = useAppStore((state) => state.toggleFullscreen);
   const setDrawer = useAppStore((state) => state.setDrawer);
+  const pushDrawer = useAppStore((state) => state.pushDrawer);
   const openBilingual = useAppStore((state) => state.openBilingual);
   const saveBilingual = useAppStore((state) => state.saveBilingual);
   const [modal, setModal] = useState<WorkspaceModal>(null);
 
   if (!doc) {
+    const recovery = getErrorRecoveryAction(error);
     return (
       <div className="workspace" data-mode={mode}>
         <div className="stage empty-stage">
@@ -39,6 +42,13 @@ export function CreationWorkspace() {
             <h2>先从一份作品开始</h2>
             <p>在左侧说出目标，Muse 会整理成小红书图文与英文 X 版本。</p>
             {error ? <p role="alert" className="md-error">{error}</p> : null}
+            {recovery ? (
+              <div className="inline-form" style={{ justifyContent: "center" }}>
+                <button type="button" className="soft" onClick={() => pushDrawer(recovery.drawer)}>
+                  {recovery.label}
+                </button>
+              </div>
+            ) : null}
             {bilingualList.length > 0 ? (
               <>
                 <p>或打开本机保存的双语作品：</p>

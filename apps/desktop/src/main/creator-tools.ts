@@ -92,7 +92,7 @@ export function creatorHandlers(deps: DesktopIpcDependencies): Partial<IpcHandle
     pending = job.then(() => undefined, () => undefined);
     try { return ok(await job); }
     catch (error) {
-      const reason = error instanceof Error && /^[\u4e00-\u9fff]/.test(error.message) ? error.message : "请检查扩展设置与本地存储";
+      const reason = error instanceof Error && /^[\u4e00-\u9fff]/.test(error.message) ? error.message : "请检查工具中心检索设置与本地存储";
       return fail("INVALID_PAYLOAD", reason);
     }
   } };

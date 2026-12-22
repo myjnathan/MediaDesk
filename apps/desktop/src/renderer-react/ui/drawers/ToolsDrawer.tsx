@@ -10,6 +10,7 @@ import { call, errorText } from "../../ipc.ts";
 import { CONNECTION_STATUS_TEXT } from "../../domain/labels.ts";
 import { useAppStore } from "../../state/app-store.ts";
 import { Dialog } from "../Dialog.tsx";
+import { SearchSettingsSection } from "./SearchSettingsSection.tsx";
 
 type Transport = McpServerConfig["transport"];
 
@@ -24,6 +25,7 @@ export function ToolsDrawer() {
   const popDrawer = useAppStore((state) => state.popDrawer);
   const showToast = useAppStore((state) => state.showToast);
   const [skills, setSkills] = useState<CreatorState["skills"]>([]);
+  const [searchState, setSearchState] = useState<Pick<CreatorState, "searchMode" | "searchProvider" | "hasKey"> | null>(null);
   const [servers, setServers] = useState<McpServerSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -57,8 +59,14 @@ export function ToolsDrawer() {
           call<{ servers: McpServerSummary[] }>("mcp:list-servers"),
         ]);
         if (!live) return;
-        if (toolsResult.status === "fulfilled") setSkills(toolsResult.value.skills);
-        else setError(errorText(toolsResult.reason));
+        if (toolsResult.status === "fulfilled") {
+          setSkills(toolsResult.value.skills);
+          setSearchState({
+            searchMode: toolsResult.value.searchMode,
+            searchProvider: toolsResult.value.searchProvider,
+            hasKey: toolsResult.value.hasKey,
+          });
+        } else setError(errorText(toolsResult.reason));
         if (mcpResult.status === "fulfilled") {
           setServers(Array.isArray(mcpResult.value.servers) ? mcpResult.value.servers : []);
         } else if (toolsResult.status === "fulfilled") {
@@ -191,6 +199,23 @@ export function ToolsDrawer() {
       </button>
       {error ? <p role="alert" className="md-error">{error}</p> : null}
       {loading ? <p className="muted-note">正在读取技能与 MCP 配置…</p> : null}
+
+      {searchState ? (
+        <SearchSettingsSection
+          state={searchState}
+          busy={busy}
+          onBusyChange={setBusy}
+          onUpdated={(next) => {
+            setSkills(next.skills);
+            setSearchState({
+              searchMode: next.searchMode,
+              searchProvider: next.searchProvider,
+              hasKey: next.hasKey,
+            });
+          }}
+          onError={setError}
+        />
+      ) : null}
 
       <h3>Skills 技能</h3>
       <p className="muted-note small">启用项按任务匹配注入写作指导，不执行导入脚本，也不授予发布权。</p>
