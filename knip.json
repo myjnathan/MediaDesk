@@ -1,7 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "apps/desktop/src/main/article.ts",
     "apps/desktop/src/main/index.ts",
     "scripts/*.mjs",
     "tests/**/*.test.ts",

@@ -1,7 +1,3 @@
-// Read-only directory summary for the "organize" action. Groups authorized
-// files by their top-level directory/topic without moving, renaming or
-// writing anything back to the originals. Symlinks, hidden entries and
-// hardlinks are skipped just like browse/search.
 
 import fs from "node:fs/promises";
 import path from "node:path";

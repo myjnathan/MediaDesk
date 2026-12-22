@@ -1,8 +1,3 @@
-// Creator account registry for memory isolation. The default account (id null)
-// keeps the legacy creator/memory.json namespace; named accounts map to
-// creator/accounts/<id>/memory.json through creatorMemory. Writes are serialized
-// and atomic, symlinked paths are refused, and a damaged registry fails closed
-// instead of silently falling back to another account.
 
 import crypto from "node:crypto";
 import fs from "node:fs/promises";

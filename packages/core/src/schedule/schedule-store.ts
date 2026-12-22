@@ -224,7 +224,6 @@ export class ScheduleStore {
     });
   }
 
-  /** Swaps plannedAt instants across scheduled items without touching content or status. */
   async applyPlannedAt(
     updates: ReadonlyArray<{ id: string; plannedAt: string }>,
     accountId?: string | null,

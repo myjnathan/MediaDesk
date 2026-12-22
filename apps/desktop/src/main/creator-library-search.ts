@@ -1,6 +1,3 @@
-// Read-only search across active authorized folders. Revoked folders are
-// excluded before walking, and hits expose excerpts, notes and current
-// SHA-256 digests for verifiable citations.
 
 import fs from "node:fs/promises";
 import path from "node:path";

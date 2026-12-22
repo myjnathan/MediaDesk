@@ -1,7 +1,6 @@
-import {
-  findProviderPreset,
-  type LlmProviderCategory,
-  type PiApiFormat,
+import type {
+  LlmProviderCategory,
+  PiApiFormat,
 } from "../../../../packages/core/src/llm/index.ts";
 
 export const PROVIDERS_INDEX_KEY = "llm:providers:index";
@@ -96,33 +95,20 @@ export function inferPresetFromLegacy(baseUrl: string, model: string): {
   apiFormat: PiApiFormat;
 } {
   const hay = `${baseUrl} ${model}`.toLowerCase();
-  const candidates = [
-    "deepseek",
-    "anthropic",
-    "google",
-    "openai",
-    "ollama",
-    "openrouter",
-    "siliconflow",
-    "kimi",
-    "zhipu",
-    "qwen",
-  ];
-  for (const id of candidates) {
-    const matched =
-      hay.includes(id) ||
-      (id === "anthropic" && hay.includes("claude")) ||
-      (id === "google" && hay.includes("gemini"));
-    if (!matched) continue;
-    const preset = findProviderPreset(id);
-    if (preset) {
-      return {
-        presetId: preset.id,
-        name: preset.name,
-        category: preset.category,
-        apiFormat: preset.apiFormat,
-      };
-    }
+  if (hay.includes("anthropic") || hay.includes("claude")) {
+    return { presetId: "anthropic", name: "Anthropic", category: "official", apiFormat: "anthropic-messages" };
+  }
+  if (hay.includes("google") || hay.includes("gemini")) {
+    return { presetId: "google", name: "Google", category: "official", apiFormat: "google-generative-ai" };
+  }
+  if (hay.includes("deepseek")) {
+    return { presetId: "deepseek", name: "DeepSeek", category: "cn", apiFormat: "openai-completions" };
+  }
+  if (hay.includes("openai") || hay.includes("gpt-")) {
+    return { presetId: "openai", name: "OpenAI", category: "official", apiFormat: "openai-completions" };
+  }
+  if (hay.includes("ollama") || hay.includes("11434")) {
+    return { presetId: "ollama", name: "Ollama", category: "local", apiFormat: "openai-completions" };
   }
   return {
     presetId: "custom",

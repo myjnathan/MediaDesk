@@ -1,8 +1,3 @@
-// Local, human-readable creator memory. One JSON file per data directory with
-// monotonically timestamped versions: corrections expire the previous version
-// (kept for history questions), forget removes every version of an id, and
-// writes are serialized per file and atomically renamed into place. No IPC,
-// network, UI or tool code is imported here.
 
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -118,8 +113,6 @@ function parseRow(raw: unknown): CreatorMemoryRow | null {
   return row;
 }
 
-// Accepts the canonical `{ version, entries }` document, plus legacy plain
-// arrays and `{ memories }` files without dropping readable rows.
 async function readRows(file: string): Promise<CreatorMemoryRow[]> {
   const raw = await readTextStore(file);
   if (raw === null) return [];

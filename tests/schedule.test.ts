@@ -35,7 +35,7 @@ function expectScheduleError(error: unknown, code: string): void {
 
 test("ScheduleStore create derives draft or scheduled status from plannedAt", async () => {
   const { store, storage } = makeStore();
-  const draft = await store.create({ draftId: "draft-1", platform: "wechat-mp" });
+  const draft = await store.create({ draftId: "draft-1", platform: "x" });
   assert.equal(draft.status, "draft");
   assert.equal(draft.plannedAt, null);
   assert.equal(draft.guardrailPassed, false);
@@ -54,10 +54,10 @@ test("ScheduleStore create derives draft or scheduled status from plannedAt", as
   assert.equal((await store.list()).length, 2);
 
   for (const input of [
-    { draftId: "", platform: "wechat-mp" as const },
+    { draftId: "", platform: "x" as const },
     { draftId: "x", platform: "unknown" as never },
-    { draftId: "x".repeat(257), platform: "wechat-mp" as const },
-    { draftId: "draft-3", platform: "wechat-mp" as const, plannedAt: "not-a-date" },
+    { draftId: "x".repeat(257), platform: "x" as const },
+    { draftId: "draft-3", platform: "x" as const, plannedAt: "not-a-date" },
   ]) {
     await assert.rejects(store.create(input), (error) => {
       expectScheduleError(error, "invalid_input");
@@ -71,7 +71,7 @@ test("ScheduleStore transitions enforce the state machine and clear reminders", 
   const { store } = makeStore();
   const created = await store.create({
     draftId: "draft-1",
-    platform: "douyin",
+    platform: "x",
     plannedAt: "2026-12-06T12:30:00.000Z",
   });
   await store.markReminded([created.id], "2026-12-06T12:01:00.000Z");
@@ -113,13 +113,13 @@ test("ScheduleStore persists across instances, orders items, and rejects corrupt
   const store = new ScheduleStore(storage, { now: () => FIXED_NOW, idFactory });
   await store.create({
     draftId: "later",
-    platform: "wechat-mp",
+    platform: "x",
     plannedAt: "2026-12-10T00:00:00.000Z",
   });
   await store.create({ draftId: "draft-only", platform: "x" });
   await store.create({
     draftId: "earlier",
-    platform: "douyin",
+    platform: "x",
     plannedAt: "2026-12-07T00:00:00.000Z",
   });
 
@@ -142,20 +142,20 @@ test("ScheduleStore links batch pushes by draft and platform", async () => {
   const { store } = makeStore();
   const item = await store.create({
     draftId: "draft-1",
-    platform: "wechat-mp",
+    platform: "xiaohongshu",
     plannedAt: "2026-12-06T11:00:00.000Z",
   });
-  const ready = await store.markReadyForDraft("draft-1", "wechat-mp", "remote-9");
+  const ready = await store.markReadyForDraft("draft-1", "xiaohongshu", "remote-9");
   assert.equal(ready.length, 1);
   assert.equal(ready[0]!.status, "ready_in_draftbox");
   assert.equal(ready[0]!.remoteDraftId, "remote-9");
 
-  const attention = await store.markAttentionForDraft("draft-1", "wechat-mp", "session_expired");
+  const attention = await store.markAttentionForDraft("draft-1", "xiaohongshu", "session_expired");
   assert.equal(attention[0]!.status, "attention_needed");
   assert.equal(attention[0]!.lastError, "session_expired");
   assert.equal(item.id, attention[0]!.id);
 
-  const other = await store.markAttentionForDraft("draft-1", "douyin", "session_expired");
+  const other = await store.markAttentionForDraft("draft-1", "x", "session_expired");
   assert.deepEqual(other, []);
 });
 
@@ -163,12 +163,12 @@ test("ScheduleStore scan separates due, catch-up, and stale items with a summary
   const { store } = makeStore();
   const due1h = await store.create({
     draftId: "due-1h",
-    platform: "wechat-mp",
+    platform: "xiaohongshu",
     plannedAt: "2026-12-06T11:00:00.000Z",
   });
   const due25h = await store.create({
     draftId: "due-25h",
-    platform: "douyin",
+    platform: "x",
     plannedAt: "2026-12-05T11:00:00.000Z",
   });
   await store.create({
@@ -204,7 +204,7 @@ test("ScheduleScheduler ticks immediately, notifies once, and marks reminded", a
   const { store } = makeStore();
   const due = await store.create({
     draftId: "due",
-    platform: "wechat-mp",
+    platform: "x",
     plannedAt: "2026-12-06T11:00:00.000Z",
   });
   const notifications: ScheduleNotification[] = [];
@@ -251,7 +251,7 @@ test("ScheduleScheduler retries after notify failure without marking reminded", 
   const { store } = makeStore();
   const due = await store.create({
     draftId: "due",
-    platform: "douyin",
+    platform: "x",
     plannedAt: "2026-12-06T11:00:00.000Z",
   });
   const errors: unknown[] = [];
@@ -284,7 +284,7 @@ test("ScheduleScheduler skips overlapping ticks and never pushes drafts", async 
   const { store } = makeStore();
   await store.create({
     draftId: "due",
-    platform: "wechat-mp",
+    platform: "x",
     plannedAt: "2026-12-06T11:00:00.000Z",
   });
   const scheduler = new ScheduleScheduler({

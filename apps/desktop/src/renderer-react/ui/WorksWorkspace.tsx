@@ -1,22 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, FileText, Film, Search, Star } from "lucide-react";
+import { BookOpen, Search, Star } from "lucide-react";
 import type { HandoffJournal } from "../../shared/bilingual.ts";
-import { call, errorText } from "../ipc.ts";
-import {
-  describeBilingual,
-  describeLegacy,
-  type WorkRowModel,
-} from "../domain/works.ts";
-import { useAppStore, type LegacyWork } from "../state/app-store.ts";
+import { call } from "../ipc.ts";
+import { describeBilingual, type WorkRowModel } from "../domain/works.ts";
+import { useAppStore } from "../state/app-store.ts";
 import { useWorkFavorites } from "./work-prefs.ts";
-
-type FilterId = "all" | "bilingual" | "legacy";
-
-const FILTERS: Array<{ id: FilterId; label: string }> = [
-  { id: "all", label: "全部" },
-  { id: "bilingual", label: "双语版本" },
-  { id: "legacy", label: "图文视频" },
-];
 
 export function WorksWorkspace() {
   const account = useAppStore((state) => state.account);
@@ -28,28 +16,16 @@ export function WorksWorkspace() {
   const accountKey = account?.currentId ?? "default";
   const { favorites, toggle } = useWorkFavorites();
 
-  const [filter, setFilter] = useState<FilterId>("all");
   const [query, setQuery] = useState("");
-  const [legacy, setLegacy] = useState<LegacyWork[]>([]);
   const [journals, setJournals] = useState<Record<string, HandoffJournal>>({});
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
   useEffect(() => {
     let live = true;
     setLoading(true);
-    setError("");
-    void refreshBilingualList();
     void (async () => {
-      try {
-        const list = await call<LegacyWork[]>("studio:works", { op: "list" });
-        if (!live) return;
-        setLegacy(Array.isArray(list) ? list : []);
-      } catch (err) {
-        if (live) setError(errorText(err));
-      } finally {
-        if (live) setLoading(false);
-      }
+      await refreshBilingualList();
+      if (live) setLoading(false);
     })();
     return () => {
       live = false;
@@ -93,30 +69,16 @@ export function WorksWorkspace() {
   }, [bilingualList, accountKey]);
 
   const rows = useMemo(() => {
-    const list: WorkRowModel[] = [];
-    if (filter === "all" || filter === "bilingual") {
-      for (const item of bilingualList) list.push(describeBilingual(item, journals[item.id]));
-    }
-    if (filter === "all" || filter === "legacy") {
-      for (const item of legacy) list.push(describeLegacy(item));
-    }
     const needle = query.trim().toLowerCase();
-    return list
+    return bilingualList
+      .map((item) => describeBilingual(item, journals[item.id]))
       .filter((row) => !needle || row.search.toLowerCase().includes(needle))
       .sort((a, b) => b.sortKey - a.sortKey);
-  }, [filter, bilingualList, legacy, journals, query]);
+  }, [bilingualList, journals, query]);
 
   function openDetail(row: WorkRowModel) {
     setActiveWorkId(row.key);
     setDrawer("workDetail");
-  }
-
-  function iconFor(row: WorkRowModel) {
-    if (row.kind === "bilingual") return <BookOpen size={24} strokeWidth={1.5} aria-hidden="true" />;
-    if (legacy.find((item) => item.id === row.id)?.video) {
-      return <Film size={24} strokeWidth={1.5} aria-hidden="true" />;
-    }
-    return <FileText size={24} strokeWidth={1.5} aria-hidden="true" />;
   }
 
   return (
@@ -133,22 +95,7 @@ export function WorksWorkspace() {
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          <div className="filter-tabs" role="tablist" aria-label="作品筛选">
-            {FILTERS.map((item) => (
-              <button
-                type="button"
-                role="tab"
-                key={item.id}
-                aria-selected={filter === item.id}
-                className={filter === item.id ? "on" : ""}
-                onClick={() => setFilter(item.id)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
         </div>
-        {error ? <p role="alert" className="md-error">{error}</p> : null}
         {rows.length === 0 ? (
           <p className="muted-note">
             {loading ? "正在读取本机作品…" : "还没有匹配的作品。在左侧说出目标即可开始创作。"}
@@ -159,7 +106,9 @@ export function WorksWorkspace() {
             return (
               <div className={activeWorkId === row.key ? "work-row current" : "work-row"} key={row.key}>
                 <button type="button" className="work-row-main" onClick={() => openDetail(row)}>
-                  <span className="work-thumb" aria-hidden="true">{iconFor(row)}</span>
+                  <span className="work-thumb" aria-hidden="true">
+                    <BookOpen size={24} strokeWidth={1.5} aria-hidden="true" />
+                  </span>
                   <span className="work-row-text">
                     <b>{row.title}</b>
                     <small>{row.meta}</small>

@@ -1,43 +1,48 @@
+export type Scene = { title: string; caption: string; layers: (number | string)[][] };
+
+type Layer = (string | number)[];
+type Range = [number, number];
+
 const HEX = /^#[0-9a-fA-F]{6}$/;
-const CJK = /[\u3400-\u9fff]/;
+const CJK = /[㐀-鿿]/;
 const FONT = "'PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC','Source Han Sans SC',sans-serif";
 
-function fail(message) {
+function fail(message: string): never {
   throw new Error(message);
 }
 
-function isFiniteNumber(value) {
+function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function checkCoord(value) {
+function checkCoord(value: unknown): number {
   if (!isFiniteNumber(value) || value < 0 || value > 1000) {
     fail("coordinate must be a finite number between 0 and 1000");
   }
   return value;
 }
 
-function checkColor(value) {
+function checkColor(value: unknown): string {
   if (typeof value !== "string" || !HEX.test(value)) {
     fail("color must be a 6-digit hex value with #");
   }
   return value;
 }
 
-function requireText(value, min, max, label) {
-  if (typeof value !== "string") fail(label + " must be a string");
-  value = value.trim();
-  if ([...value].some(c => c.codePointAt(0) < 32 || [127, 8232, 8233].includes(c.codePointAt(0)))) fail(label + " must be single line");
-  if (!value.trim()) fail(label + " must not be blank");
-  const length = Array.from(value).length;
+function requireText(value: unknown, min: number, max: number, label: string): string {
+  if (typeof value !== "string") throw new Error(label + " must be a string");
+  const text = value.trim();
+  if ([...text].some(c => c.codePointAt(0)! < 32 || [127, 8232, 8233].includes(c.codePointAt(0)!))) fail(label + " must be single line");
+  if (!text.trim()) fail(label + " must not be blank");
+  const length = Array.from(text).length;
   if (length < min || length > max) {
     fail(label + " length must be " + min + " to " + max);
   }
-  if (!CJK.test(value)) fail(label + " must contain Chinese characters");
-  return value;
+  if (!CJK.test(text)) fail(label + " must contain Chinese characters");
+  return text;
 }
 
-function validateLayer(layer) {
+function validateLayer(layer: unknown): Layer {
   if (!Array.isArray(layer)) fail("layer must be an array");
   const tag = layer[0];
 
@@ -50,7 +55,7 @@ function validateLayer(layer) {
     const h = checkCoord(layer[5]);
     if (!(w > 0 && h > 0)) fail("rectangle width and height must be positive");
     if (x + w > 1000 || y + h > 1000) fail("rectangle exceeds canvas bounds");
-    return layer;
+    return layer as Layer;
   }
 
   if (tag === "c") {
@@ -63,7 +68,7 @@ function validateLayer(layer) {
     if (cx - r < 0 || cx + r > 1000 || cy - r < 0 || cy + r > 1000) {
       fail("circle exceeds canvas bounds");
     }
-    return layer;
+    return layer as Layer;
   }
 
   if (tag === "p") {
@@ -77,7 +82,7 @@ function validateLayer(layer) {
       area += checkCoord(layer[i]) * checkCoord(layer[j + 1]) - checkCoord(layer[i + 1]) * checkCoord(layer[j]);
     }
     if (!area) fail("degenerate polygon");
-    return layer;
+    return layer as Layer;
   }
 
   if (tag === "l") {
@@ -88,24 +93,24 @@ function validateLayer(layer) {
     checkCoord(layer[4]);
     checkCoord(layer[5]);
     if (layer[2] === layer[4] && layer[3] === layer[5]) fail("zero-length line");
-    if (layer[6] > 80 || layer[7] > 1000 || (layer[7] > 0 && layer[7] < 2)) fail("line style outside limits");
+    if ((layer[6] as number) > 80 || (layer[7] as number) > 1000 || ((layer[7] as number) > 0 && (layer[7] as number) < 2)) fail("line style outside limits");
     if (!isFiniteNumber(layer[6]) || layer[6] <= 0) {
       fail("line width must be positive");
     }
     if (!isFiniteNumber(layer[7]) || layer[7] < 0) {
       fail("line dash gap must be non-negative");
     }
-    return layer;
+    return layer as Layer;
   }
 
   fail("unsupported layer type");
 }
 
-function formatNumber(value) {
+function formatNumber(value: unknown): string {
   return Object.is(value, -0) ? "0" : String(value);
 }
 
-function escapeXml(value) {
+function escapeXml(value: unknown): string {
   return String(value).replace(/[&<>"']/g, function (ch) {
     if (ch === "&") return "&amp;";
     if (ch === "<") return "&lt;";
@@ -115,7 +120,7 @@ function escapeXml(value) {
   });
 }
 
-function renderLayer(layer) {
+function renderLayer(layer: Layer): string {
   const tag = layer[0];
 
   if (tag === "r") {
@@ -130,14 +135,14 @@ function renderLayer(layer) {
   }
 
   if (tag === "p") {
-    const points = [];
+    const points: string[] = [];
     for (let i = 2; i < layer.length; i += 2) {
       points.push(formatNumber(layer[i]) + "," + formatNumber(layer[i + 1]));
     }
     return '<polygon points="' + points.join(" ") + '" fill="' + layer[1] + '"/>';
   }
 
-  const dash = layer[7] > 0
+  const dash = (layer[7] as number) > 0
     ? ' stroke-dasharray="' + formatNumber(layer[7]) + " " + formatNumber(layer[7]) + '"'
     : "";
   return '<line x1="' + formatNumber(layer[2]) + '" y1="' + formatNumber(layer[3]) +
@@ -162,12 +167,12 @@ const QUOTE_PAIRS = [
   ["《", "》"],
 ];
 
-function charVisualWidth(ch) {
-  return ch.codePointAt(0) <= 0x7f ? 0.58 : 1;
+function charVisualWidth(ch: string): number {
+  return ch.codePointAt(0)! <= 0x7f ? 0.58 : 1;
 }
 
-function collectAtomicRanges(text) {
-  const ranges = [];
+function collectAtomicRanges(text: string): Range[] {
+  const ranges: Range[] = [];
   for (const base of ATOMIC_PATTERNS) {
     const regex = new RegExp(base.source, base.flags);
     for (const match of text.matchAll(regex)) {
@@ -180,29 +185,29 @@ function collectAtomicRanges(text) {
   return ranges;
 }
 
-function collectQuoteRanges(chars) {
-  const ranges = [];
+function collectQuoteRanges(chars: string[]): Range[] {
+  const ranges: Range[] = [];
   for (const [open, close] of QUOTE_PAIRS) {
-    const stack = [];
+    const stack: number[] = [];
     for (let i = 0; i < chars.length; i += 1) {
       if (chars[i] === open) stack.push(i);
       else if (chars[i] === close && stack.length > 0) {
-        ranges.push([stack.pop(), i + 1]);
+        ranges.push([stack.pop()!, i + 1]);
       }
     }
   }
   return ranges;
 }
 
-function wrapCaption(rawText) {
+function wrapCaption(rawText: unknown): string[] {
   const text = String(rawText || "").trim();
   const chars = Array.from(text);
   if (chars.length <= 16) return [text];
 
   const widths = chars.map(charVisualWidth);
   const prefix = [0];
-  for (let i = 0; i < widths.length; i += 1) prefix.push(prefix[i] + widths[i]);
-  const totalWidth = prefix[prefix.length - 1];
+  for (let i = 0; i < widths.length; i += 1) prefix.push(prefix[i]! + widths[i]!);
+  const totalWidth = prefix[prefix.length - 1]!;
   const targetWidth = totalWidth * 0.54;
   const maxLineWidth = 17.5;
   const atomicRanges = collectAtomicRanges(text);
@@ -212,20 +217,20 @@ function wrapCaption(rawText) {
   let bestScore = Infinity;
 
   for (let cut = 3; cut <= chars.length - 3; cut += 1) {
-    if (NO_LINE_START.test(chars[cut]) || NO_LINE_END.test(chars[cut - 1])) continue;
-    const leftWidth = prefix[cut];
+    if (NO_LINE_START.test(chars[cut]!) || NO_LINE_END.test(chars[cut - 1]!)) continue;
+    const leftWidth = prefix[cut]!;
     const rightWidth = totalWidth - leftWidth;
     if (leftWidth > maxLineWidth || rightWidth > maxLineWidth) continue;
 
     let score = Math.abs(leftWidth - targetWidth) * 1.4;
-    if (PAUSE_PUNCT.test(chars[cut - 1])) score -= 22;
+    if (PAUSE_PUNCT.test(chars[cut - 1]!)) score -= 22;
     else if (chars[cut - 1] === "、") score -= 16;
-    else if (/[”」』》]/.test(chars[cut - 1])) score -= 12;
-    else if (/[“「『《]/.test(chars[cut])) score -= 10;
+    else if (/[”」』》]/.test(chars[cut - 1]!)) score -= 12;
+    else if (/[“「『《]/.test(chars[cut]!)) score -= 10;
 
     if (atomicRanges.some(([start, end]) => cut > start && cut < end)) score += 100;
     if (quoteRanges.some(([start, end]) => cut > start && cut < end)) score += 14;
-    if (WEAK_TAIL.test(chars[cut - 1])) score += 6;
+    if (WEAK_TAIL.test(chars[cut - 1]!)) score += 6;
     if (rightWidth < 4) score += 25;
 
     if (score < bestScore) {
@@ -236,8 +241,8 @@ function wrapCaption(rawText) {
 
   if (bestCut === -1) {
     bestCut = Math.ceil(chars.length * 0.54);
-    while (bestCut < chars.length - 1 && NO_LINE_START.test(chars[bestCut])) bestCut += 1;
-    while (bestCut > 1 && NO_LINE_END.test(chars[bestCut - 1])) bestCut -= 1;
+    while (bestCut < chars.length - 1 && NO_LINE_START.test(chars[bestCut]!)) bestCut += 1;
+    while (bestCut > 1 && NO_LINE_END.test(chars[bestCut - 1]!)) bestCut -= 1;
   }
 
   return bestCut < chars.length
@@ -245,21 +250,21 @@ function wrapCaption(rawText) {
     : [text];
 }
 
-function renderPage(page, index, total) {
+function renderPage(page: Scene, index: number, total: number): string {
   const artwork = page.layers.map(renderLayer).join("");
   const isCover = index === 0, safeTotal = Math.max(1, total);
   const cur = String(index + 1).padStart(2, "0"), all = String(safeTotal).padStart(2, "0");
   const barW = Math.round(960 * Math.max(0, Math.min(1, (index + 1) / safeTotal)));
-  const palette = {};
+  const palette: Record<string, number> = {};
   for (const raw of artwork.match(/#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi) || []) {
-    const h = raw.length === 4 ? "#" + raw[1] + raw[1] + raw[2] + raw[2] + raw[3] + raw[3] : raw.toLowerCase();
+    const h = raw.length === 4 ? "#" + raw[1]! + raw[1]! + raw[2]! + raw[2]! + raw[3]! + raw[3]! : raw.toLowerCase();
     const r = parseInt(h.slice(1, 3), 16), g = parseInt(h.slice(3, 5), 16), b = parseInt(h.slice(5, 7), 16);
     const ch = Math.max(r, g, b) - Math.min(r, g, b), l = 0.299 * r + 0.587 * g + 0.114 * b;
     if (ch >= 24 && l >= 25 && l <= 225) palette[h] = (palette[h] || 0) + 1 + ch / 255;
   }
-  const topHex = Object.keys(palette).sort((a, b) => palette[b] - palette[a])[0] || "#5a5143";
+  const topHex = Object.keys(palette).sort((a, b) => palette[b]! - palette[a]!)[0] || "#5a5143";
   const rgb = [1, 3, 5].map((i) => parseInt(topHex.slice(i, i + 2), 16));
-  const lum = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+  const lum = 0.299 * rgb[0]! + 0.587 * rgb[1]! + 0.114 * rgb[2]!;
   const scale = lum > 155 ? 145 / lum : 1;
   const accent = "#" + rgb.map((v) => Math.round(v * scale).toString(16).padStart(2, "0")).join("");
   const lines = wrapCaption(page.caption);
@@ -279,13 +284,13 @@ function renderPage(page, index, total) {
   ].join("");
 }
 
-export function renderLesson(pages) {
+export function renderLesson(pages: Scene[]): string[] {
   if (!Array.isArray(pages) || pages.length !== 4) {
     fail("pages must be an array with exactly 4 items");
   }
 
-  const normalized = [];
-  const signatures = new Set();
+  const normalized: Scene[] = [];
+  const signatures = new Set<string>();
   let totalTextLength = 0;
 
   for (let i = 0; i < pages.length; i += 1) {
@@ -305,14 +310,14 @@ export function renderLesson(pages) {
     }
 
     const layers = page.layers.map(validateLayer);
-    const first = layers[0];
+    const first = layers[0]!;
     if (!(first[0] === "r" && first[2] === 0 && first[3] === 0 && first[4] === 1000 && first[5] === 1000)) {
       fail("first layer must be a rectangle filling the full canvas");
     }
 
     const background = layers.findLastIndex(l => l[0] === "r" && l[2] === 0 && l[3] === 0 && l[4] === 1000 && l[5] === 1000);
     const visible = layers.slice(background);
-    if (visible.every(l => l[1].toLowerCase() === visible[0][1].toLowerCase())) fail("blank canvas");
+    if (visible.every(l => String(l[1]).toLowerCase() === String(visible[0]![1]).toLowerCase())) fail("blank canvas");
     const signature = JSON.stringify(visible).toLowerCase();
     if (signatures.has(signature)) fail("each page image must be distinct");
     signatures.add(signature);

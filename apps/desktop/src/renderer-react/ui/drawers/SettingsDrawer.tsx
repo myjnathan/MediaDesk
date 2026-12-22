@@ -1,5 +1,4 @@
 import {
-  Archive,
   ChevronRight,
   Clock,
   Globe,
@@ -21,7 +20,6 @@ const SECTIONS: Array<{
   { drawer: "tools", label: "工具中心（Skills / MCP）", hint: "技能开关、MCP 服务器与 Computer Use 焦点检查", Icon: Wrench },
   { drawer: "background", label: "后台运行与主动性", hint: "关闭主窗口继续后台 vs 完全退出停止", Icon: Clock },
   { drawer: "appearance", label: "外观", hint: "伙伴名称、形象与头像大小", Icon: Palette },
-  { drawer: "migration", label: "资料迁移", hint: "从旧库只读复制并生成迁移报告", Icon: Archive },
 ];
 
 export function SettingsDrawer() {

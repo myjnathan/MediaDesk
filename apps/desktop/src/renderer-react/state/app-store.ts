@@ -13,7 +13,6 @@ import type {
   AppState,
   ChatMessage,
   DeliveryResponse,
-  LegacyWork,
   StoryBilingualResponse,
 } from "./app-types.ts";
 
@@ -22,7 +21,6 @@ export type {
   AttachedRef,
   ChatMessage,
   Drawer,
-  LegacyWork,
   PartnerSkin,
   ViewTab,
   WorkspaceMode,
@@ -76,7 +74,6 @@ export const useAppStore = create<AppState>((set, get) => {
     fullscreen: false,
     doc: null,
     bilingualList: [],
-    legacyWork: null,
     account: null,
     llmLabel: "演示模式",
     llmActiveId: null,
@@ -141,11 +138,10 @@ export const useAppStore = create<AppState>((set, get) => {
 
     bootstrap: async () => {
       set({ statusText: "正在读取本地状态…" });
-      const [config, account, list, legacy, providers] = await Promise.allSettled([
+      const [config, account, list, providers] = await Promise.allSettled([
         call<LlmConfigView>("llm:get-config"),
         call<CreatorAccountState>("creator:accounts", { op: "state" }),
         call<BilingualSummary[]>("studio:works", { op: "bilingual-list" }),
-        call<LegacyWork[]>("studio:works", { op: "list" }),
         call<LlmProvidersListResponse>("llm:providers-list"),
       ]);
       let failure = "";
@@ -159,8 +155,6 @@ export const useAppStore = create<AppState>((set, get) => {
       else if (!failure) failure = errorText(account.reason);
       if (list.status === "fulfilled") patch.bilingualList = Array.isArray(list.value) ? list.value : [];
       else if (!failure) failure = errorText(list.reason);
-      if (legacy.status === "fulfilled") patch.legacyWork = Array.isArray(legacy.value) ? legacy.value[0] ?? null : null;
-      else if (!failure) failure = errorText(legacy.reason);
       if (failure) patch.error = failure;
       set(patch);
     },

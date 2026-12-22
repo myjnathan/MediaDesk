@@ -16,7 +16,6 @@ function isMcpServerConfigEntry(value: unknown): value is McpServerConfig {
     transport === undefined ||
     transport === "stdio" ||
     transport === "http" ||
-    transport === "sse" ||
     transport === "streamableHttp"
   );
 }

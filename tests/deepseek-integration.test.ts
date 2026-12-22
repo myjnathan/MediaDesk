@@ -22,7 +22,7 @@ import {
 } from "../apps/desktop/src/core/briefing-engine.ts";
 import { readLlmSettings } from "../apps/desktop/src/main/studio-support.ts";
 import { SqliteStorageDriver } from "../packages/core/src/storage/sqlite-storage-driver.ts";
-import { renderLesson } from "../scripts/factory/render-lesson.mjs";
+import { renderLesson } from "../apps/desktop/src/main/render-lesson.ts";
 
 const scenes = await readFile(new URL("./fixtures/factory/holdout/response.txt", import.meta.url), "utf8");
 const fixturePages = JSON.parse(scenes) as Array<Record<string, unknown>>;

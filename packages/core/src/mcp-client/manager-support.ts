@@ -86,7 +86,6 @@ export function validateConfig(config: McpServerConfig): void {
   }
   if (
     config.transport === "http" ||
-    config.transport === "sse" ||
     config.transport === "streamableHttp"
   ) {
     if (!isHttpUrl(config.url)) {
@@ -204,7 +203,6 @@ export function buildSummary(
     transport: config.transport,
     configured: tokenResolved && placeholdersResolved,
   };
-  if (config.preset) summary.preset = config.preset;
   const preview = credentialPreview(vault, config);
   if (preview) summary.credentialPreview = preview;
   return summary;

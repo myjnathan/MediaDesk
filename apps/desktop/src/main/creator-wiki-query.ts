@@ -1,5 +1,3 @@
-// Term matching for Wiki references and recall. Keeps recall quiet: empty
-// queries match everything and CJK runs are compared as bigrams.
 
 export function matchesQuery(text: string, query: string): boolean {
   if (query.length === 0) return true;

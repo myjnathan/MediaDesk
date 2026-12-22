@@ -1,5 +1,4 @@
-export type McpTransportKind = "stdio" | "sse" | "streamableHttp" | "http";
-export type McpPresetId = "notion" | "google-docs" | "filesystem";
+export type McpTransportKind = "stdio" | "streamableHttp" | "http";
 
 export interface McpServerConfig {
   id: string;
@@ -12,14 +11,12 @@ export interface McpServerConfig {
   headers?: Record<string, string>;
   vaultKeyId?: string;
   tokenEnv?: string;
-  preset?: McpPresetId;
 }
 
 export interface McpServerSummary {
   id: string;
   name: string;
   transport: McpTransportKind;
-  preset?: McpPresetId;
   configured: boolean;
   credentialPreview?: string;
 }
@@ -45,30 +42,6 @@ export interface McpConnectionTestResult {
   toolCount: number;
   tools: McpToolDescriptor[];
   elapsedMs: number;
-}
-
-export interface McpDraft {
-  id: string;
-  serverId: string;
-  source: McpPresetId;
-  sourceDocumentId: string;
-  title: string;
-  markdown: string;
-  url?: string;
-  fetchedAt: string;
-}
-
-export interface McpDraftRequest {
-  serverId: string;
-  documentId: string;
-  preset?: McpPresetId;
-  title?: string;
-}
-
-export interface McpContentSource {
-  listServers(): McpServerSummary[];
-  fetchDocumentAsDraft(input: McpDraftRequest): Promise<McpDraft>;
-  close?(): Promise<void> | void;
 }
 
 export interface McpVaultLike {

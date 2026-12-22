@@ -100,7 +100,7 @@ export async function renderBilingualVideo(
   return { video: new Uint8Array(mp4), meta };
 }
 
-export async function readBilingualVideo(
+async function readBilingualVideo(
   dataDir: string,
   id: string,
 ): Promise<{ video: Uint8Array; meta: BilingualVideoMeta } | null> {

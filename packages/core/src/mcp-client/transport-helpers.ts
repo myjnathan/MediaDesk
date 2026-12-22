@@ -155,14 +155,6 @@ export function rpcResult(
   return payload.result;
 }
 
-export function sseLine(block: string, prefix: string): string | undefined {
-  for (const raw of block.split("\n")) {
-    const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
-    if (line.startsWith(prefix)) return line.slice(prefix.length).replace(/^ /, "");
-  }
-  return undefined;
-}
-
 export function sseData(block: string): string {
   const lines: string[] = [];
   for (const raw of block.split("\n")) {

@@ -1,4 +1,3 @@
-// Storage schema and tolerant reader for account-scoped Wiki documents.
 
 import { isRecord, now } from "./creator-library-store.ts";
 import { readTextStore } from "./creator-fs-guard.ts";

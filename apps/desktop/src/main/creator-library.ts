@@ -1,8 +1,3 @@
-// Account-scoped authorized folders for the creator library. Folders are
-// attached read-only and original files are never written. Each operation
-// walks one level at a time, tracks SHA-256 digests for external-change
-// detection, stores manual media notes by folder/relative path, and excludes
-// revoked folders from every subsequent browse, read, search and recall.
 
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -125,7 +120,6 @@ async function scanChanges(doc: LibraryDoc): Promise<boolean> {
       entry = await resolveEntry(folder, relPath);
       assertRegularFile(entry);
     } catch {
-      // Removed or unavailable tracked files stop producing derived alerts.
       continue;
     }
     const digest = await sha256(entry.full, entry.stat);

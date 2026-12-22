@@ -68,12 +68,6 @@ function migrationReadError(target: string, error: unknown): StorageError {
   );
 }
 
-/**
- * Key/value storage backed by Node 24's built-in node:sqlite (DatabaseSync).
- * The first open of a data directory migrates any legacy JSON snapshots written
- * by FileStorageDriver into the database, then indexes indexed collections
- * (drafts, chat turns, style sheets) into an FTS5 table for fast search.
- */
 export class SqliteStorageDriver implements SearchableStorageDriver {
   readonly #rootDir: string;
   readonly #dbPath: string;
@@ -253,8 +247,6 @@ export class SqliteStorageDriver implements SearchableStorageDriver {
     this.#db.close();
   }
 
-  // Tries the exact phrase, then an OR of CJK/Latin tokens (fixes multi-word
-  // CJK zero-hit searches), then a LIKE fallback for 2-char Chinese words.
   #phraseRows(text: string, key: string | null, limit: number): Array<Record<string, unknown>> {
     const { exactPhrase, orTokens } = buildFts5Query(text);
     const patterns = orTokens && orTokens !== exactPhrase ? [exactPhrase, orTokens] : [exactPhrase];

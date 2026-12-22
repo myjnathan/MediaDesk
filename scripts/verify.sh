@@ -74,13 +74,13 @@ echo "[5/8] Running tests..."
 npm test
 
 echo "[6/8] Building Electron..."
-if [ -d "./node_modules/esbuild" ]; then
+if [ -d "./node_modules/electron-vite" ]; then
   npm run build
 elif [ "${CI:-}" = "true" ]; then
-  echo "ERROR: esbuild not found in CI environment; run npm ci first." >&2
+  echo "ERROR: electron-vite not found in CI environment; run npm ci first." >&2
   exit 1
 else
-  echo "SKIP: node_modules/esbuild missing locally (run npm install to enable)."
+  echo "SKIP: node_modules/electron-vite missing locally (run npm install to enable)."
 fi
 
 echo "[7/8] Running Playwright Electron E2E smoke..."

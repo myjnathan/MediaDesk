@@ -14,7 +14,6 @@ const REQUIRED_FILES = [
   "package.json",
   "electron-builder.yml",
 ];
-const READABILITY_LICENSE = "node_modules/@mozilla/readability/LICENSE.md";
 
 function fileProblem(relative) {
   const full = path.join(root, relative);
@@ -69,9 +68,6 @@ else verified += 1;
 
 if (!problems.some((problem) => problem.includes("electron-builder.yml"))) {
   const sources = extraResourceSources();
-  if (!sources.includes(READABILITY_LICENSE)) {
-    problems.push(`electron-builder.yml extraResources missing: ${READABILITY_LICENSE}`);
-  }
   const checked = new Set();
   for (const source of sources) {
     const normalized = source.split(path.sep).join("/");

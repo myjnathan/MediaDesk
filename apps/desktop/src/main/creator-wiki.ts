@@ -1,8 +1,3 @@
-// Account-scoped progressive Wiki. Every topic carries three reading layers
-// (概览 / 要点 / 原文依据) plus a protected author-owned 我的观点 that automated
-// refreshes and source corrections never overwrite. Source corrections are
-// detected by SHA-256 digest and deduplicated per topic/source/digest. Revoked
-// or unavailable sources are excluded from layers, references and search.
 
 import crypto from "node:crypto";
 import path from "node:path";
@@ -129,7 +124,6 @@ async function syncTopic(dataDir: string, accountId: string | null, topic: Store
   let changed = false;
   for (const citation of topic.citations) {
     if (!folders.has(citation.folderId)) {
-      // Revoked folder: removed from derived Wiki content and excluded.
       dropped += 1;
       changed = true;
       continue;

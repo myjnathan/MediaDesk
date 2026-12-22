@@ -13,7 +13,6 @@ import {
   validateConfig,
   wrapError,
 } from "./manager-support.ts";
-import { resolvePreset } from "./presets.ts";
 import { isWriteCapableTool } from "./pull-only.ts";
 import {
   createMcpTransport,
@@ -23,8 +22,6 @@ import {
 } from "./transports.ts";
 import type {
   McpConnectionTestResult,
-  McpDraft,
-  McpDraftRequest,
   McpServerConfig,
   McpServerSummary,
   McpToolDescriptor,
@@ -53,14 +50,12 @@ export class McpClientManager {
   readonly #transportSignatures = new Map<string, string>();
   readonly #toolCache = new Map<string, Map<string, McpToolDescriptor>>();
   readonly #vault: McpVaultLike | undefined;
-  readonly #now: () => Date;
   readonly #transportOptions: McpTransportOptions;
   readonly #testTimeoutMs: number;
   readonly #createTransport: NonNullable<McpClientManagerOptions["createTransport"]>;
 
   constructor(options: McpClientManagerOptions = {}) {
     this.#vault = options.vault;
-    this.#now = options.now ?? (() => new Date());
     this.#transportOptions = {
       fetchImpl: options.fetchImpl ?? globalThis.fetch,
       requestTimeoutMs: options.requestTimeoutMs ?? 30_000,
@@ -195,40 +190,6 @@ export class McpClientManager {
       );
     }
     return result;
-  }
-
-  async fetchDocumentAsDraft(request: McpDraftRequest): Promise<McpDraft> {
-    const config = this.#servers.get(request.serverId);
-    if (!config) {
-      throw new McpClientError(
-        "unknown_server",
-        `server ${request.serverId} is not registered`,
-      );
-    }
-    const preset = resolvePreset(
-      request.preset ?? config.preset,
-      config.id,
-      config.name,
-    );
-    if (!preset) {
-      throw new McpClientError(
-        "unsupported_preset",
-        `server ${request.serverId} has no supported content preset`,
-      );
-    }
-
-    const result = await this.callTool(
-      config.id,
-      preset.fetchTool,
-      preset.buildFetchArguments({ documentId: request.documentId, title: request.title }),
-    );
-
-    return preset.parseDraft(result, {
-      serverId: config.id,
-      documentId: request.documentId,
-      fetchedAt: this.#now().toISOString(),
-      fallbackTitle: request.title,
-    });
   }
 
   async close(): Promise<void> {

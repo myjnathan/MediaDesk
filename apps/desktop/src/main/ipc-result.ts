@@ -9,11 +9,8 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   INVALID_LLM_CONFIG: "Invalid LLM configuration",
   LLM_NETWORK_ERROR: "LLM network request failed",
   MCP_NOT_CONFIGURED: "MCP import is not configured",
-  MCP_IMPORT_FAILED: "MCP import failed",
   EDIT_FAILED: "Edit failed",
-  MCP_INVALID_JSON: "MCP configuration is not valid JSON",
   MCP_UNKNOWN_SERVER: "Unknown MCP server",
-  MCP_SECRET_MISSING: "MCP secret is missing from the vault",
   UNAUTHORIZED_SENDER: "The IPC sender is not authorized",
 };
 

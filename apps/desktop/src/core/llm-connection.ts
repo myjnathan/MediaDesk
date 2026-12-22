@@ -25,7 +25,6 @@ export interface LlmProbeOptions {
   fetchImpl?: typeof fetch;
   now?: () => number;
   timeoutMs?: number;
-  /** When set, probe through this LLM client (pi-ai transport) instead of fetch. */
   client?: Pick<LlmClient, "complete">;
 }
 

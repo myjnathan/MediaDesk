@@ -4,9 +4,8 @@ import type {
   HandoffRecord,
   HandoffState,
 } from "../../shared/bilingual.ts";
-import type { LegacyWork } from "../state/app-types.ts";
 
-export type WorkKind = "bilingual" | "legacy";
+export type WorkKind = "bilingual";
 
 export interface WorkRowModel {
   key: string;
@@ -27,7 +26,6 @@ function workKey(kind: WorkKind, id: string): string {
 export function parseWorkKey(raw: string | null): { kind: WorkKind; id: string } | null {
   if (!raw) return null;
   if (raw.startsWith("bilingual:")) return { kind: "bilingual", id: raw.slice("bilingual:".length) };
-  if (raw.startsWith("legacy:")) return { kind: "legacy", id: raw.slice("legacy:".length) };
   return null;
 }
 
@@ -75,22 +73,6 @@ export function describeBilingual(item: BilingualSummary, journal?: HandoffJourn
     status: status.label,
     ok: status.ok,
     sortKey: Date.parse(item.updatedAt) || 0,
-  };
-}
-
-export function describeLegacy(item: LegacyWork): WorkRowModel {
-  const base = Number(item.id.slice(0, 13));
-  const kindText = item.video ? "含短片" : item.article ? "含文章" : "图文";
-  return {
-    key: workKey("legacy", item.id),
-    kind: "legacy",
-    id: item.id,
-    title: item.title || "本机作品",
-    meta: `${item.count} 个文件 · ${kindText} · 历史单语作品`,
-    search: `${item.title} 历史单语作品 ${kindText}`,
-    status: "模拟交接",
-    ok: true,
-    sortKey: Number.isFinite(base) ? base : 0,
   };
 }
 

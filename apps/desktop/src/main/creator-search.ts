@@ -1,4 +1,3 @@
-import {moonCalendar,moonSource} from "./almanac.ts";
 import type { CreatorState } from "../shared/creator-tools.ts";
 
 type Provider = CreatorState["searchProvider"];
@@ -153,14 +152,12 @@ function braveDate(value: unknown): string {
   return Number.isNaN(parsed) ? "" : new Date(parsed).toISOString().slice(0, 10);
 }
 
-export async function searchSources(provider: Provider, query: string, key: string, signal?: AbortSignal): Promise<Source[]> {
+async function searchSources(provider: Provider, query: string, key: string, signal?: AbortSignal): Promise<Source[]> {
   if (provider !== "wiki" && !key) throw new Error("请先在扩展中配置搜索密钥");
   const timeout = AbortSignal.timeout(9500);
   const init: RequestInit = { redirect: "error", signal: signal ? AbortSignal.any([signal, timeout]) : timeout };
   let url: string;
-  const calendar=provider==="wiki"?moonCalendar(query):undefined;
-  if(calendar)url=calendar.url;
-  else if (provider === "deepseek") {
+  if (provider === "deepseek") {
     url = "https://api.deepseek.com/v1/tools/search";
     init.method = "POST";
     init.headers = { Authorization: "Bearer " + key, "Content-Type": "application/json" };
@@ -185,7 +182,6 @@ export async function searchSources(provider: Provider, query: string, key: stri
     chunks.push(chunk.value);
   }
   const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  if(calendar)return moonSource(calendar,data.phasedata);
   let rows = provider === "wiki" ? data.query?.search : provider === "brave" ? data.web?.results : data.results;
   if (!Array.isArray(rows)) throw new Error("搜索格式异常");
   if (provider === "wiki" && /为什么|为何/.test(query)) {
@@ -216,7 +212,7 @@ export async function searchSources(provider: Provider, query: string, key: stri
 }
 
 export async function research(provider: Provider, query: string, key: string, signal?: AbortSignal): Promise<{ context: string; notice: string; sources: Source[] }> {
-  const label = provider==="wiki"&&moonCalendar(query)?"美国海军天文台":labels[provider];
+  const label = labels[provider];
   const unavailable = (reason: string) => ({ context: "本次未取得搜索结果，不得声称已联网查证。", notice: label + " · " + reason, sources: [] as Source[] });
   if (provider !== "wiki" && !key) return unavailable("请在扩展中配置搜索密钥");
   try {

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { renderLesson } from "../../../../scripts/factory/render-lesson.mjs";
+import { renderLesson } from "./render-lesson.ts";
 import { CREATOR_ACCOUNT_ID_PATTERN } from "../shared/creator-account.ts";
 import {
   BILINGUAL_SCHEMA_VERSION,

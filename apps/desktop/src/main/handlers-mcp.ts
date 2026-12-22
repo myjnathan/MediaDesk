@@ -1,13 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { protectConfigSecrets } from "../../../../packages/core/src/mcp-client/config.ts";
-import { parseMcpPaste } from "../../../../packages/core/src/mcp-client/bot-tool-paste.ts";
 import { McpClientError } from "../../../../packages/core/src/mcp-client/errors.ts";
 import { validateConfig } from "../../../../packages/core/src/mcp-client/manager-support.ts";
-import { listServerPresets } from "../../../../packages/core/src/mcp-client/server-presets.ts";
-import type {
-  McpServerConfig,
-  McpToolDescriptor,
-} from "../../../../packages/core/src/mcp-client/types.ts";
+import type { McpServerConfig } from "../../../../packages/core/src/mcp-client/types.ts";
 import { persistMcpConfigs } from "./mcp-config-file.ts";
 import type { DesktopIpcDependencies, IpcHandlers } from "./ipc-types.ts";
 import { fail, isRecord, nonEmptyString, ok } from "./ipc-result.ts";
@@ -100,47 +95,7 @@ export function createMcpHandlers(
   return {
     "mcp:list-servers": async () => {
       if (!deps.mcp) return fail("MCP_NOT_CONFIGURED");
-      return ok({ servers: deps.mcp.listServers(), presets: listServerPresets() });
-    },
-
-    "mcp:import-json": async (payload) => {
-      if (!isRecord(payload) || typeof payload.json !== "string") {
-        return fail("INVALID_PAYLOAD");
-      }
-      let configs: McpServerConfig[];
-      try {
-        configs = parseMcpPaste(payload.json).configs;
-      } catch {
-        return fail("MCP_INVALID_JSON");
-      }
-      const mcp = deps.mcp;
-      if (!mcp) return fail("MCP_NOT_CONFIGURED");
-      return serializeMutation(async () => {
-        const previous = mcp.listConfigs();
-        try {
-          const staged = new Map<string, string>();
-          const protectedConfigs = configs.map((config) =>
-            stageConfigSecrets(config, staged),
-          );
-          for (const config of protectedConfigs) validateConfig(config);
-          await commitMcpMutation(
-            mcp,
-            deps.vault,
-            deps.dataDir,
-            previous,
-            staged,
-            () => {
-              for (const config of protectedConfigs) mcp.upsertServer(config);
-            },
-          );
-          return ok({ imported: mcp.listServers() });
-        } catch (error) {
-          if (error instanceof McpClientError && error.code === "invalid_config") {
-            return fail("MCP_INVALID_JSON");
-          }
-          return fail("INTERNAL_ERROR");
-        }
-      });
+      return ok({ servers: deps.mcp.listServers() });
     },
 
     "mcp:save-server": async (payload) => {
@@ -202,23 +157,6 @@ export function createMcpHandlers(
       } catch (error) {
         if (error instanceof McpClientError && error.code === "unknown_server") {
           return fail("MCP_UNKNOWN_SERVER");
-        }
-        return fail("INTERNAL_ERROR");
-      }
-    },
-
-    "mcp:list-tools": async (payload) => {
-      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
-      const id = nonEmptyString(payload.id);
-      if (!id) return fail("INVALID_PAYLOAD");
-      if (!deps.mcp) return fail("MCP_NOT_CONFIGURED");
-      try {
-        const tools: McpToolDescriptor[] = await deps.mcp.listTools(id);
-        return ok({ serverId: id, tools });
-      } catch (error) {
-        if (error instanceof McpClientError) {
-          if (error.code === "unknown_server") return fail("MCP_UNKNOWN_SERVER");
-          if (error.code === "missing_credential") return fail("MCP_SECRET_MISSING");
         }
         return fail("INTERNAL_ERROR");
       }

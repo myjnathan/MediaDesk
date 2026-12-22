@@ -76,7 +76,6 @@ try {
   const generationRequests = chatPaths.length;
   assert.equal(chatPaths.every((path) => path === "/v1/chat/completions"), true, JSON.stringify(chatPaths));
 
-  // X tab: pure-text reading, edit, approval.
   await page.locator(".tabs [role=tab]").filter({ hasText: "X 英文" }).click();
   await page.waitForSelector(".stage-x .wordView");
   assert.equal(await page.locator(".stage-x img").count(), 0);
@@ -103,7 +102,6 @@ try {
   await waitToast("已核对该平台当前版本，未发布");
   assert.equal((await load()).x.approval, "approved");
 
-  // XHS card edit, lock and manual edit in focused mode.
   await page.locator(".tabs [role=tab]").filter({ hasText: "小红书" }).click();
   await page.waitForSelector(".stage-xhs .paper img");
   await button("编辑卡片").click();
@@ -136,7 +134,6 @@ try {
   assert.equal(doc.xhs.cards[0].title, "手动改标题");
   assert.equal(doc.xhs.cards[0].locked, true);
 
-  // Reorder shifts card id and lock together.
   const beforeOrder = doc.xhs.cards.map((card) => card.id);
   await page.locator(".focusTools button").filter({ hasText: "后移" }).click();
   await waitToast("页序已更新");
@@ -144,7 +141,6 @@ try {
   assert.equal(doc.xhs.cards[1].id, beforeOrder[0]);
   assert.equal(doc.xhs.cards[1].locked, true);
 
-  // Restore creates a new revision and invalidates only the XHS approval.
   await page.locator(".md-modes button").filter({ hasText: "专注编辑" }).click();
   await page.locator(".md-modes button").filter({ hasText: "创作" }).first().click();
   await page.waitForSelector('.workspace[data-mode="A"]');
@@ -160,7 +156,6 @@ try {
   assert.equal(doc.xhs.approval, "unapproved");
   assert.equal(doc.x.approval, "approved");
 
-  // Video tab: mask/mute toggles, 3:4 MP4 render, stale refresh after edit.
   await page.locator(".tabs [role=tab]").filter({ hasText: "代码短片" }).click();
   await page.waitForSelector(".stage-video .theatre");
   assert.equal(await button("平台遮罩").getAttribute("aria-pressed"), "false");
@@ -219,7 +214,6 @@ try {
     console.log("Skipping video playback assertions: ffmpeg unavailable");
   }
 
-  // Approval + local delivery stage, plus drawer login gating.
   await page.locator(".tabs [role=tab]").filter({ hasText: "小红书" }).click();
   await page.waitForSelector(".stage-xhs .paper img");
   await button("审核").click();
