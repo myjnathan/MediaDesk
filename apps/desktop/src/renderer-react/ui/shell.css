@@ -334,6 +334,9 @@ details[open] summary svg:last-child { transform: rotate(90deg); }
   height: 100%;
   max-height: none;
   width: min(410px, 95vw);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .md-dialog-head {
@@ -348,10 +351,17 @@ details[open] summary svg:last-child { transform: rotate(90deg); }
   background: var(--proto-white);
   z-index: 2;
 }
+.md-dialog.side .md-dialog-head { position: static; }
 .md-dialog-head h2 { margin: 0; font-size: 20px; letter-spacing: -0.4px; line-height: 1.45; }
 .md-dialog h3 { font-size: 15px; margin: 24px 0 12px; line-height: 1.45; }
 .md-dialog p { line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--proto-muted); }
 .md-dialog-body { min-width: 0; }
+.md-dialog.side .md-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 
 .field { display: grid; gap: 7px; margin: 16px 0; font-size: 13px; color: var(--proto-muted); }
 .field input, .field select, .field textarea {

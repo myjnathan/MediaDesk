@@ -224,10 +224,13 @@ export function DeliveryModal() {
                 ? "已回读"
                 : "已审核 · 未分发";
         const statusOk = status === "已回读" || status === "已审核 · 未分发";
+        const loginLabel = session ? sessionPhaseLabel(session.state) : SESSION_PHASE_LABELS.idle;
         const gating = !approved
           ? "当前版本尚未审核，可点右侧「审核」核对当前版本。"
           : !loggedIn
-            ? `平台未登录（${session ? sessionPhaseLabel(session.state) : SESSION_PHASE_LABELS.idle}），请先点「去登录」。`
+            ? loginLabel === "未登录"
+              ? "平台未登录，请先点「去登录」。"
+              : `平台未登录（${loginLabel}），请先点「去登录」。`
             : "已审核且已登录，可本地模拟交接。";
         const cover =
           item.edition === "xhs" && currentDoc.xhs.cards[0]
@@ -259,7 +262,7 @@ export function DeliveryModal() {
               </span>
               <small>
                 账号：{preview?.account ?? "本机模拟账号"} · 登录：
-                {session ? sessionPhaseLabel(session.state) : SESSION_PHASE_LABELS.idle}
+                {loginLabel}
               </small>
               <small>{gating}</small>
               <small>

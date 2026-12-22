@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { ArrowLeft, Plus, RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ChevronUp, Plus, RefreshCw } from "lucide-react";
 import type {
   McpConnectionTestResult,
   McpServerConfig,
@@ -36,6 +36,7 @@ export function ToolsDrawer() {
     token: null,
   });
   const [formOpen, setFormOpen] = useState(false);
+  const formRef = useRef<HTMLDivElement | null>(null);
   const [serverId, setServerId] = useState("");
   const [serverName, setServerName] = useState("");
   const [transport, setTransport] = useState<Transport>("stdio");
@@ -43,6 +44,10 @@ export function ToolsDrawer() {
   const [argsText, setArgsText] = useState("");
   const [url, setUrl] = useState("");
   const [tokenEnv, setTokenEnv] = useState("");
+
+  useEffect(() => {
+    if (formOpen) formRef.current?.scrollIntoView({ block: "start" });
+  }, [formOpen]);
 
   useEffect(() => {
     let live = true;
@@ -224,7 +229,11 @@ export function ToolsDrawer() {
           disabled={busy}
           onClick={() => setFormOpen((open) => !open)}
         >
-          <Plus size={14} aria-hidden="true" />
+          {formOpen ? (
+            <ChevronUp size={14} aria-hidden="true" />
+          ) : (
+            <Plus size={14} aria-hidden="true" />
+          )}
           {formOpen ? "收起配置" : "添加 MCP"}
         </button>
         <button type="button" className="soft" disabled={busy} onClick={() => void refreshServers()}>
@@ -266,7 +275,7 @@ export function ToolsDrawer() {
         })
       )}
       {formOpen ? (
-        <>
+        <div ref={formRef}>
           <label className="field">
             服务器标识
             <input value={serverId} maxLength={64} placeholder="例如 filesystem" onChange={(event) => setServerId(event.target.value)} />
@@ -318,7 +327,7 @@ export function ToolsDrawer() {
               保存 MCP 配置
             </button>
           </div>
-        </>
+        </div>
       ) : null}
 
       <h3>Computer Use 焦点检查</h3>

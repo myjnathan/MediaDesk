@@ -287,6 +287,15 @@
   margin-top: 18px;
 }
 
+.md-dialog.side .detail-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--proto-white);
+  padding: 12px 0;
+  border-top: 1px solid var(--proto-line);
+}
+
 .task-form {
   display: flex;
   flex-wrap: wrap;

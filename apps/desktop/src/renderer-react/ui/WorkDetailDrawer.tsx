@@ -4,6 +4,7 @@ import type { BilingualDocument, BilingualEditionName, HandoffJournal, HandoffRe
 import { call, errorText } from "../ipc.ts";
 import {
   approvalStatus,
+  cleanWorkNotice,
   formatWorkTime,
   parseWorkKey,
   recordLabel,
@@ -173,6 +174,7 @@ export function WorkDetailDrawer() {
   }
 
   const close = () => setDrawer(null);
+  const notice = doc ? cleanWorkNotice(doc.notice, doc.sources.length > 0) : "";
 
   return (
     <Dialog title="作品详情" side onClose={close}>
@@ -240,7 +242,7 @@ export function WorkDetailDrawer() {
           ) : (
             <p className="muted-note">暂无外部引用来源。</p>
           )}
-          {doc.notice ? <p className="muted-note small">{doc.notice}</p> : null}
+          {notice ? <p className="muted-note small">{notice}</p> : null}
           <div className="detail-footer">
             <button type="button" className="soft" onClick={close}>
               关闭

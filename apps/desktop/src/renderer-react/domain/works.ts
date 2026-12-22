@@ -135,3 +135,27 @@ export function sourceSummary(source: { title?: string; url?: string }): SourceS
   const title = decodeUrlSafe((source.title ?? "").trim()) || tail || domain || "未命名来源";
   return { title, domain, url };
 }
+
+export function cleanWorkNotice(notice: string, hasSources: boolean): string {
+  const text = (notice ?? "").trim();
+  if (!text || !hasSources) return text;
+  const kept: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      kept.push("");
+      continue;
+    }
+    const citation = /^\d+\.\s*\[[^\]]*\]\([^)]*\)\s*$/.test(trimmed);
+    const heading = /^(?:.*[·・]\s*)?检索来源\s*$/u.test(trimmed);
+    const bareUrl = /^(?:https?:\/\/|www\.)\S+$/i.test(trimmed);
+    const markdownLink = /^\[[^\]]*\]\([^)]*\)\s*$/.test(trimmed);
+    if (citation || heading || bareUrl || markdownLink) continue;
+    const cleaned = trimmed
+      .replace(/\[([^\]]*)\]\(\s*(?:https?:\/\/|www\.)[^)]*\)/gi, "$1")
+      .replace(/(?:https?:\/\/|www\.)\S+/gi, "")
+      .trim();
+    if (cleaned) kept.push(cleaned);
+  }
+  return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}

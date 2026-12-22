@@ -26,6 +26,12 @@ export function FileSheet({ file, busy, onCite, onSaveNote, onOpenCitation }: Fi
     return { heading: match[1]!.trim(), body: match[2]!.trim() };
   }
   const excerpt = excerptParts();
+  const normTitle = (value: string) => value.replace(/\s+/g, "");
+  const headingTitle = normTitle(excerpt.heading);
+  const duplicateHeading =
+    headingTitle.length > 0 &&
+    (headingTitle === normTitle(file.name) ||
+      headingTitle === normTitle(file.name.replace(/\.[^.]+$/, "")));
 
   useEffect(() => {
     setNote(file.note ?? "");
@@ -78,7 +84,9 @@ export function FileSheet({ file, busy, onCite, onSaveNote, onOpenCitation }: Fi
         <h1>{file.name}</h1>
         {file.excerpt ? (
           <>
-            {excerpt.heading ? <h2 className="prose-heading">{excerpt.heading}</h2> : null}
+            {excerpt.heading && !duplicateHeading ? (
+              <h2 className="prose-heading">{excerpt.heading}</h2>
+            ) : null}
             {excerpt.body ? <p className="prose">{excerpt.body}</p> : null}
           </>
         ) : (
