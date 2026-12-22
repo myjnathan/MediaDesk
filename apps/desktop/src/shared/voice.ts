@@ -6,7 +6,6 @@ export const SPEECH_SPEEDS = {
 export type SpeechSpeed = keyof typeof SPEECH_SPEEDS;
 
 export const AUTHORIZED_VOICE = "Tingting";
-export const AUTHORIZED_VOICE_LABEL = "系统中文（婷婷）";
 
 export function isSpeechSpeed(value: unknown): value is SpeechSpeed {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(SPEECH_SPEEDS, value);

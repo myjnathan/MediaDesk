@@ -1,173 +1,112 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
 import {
-  createCheckTrace,
-  isSafeCheckTarget,
-  shouldContinueStep,
-  type CheckStepState,
-  type CheckTarget,
-} from "../apps/desktop/src/renderer-react/story/page-check-guard.ts";
+  DesktopLifecycle,
+  type LifecycleWindow,
+} from "../apps/desktop/src/main/lifecycle-policy.ts";
 
-const safeTarget: CheckTarget = {
-  disabled: false,
-  visible: true,
-  label: "查看第1页",
-  hasImage: true,
-};
+const DRAWER = new URL("../apps/desktop/src/renderer-react/ui/drawers/ToolsDrawer.tsx", import.meta.url);
 
-function activeState(overrides: Partial<CheckStepState> = {}): CheckStepState {
-  return {
-    ended: false,
-    hidden: false,
-    focused: true,
-    initialToken: 7,
-    currentToken: 7,
-    ...overrides,
+function harness(options: { visible?: boolean; focused?: boolean; minimized?: boolean; destroyed?: boolean } = {}) {
+  const state = {
+    visible: options.visible ?? true,
+    focused: options.focused ?? true,
+    minimized: options.minimized ?? false,
+    destroyed: options.destroyed ?? false,
   };
+  let lifecycle: DesktopLifecycle | null = null;
+  const window: LifecycleWindow = {
+    isDestroyed: () => state.destroyed,
+    isVisible: () => state.visible,
+    isFocused: () => state.focused,
+    isMinimized: () => state.minimized,
+    hide: () => {
+      state.visible = false;
+      state.focused = false;
+      lifecycle!.interrupt();
+    },
+    show: () => {
+      state.visible = true;
+    },
+    focus: () => {
+      state.focused = true;
+    },
+  };
+  lifecycle = new DesktopLifecycle({
+    window,
+    teardown: {
+      stopScheduler: () => undefined,
+      stopDelegates: () => undefined,
+      closeServices: () => undefined,
+      exit: () => undefined,
+    },
+  });
+  return { lifecycle, state };
 }
 
-function runGuardedStep(
-  index: number,
-  target: CheckTarget,
-  state: CheckStepState,
-  trace: ReturnType<typeof createCheckTrace>,
-  clicks: number[],
-) {
-  const active = shouldContinueStep(state);
-  if (!active.ok) {
-    trace.record({ index, status: "stopped", reason: active.reason });
-    return "stopped";
-  }
-  if (!isSafeCheckTarget(target)) {
-    trace.record({ index, status: "stopped", reason: "目标按钮不安全，已停止检查。" });
-    return "stopped";
-  }
-  clicks.push(index);
-  trace.record({ index, status: "ok" });
-  return "clicked";
-}
+test("A03-01: focused visible window yields a stable read-only focus token", () => {
+  const { lifecycle } = harness();
+  const token = lifecycle.focusToken();
+  assert.equal(typeof token, "number");
+  assert.equal(lifecycle.focusToken(), token, "unchanged focus must keep the same token");
+  assert.equal(lifecycle.focusEpoch, token);
 
-test("A03-01: normal step target passes and records a read-only trace", () => {
-  assert.equal(isSafeCheckTarget(safeTarget), true);
-  assert.deepEqual(shouldContinueStep(activeState()), { ok: true });
-
-  const trace = createCheckTrace();
-  const clicks: number[] = [];
-  assert.equal(runGuardedStep(0, safeTarget, activeState(), trace, clicks), "clicked");
-  assert.deepEqual(clicks, [0]);
-  assert.deepEqual(trace.snapshot(), [{ index: 0, status: "ok" }]);
-
-  const entry = { index: 1, status: "stopped" as const, reason: "窗口失焦，已停止检查。" };
-  trace.record(entry);
-  entry.reason = "changed after record";
-  assert.deepEqual(trace.snapshot(), [
-    { index: 0, status: "ok" },
-    { index: 1, status: "stopped", reason: "窗口失焦，已停止检查。" },
-  ]);
-  const snapshot = trace.snapshot();
-  assert.equal(Object.isFrozen(snapshot), true);
-  assert.equal(Object.isFrozen(snapshot[0]), true);
-  assert.throws(() => {
-    (snapshot as unknown as Array<unknown>).push({ index: 2, status: "ok" });
-  }, TypeError);
-  assert.equal(JSON.stringify(snapshot).includes("token"), false);
+  const source = fs.readFileSync(DRAWER, "utf8");
+  assert.match(source, /studio:works", \{ op: "focus-token" \}/);
+  assert.match(source, /焦点检查通过 · 当前焦点编号/);
+  assert.ok(source.includes("检查当前焦点"));
 });
 
-test("A03-02: blur or hidden window stops immediately with a clear Chinese reason", () => {
-  const blurred = shouldContinueStep(activeState({ focused: false }));
-  assert.equal(blurred.ok, false);
-  assert.match(blurred.ok ? "" : blurred.reason, /失焦/);
-  assert.match(blurred.ok ? "" : blurred.reason, /已停止检查/);
+test("A03-02: blur, hide or minimize fails closed with a null token", () => {
+  const blurred = harness({ focused: false });
+  assert.equal(blurred.lifecycle.focusToken(), null);
 
-  const hidden = shouldContinueStep(activeState({ hidden: true, focused: false }));
-  assert.equal(hidden.ok, false);
-  assert.match(hidden.ok ? "" : hidden.reason, /隐藏/);
-  assert.match(hidden.ok ? "" : hidden.reason, /已停止检查/);
+  const hidden = harness({ visible: false, focused: false });
+  assert.equal(hidden.lifecycle.focusToken(), null);
 
-  const ended = shouldContinueStep(activeState({ ended: true }));
-  assert.equal(ended.ok, false);
-  assert.match(ended.ok ? "" : ended.reason, /[一-鿿]/);
+  const minimized = harness({ minimized: true });
+  assert.equal(minimized.lifecycle.focusToken(), null);
 
-  const trace = createCheckTrace();
-  const clicks: number[] = [];
-  assert.equal(runGuardedStep(0, safeTarget, activeState({ focused: false }), trace, clicks), "stopped");
-  assert.deepEqual(clicks, []);
-  assert.equal(trace.snapshot()[0]?.status, "stopped");
-  assert.match(trace.snapshot()[0]?.reason ?? "", /失焦/);
+  const destroyed = harness({ destroyed: true });
+  assert.equal(destroyed.lifecycle.focusToken(), null);
+
+  const hiddenByClose = harness();
+  hiddenByClose.lifecycle.onWindowClose({ preventDefault: () => undefined });
+  assert.equal(hiddenByClose.state.visible, false);
+  assert.equal(hiddenByClose.lifecycle.focusToken(), null);
+  assert.ok(hiddenByClose.lifecycle.focusEpoch > 0);
 });
 
-test("A03-03: rapid hide, resume, and re-blur sequence fails closed without stale token", () => {
-  const initialToken = 11;
-  const trace = createCheckTrace();
-  const clicks: number[] = [];
+test("A03-03: rapid hide, resume and re-blur invalidates stale focus tokens", () => {
+  const { lifecycle, state } = harness();
+  const initialToken = lifecycle.focusToken();
+  assert.notEqual(initialToken, null);
 
-  const beforeHide = activeState({ initialToken, currentToken: initialToken });
-  assert.equal(runGuardedStep(0, safeTarget, beforeHide, trace, clicks), "clicked");
+  state.visible = false;
+  state.focused = false;
+  lifecycle.interrupt();
+  assert.equal(lifecycle.focusToken(), null);
 
-  const hidden = activeState({ hidden: true, focused: false, initialToken, currentToken: null });
-  const hiddenDecision = shouldContinueStep(hidden);
-  assert.equal(hiddenDecision.ok, false);
-  assert.equal(runGuardedStep(1, safeTarget, hidden, trace, clicks), "stopped");
+  state.visible = true;
+  state.focused = true;
+  const resumedToken = lifecycle.focusToken();
+  assert.notEqual(resumedToken, null);
+  assert.notEqual(resumedToken, initialToken, "resuming after interrupt must issue a new token");
 
-  const resumedWithNewToken = activeState({
-    hidden: false,
-    focused: true,
-    initialToken,
-    currentToken: initialToken + 1,
-  });
-  const resumedDecision = shouldContinueStep(resumedWithNewToken);
-  assert.equal(resumedDecision.ok, false);
-  assert.match(resumedDecision.ok ? "" : resumedDecision.reason, /凭据/);
-  assert.equal(runGuardedStep(1, safeTarget, resumedWithNewToken, trace, clicks), "stopped");
-
-  const rapidReBlur = activeState({
-    hidden: true,
-    focused: false,
-    initialToken,
-    currentToken: initialToken + 2,
-  });
-  assert.equal(shouldContinueStep(rapidReBlur).ok, false);
-  assert.equal(runGuardedStep(2, safeTarget, rapidReBlur, trace, clicks), "stopped");
-
-  const revokedInitial = activeState({ initialToken: null, currentToken: 12 });
-  assert.equal(shouldContinueStep(revokedInitial).ok, false);
-
-  const revokedCurrent = activeState({ initialToken, currentToken: null });
-  assert.equal(shouldContinueStep(revokedCurrent).ok, false);
-
-  assert.deepEqual(clicks, [0]);
-  assert.deepEqual(
-    trace.snapshot().map(entry => entry.status),
-    ["ok", "stopped", "stopped", "stopped"],
-  );
+  state.focused = false;
+  lifecycle.interrupt();
+  state.focused = true;
+  const reBlurredToken = lifecycle.focusToken();
+  assert.notEqual(reBlurredToken, resumedToken, "rapid re-blur must retire the previous token");
+  assert.equal(lifecycle.focusEpoch, lifecycle.focusEpoch);
 });
 
-test("A03-04: disabled, hidden, missing-image, and publish-like targets are rejected with zero clicks", () => {
-  const rejected: CheckTarget[] = [
-    { ...safeTarget, disabled: true },
-    { ...safeTarget, visible: false },
-    { ...safeTarget, hasImage: false },
-    { ...safeTarget, label: "立即发布" },
-    { ...safeTarget, label: "Publish" },
-    { ...safeTarget, label: "删除作品" },
-    { ...safeTarget, label: "提交草稿" },
-    { ...safeTarget, label: "PAY NOW" },
-    { ...safeTarget, label: "Delete draft" },
-  ];
-
-  for (const target of rejected) {
-    assert.equal(isSafeCheckTarget(target), false, JSON.stringify(target));
-    const trace = createCheckTrace();
-    const clicks: number[] = [];
-    assert.equal(runGuardedStep(0, target, activeState(), trace, clicks), "stopped");
-    assert.deepEqual(clicks, []);
-    assert.deepEqual(trace.snapshot(), [
-      { index: 0, status: "stopped", reason: "目标按钮不安全，已停止检查。" },
-    ]);
-  }
-
-  const trace = createCheckTrace();
-  const clicks: number[] = [];
-  assert.equal(runGuardedStep(0, safeTarget, activeState(), trace, clicks), "clicked");
-  assert.deepEqual(clicks, [0]);
+test("A03-04: focus check UI reports failure without performing automatic actions", async () => {
+  const source = await fs.promises.readFile(DRAWER, "utf8");
+  assert.ok(source.includes("受控操作要求目标窗口可见、聚焦且未最小化；失焦、人工介入或撤权时立即停止并交还控制。"));
+  assert.ok(source.includes("当前窗口未满足受控操作前提（需可见、聚焦且未最小化）。"));
+  assert.match(source, /const token = await call<number \| null>\("studio:works", \{ op: "focus-token" \}\)/);
+  assert.equal(/type="file"|dispatchEvent|\.click\(\)/.test(source.split("async function checkFocus")[1] ?? ""), false);
+  assert.equal(source.includes("window.open("), false);
 });

@@ -1,19 +1,15 @@
-// U05 independent acceptance journey: clean workbench, library/Wiki identity
-// isolation, bilingual CN/X + local handoff copy fallback, video toggles,
-// simulated multi-target delivery and background delegates.
-// Runs against the dev build or MEDIADESK_PACKAGED_BIN for packaged checks.
-import { smokeDisplay, showWorkspace } from "./smoke-display.mjs";
-import { _electron as electron } from "playwright-core";
+// U05 clean-slate acceptance: library/Wiki isolation, bilingual CN/X delivery,
+// A07 identity reset, legacy read-only works and background delegates.
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { createServer } from "node:http";
-import { mkdtemp, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { tmpdir } from "node:os";
-const home = await realpath(await mkdtemp(join(tmpdir(), "md-u05-"))); console.log("Isolated run", home);
-const data = join(home, "data"), user = join(home, "profile"), folder = join(home, "素材库");
-await mkdir(data, { recursive: true });
-await mkdir(user, { recursive: true });
+import { createSmokeHome, invoke, launchSmoke, resizeWindow, assertNoOverflow } from "./smoke-app.mjs";
+
+const { home, data, user } = await createSmokeHome("md-u05-");
+console.log("Isolated run", home);
+const folder = join(home, "素材库");
 await mkdir(join(folder, "外景"), { recursive: true });
 await writeFile(join(folder, "街拍笔记.md"), "# 街拍笔记\n雨天的街角有反光，适合练习三分构图。\n", "utf8");
 await writeFile(join(folder, "外景", "湖面.txt"), "清晨的湖面有薄雾。", "utf8");
@@ -40,22 +36,16 @@ const pages = JSON.parse(await readFile(resolve("tests/fixtures/factory/holdout/
 const XHS = {
   title: "雨天手机摄影避坑",
   body: "雨停后先找侧光，让人物与背景分开。手机放低一点，保持地平线水平。最后擦干镜头再按快门。",
-  tags: ["摄影", "手机摄影", "雨天"],
-  pages,
+  tags: ["摄影", "手机摄影", "雨天"], pages,
 };
 const X_TEXT = "Three framing habits for rain photos: find side light, lower the camera, and wipe the lens before you shoot.";
-const updatedX = "Updated English framing post: lower the camera, find side light, wipe the lens before shooting.";
 const chatPaths = [];
 let delegateMode = false, holdDelegate = false, delegateRequests = 0;
 const delegateWaiters = [];
-function markDelegateRequest() {
-  delegateRequests++;
-  for (const wake of delegateWaiters.splice(0)) wake();
-}
-async function waitDelegateRequest(after) {
-  while (delegateRequests <= after) await new Promise((wake) => delegateWaiters.push(wake));
-}
-
+const releaseWaiters = [];
+function markDelegate() { delegateRequests++; for (const wake of delegateWaiters.splice(0)) wake(); }
+async function waitDelegate(after) { while (delegateRequests <= after) await new Promise((wake) => delegateWaiters.push(wake)); }
+function releaseDelegates() { holdDelegate = false; for (const wake of releaseWaiters.splice(0)) wake(); }
 const llmServer = createServer((request, response) => {
   let body = "";
   request.on("data", (chunk) => { body += chunk; });
@@ -72,14 +62,14 @@ const llmServer = createServer((request, response) => {
     } else if (hasTools && hasToolResult) {
       message = { role: "assistant", content: JSON.stringify(XHS) };
     } else if (delegateMode) {
-      markDelegateRequest();
+      markDelegate();
       if (holdDelegate) await new Promise((done) => {
         let settled = false;
         const finish = () => { if (settled) return; settled = true; clearTimeout(timer); done(); };
         const timer = setTimeout(finish, 10_000);
         timer.unref?.();
+        releaseWaiters.push(finish);
         response.once("close", finish);
-        request.socket?.once("close", finish);
       });
       message = { role: "assistant", content: "本地候选摘要：依据授权资料整理雨天手机摄影的三个机位与避坑动作。" };
     } else {
@@ -92,309 +82,248 @@ const llmServer = createServer((request, response) => {
 });
 await new Promise((done) => llmServer.listen(0, "127.0.0.1", done));
 const llmPort = llmServer.address().port;
-const binary = process.env.MEDIADESK_PACKAGED_BIN;
-const app = await electron.launch({
-  ...(binary ? { executablePath: binary } : {}),
-  args: [...(binary ? [] : [resolve(".")]), "--user-data-dir=" + user, "--disable-background-networking"],
-  env: {
-    ...smokeDisplay(),
-    HOME: home,
-    PATH: binary ? "" : process.env.PATH,
-    TMPDIR: home,
-    LANG: process.platform === "linux" ? "C.UTF-8" : "zh_CN.UTF-8",
-    MEDIADESK_DATA_DIR: data,
-    MEDIADESK_E2E: "1",
-    MEDIADESK_COMPANION_PORT: "0",
-    CREATORHUB_VAULT_PASSPHRASE: "temporary-u05-fixture",
-  },
-});
-const p = await app.firstWindow();
-p.setDefaultTimeout(15000);
-await showWorkspace(app, p);
-const pageErrors = [], consoleErrors = [];
-p.on("pageerror", (error) => pageErrors.push(error.message));
-p.on("console", (message) => { if (message.type() === "error") consoleErrors.push(message.text()); });
-const prompt = p.locator("#chat-form textarea");
-const button = (name) => p.getByRole("button", { name, exact: true });
-const invoke = (channel, payload = {}) => p.evaluate(([name, arg]) => window.creatorhub.invoke(name, arg), [channel, payload]);
-const works = (payload) => invoke("studio:works", payload);
-const waitText = (selector, text) => p.waitForFunction(
-  ([sel, value]) => (document.querySelector(sel)?.textContent ?? "").includes(value), [selector, text],
-);
-async function resize(width, height) {
-  await app.evaluate(({ BrowserWindow }, size) => {
-    const win = BrowserWindow.getAllWindows()[0];
-    win.setMinimumSize(320, 480); win.setContentSize(size.width, size.height);
-  }, { width, height });
-  await p.waitForFunction((target) => Math.abs(innerWidth - target) <= 4, width);
-}
-async function noOverflow(label) {
-  const dims = await p.evaluate(() => ({ doc: document.documentElement.scrollWidth, body: document.body.scrollWidth, inner: innerWidth }));
-  assert.ok(dims.doc <= dims.inner + 1 && dims.body <= dims.inner + 1, `${label} overflow ${JSON.stringify(dims)}`);
-}
-async function openSources() { await p.click("#tab-sources"); await p.waitForSelector("#panel-sources"); await p.waitForSelector("#library-folders"); }
-async function closeAvatar() { await p.keyboard.press("Escape"); await p.locator(".md-avatar-menu").waitFor({ state: "detached" }); }
-async function switchAccount(name) {
-  await p.click("#studio-avatar");
-  await p.locator(".md-avatar-menu").waitFor();
-  await p.locator(".md-avatar-menu").getByRole("button", { name: "身份切换", exact: true }).click();
-  await p.waitForSelector("#creator-account-panel");
-  const existing = p.locator("#creator-account-list button").filter({ hasText: name });
-  if (await existing.count()) await existing.first().click();
-  else { await p.fill('input[aria-label="新账号名称"]', name); await button("新建并切换").click(); }
-  await p.waitForFunction((expected) => document.querySelector("#creator-account-current")?.textContent?.includes(expected), name);
-  await closeAvatar();
-}
-try {
-  // 1. Clean empty-canvas launch, four-nav context preservation, 390px layout
-  await p.waitForSelector("#chat-form textarea:enabled");
-  assert.deepEqual(await p.locator("#workspace-tabs .liquid-glass-tab .tab-label").allTextContents(), ["创作", "资料", "作品", "任务"]);
-  assert.equal(await p.locator(".md-empty").count(), 1);
-  assert.equal(await p.locator(".story-board img").count(), 0, "blank launch must not preload example artwork");
-  assert.equal(await p.locator(".story-strip img").count(), 0);
-  await prompt.fill("跨标签保留的草稿");
-  for (const [tab, panel] of [["#tab-sources", "#panel-sources"], ["#tab-today", "#panel-today"], ["#tab-schedule", "#panel-schedule"]]) {
-    await p.click(tab);
-    await p.waitForSelector(panel);
-    assert.equal(await p.locator(".studio-conversation").isVisible(), true);
-    assert.equal(await prompt.inputValue(), "跨标签保留的草稿");
-  }
-  await p.click("#tab-workshop");
-  await p.waitForSelector("#panel-workshop:not([hidden])");
-  assert.equal(await prompt.inputValue(), "跨标签保留的草稿");
-  await resize(390, 844);
-  await noOverflow("u05 narrow");
-  await resize(1280, 840);
 
-  // 2. Read-only folder, progressive Wiki, @ reference, identity isolation, revoke
-  await openSources();
-  await p.fill('input[aria-label="授权文件夹路径"]', folder);
-  await p.click('.md-folder-attach button[type="submit"]');
-  await p.locator("#library-folders .md-folder-row").filter({ hasText: "素材库" }).waitFor();
+const { app, page, pageErrors, consoleErrors } = await launchSmoke({ home, data, user });
+const dialog = (title) => page.locator(`.md-dialog[aria-label="${title}"]`);
+const button = (name) => page.getByRole("button", { name, exact: true });
+const works = (payload) => invoke(page, "studio:works", payload);
+const toast = (text) => page.locator(".md-toast").filter({ hasText: text }).waitFor();
+async function nav(name) { await page.locator(".md-nav button").filter({ hasText: name }).click(); }
+async function openAvatar() {
+  await page.click('button[aria-label="个人信息、它了解的我与待我处理"]');
+  await dialog("个人信息 · 它了解的我 · 待我处理").waitFor();
+}
+async function switchAccount(name, create = false) {
+  await openAvatar();
+  if (create) {
+    await page.fill('input[aria-label="新账号名称"]', name);
+    await button("新建并切换").click();
+  } else {
+    const row = dialog("个人信息 · 它了解的我 · 待我处理").locator(".list-row").filter({ hasText: name });
+    await row.getByRole("button", { name: "切换", exact: true }).click();
+  }
+  await page.waitForFunction((expected) => {
+    const rows = [...document.querySelectorAll(".md-dialog .list-row")];
+    return rows.some((row) => row.textContent?.includes(expected) && row.textContent?.includes("当前使用"));
+  }, name);
+  await page.keyboard.press("Escape");
+  await dialog("个人信息 · 它了解的我 · 待我处理").waitFor({ state: "detached" });
+}
+
+try {
+  await page.waitForSelector(".emptyWork");
+  assert.deepEqual(await page.locator(".md-nav button").allTextContents(), ["创作", "资料", "作品", "任务"]);
+  await page.locator('textarea[aria-label="对话输入"]').fill("跨页面保留的草稿");
+  await nav("资料");
+  await page.waitForSelector(".archive-shell");
+  assert.equal(await page.locator('textarea[aria-label="对话输入"]').inputValue(), "跨页面保留的草稿");
+  await resizeWindow(app, page, 390, 844);
+  await assertNoOverflow(page, "u05 narrow");
+  await resizeWindow(app, page, 1280, 840);
+
+  // Read-only folder, progressive Wiki, notes, source correction and revocation.
+  await page.locator(".archive-rail button").filter({ hasText: "接入文件夹" }).click();
+  await dialog("接入文件夹").waitFor();
+  await dialog("接入文件夹").locator("label.field input").fill(folder);
+  await dialog("接入文件夹").getByRole("button", { name: "接入", exact: true }).click();
+  await dialog("接入文件夹").waitFor({ state: "detached" });
+  await page.locator(".archive-item").filter({ hasText: "素材库" }).or(page.locator(".archive-rail button").filter({ hasText: "素材库" })).first().waitFor();
   assert.deepEqual(await snapshot(folder), folderBefore, "read-only attach must not modify originals");
-  await p.locator("#library-folders .md-folder-row").filter({ hasText: "素材库" }).getByRole("button", { name: "打开", exact: true }).click();
-  await p.waitForSelector(".md-entry-list");
-  const rootEntries = await p.locator(".md-entry-row").allTextContents();
-  assert.ok(rootEntries.some((text) => text.includes("街拍笔记.md")));
-  assert.ok(rootEntries.some((text) => text.includes("外景")));
-  assert.equal(rootEntries.some((text) => text.includes(".hidden")), false);
-  assert.equal(rootEntries.some((text) => text.includes("湖面.txt")), false, "browse must stay one level");
-  await p.locator(".md-entry-row").filter({ hasText: "外景" }).click();
-  await p.waitForFunction(() => document.querySelector(".md-browser-path")?.textContent?.includes("外景"));
-  await p.locator(".md-entry-row").filter({ hasText: "湖面.txt" }).click();
-  await p.waitForSelector(".md-file-view");
-  assert.ok((await p.locator(".md-file-excerpt").innerText()).includes("薄雾"));
-  await button("新建专题").click();
-  await p.fill("#wiki-title-input", "雨雾题材");
-  const sourceLabel = p.locator(".md-wiki-source-options label").filter({ hasText: "湖面.txt" });
-  await sourceLabel.waitFor();
-  await sourceLabel.locator('input[type="checkbox"]').check();
+  await page.locator(".archive-rail button.current").waitFor();
+  await page.locator(".archive-item").filter({ hasText: "街拍笔记.md" }).waitFor();
+  assert.ok(await page.locator(".archive-item").filter({ hasText: "外景" }).count() === 1);
+  assert.equal(await page.locator(".archive-item").filter({ hasText: ".hidden" }).count(), 0);
+  assert.equal(await page.locator(".archive-item").filter({ hasText: "湖面.txt" }).count(), 0, "browse must stay one level");
+  await page.locator(".archive-item").filter({ hasText: "外景" }).click();
+  await page.locator(".archive-crumbs").filter({ hasText: "外景" }).waitFor();
+  await page.locator(".archive-item").filter({ hasText: "湖面.txt" }).click();
+  await page.locator(".archive-sheet h1").filter({ hasText: "湖面.txt" }).waitFor();
+  assert.ok((await page.locator(".archive-sheet .prose").innerText()).includes("薄雾"));
+  await page.locator(".archive-note-field textarea").fill("外景备注：适合片头薄雾镜头");
+  await button("保存说明").click();
+  await toast("已保存手动说明");
+  await button("引用到对话").click();
+  await page.locator(".md-ref-chip").filter({ hasText: "湖面.txt" }).waitFor();
+  await nav("资料");
+  await page.locator(".archive-rail button").filter({ hasText: "专题 Wiki" }).click();
+  await button("建专题").click();
+  await page.locator(".archive-wiki-create input").fill("雨雾题材");
+  await page.locator(".archive-wiki-create textarea").fill("初次观点");
+  await page.locator(".archive-evidence").filter({ hasText: "湖面.txt" }).locator('input[type="checkbox"]').check();
   await button("保存专题").click();
-  await p.waitForSelector(".md-wiki-topic");
-  await p.locator('[aria-label="我的观点"] button').filter({ hasText: "编辑我的观点" }).click();
-  await p.waitForSelector(".md-memory-modal");
-  await p.fill("#md-memory-input", "我的观点：只写现场经验。");
-  await p.click(".md-memory-actions .md-memory-primary");
-  await p.locator(".md-memory-modal").waitFor({ state: "detached" });
-  await p.locator(".md-wiki-opinion").filter({ hasText: "我的观点：只写现场经验。" }).waitFor();
-  assert.ok((await p.locator(".md-wiki-protected").innerText()).includes("作者保留"));
-  await prompt.fill("找图 @");
-  await p.waitForSelector(".md-ref-picker");
-  assert.equal(await prompt.inputValue(), "找图 ");
-  await p.fill('input[aria-label="搜索资料引用"]', "雨雾");
-  await p.locator(".md-ref-picker-item").filter({ hasText: "雨雾题材" }).click();
-  await p.locator(".story-attachment").filter({ hasText: "雨雾题材" }).waitFor();
-  await switchAccount("摄影号");
-  await p.locator(".story-attachment").waitFor({ state: "detached" });
-  assert.equal(await p.locator(".story-attachment").count(), 0, "account switch must clear attachments");
-  await openSources();
-  await p.getByText("尚未接入电脑文件夹", { exact: false }).waitFor();
-  assert.equal(await p.locator(".md-folder-row").count(), 0);
-  assert.equal(await p.locator("#wiki-panel .md-wiki-list li").count(), 0);
-  await button("引用资料").click();
-  await p.locator(".md-ref-picker").waitFor();
-  await p.getByText("没有可引用的资料", { exact: false }).waitFor();
-  assert.equal(await p.locator(".md-ref-picker-item").count(), 0);
-  await p.click('button[aria-label="关闭引用选择器"]');
-  await p.locator(".md-ref-picker").waitFor({ state: "detached" });
+  await page.locator(".archive-sheet h1").filter({ hasText: "雨雾题材" }).waitFor();
+  assert.ok((await page.locator(".archive-sheet").innerText()).includes("湖面.txt"));
+  await writeFile(join(folder, "外景", "湖面.txt"), "更正公告：清晨的湖面浓雾弥漫。", "utf8");
+  await button("核对来源").click();
+  await toast("新增 1 处来源更正");
+  await page.locator(".archive-sheet .notice").filter({ hasText: "来源已更正" }).waitFor();
+  await button("核对来源").click();
+  await toast("来源无新增变化");
+  await page.locator(".archive-sheet .archive-note-field textarea").fill("我的观点：只写现场经验。");
+  await button("保存观点").click();
+  await toast("已保存我的观点");
+
+  await switchAccount("摄影号", true);
+  assert.equal(await page.locator(".md-ref-chip").count(), 0, "account switch must clear references");
+  await nav("资料");
+  await page.locator(".archive-rail").getByText("尚未接入文件夹").waitFor();
+  assert.equal(await page.locator(".archive-item").filter({ hasText: "雨雾题材" }).count(), 0);
+  assert.deepEqual((await invoke(page, "creator:library", { op: "state" })).data.folders, []);
   await switchAccount("默认账号");
-  await openSources();
-  await button("引用资料").click();
-  await p.waitForSelector(".md-ref-picker");
-  await p.locator(".md-ref-picker-item").filter({ hasText: "湖面.txt" }).click();
-  await p.locator(".md-ref-picker").waitFor({ state: "detached" });
-  await p.locator(".story-attachment").filter({ hasText: "湖面.txt" }).waitFor();
-  await p.locator("#library-folders .md-folder-row").filter({ hasText: "素材库" }).getByRole("button", { name: "撤销授权", exact: true }).click();
-  await p.getByText("已撤销《素材库》的授权", { exact: false }).waitFor();
-  await p.locator(".story-attachment").waitFor({ state: "detached" });
-  assert.equal(await p.locator(".story-attachment").count(), 0, "revoking a folder must clear active attachments");
-  assert.equal(await p.locator(".md-folder-row").count(), 0);
-  await p.locator("#wiki-panel .md-wiki-list button").filter({ hasText: "雨雾题材" }).click();
-  await p.waitForSelector(".md-wiki-topic");
-  assert.equal(await p.locator(".md-wiki-citations li").count(), 0);
-  assert.ok((await p.locator(".md-wiki-opinion").innerText()).includes("我的观点：只写现场经验。"));
-  await p.click("#tab-today");
-  await p.waitForSelector("#panel-today");
-  await p.locator(".work-row").filter({ hasText: "历史引用作品" }).click();
-  await p.locator(".work-revoked-citations").filter({ hasText: "引用目录已撤销" }).waitFor();
-  assert.ok((await p.locator(".work-revoked-citations").innerText()).includes("素材库"));
+  await nav("资料");
+  await page.waitForFunction(() => [...document.querySelectorAll(".archive-rail button")].some((item) => item.textContent?.includes("素材库")));
+  await page.locator(".archive-rail button").filter({ hasText: "来源与授权" }).click();
+  await page.locator(".archive-answer-item").filter({ hasText: "素材库" }).click();
+  await button("撤销授权").click();
+  await toast("已撤销文件夹授权");
+  await page.locator(".archive-sheet").getByText("已授权 0 个文件夹").waitFor();
+  await page.locator(".archive-rail button").filter({ hasText: "专题 Wiki" }).click();
+  await page.locator(".archive-item").filter({ hasText: "雨雾题材" }).click();
+  await page.locator(".archive-sheet h1").filter({ hasText: "雨雾题材" }).waitFor();
+  assert.match(await page.locator(".archive-sheet").innerText(), /已排除 1 份因撤销授权或不可用的来源/);
+  assert.ok((await page.locator(".archive-sheet textarea").inputValue()).includes("我的观点：只写现场经验。"));
+
+  await nav("作品");
+  const legacyRow = page.locator(".work-row").filter({ hasText: "历史引用作品" });
+  await legacyRow.waitFor();
+  await legacyRow.locator(".work-row-main").click();
+  const detail = dialog("作品详情");
+  await detail.waitFor();
+  await detail.getByText("历史单语作品（只读）", { exact: false }).waitFor();
+  assert.ok((await detail.innerText()).includes("历史作品正文：引用湖面薄雾资料。"));
+  assert.equal(await detail.getByRole("button", { name: /进入创作编辑/ }).isDisabled(), true);
+  await detail.getByRole("button", { name: "关闭", exact: true }).last().click();
+  await detail.waitFor({ state: "detached" });
   assert.deepEqual(await snapshot(workDir), workBefore, "historical work must remain untouched");
 
-  // 3. Bilingual CN XHS + EN X pure text, copy fallback, video toggles, handoff
-  await p.click("#tab-workshop");
-  await p.waitForSelector("#panel-workshop:not([hidden])");
-  await prompt.fill("");
-  const configured = await invoke("llm:set-config", { model: "u05-fixture", apiKey: "fixture-local-key", baseUrl: "http://127.0.0.1:" + llmPort + "/v1" });
+  // Bilingual generation, approval, local handoff, video toggles and A07 reset.
+  const configured = await invoke(page, "llm:set-config", { model: "u05-fixture", apiKey: "fixture-local-key", baseUrl: "http://127.0.0.1:" + llmPort + "/v1" });
   assert.ok(configured.ok, JSON.stringify(configured));
-  await p.evaluate(() => window.dispatchEvent(new CustomEvent("story-attach", {
-    detail: { localText: "雨天手机摄影提纲：1. 雨停后找侧光；2. 蹲低拍倒影；3. 擦干镜头再拍。", name: "提纲.md" },
-  })));
-  await p.waitForSelector(".story-attachment");
+  await nav("创作");
+  const prompt = page.locator('textarea[aria-label="对话输入"]');
   await prompt.fill("用这份提纲做小红书中文四页和英文 X 纯文字版本");
   await prompt.press("Enter");
-  await p.waitForSelector(".bilingual-workspace", { timeout: 30000 });
-  await p.waitForSelector('.bilingual-workspace img[alt="小红书第1张"]');
-  assert.equal(await p.locator(".bl-thumbs button").count(), 4);
+  await page.waitForSelector(".workspace .stage-xhs .paper img", { timeout: 30000 });
   const list = await works({ op: "bilingual-list" });
   assert.ok(list.ok && list.data.length === 1, JSON.stringify(list));
   const docId = list.data[0].id;
-  await button("X 英文").click();
-  await p.waitForSelector('.x-text-preview[data-x-mode="single"]');
-  assert.equal(await p.locator(".x-text-preview img").count(), 0, "pure-text X must not force images");
-  assert.match(await p.locator(".x-post p").first().innerText(), /Three framing habits/);
-  assert.equal(/[㐀-鿿]/.test(await p.locator(".x-post p").first().innerText()), false);
-  await button("编辑 X 文案").click();
-  await p.fill('[aria-label="X 主帖"]', updatedX);
-  await button("保存 X 文案").click();
-  await waitText(".bl-status", "已保存当前版本的修改");
-  await button("核对此版").click();
-  await waitText(".bl-status", "已核对该平台当前版本");
-  assert.equal(await p.locator(".x-text-preview img").count(), 0);
-  await button("小红书中文").click();
-  await p.waitForSelector('.bilingual-workspace img[alt="小红书第1张"]');
-  await button("核对此版").click();
-  await waitText(".bl-status", "已核对该平台当前版本");
-  const beforeQuestion = (await works({ op: "bilingual-load", id: docId })).data;
-  await prompt.fill("如果精简文案，会删掉什么？先不要改。");
-  await prompt.press("Enter");
-  await waitText(".story-log [role=status]", "只做讨论");
-  const afterQuestion = (await works({ op: "bilingual-load", id: docId })).data;
-  assert.equal(afterQuestion.x.revision, beforeQuestion.x.revision);
-  assert.equal(afterQuestion.xhs.revision, beforeQuestion.xhs.revision);
-  assert.equal(afterQuestion.x.text, updatedX);
-  assert.equal(afterQuestion.x.approval, "approved");
-  assert.equal(afterQuestion.xhs.approval, "approved");
-  assert.equal(await p.locator(".bilingual-workspace").count(), 1, "consultation must keep the workspace open");
-  const requestsBeforeHandoff = chatPaths.length;
-  await button("本地交接").click();
-  await p.waitForSelector(".bl-delivery");
-  await p.locator('.bl-targets li[data-target="x-en"] button').click();
-  await p.waitForSelector(".bl-preview");
-  assert.match(await p.locator(".bl-preview").innerText(), /本地预览/);
-  assert.match(await p.locator(".bl-preview").innerText(), /未连接平台/);
-  const copyBox = p.locator(".bl-copy textarea");
-  assert.equal(await copyBox.inputValue(), updatedX);
-  assert.equal(await copyBox.evaluate((el) => el.readOnly), true);
-  await button("复制纯文字").click();
-  await p.waitForFunction(() => /已复制|剪贴板不可用|手动复制/.test(document.querySelector(".bl-copy-status")?.textContent ?? ""));
-  await p.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true }));
-  await button("复制纯文字").click();
-  await waitText(".bl-copy-status", "手动复制");
-  assert.equal(await copyBox.evaluate((el) => el.selectionEnd - el.selectionStart === el.value.length), true);
-  assert.equal(chatPaths.length, requestsBeforeHandoff, "local preview and copy must not call any service");
-  await p.getByLabel("模拟 X 英文回执不一致").check();
-  await button("模拟交接已核对版本").click();
-  await waitText(".bl-delivery-status", "完成 1/2");
-  assert.equal(await p.locator('.bl-targets li[data-target="xiaohongshu-cn"]').getAttribute("data-state"), "done");
-  assert.equal(await p.locator('.bl-targets li[data-target="x-en"]').getAttribute("data-state"), "rejected");
-  await button("重试未完成项").click();
-  await waitText(".bl-delivery-status", "完成 2/2");
-  assert.equal(await p.locator('.bl-targets li[data-target="xiaohongshu-cn"]').getAttribute("data-state"), "done");
-  assert.equal(await p.locator('.bl-targets li[data-target="x-en"]').getAttribute("data-state"), "done");
-  assert.match(await p.locator('.bl-targets li[data-target="xiaohongshu-cn"]').innerText(), /未重复提交/);
-  const deliveryStatus = await works({ op: "bilingual-deliver", id: docId, action: "status" });
-  assert.ok(deliveryStatus.ok, JSON.stringify(deliveryStatus));
-  assert.equal(deliveryStatus.data.journal.targets["xiaohongshu-cn"].state, "done");
-  assert.equal(deliveryStatus.data.journal.targets["x-en"].state, "done");
-  assert.equal(chatPaths.length, requestsBeforeHandoff, "simulated handoff must not call any external service");
-  await button("代码短片").click();
-  await p.waitForSelector(".video-stage");
+  const load = async () => (await works({ op: "bilingual-load", id: docId })).data;
+  await page.locator(".tabs [role=tab]").filter({ hasText: "X 英文" }).click();
+  await page.waitForSelector(".stage-x .wordView");
+  assert.equal(await page.locator(".stage-x img").count(), 0);
+  await button("审核当前版本").click();
+  await button("确认此版").click();
+  await page.locator(".tabs [role=tab]").filter({ hasText: "小红书" }).click();
+  await button("审核").click();
+  await button("确认此版").click();
+  let doc = await load();
+  assert.equal(doc.x.approval, "approved");
+  assert.equal(doc.xhs.approval, "approved");
+  await page.locator(".tabs [role=tab]").filter({ hasText: "本地分发" }).click();
+  await page.waitForSelector(".stage-delivery .deliveryView");
+  const beforeHandoff = chatPaths.length;
+  await button("核对并记录本地交接").click();
+  await page.locator(".stage-delivery .deliveryResults").waitFor();
+  const status = await works({ op: "bilingual-deliver", id: docId, action: "status" });
+  assert.equal(status.data.journal.targets["xiaohongshu-cn"].state, "done");
+  assert.equal(status.data.journal.targets["x-en"].state, "done");
+  assert.equal(chatPaths.length, beforeHandoff, "handoff must not call external services");
+  await page.locator(".tabs [role=tab]").filter({ hasText: "代码短片" }).click();
   await button("平台遮罩").click();
-  await p.waitForSelector('[data-safe-zone="simulated"]');
-  assert.match(await p.locator('[data-safe-zone="simulated"]').innerText(), /模拟平台遮罩/);
+  await page.waitForSelector(".stage-video .mask .safe");
   await button("隐藏遮罩").click();
-  assert.equal(await p.locator('[data-safe-zone="simulated"]').count(), 0);
+  assert.equal(await page.locator(".stage-video .mask").count(), 0);
+  assert.equal(await button("静音预览").getAttribute("aria-pressed"), "true");
   await button("静音预览").click();
-  assert.equal(await button("取消静音").getAttribute("aria-pressed"), "true");
-  await button("取消静音").click();
-  assert.equal(await button("静音预览").getAttribute("aria-pressed"), "false");
-  assert.equal(chatPaths.length, requestsBeforeHandoff);
+  assert.equal(await button("取消静音").getAttribute("aria-pressed"), "false");
 
-  // Account switch while a bilingual workspace is open must clear it (A07)
   await switchAccount("摄影号");
-  await p.locator(".bilingual-workspace").waitFor({ state: "detached" });
-  assert.equal(await p.locator(".md-empty").count(), 1);
-  const isolated = await works({ op: "bilingual-list" });
-  assert.ok(isolated.ok && isolated.data.length === 0, JSON.stringify(isolated));
+  assert.equal(await page.locator(".workspace .paper img").count(), 0, "account switch must clear open work");
+  assert.equal((await works({ op: "bilingual-list" })).data.length, 0);
   await switchAccount("默认账号");
-  await p.waitForSelector(".bl-launcher button");
-  assert.equal(await p.locator(".bl-launcher button").count(), 1);
-  await p.locator(".bl-launcher button").first().click();
-  await p.waitForSelector(".bilingual-workspace");
-  await p.waitForSelector('.bilingual-workspace img[alt="小红书第1张"]');
-  await p.locator(".bl-back").click();
-  await p.locator(".bilingual-workspace").waitFor({ state: "detached" });
+  await page.waitForSelector(".savedList button");
+  await page.locator(".savedList button").filter({ hasText: "雨天手机摄影避坑" }).click();
+  await page.waitForSelector(".workspace .stage-xhs .paper img");
 
-  // 4. Tasks/Schedule: delegate dedup, revoke and pause/resume from checkpoints
-  const settings = await invoke("creator:tools", { op: "settings", searchMode: "off" });
+  // Tasks: reminders, delegate pause/resume and revocation through UI.
+  const settings = await invoke(page, "creator:tools", { op: "settings", searchMode: "off" });
   assert.ok(settings.ok, JSON.stringify(settings));
-  await p.click("#tab-schedule");
-  await p.waitForSelector("#panel-schedule");
+  delegateMode = true;
+  holdDelegate = true;
+  await nav("任务");
+  await page.waitForSelector(".task-form");
+  const reminderForm = page.locator("form.task-form").filter({ hasText: "提醒标题" });
   const recent = new Date(Date.now() - 60_000);
   const pad = (value) => String(value).padStart(2, "0");
   const localTime = `${recent.getFullYear()}-${pad(recent.getMonth() + 1)}-${pad(recent.getDate())}T${pad(recent.getHours())}:${pad(recent.getMinutes())}`;
-  const scheduleRow = (title) => p.locator("#panel-schedule .md-line")
-    .filter({ hasText: title }).filter({ has: button("授权后台取材") });
-  const delegateRow = (title) => p.locator("#panel-schedule .md-line")
-    .filter({ hasText: title }).filter({ has: button("候选提醒") });
-  const addReminder = async (title) => {
-    await p.fill('input[aria-label="提醒内容"]', title); await p.fill('input[aria-label="提醒时间"]', localTime);
-    await button("添加提醒").click(); await scheduleRow(title).waitFor();
-  };
-  const hasLine = (title, status) => p.waitForFunction(([name, state]) => [...document.querySelectorAll("#panel-schedule .md-line")]
-    .some((row) => row.textContent.includes(name) && row.textContent.includes(state)), [title, status]);
-  delegateMode = true;
-  holdDelegate = true;
-  await addReminder("雨雾题材后台委托");
+  await reminderForm.locator("input").first().fill("雨雾题材提醒");
+  await reminderForm.locator('input[type="datetime-local"]').fill(localTime);
+  await button("新建提醒").click();
+  const reminderRow = page.locator(".task-row").filter({ hasText: "雨雾题材提醒" });
+  await reminderRow.waitFor();
+  await reminderRow.getByRole("button", { name: "完成", exact: true }).click();
+  await toast("已标记本地提醒为完成");
+  await page.waitForFunction(() => [...document.querySelectorAll(".task-row")]
+    .some((row) => row.textContent?.includes("雨雾题材提醒") && row.textContent?.includes("已完成")));
+
+  const delegateForm = page.locator("form.task-form").filter({ hasText: "委托主题" });
+  await delegateForm.locator("input").first().fill("雨雾后台委托");
   let seen = delegateRequests;
-  await scheduleRow("雨雾题材后台委托").getByRole("button", { name: "授权后台取材", exact: true }).click();
-  await waitDelegateRequest(seen);
-  await p.waitForSelector("#panel-schedule .md-line");
-  await scheduleRow("雨雾题材后台委托").getByRole("button", { name: "授权后台取材", exact: true }).click();
-  await p.waitForFunction((title) => [...document.querySelectorAll("#panel-schedule .md-line")]
-    .filter((row) => row.textContent.includes(title)).length === 2, "雨雾题材后台委托", { timeout: 15000 });
-  await delegateRow("雨雾题材后台委托").getByRole("button", { name: "撤权", exact: true }).click();
-  await waitText("#panel-schedule", "已撤权");
-  assert.equal(await delegateRow("雨雾题材后台委托").getByRole("button", { name: "撤权", exact: true }).count(), 0);
-  assert.equal(await delegateRow("雨雾题材后台委托").getByRole("button", { name: "继续", exact: true }).count(), 0);
-  await hasLine("雨雾题材后台委托", "已撤权");
-  await addReminder("雨雾续做委托");
+  await delegateForm.getByRole("button", { name: "创建委托", exact: true }).click();
+  await waitDelegate(seen);
+  const delegateRow = page.locator(".task-row").filter({ hasText: "雨雾后台委托" });
+  await delegateRow.waitFor();
+  await delegateRow.getByRole("button", { name: "暂停", exact: true }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll(".task-row")]
+    .some((row) => row.textContent?.includes("雨雾后台委托") && row.textContent?.includes("已暂停")));
+  releaseDelegates();
+  await delegateRow.getByRole("button", { name: "继续", exact: true }).click();
+  const deadline = Date.now() + 15000;
+  let completed = false;
+  while (Date.now() < deadline) {
+    const live = await invoke(page, "schedule:local", { op: "delegate-list" });
+    if (live.ok && live.data.some((row) => row.draftId === "雨雾后台委托" && row.status === "completed")) {
+      completed = true;
+      break;
+    }
+    await new Promise((done) => setTimeout(done, 200));
+  }
+  assert.equal(completed, true, "delegate must complete after resume");
+  await nav("创作");
+  await nav("任务");
+  await page.waitForSelector(".task-row");
+  await page.waitForFunction(() => [...document.querySelectorAll(".task-row")]
+    .some((row) => row.textContent?.includes("雨雾后台委托") && row.textContent?.includes("已完成")), null, { timeout: 15000 });
+  assert.match(await page.locator(".task-row").filter({ hasText: "雨雾后台委托" }).innerText(), /候选/);
+  const delegateForm2 = page.locator("form.task-form").filter({ hasText: "委托主题" });
+
+  holdDelegate = true;
   seen = delegateRequests;
-  await scheduleRow("雨雾续做委托").getByRole("button", { name: "授权后台取材", exact: true }).click();
-  await waitDelegateRequest(seen);
-  await hasLine("雨雾续做委托", "后台进行中");
-  await delegateRow("雨雾续做委托").getByRole("button", { name: "暂停", exact: true }).click();
-  await hasLine("雨雾续做委托", "已暂停");
-  holdDelegate = false;
-  await delegateRow("雨雾续做委托").getByRole("button", { name: "继续", exact: true }).click();
-  await hasLine("雨雾续做委托", "候选已就绪");
-  assert.match(await delegateRow("雨雾续做委托").innerText(), /候选/);
+  await delegateForm2.locator("input").first().fill("雨雾撤权委托");
+  await delegateForm2.getByRole("button", { name: "创建委托", exact: true }).click();
+  await waitDelegate(seen);
+  const revokeRow = page.locator(".task-row").filter({ hasText: "雨雾撤权委托" });
+  await revokeRow.waitFor();
+  await revokeRow.getByRole("button", { name: "撤权", exact: true }).click();
+  await toast("已撤销后台委托");
+  await page.waitForFunction(() => [...document.querySelectorAll(".task-row")]
+    .some((row) => row.textContent?.includes("雨雾撤权委托") && row.textContent?.includes("已撤权")));
+  assert.equal(await revokeRow.getByRole("button", { name: "继续", exact: true }).count(), 0);
+  assert.equal(await revokeRow.getByRole("button", { name: "撤权", exact: true }).count(), 0);
+  releaseDelegates();
+
+  const finalFolder = await snapshot(folder);
+  for (const [key, digest] of Object.entries(folderBefore)) {
+    if (key === "外景/湖面.txt") continue;
+    assert.equal(finalFolder[key], digest, `original file mutated: ${key}`);
+  }
+  assert.equal(Object.keys(finalFolder).length, Object.keys(folderBefore).length);
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(consoleErrors, []);
-  assert.deepEqual(await snapshot(folder), folderBefore, "authorized folder originals must remain untouched");
-  console.log("U05 acceptance E2E passed: clean canvas, 4-nav, 390px, library/Wiki/@/revoke/isolation, bilingual CN/X, copy fallback, video toggles, simulated handoff retry, schedule/delegate dedup, pause/resume/revoke.");
+  console.log("U05 clean-slate acceptance passed: library/Wiki/notes/revoke, legacy read-only, bilingual approval/handoff, video toggles, A07 reset, reminders and delegates.");
 } finally {
-  if (!p.isClosed()) await p.screenshot({ path: join(home, "u05-end.png") }).catch(() => undefined);
+  releaseDelegates();
+  if (!page.isClosed()) await page.screenshot({ path: join(home, "u05-end.png") }).catch(() => undefined);
   await app.close().catch(() => undefined);
   llmServer.close();
 }

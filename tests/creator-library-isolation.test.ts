@@ -119,12 +119,17 @@ test("U02 isolation: backend blocks revoked and cross-account story attachments"
   if (!valid.ok) assert.equal(valid.error.code, "MISSING_API_KEY");
 
   const renderer = path.join(ROOT, "apps/desktop/src/renderer-react");
-  const sources = await fsp.readFile(path.join(renderer, "panes/SourcesPane.tsx"), "utf8");
-  assert.ok(sources.includes("story-detach"));
-  const engine = await fsp.readFile(path.join(renderer, "story/use-story-engine.ts"), "utf8");
-  assert.ok(engine.includes("story-detach") && engine.includes("useCreatorAccountStore"));
-  const picker = await fsp.readFile(path.join(renderer, "panes/ComposerRefPicker.tsx"), "utf8");
-  assert.ok(picker.includes("accountKey") && picker.includes("folderId"));
+  const sources = await fsp.readFile(path.join(renderer, "ui/SourcesWorkspace.tsx"), "utf8");
+  assert.ok(sources.includes("useLibrary"));
+  const library = await fsp.readFile(path.join(renderer, "ui/sources/useLibrary.ts"), "utf8");
+  assert.ok(library.includes("accountKey") && library.includes("folderId"));
+  assert.ok(library.includes("citeFile") && library.includes("revokeFolder"));
+  assert.ok(library.includes("addAttachedRef"));
+  const accounts = await fsp.readFile(path.join(renderer, "state/app-actions.ts"), "utf8");
+  assert.ok(accounts.includes("attachedRefs: []"));
+  assert.ok(accounts.includes("chatMessages: []"));
+  const composer = await fsp.readFile(path.join(renderer, "ui/ConversationPane.tsx"), "utf8");
+  assert.ok(composer.includes("attachedRefs") && composer.includes("removeAttachedRef"));
 });
 
 test("U02 isolation: root folder replaced by symlink after authorization is not traversed", async (t) => {

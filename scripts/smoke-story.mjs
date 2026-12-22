@@ -1,172 +1,139 @@
-import {smokeDisplay,showWorkspace} from "./smoke-display.mjs";
-import { _electron as electron } from "playwright-core";
-import { mkdtemp, mkdir, realpath, readdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
-import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-const home=await realpath(await mkdtemp(join(tmpdir(),"md-story-")));
-console.log("Isolated run",home);
-const data=join(home,"data"), user=join(home,"profile");
-await mkdir(data); await mkdir(user);
-const binary=process.env.MEDIADESK_PACKAGED_BIN;
-const errors=[];
-const launch=async()=>{
-  const app=await electron.launch({
-    ...(binary?{executablePath:binary}:{}),
-    args:[...(binary?[]:[resolve(".")]),"--user-data-dir="+user,"--disable-background-networking"],
-    env:{...smokeDisplay(),HOME:home,PATH:binary?"":process.env.PATH,TMPDIR:home,LANG:process.platform==="linux"?"C.UTF-8":"zh_CN.UTF-8",MEDIADESK_DATA_DIR:data,MEDIADESK_E2E:"1",MEDIADESK_COMPANION_PORT:"0",CREATORHUB_VAULT_PASSPHRASE:"temporary-story-fixture"},
-  });
-  const p=await app.firstWindow();
-  p.setDefaultTimeout(8500);
-  await showWorkspace(app,p);
-  p.on("pageerror",err=>errors.push(err.message));
-  await p.waitForSelector("#chat-form textarea:enabled");
-  assert.equal(await p.locator("#chat-form").count(),1);
-  assert.equal(await p.locator(".story-entry,.shell-body,dialog.story-desk").count(),0);
-  await p.screenshot({path:join(home,"home.png")});
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { createSmokeHome, invoke, launchSmoke } from "./smoke-app.mjs";
 
-  return [app,p];
+const { home, data, user } = await createSmokeHome("md-story-");
+console.log("Isolated run", home);
+const pages = JSON.parse(await readFile(new URL("../tests/fixtures/factory/holdout/response.txt", import.meta.url), "utf8"));
+const XHS = {
+  title: "雨天手机摄影避坑",
+  body: "雨停后先找侧光，让人物与背景分开。手机放低一点，保持地平线水平。最后擦干镜头再按快门。",
+  tags: ["摄影", "手机摄影", "雨天"], pages,
 };
-const shelf=join(data,"作品");
-let [app,p]=await launch();
-try{
-  assert.deepEqual(await p.locator("#workspace-tabs .liquid-glass-tab .tab-label").allTextContents(),["创作","资料","作品","任务"]);
-  const prompt=p.locator("#chat-form textarea");
-  await prompt.fill("跨标签保留的草稿");
-  await p.click("#tab-sources");await p.waitForSelector("#panel-sources");
-  assert.equal(await prompt.isVisible(),true);
-  assert.equal(await prompt.inputValue(),"跨标签保留的草稿");
-  await p.click("#tab-today");await p.waitForSelector("#panel-today");
-  assert.equal(await prompt.inputValue(),"跨标签保留的草稿");
-  await p.click("#tab-schedule");await p.waitForSelector("#panel-schedule");
-  assert.equal(await prompt.inputValue(),"跨标签保留的草稿");
-  await p.click("#tab-workshop");
-  assert.equal(await prompt.inputValue(),"跨标签保留的草稿");
+const X_TEXT = "Three framing habits for rain photos: find side light, lower the camera, and wipe the lens before you shoot.";
+const llmServer = createServer((request, response) => {
+  let body = "";
+  request.on("data", (chunk) => { body += chunk; });
+  request.on("end", () => {
+    let parsed = {};
+    try { parsed = JSON.parse(body); } catch { parsed = {}; }
+    const messages = Array.isArray(parsed.messages) ? parsed.messages : [];
+    const hasTools = Array.isArray(parsed.tools) && parsed.tools.length > 0;
+    const hasToolResult = messages.some((message) => message.role === "tool");
+    response.writeHead(200, { "content-type": "application/json" });
+    if (hasTools && !hasToolResult) {
+      response.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "research", arguments: JSON.stringify({ query: "雨天手机摄影" }) } }] } }] }));
+    } else if (hasTools && hasToolResult) {
+      response.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: JSON.stringify(XHS) } }] }));
+    } else {
+      response.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: JSON.stringify({ text: X_TEXT, posts: [X_TEXT] }) } }] }));
+    }
+  });
+});
+await new Promise((done) => llmServer.listen(0, "127.0.0.1", done));
+const llmPort = llmServer.address().port;
+
+const { app, page, pageErrors, consoleErrors } = await launchSmoke({ home, data, user });
+const dialog = (title) => page.locator(`.md-dialog[aria-label="${title}"]`);
+const button = (name) => page.getByRole("button", { name, exact: true });
+const toast = (text) => page.locator(".md-toast").filter({ hasText: text }).waitFor();
+const field = (label) => page.locator("label.field").filter({ hasText: label }).locator("input, textarea").first();
+const works = (payload) => invoke(page, "studio:works", payload);
+async function nav(name) { await page.locator(".md-nav button").filter({ hasText: name }).click(); }
+
+try {
+  assert.deepEqual(await page.locator(".md-nav button").allTextContents(), ["创作", "资料", "作品", "任务"]);
+  assert.equal(await page.locator(".md-aside textarea").isVisible(), true);
+  assert.equal(await page.locator(".emptyWork").count(), 1);
+  assert.equal(await page.locator(".stage-xhs img").count(), 0, "blank launch must not preload artwork");
+  const prompt = page.locator('textarea[aria-label="对话输入"]');
+  await prompt.fill("跨页面保留的草稿");
+  for (const area of ["资料", "作品", "任务", "创作"]) {
+    await nav(area);
+    assert.equal(await prompt.inputValue(), "跨页面保留的草稿");
+  }
+  await nav("创作");
   await prompt.fill("");
-  await p.screenshot({path:join(home,"start.png")});
-  const action=async label=>p.locator(".story-desk button").filter({hasText:label}).first().click();
-  const wait=async label=>p.locator(".story-log [role=status]").filter({hasText:label}).waitFor({timeout:30000});
-  await action("三分构图");await wait("逐张回读");
-  await prompt.fill("你好");await prompt.press("Enter");await wait("你好，我是 Muse");
-  await prompt.fill("怎么发布小红书？");await prompt.press("Enter");await wait("手动上传");
-  await p.waitForSelector('[alt="图文第1页"]');
-  const names=await readdir(shelf);
-  assert.equal(names.length,1);
-  const dir=join(shelf,names[0]);
-  const files=(await readdir(dir)).filter(n=>n.endsWith(".png")).sort();
-  assert.equal(files.length,4);
-  for (const f of files){
-    const bytes=await readFile(join(dir,f));
-    assert.equal(bytes.readUInt32BE(16),1080);assert.equal(bytes.readUInt32BE(20),1440);
-  }
-  await action("保存作品");await wait("未创建副本");
-  await p.keyboard.press("Meta+s");await wait("未创建副本");
-  assert.equal((await readdir(shelf)).length,1);
-  const invoke=(op,format)=>p.evaluate(({id,op,format})=>window.creatorhub.invoke("studio:works",{op,id,format}),{id:names[0],op,format});
-  const handoff=await invoke("prepare","images");
-  assert.ok(handoff.ok&&!handoff.data.reused,JSON.stringify(handoff));
-  const target=join(dir,"小红书图文");
-  for(const name of files)assert.deepEqual(await readFile(join(target,name)),await readFile(join(dir,name)));
-  assert.ok((await invoke("prepare","images")).data.reused);
-  if((await invoke("video-ready")).data){
-    const mp4=await invoke("prepare","video");
-    assert.ok(mp4.ok,JSON.stringify(mp4));
-    const output=join(dir,"小红书视频");
-    assert.match(await readFile(join(output,"字幕.srt"),"utf8"),/00:00:09,000 --> 00:00:12,000/);
-    assert.equal((await readFile(join(output,"视频.mp4"))).toString("ascii",4,8),"ftyp");
-    assert.ok((await invoke("prepare","video")).data.reused);
-    await p.click("#tab-today");await p.locator(".work-row").first().click();
-    await p.getByText("播放短片",{exact:true}).last().click();
-    await p.waitForFunction(()=>document.querySelector(".saved-page")?.videoWidth===1080);
-    await p.click("#tab-workshop");
-    console.log("Verified MP4 playback, SRT and delivery reuse");
-  }
-  await writeFile(join(target,"发布文案.txt"),"外部修改");
-  assert.equal((await invoke("prepare","images")).ok,false);
-  assert.equal(await readFile(join(target,"发布文案.txt"),"utf8"),"外部修改");
-  await action("改稿");
-  await p.fill('[aria-label="页标题"]',"字");
-  await action("保存修改");await wait("标题至少");
-  assert.ok(await p.locator('[aria-label="下一页"]').isDisabled());
-  await action("取消");
-  await action("改稿");
-  assert.notEqual(await p.inputValue('[aria-label="页标题"]'),"字");
-  await p.fill('[aria-label="页标题"]',"画面里的三分线");
-  await action("保存");await wait("逐张回读");
-  await action("转视频");await p.waitForSelector(".story-board video",{timeout:30000});
-  const video=await p.locator(".story-board video").evaluate(async el=>{await el.play();await new Promise(r=>setTimeout(r,900));return [el.videoWidth,el.videoHeight,el.currentTime]});
-  assert.ok(video[0]>0&&video[2]>0);
-  console.log("PNG, edit and video playback",video);
-  await p.waitForSelector('[aria-label="查看第4页"][aria-pressed=true]',{timeout:16000});
-  await p.screenshot({path:join(home,"toolbar.png")});
-  await action("图文");await p.waitForSelector('[alt="图文第4页"]');
-  await action("保存作品");await wait("未创建副本");
-  await app.close();[app,p]=await launch();
-  await p.locator(".md-switch button").last().click();
-  await p.waitForFunction(()=>document.querySelector(".story-board video")?.videoWidth>0);
-  await action("雨天摄影");await wait("还缺 3");
-  async function addPhotos(names){
-    const [chooser]=await Promise.all([p.waitForEvent("filechooser"),action("补照片")]);
-    await chooser.setFiles(await Promise.all(names.map(async name=>({
-      name,mimeType:"image/png",buffer:await readFile(join(dir,name)),
-    }))));
-    console.log("Selected saved PNG files",names.length);
-  }
-  await addPhotos(files.slice(0,1));
-  await wait("还缺 2");
-  assert.equal((await readdir(shelf)).length,3);
-  await app.close();
-  [app,p]=await launch();
-  await wait("还缺 2");
-  await p.locator(".story-strip button").nth(2).click();
-  await addPhotos(files.slice(1,3));
-  await wait("逐张回读");
-  assert.equal((await readdir(shelf)).length,4);
-  await p.screenshot({path:join(home,"recovered.png")});
-  await p.click("#tab-today");
-  await p.locator(".work-row").filter({hasText:"雨天手机摄影"}).first().click();
-  await p.waitForSelector(".saved-page");
-  assert.equal(await p.locator("#tab-accounts").count(),0);
-  assert.equal(await p.locator("#tab-today").getAttribute("aria-selected"),"true");
-  await p.click('button[aria-label="设置"]');
-  await p.getByText("平台账号",{exact:true}).first().waitFor();
-  await p.getByText("API 与密钥",{exact:true}).first().click();
-  await p.waitForSelector(".accounts-ai-grid");
-  await p.screenshot({path:join(home,"settings.png")});
-  await p.keyboard.press("Escape");
-  await p.waitForSelector("dialog.md-settings",{state:"hidden"});
-  assert.equal(await p.locator("#tab-today").getAttribute("aria-selected"),"true");
-  await p.waitForSelector(".saved-page");
-  await p.click("#tab-schedule");
-  await p.waitForSelector("#panel-schedule");
-  await p.click("#tab-workshop");
-  await p.click('[aria-label="扩展"]');
-  await p.waitForSelector("#extension-tabs");
-  await p.waitForSelector(".md-connect");
-  await p.getByText("FFmpeg",{exact:true}).waitFor();
-  await p.screenshot({path:join(home,"connections.png")});
-  const local=p.locator('input[aria-label="选择本地文稿"]');
-  await local.setInputFiles({name:"empty.txt",mimeType:"text/plain",buffer:Buffer.from("")});
-  await p.waitForSelector(".md-connect [role=alert]");
-  await local.setInputFiles({name:"test.md",mimeType:"text/markdown",buffer:Buffer.from("本地素材")});
-  await p.getByText("test.md · 本次发送到模型",{exact:false}).click();
-  await p.click('[aria-label="扩展"]');
-  await p.fill('[aria-label="搜索应用"]',"Notion");
-  assert.equal(await p.locator(".md-catalog button").count(),1);
-  await p.locator(".md-catalog button").first().click();
-  await p.waitForSelector("#mcp-preset-field-url");
-  await p.click("#btn-ext-tab-skills");
-  await p.waitForSelector("#ext-panel-skills");
-  const list=await p.evaluate(()=>window.creatorhub.invoke("studio:works",{op:"list"}));
-  assert.ok(list.ok&&list.data.some(row=>row.video));
-  assert.ok(list.data.some(row=>row.title==="雨天手机摄影"&&row.count===4));
-  assert.deepEqual(errors,[]);
-  await writeFile(join(home,"verified.json"),JSON.stringify({files,video,works:list.data.length,errors}));
-  console.log("Restart recovery, imported fixtures, library readback passed");
-}finally{
-  if(!p.isClosed()){
-    console.log((await p.locator(".story-log").textContent({timeout:800}).catch(()=>""))?.slice(-180),errors);
-    await p.screenshot({path:join(home,"end.png")}).catch(()=>undefined);
-  }
-  await app.close();
+
+  const configured = await invoke(page, "llm:set-config", { model: "story-fixture", apiKey: "fixture-local-key", baseUrl: "http://127.0.0.1:" + llmPort + "/v1" });
+  assert.ok(configured.ok, JSON.stringify(configured));
+  await prompt.fill("用这份提纲做小红书中文四页和英文 X 纯文字版本");
+  await prompt.press("Enter");
+  await page.waitForSelector(".workspace .stage-xhs .paper img", { timeout: 30000 });
+  await page.getByText(/已完成小红书四页图文与英文 X 版本/).waitFor();
+  assert.equal(await page.locator(".stage-xhs .thumbs button").count(), 4);
+  assert.equal(await page.locator(".chat .result").count(), 1);
+  const copy = page.locator(".stage-xhs .copy");
+  assert.match(await copy.innerText(), /雨天手机摄影避坑/);
+  assert.match(await copy.innerText(), /#摄影 #手机摄影 #雨天/);
+
+  await button("下一页").click();
+  await page.waitForFunction(() => document.querySelector(".stage-xhs .copy")?.innerText.includes("雨天手机摄影避坑"));
+  assert.equal(await button("上一页").isDisabled(), false);
+  await button("上一页").click();
+  assert.equal(await button("上一页").isDisabled(), true);
+
+  await button("编辑卡片").click();
+  await dialog("编辑第 1 页").waitFor();
+  await field("标题").fill("字");
+  await button("保存修改").click();
+  await dialog("编辑第 1 页").locator('[role="alert"]').waitFor();
+  await button("取消").click();
+  await dialog("编辑第 1 页").waitFor({ state: "detached" });
+  await button("编辑卡片").click();
+  await dialog("编辑第 1 页").waitFor();
+  await field("标题").fill("雨停后的侧光");
+  await button("保存修改").click();
+  await dialog("编辑第 1 页").waitFor({ state: "detached" });
+  await toast("已保存卡片修改");
+  const list = await works({ op: "bilingual-list" });
+  assert.ok(list.ok && list.data.length === 1, JSON.stringify(list));
+  const docId = list.data[0].id;
+  const loaded = await works({ op: "bilingual-load", id: docId });
+  assert.equal(loaded.data.xhs.cards[0].title, "雨停后的侧光");
+  assert.equal(loaded.data.xhs.revision, 2);
+  assert.match(await page.locator(".stage-xhs .paper img").getAttribute("alt"), /雨停后的侧光/);
+
+  await page.locator(".md-modes button").filter({ hasText: "发布前预览" }).click();
+  await page.waitForSelector('.workspace[data-mode="C"] .reader');
+  assert.ok((await page.locator(".workspace .reader .identity").innerText()).includes("默认账号"));
+  await page.locator(".md-modes button").filter({ hasText: "专注编辑" }).click();
+  await page.waitForSelector('.workspace[data-mode="B"] .focusTools');
+  await button("锁定标题").click();
+  await toast("已锁定该页标题");
+  await button("解锁标题").click();
+  await toast("已解锁该页标题");
+  await page.locator(".md-modes button").filter({ hasText: "创作" }).first().click();
+  await page.waitForSelector('.workspace[data-mode="A"]');
+
+  await button("审核").click();
+  await button("确认此版").click();
+  await toast("已核对该平台当前版本，未发布");
+  await button("保存").click();
+  await toast("已核对本机保存版本");
+
+  await nav("作品");
+  const row = page.locator(".work-row").filter({ hasText: "雨天手机摄影避坑" });
+  await row.waitFor();
+  await row.locator(".work-row-main").click();
+  const detail = dialog("作品详情");
+  await detail.waitFor();
+  await detail.getByText("小红书中文版").waitFor();
+  await detail.getByText("X 英文版").waitFor();
+  await detail.getByRole("button", { name: "关闭", exact: true }).last().click();
+  await detail.waitFor({ state: "detached" });
+
+  await nav("创作");
+  await page.waitForSelector(".workspace .stage-xhs .paper img");
+  await button("新对话").click();
+  await page.waitForSelector(".emptyWork");
+  assert.deepEqual(pageErrors, []);
+  assert.deepEqual(consoleErrors, []);
+  await page.screenshot({ path: `${home}/story.png` });
+  console.log("Story clean-slate E2E passed: clean startup, persistent conversation, generation, paging, edit validation, modes, approval, save and works detail.");
+} finally {
+  if (!page.isClosed()) await page.screenshot({ path: `${home}/end.png` }).catch(() => undefined);
+  await app.close().catch(() => undefined);
+  llmServer.close();
 }

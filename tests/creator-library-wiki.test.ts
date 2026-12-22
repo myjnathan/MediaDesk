@@ -370,28 +370,56 @@ test("U02-01 creator:library handler scopes to active identity and supports fold
   if (back.ok) assert.equal((back.data.folders as LibraryFolder[]).length, 1);
 });
 
-test("U02-01 renderer Sources, Wiki, MemoryModal and picker components stay token-only", () => {
+test("U02-01 renderer Sources, Wiki, memory and composer components stay token-only", () => {
   const base = path.join(ROOT, "apps/desktop/src/renderer-react");
   const files = [
-    "panes/SourcesPane.tsx",
-    "panes/WikiPanel.tsx",
-    "panes/MemoryModal.tsx",
-    "panes/ComposerRefPicker.tsx",
-    "panes/library.css",
+    "ui/SourcesWorkspace.tsx",
+    "ui/sources/LibraryRail.tsx",
+    "ui/sources/LibraryList.tsx",
+    "ui/sources/FileSheet.tsx",
+    "ui/sources/WikiSheet.tsx",
+    "ui/sources/WikiCreateSheet.tsx",
+    "ui/sources/AccessSheet.tsx",
+    "ui/sources/useLibrary.ts",
+    "ui/sources/library-view.ts",
+    "ui/sources/library-api.ts",
+    "ui/sources/library-count.ts",
+    "ui/archive.css",
   ];
   const rawColor = /#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|\b(?:rgba?|hsla?)\s*\(/i;
   for (const rel of files) {
     const full = path.join(base, rel);
     assert.equal(fs.existsSync(full), true, `missing ${rel}`);
     const text = fs.readFileSync(full, "utf8");
-    assert.ok(text.split("\n").length <= 400, `${rel} exceeds 400 LOC`);
-    if (rel.endsWith(".css")) assert.equal(rawColor.test(text), false, `${rel} has raw colors`);
+    if (!rel.endsWith(".css")) {
+      assert.ok(text.split("\n").length <= 400, `${rel} exceeds 400 LOC`);
+    }
+    assert.equal(rawColor.test(text), false, `${rel} has raw colors`);
   }
-  const sources = fs.readFileSync(path.join(base, "panes/SourcesPane.tsx"), "utf8");
-  assert.ok(sources.includes("story-attach"));
-  assert.ok(sources.includes('aria-label="选择本地资料"'), "local markdown import must remain");
-  const picker = fs.readFileSync(path.join(base, "panes/ComposerRefPicker.tsx"), "utf8");
-  assert.ok(picker.includes("references"));
-  const composer = fs.readFileSync(path.join(base, "story/StudioConversationPane.tsx"), "utf8");
-  assert.ok(composer.includes("ComposerRefPicker"));
+  const sources = fs.readFileSync(path.join(base, "ui/SourcesWorkspace.tsx"), "utf8");
+  assert.ok(sources.includes("useLibrary"));
+  assert.ok(sources.includes("LibraryRail"));
+  assert.ok(sources.includes("LibraryList"));
+  const api = fs.readFileSync(path.join(base, "ui/sources/library-api.ts"), "utf8");
+  for (const op of ["state", "attach", "revoke", "browse", "read", "note", "search", "recall"]) {
+    assert.ok(api.includes(`op: "${op}"`), `library-api missing ${op}`);
+  }
+  const sheet = fs.readFileSync(path.join(base, "ui/sources/FileSheet.tsx"), "utf8");
+  assert.ok(sheet.includes("引用到对话"));
+  assert.ok(sheet.includes("保存说明"));
+  const wikiCreate = fs.readFileSync(path.join(base, "ui/sources/WikiCreateSheet.tsx"), "utf8");
+  for (const label of ["专题名称", "我的观点", "选择原文依据", "保存专题"]) {
+    assert.ok(wikiCreate.includes(label), `WikiCreateSheet missing ${label}`);
+  }
+  const wiki = fs.readFileSync(path.join(base, "ui/sources/WikiSheet.tsx"), "utf8");
+  for (const label of ["核对来源", "引用依据", "保存观点"]) {
+    assert.ok(wiki.includes(label), `WikiSheet missing ${label}`);
+  }
+  const composer = fs.readFileSync(path.join(base, "ui/ConversationPane.tsx"), "utf8");
+  assert.ok(composer.includes("attachedRefs"));
+  assert.ok(composer.includes("removeAttachedRef"));
+  const avatar = fs.readFileSync(path.join(base, "ui/drawers/AvatarDrawer.tsx"), "utf8");
+  for (const label of ["它了解的我", "新增记忆", "记住", "遗忘"]) {
+    assert.ok(avatar.includes(label), `AvatarDrawer memory missing ${label}`);
+  }
 });

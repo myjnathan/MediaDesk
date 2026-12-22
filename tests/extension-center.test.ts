@@ -4,15 +4,12 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import type { CreatorState } from "../apps/desktop/src/shared/creator-tools.ts";
-import {
-  invokeCreatorTools,
-  type CreatorToolsOp,
-} from "../apps/desktop/src/renderer-react/components/extensions/creator-tools-api.ts";
+import { call } from "../apps/desktop/src/renderer-react/ipc.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const EXT_DIR = path.join(ROOT, "apps/desktop/src/renderer-react/components/extensions");
-const EXT_CSS = path.join(ROOT, "apps/desktop/src/renderer-react/styles/extension-center.css");
+const RENDERER = path.join(ROOT, "apps/desktop/src/renderer-react");
 const RAW_COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\s*\(/i;
+const ORANGE = /#(?:ff9500|ff9f0a|ff8c00|f97316|ea580c|d94e28)\b/i;
 
 const SAMPLE_STATE: CreatorState = {
   skills: [
@@ -35,6 +32,15 @@ const SAMPLE_STATE: CreatorState = {
   hasKey: false,
 };
 
+type CreatorToolsOp =
+  | { op: "read" }
+  | { op: "settings"; memoryEnabled?: boolean; searchMode?: CreatorState["searchMode"]; searchProvider?: CreatorState["searchProvider"]; key?: string }
+  | { op: "toggle"; id: string; enabled: boolean }
+  | { op: "import"; markdown: string }
+  | { op: "remove"; id: string }
+  | { op: "remember"; text: string; kind: "profile" | "note"; id?: string }
+  | { op: "forget"; id: string };
+
 function installMockBridge(handler: (channel: string, payload: unknown) => Promise<unknown>): void {
   (globalThis as { window?: unknown }).window = {
     creatorhub: { invoke: handler },
@@ -45,7 +51,7 @@ function clearMockBridge(): void {
   delete (globalThis as { window?: unknown }).window;
 }
 
-test("invokeCreatorTools sends all 7 creator:tools ops and unwraps CreatorState", async () => {
+test("clean-slate IPC bridge sends all 7 creator:tools ops and unwraps CreatorState", async () => {
   const calls: Array<{ channel: string; payload: unknown }> = [];
   installMockBridge(async (channel, payload) => {
     calls.push({ channel, payload });
@@ -63,7 +69,7 @@ test("invokeCreatorTools sends all 7 creator:tools ops and unwraps CreatorState"
       { op: "forget", id: "m1" },
     ];
     for (const op of ops) {
-      const state = await invokeCreatorTools(op);
+      const state = await call<CreatorState>("creator:tools", op);
       assert.equal(state.searchProvider, "wiki");
     }
     assert.equal(calls.length, 7);
@@ -73,45 +79,50 @@ test("invokeCreatorTools sends all 7 creator:tools ops and unwraps CreatorState"
   }
 });
 
-test("invokeCreatorTools surfaces structured IPC errors cleanly", async () => {
+test("clean-slate IPC bridge surfaces structured IPC errors cleanly", async () => {
   installMockBridge(async () => ({ ok: false, error: { message: "无效的 SKILL.md 格式" } }));
   try {
-    await assert.rejects(() => invokeCreatorTools({ op: "import", markdown: "" }), /无效的 SKILL\.md 格式/);
+    await assert.rejects(
+      () => call<CreatorState>("creator:tools", { op: "import", markdown: "" }),
+      /无效的 SKILL\.md 格式/,
+    );
   } finally {
     clearMockBridge();
   }
 });
 
-test("Extension Center components and styles enforce DeepSeek minimalism, wiki/deepseek/brave search, MCP reuse, and token rules", () => {
+test("clean-slate Tools and Avatar drawers enforce token rules and reuse MCP IPC", () => {
   const files = [
-    path.join(EXT_DIR, "creator-tools-api.ts"),
-    path.join(EXT_DIR, "ExtensionCenter.tsx"),
-    path.join(EXT_DIR, "ExtensionSkillsTab.tsx"),
-    path.join(EXT_DIR, "ExtensionSearchTab.tsx"),
-    path.join(EXT_DIR, "ExtensionMemoryTab.tsx"),
+    "ui/drawers/ToolsDrawer.tsx",
+    "ui/drawers/AvatarDrawer.tsx",
+    "ui/drawers/SettingsDrawer.tsx",
+    "ui/AppShell.tsx",
   ];
-  for (const file of files) {
-    const source = fs.readFileSync(file, "utf8");
+  for (const rel of files) {
+    const source = fs.readFileSync(path.join(RENDERER, rel), "utf8");
     const lines = source.split("\n").length;
-    assert.ok(lines <= 400, `${path.basename(file)} exceeds 400 LOC (${lines})`);
-    assert.equal(RAW_COLOR.test(source), false, `${path.basename(file)} contains raw color`);
-    assert.equal(/\bstyle=\{\{/.test(source), false, `${path.basename(file)} uses inline style`);
+    assert.ok(lines <= 400, `${rel} exceeds 400 LOC (${lines})`);
+    assert.equal(RAW_COLOR.test(source), false, `${rel} contains raw color`);
+    assert.equal(ORANGE.test(source), false, `${rel} contains banned orange`);
+    assert.equal(/catch\s*(\([^)]*\))?\s*\{\s*\}/.test(source), false, `${rel} has an empty catch`);
   }
 
-  const center = fs.readFileSync(path.join(EXT_DIR, "ExtensionCenter.tsx"), "utf8");
-  assert.ok(center.includes("<McpDrawer />"), "Extension Center must reuse existing McpDrawer");
+  const tools = fs.readFileSync(path.join(RENDERER, "ui/drawers/ToolsDrawer.tsx"), "utf8");
+  for (const token of [
+    "creator:tools", "mcp:list-servers", "mcp:test-connection", "mcp:save-server",
+    "mcp:remove-server", "Skills 技能", "MCP 服务器", "只读", "Computer Use 焦点检查",
+    "studio:works", "focus-token",
+  ]) {
+    assert.ok(tools.includes(token), `ToolsDrawer missing ${token}`);
+  }
 
-  const search = fs.readFileSync(path.join(EXT_DIR, "ExtensionSearchTab.tsx"), "utf8");
-  assert.ok(search.includes('"wiki"'), "wiki default keyless provider required");
-  assert.ok(search.includes('"deepseek"'), "deepseek provider required");
-  assert.ok(search.includes('"brave"'), "brave provider required");
-  assert.equal(search.includes('"bing"'), false, "bing must be replaced by deepseek");
-  assert.ok(search.includes('setKeyInput("")'), "switching provider must clear the key form");
-  assert.ok(search.includes("计费"), "search UI must include billing notice");
+  const avatar = fs.readFileSync(path.join(RENDERER, "ui/drawers/AvatarDrawer.tsx"), "utf8");
+  for (const token of ["creator:tools", "remember", "forget", "settings", "memoryEnabled", "accountKey"]) {
+    assert.ok(avatar.includes(token), `AvatarDrawer missing ${token}`);
+  }
 
-  const app = fs.readFileSync(path.join(ROOT, "apps/desktop/src/renderer-react/story/Studio.tsx"), "utf8");
-  assert.ok(app.includes("<ExtensionCenter"), "App must host ExtensionCenter");
-
-  const css = fs.readFileSync(EXT_CSS, "utf8");
-  assert.equal(RAW_COLOR.test(css), false, "extension-center.css contains raw color");
+  const shell = fs.readFileSync(path.join(RENDERER, "ui/AppShell.tsx"), "utf8");
+  assert.ok(shell.includes("<SettingsDrawer"), "AppShell must host SettingsDrawer");
+  assert.ok(shell.includes("<ToolsDrawer"), "AppShell must host ToolsDrawer");
+  assert.ok(shell.includes("<AvatarDrawer"), "AppShell must host AvatarDrawer");
 });
