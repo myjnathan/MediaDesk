@@ -124,7 +124,7 @@ try {
   // Read-only folder, progressive Wiki, notes, source correction and revocation.
   await page.locator(".archive-rail button").filter({ hasText: "接入文件夹" }).click();
   await dialog("接入文件夹").waitFor();
-  await dialog("接入文件夹").locator("label.field input").fill(folder);
+  await dialog("接入文件夹").getByRole("textbox", { name: "文件夹路径" }).fill(folder);
   await dialog("接入文件夹").getByRole("button", { name: "接入", exact: true }).click();
   await dialog("接入文件夹").waitFor({ state: "detached" });
   await page.locator(".archive-item").filter({ hasText: "素材库" }).or(page.locator(".archive-rail button").filter({ hasText: "素材库" })).first().waitFor();
@@ -147,7 +147,7 @@ try {
   await nav("资料");
   await page.locator(".archive-rail button").filter({ hasText: "专题 Wiki" }).click();
   await button("建专题").click();
-  await page.locator(".archive-wiki-create input").fill("雨雾题材");
+  await page.locator(".archive-wiki-create input.text-input").fill("雨雾题材");
   await page.locator(".archive-wiki-create textarea").fill("初次观点");
   await page.locator(".archive-evidence").filter({ hasText: "湖面.txt" }).locator('input[type="checkbox"]').check();
   await button("保存专题").click();
@@ -256,7 +256,7 @@ try {
   const recent = new Date(Date.now() - 60_000);
   const pad = (value) => String(value).padStart(2, "0");
   const localTime = `${recent.getFullYear()}-${pad(recent.getMonth() + 1)}-${pad(recent.getDate())}T${pad(recent.getHours())}:${pad(recent.getMinutes())}`;
-  await reminderForm.locator("input").first().fill("雨雾题材提醒");
+  await reminderForm.getByRole("textbox", { name: "提醒标题" }).fill("雨雾题材提醒");
   await reminderForm.locator('input[type="datetime-local"]').fill(localTime);
   await button("新建提醒").click();
   const reminderRow = page.locator(".task-row").filter({ hasText: "雨雾题材提醒" });
@@ -267,7 +267,7 @@ try {
     .some((row) => row.textContent?.includes("雨雾题材提醒") && row.textContent?.includes("已完成")));
 
   const delegateForm = page.locator("form.task-form").filter({ hasText: "委托主题" });
-  await delegateForm.locator("input").first().fill("雨雾后台委托");
+  await delegateForm.getByRole("textbox", { name: "委托主题" }).fill("雨雾后台委托");
   let seen = delegateRequests;
   await delegateForm.getByRole("button", { name: "创建委托", exact: true }).click();
   await waitDelegate(seen);
@@ -299,7 +299,7 @@ try {
 
   holdDelegate = true;
   seen = delegateRequests;
-  await delegateForm2.locator("input").first().fill("雨雾撤权委托");
+  await delegateForm2.getByRole("textbox", { name: "委托主题" }).fill("雨雾撤权委托");
   await delegateForm2.getByRole("button", { name: "创建委托", exact: true }).click();
   await waitDelegate(seen);
   const revokeRow = page.locator(".task-row").filter({ hasText: "雨雾撤权委托" });

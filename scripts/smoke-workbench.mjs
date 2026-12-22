@@ -22,7 +22,7 @@ const { app, page, pageErrors, consoleErrors } = await launchSmoke({ home, data,
 const nav = (name) => page.locator(".md-nav button").filter({ hasText: name }).click();
 const dialog = (title) => page.locator(`.md-dialog[aria-label="${title}"]`);
 const drawerRow = (name) => page.locator(".md-dialog button.drawer-row").filter({ hasText: name }).click();
-const field = (label) => page.locator("label.field").filter({ hasText: label }).locator("input, textarea").first();
+const field = (label) => page.locator("label.field").filter({ hasText: label }).locator('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea').first();
 
 try {
   await resizeWindow(app, page, 1280, 840);
@@ -103,7 +103,7 @@ try {
 
   await drawerRow("外观");
   await dialog("外观").waitFor();
-  const nameInput = page.locator("label.field").filter({ hasText: "伙伴名称" }).locator("input");
+  const nameInput = dialog("外观").getByRole("textbox", { name: "伙伴名称" });
   await nameInput.fill("小M");
   await page.getByRole("button", { name: /布偶猫/ }).click();
   await page.waitForFunction(() => document.querySelector(".mate strong")?.textContent === "小M");

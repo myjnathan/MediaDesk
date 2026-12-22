@@ -111,7 +111,7 @@ async function openMigration() {
 }
 async function migrateSource(path) {
   const migration = await openMigration();
-  await migration.locator("label.field input").fill(path);
+  await migration.getByRole("textbox", { name: "旧库数据目录" }).fill(path);
   await migration.getByRole("button", { name: "开始迁移", exact: true }).click();
   await migration.locator("[data-migration-status]").waitFor();
   return { migration, status: await migration.locator("[data-migration-status]").getAttribute("data-migration-status") };

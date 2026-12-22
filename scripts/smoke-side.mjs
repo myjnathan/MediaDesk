@@ -32,7 +32,7 @@ const { app, page, pageErrors, consoleErrors } = await launchSmoke({ home, data,
 const dialog = (title) => page.locator(`.md-dialog[aria-label="${title}"]`);
 const sideDialog = dialog("网页侧栏 · 选段引用");
 const button = (name) => page.getByRole("button", { name, exact: true });
-const field = (label) => page.locator("label.field").filter({ hasText: label }).locator("input, textarea").first();
+const field = (label) => page.locator("label.field").filter({ hasText: label }).locator('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea').first();
 
 async function focusWindow() {
   await app.evaluate(({ app: electronApp, BrowserWindow }) => {

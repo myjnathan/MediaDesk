@@ -43,7 +43,7 @@ const dialog = (title) => page.locator(`.md-dialog[aria-label="${title}"]`);
 const button = (name) => page.getByRole("button", { name, exact: true });
 const works = (payload) => invoke(page, "studio:works", payload);
 const waitToast = (text) => page.locator(".md-toast").filter({ hasText: text }).waitFor();
-const field = (label) => page.locator("label.field").filter({ hasText: label }).locator("input, textarea").first();
+const field = (label) => page.locator("label.field").filter({ hasText: label }).locator('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea').first();
 
 try {
   const configured = await invoke(page, "llm:set-config", {

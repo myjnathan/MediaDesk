@@ -68,7 +68,7 @@ try {
   await openSources();
   await rail("接入文件夹");
   await dialog("接入文件夹").waitFor();
-  await dialog("接入文件夹").locator("label.field input").fill(folder);
+  await dialog("接入文件夹").getByRole("textbox", { name: "文件夹路径" }).fill(folder);
   await dialog("接入文件夹").getByRole("button", { name: "接入", exact: true }).click();
   await dialog("接入文件夹").waitFor({ state: "detached" });
   await toast("已只读接入《素材库》");
@@ -107,7 +107,7 @@ try {
 
   await rail("专题 Wiki");
   await button("建专题").click();
-  await page.locator(".archive-wiki-create input").fill("雨雾题材");
+  await page.locator(".archive-wiki-create input.text-input").fill("雨雾题材");
   await page.locator(".archive-wiki-create textarea").fill("我的观点：只写现场经验。");
   await page.locator(".archive-evidence").filter({ hasText: "湖面.txt" }).locator('input[type="checkbox"]').check();
   await button("保存专题").click();

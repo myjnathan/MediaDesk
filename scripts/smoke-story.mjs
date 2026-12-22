@@ -38,7 +38,7 @@ const { app, page, pageErrors, consoleErrors } = await launchSmoke({ home, data,
 const dialog = (title) => page.locator(`.md-dialog[aria-label="${title}"]`);
 const button = (name) => page.getByRole("button", { name, exact: true });
 const toast = (text) => page.locator(".md-toast").filter({ hasText: text }).waitFor();
-const field = (label) => page.locator("label.field").filter({ hasText: label }).locator("input, textarea").first();
+const field = (label) => page.locator("label.field").filter({ hasText: label }).locator('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea').first();
 const works = (payload) => invoke(page, "studio:works", payload);
 async function nav(name) { await page.locator(".md-nav button").filter({ hasText: name }).click(); }
 
