@@ -17,7 +17,7 @@ const SECTIONS: Array<{
 }> = [
   { drawer: "api", label: "模型 API 接入", hint: "模型供应商、密钥脱敏与连接测试", Icon: KeyRound },
   { drawer: "accounts", label: "自媒体平台账号与登录", hint: "平台会话、刷新与登录窗口", Icon: Globe },
-  { drawer: "tools", label: "工具中心（Skills / MCP）", hint: "技能开关、MCP 服务器与 Computer Use 焦点检查", Icon: Wrench },
+  { drawer: "tools", label: "工具中心（Skills / MCP）", hint: "联网检索、技能开关、MCP 服务器与 Computer Use 焦点检查", Icon: Wrench },
   { drawer: "background", label: "后台运行与主动性", hint: "关闭主窗口继续后台 vs 完全退出停止", Icon: Clock },
   { drawer: "appearance", label: "外观", hint: "伙伴名称、形象与头像大小", Icon: Palette },
 ];

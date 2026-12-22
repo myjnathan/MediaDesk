@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
 import { useAppStore } from "../apps/desktop/src/renderer-react/state/app-store.ts";
 import { switchCreatorAccount } from "../apps/desktop/src/renderer-react/state/app-actions.ts";
+import { getErrorRecoveryAction } from "../apps/desktop/src/renderer-react/domain/error-recovery.ts";
 import type {
   BilingualDocument,
   BilingualSummary,
@@ -385,4 +386,34 @@ test("T07 switching creator account during generation cannot pollute the new ide
     false,
     `stale generation leaked into account ${String(after.account?.currentId)}`,
   );
+});
+
+test("T08 error recovery maps search and model errors to the right drawer stack target", () => {
+  assert.deepEqual(
+    getErrorRecoveryAction("已关闭联网检索，未调用模型或检索。请先在「设置 → 工具中心 → 联网检索」中开启。"),
+    { label: "前往开启联网检索", drawer: "tools" },
+  );
+  assert.deepEqual(
+    getErrorRecoveryAction("请先在「工具中心 → 联网检索」中配置搜索密钥"),
+    { label: "前往开启联网检索", drawer: "tools" },
+  );
+  assert.deepEqual(
+    getErrorRecoveryAction("请先在设置中配置模型。"),
+    { label: "前往配置模型 API", drawer: "api" },
+  );
+  assert.deepEqual(
+    getErrorRecoveryAction("模型鉴权失败，请在「API 与密钥」中检查密钥和访问权限。"),
+    { label: "前往配置模型 API", drawer: "api" },
+  );
+  assert.equal(getErrorRecoveryAction("网络临时超时，请重试。"), null);
+  assert.equal(getErrorRecoveryAction(""), null);
+
+  resetStore();
+  const action = getErrorRecoveryAction("已关闭联网检索，未调用模型或检索。");
+  assert.ok(action);
+  useAppStore.getState().pushDrawer(action.drawer);
+  assert.equal(useAppStore.getState().drawer, "tools");
+  assert.deepEqual(useAppStore.getState().drawerStack, ["tools"]);
+  useAppStore.getState().popDrawer();
+  assert.equal(useAppStore.getState().drawer, null);
 });

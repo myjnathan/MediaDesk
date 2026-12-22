@@ -309,6 +309,52 @@ try {
     } finally { releaseHang(); hangResolve = null; }
   });
 
+  await check("E11 (F18) searchMode off error recovery and ToolsDrawer search settings persistence", async () => {
+    const offRes = await invoke(page, "creator:tools", { op: "settings", searchMode: "off", searchProvider: "wiki" });
+    soft(offRes.ok, `failed to set searchMode=off: ${JSON.stringify(offRes)}`);
+    try {
+      await nav("创作");
+      await page.click('button[aria-label="新对话"]');
+      await page.locator(".emptyWork").waitFor({ timeout: 10000 });
+      const composer = page.locator('textarea[aria-label="对话输入"]');
+      await composer.fill("搜索留白构图，做一篇小红书和英文 X");
+      await composer.press("Enter");
+      const alertBox = page.locator('.emptyWork [role="alert"]');
+      await alertBox.waitFor({ timeout: 10000 });
+      soft((await alertBox.textContent())?.includes("联网检索"), "empty-state error did not mention 联网检索");
+      const recoverBtn = page.locator(".emptyWork").getByRole("button", { name: "前往开启联网检索", exact: true });
+      await recoverBtn.waitFor({ timeout: 5000 });
+      await recoverBtn.click();
+      const tools = dialog("工具中心（Skills / MCP）");
+      await tools.waitFor({ timeout: 5000 });
+      const modeSelect = tools.locator('select[aria-label="检索模式"]');
+      const providerSelect = tools.locator('select[aria-label="检索来源"]');
+      await modeSelect.waitFor({ timeout: 5000 });
+      soft(await modeSelect.inputValue() === "off", `expected modeSelect=off, got ${await modeSelect.inputValue()}`);
+      await providerSelect.selectOption("deepseek");
+      const keyInput = tools.locator('input[aria-label="搜索 API Key"]');
+      soft(await keyInput.count() === 1, "deepseek provider must show 搜索 API Key password input");
+      await providerSelect.selectOption("brave");
+      soft(await keyInput.count() === 1, "brave provider must show 搜索 API Key password input");
+      await providerSelect.selectOption("wiki");
+      soft(await keyInput.count() === 0, "wiki provider must hide 搜索 API Key input");
+      await modeSelect.selectOption("auto");
+      await tools.getByRole("button", { name: "保存检索设置", exact: true }).click();
+      await toast("已保存联网检索设置");
+      await tools.locator('button[aria-label="关闭"]').click();
+      await tools.waitFor({ state: "detached", timeout: 5000 });
+      await page.click('button[aria-label="设置"]');
+      await dialog("设置").waitFor({ timeout: 5000 });
+      await page.locator(".md-dialog button.drawer-row").filter({ hasText: "工具中心" }).click();
+      await tools.waitFor({ timeout: 5000 });
+      await modeSelect.waitFor({ timeout: 5000 });
+      soft(await modeSelect.inputValue() === "auto", `searchMode did not persist after reopen: ${await modeSelect.inputValue()}`);
+      soft(await providerSelect.inputValue() === "wiki", `searchProvider did not persist after reopen: ${await providerSelect.inputValue()}`);
+    } finally {
+      await invoke(page, "creator:tools", { op: "settings", searchMode: "auto", searchProvider: "wiki" }).catch(() => undefined);
+    }
+  });
+
   if (pageErrors.length > 0) failures.push(`pageerror: ${pageErrors.join(" | ")}`);
   if (consoleErrors.length > 0) failures.push(`console error: ${consoleErrors.join(" | ")}`);
   if (failures.length > 0) {

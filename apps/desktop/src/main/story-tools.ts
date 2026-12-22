@@ -93,7 +93,7 @@ export function storyTools(deps: DesktopIpcDependencies) {
       return fail("EDIT_FAILED", offlineRe.test(goal.replace(/\s/g, "")) ? "已遵守本地限制。新主题需要调用模型，请改用离线示例。" : "私人内容仅在本机处理，未调用模型或检索。");
     }
     const creator = await readCreatorSettings(deps);
-    if (creator.searchMode === "off") return fail("EDIT_FAILED", "已关闭联网检索，未调用模型或检索。请先在扩展设置中开启检索。");
+    if (creator.searchMode === "off") return fail("EDIT_FAILED", "已关闭联网检索，未调用模型或检索。请先在「设置 → 工具中心 → 联网检索」中开启。");
     if (!settings?.model) return fail("MISSING_API_KEY", "请先在设置中配置模型。");
     if (active) return fail("REQUEST_CONFLICT", "仍有任务执行中，请稍后再试。");
     const controller = new AbortController();
