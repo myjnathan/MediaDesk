@@ -21,6 +21,7 @@ const TRANSPORTS: Array<{ id: Transport; label: string }> = [
 
 export function ToolsDrawer() {
   const setDrawer = useAppStore((state) => state.setDrawer);
+  const popDrawer = useAppStore((state) => state.popDrawer);
   const showToast = useAppStore((state) => state.showToast);
   const [skills, setSkills] = useState<CreatorState["skills"]>([]);
   const [servers, setServers] = useState<McpServerSummary[]>([]);
@@ -183,7 +184,7 @@ export function ToolsDrawer() {
   }
 
   return (
-    <Dialog title="工具中心（Skills / MCP）" side onClose={() => setDrawer(null)}>
+    <Dialog title="工具中心（Skills / MCP）" side onClose={() => setDrawer(null)} onEscape={popDrawer}>
       <button type="button" className="soft drawer-back" onClick={() => setDrawer("settings")}>
         <ArrowLeft size={14} aria-hidden="true" />
         返回设置

@@ -1,27 +1,17 @@
 import { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
-import type {
-  HandoffJournal,
-  HandoffPreview,
-  HandoffResult,
-  HandoffTarget,
-} from "../../../shared/bilingual.ts";
+import type { HandoffJournal, HandoffPreview, HandoffResult } from "../../../shared/bilingual.ts";
 import { call, errorText } from "../../ipc.ts";
-import { SESSION_PHASE_LABELS, sessionPhaseLabel, type SessionStatus } from "../../domain/session.ts";
+import { DELIVERY_TARGETS, deliveryEligible, deliveryGateText } from "../../domain/delivery.ts";
+import { sessionPhaseLabel, type SessionStatus } from "../../domain/session.ts";
 import { handoffStateLabel } from "../../domain/works.ts";
 import { useAppStore } from "../../state/app-store.ts";
 import { Dialog } from "../Dialog.tsx";
 import { cardDataUrl, renderCardSvg } from "../card-svg.ts";
 
-const TARGETS: Array<{
-  target: HandoffTarget;
-  platform: "xiaohongshu" | "x";
-  label: string;
-  edition: "xhs" | "x";
-}> = [
-  { target: "xiaohongshu-cn", platform: "xiaohongshu", label: "小红书中文", edition: "xhs" },
-  { target: "x-en", platform: "x", label: "X 英文", edition: "x" },
-];
+const TARGETS = DELIVERY_TARGETS;
+
+let preserved: { key: string; selected: Record<string, boolean>; results: HandoffResult[] } | null = null;
 
 interface DeliveryState {
   previews: Record<string, HandoffPreview | null>;
@@ -75,9 +65,10 @@ async function fetchDeliveryState(docId: string): Promise<DeliveryState> {
 function defaultSelection(state: DeliveryState): Record<string, boolean> {
   const selection: Record<string, boolean> = {};
   for (const item of TARGETS) {
-    selection[item.target] =
-      state.previews[item.target]?.approved === true &&
-      state.sessions[item.target]?.state === "authenticated";
+    selection[item.target] = deliveryEligible(
+      state.previews[item.target]?.approved === true,
+      state.sessions[item.target],
+    );
   }
   return selection;
 }
@@ -88,7 +79,8 @@ export function DeliveryModal() {
   const deliverBatch = useAppStore((state) => state.deliverBatch);
   const approveEdition = useAppStore((state) => state.approveEdition);
   const showToast = useAppStore((state) => state.showToast);
-  const setDrawer = useAppStore((state) => state.setDrawer);
+  const popDrawer = useAppStore((state) => state.popDrawer);
+  const pushDrawer = useAppStore((state) => state.pushDrawer);
 
   const [previews, setPreviews] = useState<Record<string, HandoffPreview | null>>({});
   const [sessions, setSessions] = useState<Record<string, SessionStatus | null>>({});
@@ -118,14 +110,18 @@ export function DeliveryModal() {
       };
     }
     setLoading(true);
+    const currentKey = `${docId}:${revisionKey}`;
     void (async () => {
       try {
         const next = await fetchDeliveryState(docId);
         if (!live) return;
+        const saved = preserved && preserved.key === currentKey ? preserved : null;
+        preserved = null;
         setPreviews(next.previews);
         setSessions(next.sessions);
         setJournal(next.journal);
-        setSelected(defaultSelection(next));
+        setSelected(saved ? { ...defaultSelection(next), ...saved.selected } : defaultSelection(next));
+        if (saved) setResults(saved.results);
       } catch (err) {
         if (live) setError(errorText(err));
       } finally {
@@ -139,7 +135,7 @@ export function DeliveryModal() {
 
   if (!doc) {
     return (
-      <Dialog title="多平台分发" onClose={() => setDrawer(null)}>
+      <Dialog title="多平台分发" onClose={popDrawer}>
         <p>请先打开或生成一份双语作品。</p>
       </Dialog>
     );
@@ -147,8 +143,13 @@ export function DeliveryModal() {
 
   const currentDoc = doc;
 
-  function eligible(target: HandoffTarget): boolean {
-    return previews[target]?.approved === true && sessions[target]?.state === "authenticated";
+  function eligible(target: (typeof TARGETS)[number]["target"]): boolean {
+    return deliveryEligible(previews[target]?.approved === true, sessions[target]);
+  }
+
+  function goAccounts() {
+    preserved = { key: `${docId}:${revisionKey}`, selected, results };
+    pushDrawer("accounts");
   }
 
   const selectedCount = TARGETS.filter((item) => selected[item.target] && eligible(item.target)).length;
@@ -199,7 +200,7 @@ export function DeliveryModal() {
   }
 
   return (
-    <Dialog title="多平台分发" onClose={() => setDrawer(null)}>
+    <Dialog title="多平台分发" onClose={popDrawer}>
       <p className="muted-note">
         本地模拟交接：不连接平台、不公开发布。只在当前版本已审核且平台已登录时允许勾选。
       </p>
@@ -224,14 +225,8 @@ export function DeliveryModal() {
                 ? "已回读"
                 : "已审核 · 未分发";
         const statusOk = status === "已回读" || status === "已审核 · 未分发";
-        const loginLabel = session ? sessionPhaseLabel(session.state) : SESSION_PHASE_LABELS.idle;
-        const gating = !approved
-          ? "当前版本尚未审核，可点右侧「审核」核对当前版本。"
-          : !loggedIn
-            ? loginLabel === "未登录"
-              ? "平台未登录，请先点「去登录」。"
-              : `平台未登录（${loginLabel}），请先点「去登录」。`
-            : "已审核且已登录，可本地模拟交接。";
+        const loginLabel = sessionPhaseLabel(session?.state ?? "idle");
+        const gating = deliveryGateText(approved, session);
         const cover =
           item.edition === "xhs" && currentDoc.xhs.cards[0]
             ? cardDataUrl(renderCardSvg(currentDoc.xhs.cards[0], 0, currentDoc.xhs.cards.length))
@@ -284,7 +279,7 @@ export function DeliveryModal() {
                 </button>
               ) : null}
               {!loggedIn ? (
-                <button type="button" className="soft" onClick={() => setDrawer("accounts")}>
+                <button type="button" className="soft" onClick={goAccounts}>
                   去登录
                 </button>
               ) : null}
@@ -326,10 +321,10 @@ export function DeliveryModal() {
         </div>
       ) : null}
       <div className="detail-footer delivery-footer">
-        <button type="button" className="soft" onClick={() => setDrawer("accounts")}>
+        <button type="button" className="soft" onClick={goAccounts}>
           管理平台账号
         </button>
-        <button type="button" className="soft" onClick={() => setDrawer(null)}>
+        <button type="button" className="soft" onClick={popDrawer}>
           关闭
         </button>
         <span className="fill" />

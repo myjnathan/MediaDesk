@@ -14,3 +14,5 @@ echo "Clean-slate bilingual CN/X workspace, 3:4 video and local handoff gating"
 node scripts/smoke-bilingual.mjs
 echo "SIGKILL mid-generation recovery and duplicate paid-call guard"
 node scripts/smoke-recovery.mjs
+echo "Flow continuity: API back/Esc, library cite/revoke, mode reset, delivery gating, X approval, login return, list refresh, modal/toast/identity isolation"
+node scripts/smoke-continuity.mjs

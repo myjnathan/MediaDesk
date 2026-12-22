@@ -8,8 +8,18 @@ import { Dialog } from "../Dialog.tsx";
 
 export function AccountsDrawer() {
   const setDrawer = useAppStore((state) => state.setDrawer);
+  const popDrawer = useAppStore((state) => state.popDrawer);
+  const drawerStack = useAppStore((state) => state.drawerStack);
   const account = useAppStore((state) => state.account);
   const showToast = useAppStore((state) => state.showToast);
+  const previousDrawer = drawerStack.length >= 2 ? drawerStack[drawerStack.length - 2] : null;
+  const backLabel = previousDrawer === "delivery"
+    ? "返回分发"
+    : previousDrawer === "settings"
+      ? "返回设置"
+      : previousDrawer === "workDetail"
+        ? "返回作品详情"
+        : "返回工作台";
   const [statuses, setStatuses] = useState<Record<string, SessionStatus | null>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -78,10 +88,10 @@ export function AccountsDrawer() {
   }
 
   return (
-    <Dialog title="自媒体平台账号与登录" side onClose={() => setDrawer(null)}>
-      <button type="button" className="soft drawer-back" onClick={() => setDrawer("settings")}>
+    <Dialog title="自媒体平台账号与登录" side onClose={() => setDrawer(null)} onEscape={popDrawer}>
+      <button type="button" className="soft drawer-back" onClick={popDrawer}>
         <ArrowLeft size={14} aria-hidden="true" />
-        返回设置
+        {backLabel}
       </button>
       <p className="muted-note">
         当前创作身份：{account?.currentName ?? "默认账号"}。登录窗口由系统隔离分区打开，验证码与扫码交还本人完成，不会自动公开或发布。
@@ -128,8 +138,8 @@ export function AccountsDrawer() {
           管理创作身份
         </button>
         <span className="fill" />
-        <button type="button" className="soft" onClick={() => setDrawer("settings")}>
-          返回设置
+        <button type="button" className="soft" onClick={popDrawer}>
+          {backLabel}
         </button>
       </div>
     </Dialog>

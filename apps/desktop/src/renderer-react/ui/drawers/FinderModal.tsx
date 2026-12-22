@@ -31,8 +31,10 @@ const SETTINGS: Array<{ id: string; label: string; detail: string; keywords: str
 
 export function FinderModal() {
   const setDrawer = useAppStore((state) => state.setDrawer);
+  const popDrawer = useAppStore((state) => state.popDrawer);
   const setArea = useAppStore((state) => state.setArea);
   const setActiveWorkId = useAppStore((state) => state.setActiveWorkId);
+  const setActiveWorkEdition = useAppStore((state) => state.setActiveWorkEdition);
   const account = useAppStore((state) => state.account);
   const bilingualList = useAppStore((state) => state.bilingualList);
   const accountKey = account?.currentId ?? "default";
@@ -112,6 +114,7 @@ export function FinderModal() {
         detail: `双语作品 · 小红书 v${item.xhs.revision} · X v${item.x.revision}`,
         onSelect: () => {
           setActiveWorkId(`bilingual:${item.id}`);
+          setActiveWorkEdition(null);
           setDrawer("workDetail");
         },
       });
@@ -185,12 +188,12 @@ export function FinderModal() {
     if (settings.length > 0) result.push({ name: "设置", entries: settings });
 
     return result;
-  }, [needle, bilingualList, hits, topics, schedule, delegates, setActiveWorkId, setDrawer, setArea]);
+  }, [needle, bilingualList, hits, topics, schedule, delegates, setActiveWorkId, setActiveWorkEdition, setDrawer, setArea]);
 
   const firstEntry = groups[0]?.entries[0];
 
   return (
-    <Dialog title="全局搜索" wide onClose={() => setDrawer(null)}>
+    <Dialog title="全局搜索" wide onClose={popDrawer} onEscape={popDrawer}>
       <input
         autoFocus
         type="search"

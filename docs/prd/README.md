@@ -27,7 +27,7 @@ updated: 2026-12-21
 | 视频策划、生成与剪辑 | [P5.6.6 已确认](content-video.md) · M01–08、J06、B01–06 | [首版边界](../discovery/definition.md) · [CQ51–66](../discovery/content-quality.md#video) |
 | 原生适配与分发 | [P5.6.7 已确认](content-delivery.md) · P01–08、J07 | [草稿](A05.md) · [平台版本](C01.md) · [排期](D01.md) · [CQ67–80](../discovery/content-quality.md#delivery) |
 | 成品标准与回测样本库 | [P5.6.8 已确认](content-quality.md) · Q01–08、[自检与改进](agent-quality.md) | [首版指标](../discovery/definition.md) · [CQ81–92](../discovery/content-quality.md#quality) |
-| 工作区交互 | [用户旅程](journeys.md) · [导航归属](information-architecture.md) | [原型场景与演示边界](studio/README.md) · [资料库图示](library/README.md) |
+| 工作区交互 | [用户旅程](journeys.md) · [端到端动线审计](flows.md) · [导航归属](information-architecture.md) | [原型场景与演示边界](studio/README.md) · [资料库图示](library/README.md) |
 | 自主执行与交付 | 按下方 P5.5 链接选择专题 · [质量检查](agent-quality.md) | [首版范围与历史差异](../discovery/definition.md) · [交付反证](../discovery/counterevidence.md) |
 
 **L3 · 追到源头**　需要核对规则时效、参数、反例或争议时，从 [CQ 索引](../discovery/content-quality.md) 只打开对应原文。选定行为和验收判据已清楚即可停止。交接只传需求编号、适用边界、用例编号和必要产物链接。中间产物保留在原专题，注明日期、状态和用途；不复制整篇调研、私人样稿或对话。新决定更新唯一规格和入口，旧稿标历史。

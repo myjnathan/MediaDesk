@@ -379,6 +379,7 @@
 .deliveryTargets { border-top: 1px solid var(--proto-line); margin-top: 8px; }
 .deliveryTargets .row span { min-width: 0; flex: 1; }
 .deliveryTargets input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--proto-accent); flex: none; }
+.deliveryTargetActions { display: flex; align-items: center; gap: 8px; flex: none !important; }
 .deliveryResults { display: grid; gap: 8px; margin-top: 14px; }
 .deliveryResults p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--proto-muted); }
 

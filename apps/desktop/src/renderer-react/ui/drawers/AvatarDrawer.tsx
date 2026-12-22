@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { BilingualEditionName } from "../../../shared/bilingual.ts";
 import type { CreatorState } from "../../../shared/creator-tools.ts";
 import { call, errorText } from "../../ipc.ts";
 import { formatPlanTime, isCompletableSchedule, type ScheduleRow } from "../../domain/tasks.ts";
@@ -10,6 +11,7 @@ interface PendingApproval {
   workId: string;
   title: string;
   label: string;
+  edition: BilingualEditionName;
 }
 
 function collectPending(works: ReturnType<typeof useAppStore.getState>["bilingualList"]): PendingApproval[] {
@@ -21,6 +23,7 @@ function collectPending(works: ReturnType<typeof useAppStore.getState>["bilingua
         workId: item.id,
         title: `${title} · 小红书中文 v${item.xhs.revision}`,
         label: "小红书中文版",
+        edition: "xhs",
       });
     }
     if (item.x.approval !== "approved") {
@@ -28,6 +31,7 @@ function collectPending(works: ReturnType<typeof useAppStore.getState>["bilingua
         workId: item.id,
         title: `${title} · X 英文 v${item.x.revision}`,
         label: "X 英文版",
+        edition: "x",
       });
     }
   }
@@ -41,6 +45,8 @@ export function AvatarDrawer() {
   const refreshBilingualList = useAppStore((state) => state.refreshBilingualList);
   const refreshAccount = useAppStore((state) => state.refreshAccount);
   const setActiveWorkId = useAppStore((state) => state.setActiveWorkId);
+  const setActiveWorkEdition = useAppStore((state) => state.setActiveWorkEdition);
+  const pushDrawer = useAppStore((state) => state.pushDrawer);
   const showToast = useAppStore((state) => state.showToast);
   const accountKey = account?.currentId ?? "default";
 
@@ -140,9 +146,10 @@ export function AvatarDrawer() {
     }
   }
 
-  function openWorkDetail(workId: string) {
+  function openWorkDetail(workId: string, edition: BilingualEditionName) {
     setActiveWorkId(`bilingual:${workId}`);
-    setDrawer("workDetail");
+    setActiveWorkEdition(edition);
+    pushDrawer("workDetail");
   }
 
   const pendingApprovals = collectPending(bilingualList);
@@ -272,7 +279,7 @@ export function AvatarDrawer() {
               <b>{item.title}</b>
               <small>待审核 · {item.label}</small>
             </span>
-            <button type="button" className="soft" onClick={() => openWorkDetail(item.workId)}>
+            <button type="button" className="soft" onClick={() => openWorkDetail(item.workId, item.edition)}>
               去审核
             </button>
           </div>

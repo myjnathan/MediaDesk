@@ -72,6 +72,14 @@ export function CreationWorkspace() {
       ? `${doc.x.posts.length} 帖 · v${doc.x.revision}${doc.x.approval === "approved" ? " · 已核对" : ""}`
       : `小红书 v${doc.xhs.revision} · X v${doc.x.revision}`;
 
+  const editLabel = viewTab === "xhs" ? "编辑卡片" : "编辑小红书卡片";
+  const approveLabel = viewTab === "xhs" ? "审核" : "审核小红书版";
+  const historyTitle = viewTab === "x"
+    ? "查看 X 英文版本历史"
+    : viewTab === "xhs"
+      ? "查看小红书版本历史"
+      : "历史版本按小红书版本展示与恢复（当前标签页非小红书）";
+
   function editCurrent() {
     if (viewTab === "x") {
       setModal({ kind: "x" });
@@ -124,7 +132,7 @@ export function CreationWorkspace() {
       </div>
       <div className="tools">
         <small>{info}</small>
-        <button type="button" className="soft" title="历史版本" onClick={() => setDrawer("history")}>
+        <button type="button" className="soft" title={historyTitle} onClick={() => setDrawer("history")}>
           <History size={14} aria-hidden="true" />
           历史版本
         </button>
@@ -132,7 +140,7 @@ export function CreationWorkspace() {
         {viewTab !== "x" ? (
           <button type="button" className="soft" onClick={editCurrent}>
             <Pencil size={14} aria-hidden="true" />
-            编辑卡片
+            {editLabel}
           </button>
         ) : null}
         <button type="button" className="soft" disabled={busy} onClick={() => void saveBilingual()}>
@@ -142,7 +150,7 @@ export function CreationWorkspace() {
         {viewTab !== "x" ? (
           <button type="button" className="soft" onClick={() => setModal({ kind: "approve", edition })}>
             <Check size={14} aria-hidden="true" />
-            审核
+            {approveLabel}
           </button>
         ) : null}
         <button type="button" className="primary" onClick={() => setDrawer("delivery")}>

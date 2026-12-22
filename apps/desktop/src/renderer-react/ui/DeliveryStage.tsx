@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import type { HandoffJournal, HandoffResult, HandoffTarget } from "../../shared/bilingual.ts";
 import { call, errorText } from "../ipc.ts";
+import {
+  DELIVERY_TARGETS,
+  deliveryEligible,
+  deliveryGateText,
+  type DeliveryTarget,
+} from "../domain/delivery.ts";
+import { sessionPhaseLabel, type SessionStatus } from "../domain/session.ts";
 import { useAppStore } from "../state/app-store.ts";
-
-const TARGETS: Array<{ id: HandoffTarget; label: string }> = [
-  { id: "xiaohongshu-cn", label: "小红书中文版" },
-  { id: "x-en", label: "X 英文版" },
-];
 
 function stateLabel(state: string): string {
   if (state === "done") return "已核对";
@@ -16,18 +18,43 @@ function stateLabel(state: string): string {
   return "未分发";
 }
 
+async function fetchSessions(): Promise<Record<string, SessionStatus | null>> {
+  const entries = await Promise.all(
+    DELIVERY_TARGETS.map(async (item) => {
+      try {
+        const session = await call<SessionStatus>("account:session", {
+          op: "status",
+          platform: item.platform,
+        });
+        return [item.target, session] as const;
+      } catch (error) {
+        console.warn("无法读取平台登录状态", item.platform, error);
+        return [item.target, null] as const;
+      }
+    }),
+  );
+  const next: Record<string, SessionStatus | null> = {};
+  for (const [target, session] of entries) next[target] = session;
+  return next;
+}
+
 export function DeliveryStage() {
   const doc = useAppStore((state) => state.doc);
   const deliverBatch = useAppStore((state) => state.deliverBatch);
+  const approveEdition = useAppStore((state) => state.approveEdition);
   const busy = useAppStore((state) => state.busy);
+  const drawer = useAppStore((state) => state.drawer);
+  const pushDrawer = useAppStore((state) => state.pushDrawer);
   const showToast = useAppStore((state) => state.showToast);
   const [journal, setJournal] = useState<HandoffJournal | null>(null);
+  const [sessions, setSessions] = useState<Record<string, SessionStatus | null>>({});
   const [selected, setSelected] = useState<Record<HandoffTarget, boolean>>({
-    "xiaohongshu-cn": true,
-    "x-en": true,
+    "xiaohongshu-cn": false,
+    "x-en": false,
   });
   const [results, setResults] = useState<HandoffResult[]>([]);
   const [note, setNote] = useState("");
+  const [loading, setLoading] = useState(true);
 
   const docId = doc?.id ?? "";
   const revisionKey = doc ? `${doc.xhs.revision}:${doc.x.revision}` : "";
@@ -35,43 +62,86 @@ export function DeliveryStage() {
   useEffect(() => {
     let live = true;
     setJournal(null);
+    setSessions({});
     setResults([]);
     setNote("");
-    if (!docId) return () => { live = false; };
+    setSelected({ "xiaohongshu-cn": false, "x-en": false });
+    if (!docId) {
+      setLoading(false);
+      return () => { live = false; };
+    }
+    setLoading(true);
     void (async () => {
       try {
-        const status = await call<{ journal: HandoffJournal }>("studio:works", {
-          op: "bilingual-deliver",
-          id: docId,
-          action: "status",
-        });
-        if (live) setJournal(status.journal);
+        const [status, slots] = await Promise.all([
+          call<{ journal: HandoffJournal }>("studio:works", {
+            op: "bilingual-deliver",
+            id: docId,
+            action: "status",
+          }),
+          fetchSessions(),
+        ]);
+        if (!live) return;
+        setJournal(status.journal);
+        setSessions(slots);
       } catch (error) {
         if (live) setNote(errorText(error));
+      } finally {
+        if (live) setLoading(false);
       }
     })();
     return () => { live = false; };
   }, [docId, revisionKey]);
 
+  useEffect(() => {
+    if (drawer !== null || !docId) return;
+    let live = true;
+    void fetchSessions().then((slots) => {
+      if (live) setSessions(slots);
+    });
+    return () => { live = false; };
+  }, [drawer, docId, revisionKey]);
+
   if (!doc) return null;
+
+  function eligible(item: DeliveryTarget): boolean {
+    const approved = (item.edition === "xhs" ? doc!.xhs.approval : doc!.x.approval) === "approved";
+    return deliveryEligible(approved, sessions[item.target]);
+  }
+
+  const chosenCount = DELIVERY_TARGETS.filter((item) => selected[item.target] && eligible(item)).length;
 
   async function refreshStatus() {
     try {
-      const status = await call<{ journal: HandoffJournal }>("studio:works", {
-        op: "bilingual-deliver",
-        id: docId,
-        action: "status",
-      });
+      const [status, slots] = await Promise.all([
+        call<{ journal: HandoffJournal }>("studio:works", {
+          op: "bilingual-deliver",
+          id: docId,
+          action: "status",
+        }),
+        fetchSessions(),
+      ]);
       setJournal(status.journal);
+      setSessions(slots);
+      setNote("");
     } catch (error) {
       setNote(errorText(error));
     }
   }
 
+  async function handleApprove(item: DeliveryTarget) {
+    if (!doc || busy) return;
+    const revision = item.edition === "xhs" ? doc.xhs.revision : doc.x.revision;
+    const next = await approveEdition(item.edition, revision);
+    if (next) await refreshStatus();
+  }
+
   async function dispatch() {
-    const targets = TARGETS.filter((target) => selected[target.id]).map((target) => target.id);
+    const targets = DELIVERY_TARGETS
+      .filter((item) => selected[item.target] && eligible(item))
+      .map((item) => item.target);
     if (targets.length === 0) {
-      showToast("请至少选择一个分发目标。");
+      showToast("请先登录并审核至少一个平台。");
       return;
     }
     const outcome = await deliverBatch(targets);
@@ -84,24 +154,49 @@ export function DeliveryStage() {
   return (
     <div className="deliveryView">
       <h2>本地分发</h2>
-      <p>本地模拟交接，不连接平台，不自动发布。先逐端审核，再记录本地交付结果。</p>
+      <p>本地模拟交接，不连接平台，不自动发布。只在当前版本已审核且平台已登录时允许勾选。</p>
+      {loading ? <p className="muted-note">正在读取版本与平台登录状态…</p> : null}
       <div className="deliveryTargets">
-        {TARGETS.map((target) => {
-          const edition = target.id === "xiaohongshu-cn" ? doc.xhs : doc.x;
-          const record = journal?.targets[target.id];
+        {DELIVERY_TARGETS.map((item) => {
+          const edition = item.edition === "xhs" ? doc.xhs : doc.x;
+          const record = journal?.targets[item.target];
+          const session = sessions[item.target] ?? null;
+          const approved = edition.approval === "approved";
+          const loggedIn = session?.state === "authenticated";
+          const canSelect = deliveryEligible(approved, session);
           return (
-            <label className="row" key={target.id}>
+            <div className="row" key={item.target}>
               <input
                 type="checkbox"
-                checked={selected[target.id]}
-                onChange={(event) => setSelected((prev) => ({ ...prev, [target.id]: event.target.checked }))}
+                aria-label={`选择 ${item.label}`}
+                checked={selected[item.target] && canSelect}
+                disabled={busy || loading || !canSelect}
+                onChange={(event) => setSelected((prev) => ({ ...prev, [item.target]: event.target.checked }))}
               />
               <span>
-                <b>{target.label}</b> · v{edition.revision} · {edition.approval === "approved" ? "已审核" : "待审核"}
+                <b>{item.label}</b> · v{edition.revision} · {approved ? "已审核" : "待审核"} · 登录：
+                {session ? sessionPhaseLabel(session.state) : "未登录"}
+                <small>{deliveryGateText(approved, session)}</small>
                 <small>{record ? `${stateLabel(record.state)} · ${record.message}` : "尚无本地交接记录"}</small>
               </span>
-              <span className="fill" />
-            </label>
+              <span className="deliveryTargetActions">
+                {!approved ? (
+                  <button
+                    type="button"
+                    className="soft"
+                    disabled={busy || loading}
+                    onClick={() => void handleApprove(item)}
+                  >
+                    审核
+                  </button>
+                ) : null}
+                {!loggedIn ? (
+                  <button type="button" className="soft" onClick={() => pushDrawer("accounts")}>
+                    去登录
+                  </button>
+                ) : null}
+              </span>
+            </div>
           );
         })}
       </div>
@@ -111,7 +206,7 @@ export function DeliveryStage() {
           刷新状态
         </button>
         <span className="fill" />
-        <button type="button" className="primary" disabled={busy} onClick={() => void dispatch()}>
+        <button type="button" className="primary" disabled={busy || loading || chosenCount === 0} onClick={() => void dispatch()}>
           <ArrowRight size={15} aria-hidden="true" />
           核对并记录本地交接
         </button>

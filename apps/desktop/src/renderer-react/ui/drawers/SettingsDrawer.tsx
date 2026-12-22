@@ -10,7 +10,7 @@ import { useAppStore, type Drawer } from "../../state/app-store.ts";
 import { Dialog } from "../Dialog.tsx";
 
 const SECTIONS: Array<{
-  drawer: Drawer;
+  drawer: Exclude<Drawer, null>;
   label: string;
   hint: string;
   Icon: typeof KeyRound;
@@ -26,6 +26,7 @@ export function SettingsDrawer() {
   const llmLabel = useAppStore((state) => state.llmLabel);
   const account = useAppStore((state) => state.account);
   const setDrawer = useAppStore((state) => state.setDrawer);
+  const pushDrawer = useAppStore((state) => state.pushDrawer);
 
   return (
     <Dialog title="设置" side onClose={() => setDrawer(null)}>
@@ -37,7 +38,7 @@ export function SettingsDrawer() {
           type="button"
           key={String(drawer)}
           className="drawer-row"
-          onClick={() => setDrawer(drawer)}
+          onClick={() => pushDrawer(drawer)}
         >
           <Icon size={18} strokeWidth={1.7} aria-hidden="true" />
           <span>
@@ -48,6 +49,9 @@ export function SettingsDrawer() {
         </button>
       ))}
       <p className="muted-note small">切换创作身份请点右上角头像打开个人信息面板。</p>
+      <button type="button" className="soft" onClick={() => setDrawer(null)}>
+        返回工作台
+      </button>
     </Dialog>
   );
 }

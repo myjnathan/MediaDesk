@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AtSign, FileText, Pencil, Send } from "lucide-react";
 import type { BilingualDocument, BilingualEditionName, HandoffJournal, HandoffRecord } from "../../shared/bilingual.ts";
 import { call, errorText } from "../ipc.ts";
@@ -25,6 +25,8 @@ function EditionBlock({
   record,
   thumb,
   onApprove,
+  focused = false,
+  blockRef,
 }: {
   label: string;
   revision: number;
@@ -34,10 +36,12 @@ function EditionBlock({
   record?: HandoffRecord;
   thumb: ReactNode;
   onApprove: () => void;
+  focused?: boolean;
+  blockRef?: RefObject<HTMLDivElement | null>;
 }) {
   const status = approvalStatus(approved ? "approved" : "unapproved");
   return (
-    <div className="detail-block">
+    <div className="detail-block" data-focused={focused ? "true" : undefined} ref={blockRef}>
       <div className="detail-block-head">
         {thumb}
         <strong>{label}</strong>
@@ -61,7 +65,10 @@ function EditionBlock({
 
 export function WorkDetailDrawer() {
   const activeWorkId = useAppStore((state) => state.activeWorkId);
-  const setDrawer = useAppStore((state) => state.setDrawer);
+  const activeWorkEdition = useAppStore((state) => state.activeWorkEdition);
+  const popDrawer = useAppStore((state) => state.popDrawer);
+  const setActiveWorkId = useAppStore((state) => state.setActiveWorkId);
+  const setActiveWorkEdition = useAppStore((state) => state.setActiveWorkEdition);
   const openBilingual = useAppStore((state) => state.openBilingual);
   const refreshBilingualList = useAppStore((state) => state.refreshBilingualList);
   const showToast = useAppStore((state) => state.showToast);
@@ -74,6 +81,7 @@ export function WorkDetailDrawer() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const focusRef = useRef<HTMLDivElement | null>(null);
 
   const id = parsed?.id ?? "";
 
@@ -135,11 +143,19 @@ export function WorkDetailDrawer() {
     }
   }
 
-  const close = () => setDrawer(null);
+  useEffect(() => {
+    if (activeWorkEdition && doc) focusRef.current?.scrollIntoView({ block: "nearest" });
+  }, [activeWorkEdition, doc]);
+
+  const close = () => {
+    popDrawer();
+    setActiveWorkId(null);
+    setActiveWorkEdition(null);
+  };
   const notice = doc ? cleanWorkNotice(doc.notice, doc.sources.length > 0) : "";
 
   return (
-    <Dialog title="作品详情" side onClose={close}>
+    <Dialog title="作品详情" side onClose={close} onEscape={close}>
       {loading ? <p>正在读取作品…</p> : null}
       {error ? <p role="alert" className="md-error">{error}</p> : null}
 
@@ -172,6 +188,8 @@ export function WorkDetailDrawer() {
               )
             }
             onApprove={() => void approve("xhs")}
+            focused={activeWorkEdition === "xhs"}
+            blockRef={activeWorkEdition === "xhs" ? focusRef : undefined}
           />
           <EditionBlock
             label="X 英文版"
@@ -186,6 +204,8 @@ export function WorkDetailDrawer() {
               </span>
             }
             onApprove={() => void approve("x")}
+            focused={activeWorkEdition === "x"}
+            blockRef={activeWorkEdition === "x" ? focusRef : undefined}
           />
           <h3>引用与追溯</h3>
           {doc.sources.length > 0 ? (
@@ -219,7 +239,12 @@ export function WorkDetailDrawer() {
               <Send size={14} aria-hidden="true" />
               多平台分发
             </button>
-            <button type="button" className="primary" disabled={busy} onClick={() => void openBilingual(doc.id)}>
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={() => void openBilingual(doc.id, activeWorkEdition ?? undefined)}
+            >
               <Pencil size={14} aria-hidden="true" />
               进入创作编辑
             </button>

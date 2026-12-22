@@ -55,12 +55,13 @@ export function AppShell() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
       const editable = target ? /INPUT|TEXTAREA|SELECT/.test(target.tagName) || target.isContentEditable : false;
       const mod = event.metaKey || event.ctrlKey;
       if (mod && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        useAppStore.getState().setDrawer("finder");
+        useAppStore.getState().pushDrawer("finder");
         return;
       }
       if (mod && event.key === ",") {
@@ -73,7 +74,7 @@ export function AppShell() {
       if (event.key === "Escape") {
         if (state.drawer) {
           event.preventDefault();
-          state.setDrawer(null);
+          state.popDrawer();
           return;
         }
         if (state.fullscreen) {
@@ -87,7 +88,9 @@ export function AppShell() {
         }
         return;
       }
-      if (state.drawer || editable || state.area !== "home" || !state.doc) return;
+      if (state.drawer || document.querySelector('[role="dialog"]') || editable || state.area !== "home" || !state.doc) {
+        return;
+      }
       if (event.key === "1") state.setMode("A");
       else if (event.key === "2") state.setMode("B");
       else if (event.key === "3") state.setMode("C");

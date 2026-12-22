@@ -307,7 +307,7 @@ details[open] summary svg:last-child { transform: rotate(90deg); }
 
 .md-overlay {
   position: fixed;
-  inset: 0;
+  inset: 56px 0 46px;
   z-index: 40;
   display: flex;
   align-items: center;
@@ -316,6 +316,8 @@ details[open] summary svg:last-child { transform: rotate(90deg); }
   background: var(--proto-backdrop);
   backdrop-filter: blur(3px);
 }
+
+.md-shell.fullscreen .md-overlay { inset: 0; }
 
 .md-dialog {
   border: 1px solid var(--proto-line);
