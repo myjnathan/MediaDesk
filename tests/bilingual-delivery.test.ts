@@ -27,9 +27,6 @@ import type {
   BilingualDocument, HandoffJournal, HandoffResult, HandoffTarget,
 } from "../apps/desktop/src/shared/bilingual.ts";
 import { wantsBilingualEdition, xPreviewMode } from "../apps/desktop/src/shared/bilingual.ts";
-import {
-  SAFE_ZONE, clampScrub, initialPreviewState, toggleMask, toggleMute, videoFreshness,
-} from "../apps/desktop/src/renderer-react/story/video-stage-model.ts";
 
 const scenes = await readFile(new URL("./fixtures/factory/holdout/response.txt", import.meta.url), "utf8");
 const fixturePages = JSON.parse(scenes) as Array<Record<string, unknown>>;
@@ -370,23 +367,17 @@ test("simulated multi-target handoff enforces strict readback and partial failur
   assert.equal(fetchMock.mock.callCount(), 0);
 });
 
-test("video preview state keeps mask, mute and stale re-render without mutating cards", () => {
-  let state = initialPreviewState();
-  assert.equal(state.masked, false);
-  assert.equal(state.muted, false);
-  state = toggleMask(state);
-  assert.equal(state.masked, true);
-  assert.equal(state.muted, false);
-  state = toggleMute(state);
-  assert.equal(toggleMask(state).masked, false);
-  assert.equal(toggleMute(state).muted, false);
-  assert.ok(SAFE_ZONE.bottom > 0 && SAFE_ZONE.right > 0 && SAFE_ZONE.top > 0);
-  assert.equal(clampScrub(-5, 12), 0);
-  assert.equal(clampScrub(99, 12), 12);
-  assert.equal(clampScrub(3.14159, 12), 3.14);
-  assert.equal(videoFreshness(undefined, 2), "empty");
-  assert.equal(videoFreshness(1, 2), "stale");
-  assert.equal(videoFreshness(2, 2), "fresh");
+test("clean-slate video stage keeps mask, mute and stale re-render without mutating cards", async () => {
+  const stage = await readFile(
+    new URL("../apps/desktop/src/renderer-react/ui/VideoStage.tsx", import.meta.url), "utf8");
+  for (const token of [
+    "bilingual-video-read", "静音预览", "取消静音", "平台遮罩",
+    "隐藏遮罩", "生成视频", "安全区", "aria-pressed={muted}", "aria-pressed={mask}",
+  ]) {
+    assert.ok(stage.includes(token), `VideoStage missing ${token}`);
+  }
+  assert.match(stage, /\[docId, revision\]/, "video stage must refresh when the source revision changes");
+  assert.match(stage, /if \(!stored\)/, "missing stored clips must render an explicit empty state");
   const doc = createBilingualDocument(generatedEdition(), { goal: "视频与卡片互不破坏" });
   const edited = editBilingualEdition(doc, "xhs", {
     source: "manual", cardId: doc.xhs.cards[0]!.id, title: "重新生成前的标题",
@@ -394,8 +385,8 @@ test("video preview state keeps mask, mute and stale re-render without mutating 
   assert.equal(doc.xhs.cards.length, 4);
   assert.equal(edited.xhs.cards.length, 4);
   assert.equal(doc.xhs.cards[0]!.title, fixturePages[0]!.title);
-  assert.equal(videoFreshness(doc.xhs.revision, edited.xhs.revision), "stale");
-  assert.equal(videoFreshness(edited.xhs.revision, edited.xhs.revision), "fresh");
+  assert.equal(doc.xhs.revision, 1);
+  assert.equal(edited.xhs.revision, 2);
 });
 
 test("code video encodes a verified 3:4 MP4 and degrades cleanly when ffmpeg is unavailable", async t => {

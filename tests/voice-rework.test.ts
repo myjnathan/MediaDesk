@@ -12,7 +12,6 @@ import {prepare, scriptLines} from "../apps/desktop/src/main/story-delivery.ts";
 import {saveWork, workHandlers} from "../apps/desktop/src/main/works.ts";
 import {videoAvailable} from "../apps/desktop/src/main/video-encoder.ts";
 import type {DesktopIpcDependencies} from "../apps/desktop/src/main/ipc-types.ts";
-import {voiceLines} from "../apps/desktop/src/renderer-react/story/voice-lines.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const RATE = 22050;
@@ -224,18 +223,11 @@ test("rework-4: prepare voice supports 3-segment scripts while keeping four page
   assert.equal(frames, Math.round(res.totalSeconds * 25));
 });
 
-test("rework-2: library WorkShelf forwards saved 正文 lines to Delivery/Voice", async (t) => {
-  assert.deepEqual(voiceLines(""), []);
-  assert.deepEqual(voiceLines("一\n二\n三"), ["一", "二", "三"]);
-  assert.deepEqual(voiceLines("\n一\n\n二\n"), ["一", "二"]);
-  const shelf = await fs.readFile(path.join(ROOT, "apps/desktop/src/renderer-react/components/WorkShelf.tsx"), "utf8");
-  assert.match(shelf, /part:"copy"/);
-  assert.match(shelf, /<Delivery[^>]*lines=\{voiceLines\(copy\.text\)\}/);
-  const delivery = await fs.readFile(path.join(ROOT, "apps/desktop/src/renderer-react/story/Delivery.tsx"), "utf8");
-  assert.match(delivery, /<Voice id=\{id\} lines=\{lines\}/);
-  const voice = await fs.readFile(path.join(ROOT, "apps/desktop/src/renderer-react/story/Voice.tsx"), "utf8");
-  for (const token of ["md-voice", "voice-segment", "试听", "重合成", "语速"]) assert.ok(voice.includes(token), token);
-
+test("rework-2: clean-slate work detail and voice-state read saved 正文 lines", async (t) => {
+  const detail = await fs.readFile(path.join(ROOT, "apps/desktop/src/renderer-react/ui/WorkDetailDrawer.tsx"), "utf8");
+  assert.match(detail, /op: "read", id, part: "copy"/);
+  assert.match(detail, /copy\.text/);
+  assert.match(detail, /detail-text/);
   const dataDir = await temp(t, "rework-shelf-");
   const pages = [0, 1, 2, 3].map(headerPage);
   const saved = await saveWork(dataDir, "重开作品", LINES4.join("\n"), pageMap(pages));
@@ -251,7 +243,9 @@ test("rework-2: library WorkShelf forwards saved 正文 lines to Delivery/Voice"
   const run = workHandlers(deps)["studio:works"]!;
   const copy = await run({op: "read", id, part: "copy"});
   assert.ok(copy.ok);
-  assert.deepEqual(voiceLines((copy.data as {text: string}).text), LINES4);
+  const text = (copy.data as {text: string}).text;
+  assert.equal(text, LINES4.join("\n"));
+  assert.deepEqual(text.split("\n").filter(line => line.trim().length > 0), LINES4);
   const state = await run({op: "voice-state", id});
   assert.ok(state.ok);
   assert.deepEqual((state.data as {speeds: string[]}).speeds, ["standard", "slow", "standard", "standard"]);

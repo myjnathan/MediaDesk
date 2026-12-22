@@ -31,7 +31,7 @@ import {
   offlineRe,
   wantsStory,
 } from "../apps/desktop/src/shared/story-intent.ts";
-import { useBilingualStore } from "../apps/desktop/src/renderer-react/story/bilingual-store.ts";
+import { useAppStore } from "../apps/desktop/src/renderer-react/state/app-store.ts";
 import { nestedCards } from "./helpers/craft-floor.ts";
 
 const fixturePages = JSON.parse(
@@ -272,37 +272,42 @@ test("render rejects when the source revision changes during encoding without wr
   assert.equal(files.includes("video.json"), false);
 });
 
-test("renderer chatEdit refuses while busy and restores busy state after failure", async () => {
+test("renderer edit refuses while busy and restores busy state after failure", async () => {
   const doc = approvedDoc("忙碌保护");
-  useBilingualStore.setState({ doc, tab: "xhs", cardIndex: 0, busy: "正在保存…", note: "", error: "", video: undefined });
-  const blocked = await useBilingualStore.getState().chatEdit("title", "忙碌时标题", 0);
+  const cardId = doc.xhs.cards[0]!.id;
+  useAppStore.setState({ doc, viewTab: "xhs", cardIndex: 0, busy: true, statusText: "正在保存…", error: "" });
+  const blocked = await useAppStore.getState().editXhsCard(cardId, { title: "忙碌时标题" });
   assert.equal(blocked, null);
-  assert.equal(useBilingualStore.getState().busy, "正在保存…");
-  assert.deepEqual(useBilingualStore.getState().doc, doc);
-  useBilingualStore.setState({ doc, busy: "", note: "", error: "" });
-  const failed = await useBilingualStore.getState().chatEdit("title", "无桥接时标题", 0);
-  assert.equal(typeof failed, "string");
-  assert.equal(useBilingualStore.getState().busy, "");
-  assert.deepEqual(useBilingualStore.getState().doc, doc);
-  useBilingualStore.setState({ doc: null, tab: "xhs", cardIndex: 0, busy: "", note: "", error: "", video: undefined });
+  assert.equal(useAppStore.getState().busy, true);
+  assert.deepEqual(useAppStore.getState().doc, doc);
+  useAppStore.setState({ doc, busy: false, statusText: "", error: "" });
+  const failed = await useAppStore.getState().editXhsCard(cardId, { title: "无桥接时标题" });
+  assert.equal(failed, null);
+  assert.equal(useAppStore.getState().busy, false);
+  assert.ok(useAppStore.getState().error.length > 0);
+  assert.deepEqual(useAppStore.getState().doc, doc);
+  useAppStore.setState({ doc: null, viewTab: "xhs", cardIndex: 0, busy: false, statusText: "", error: "", toast: "" });
 });
 
-test("LlmSection provider hub uses flat hairline sections with zero nested cards", async () => {
-  const llm = await readFile(
-    new URL("../apps/desktop/src/renderer-react/components/accounts/LlmSection.tsx", import.meta.url), "utf8");
-  const list = await readFile(
-    new URL("../apps/desktop/src/renderer-react/components/accounts/ProviderCardList.tsx", import.meta.url), "utf8");
+test("clean-slate ApiConfigDrawer uses flat hairline sections with zero nested cards", async () => {
+  const drawer = await readFile(
+    new URL("../apps/desktop/src/renderer-react/ui/drawers/ApiConfigDrawer.tsx", import.meta.url), "utf8");
+  const settings = await readFile(
+    new URL("../apps/desktop/src/renderer-react/ui/drawers/SettingsDrawer.tsx", import.meta.url), "utf8");
   const css = await readFile(
-    new URL("../apps/desktop/src/renderer-react/styles/llm-hub-flat.css", import.meta.url), "utf8");
+    new URL("../apps/desktop/src/renderer-react/ui/pages.css", import.meta.url), "utf8");
   const tokens = await readFile(
     new URL("../apps/desktop/src/renderer/design-tokens.css", import.meta.url), "utf8");
-  assert.deepEqual(nestedCards(llm), []);
-  assert.deepEqual(nestedCards(list), []);
-  assert.doesNotMatch(llm, /bento-card|accounts-config-card/);
-  const rootClass = /<section id="llm-switcher-hub"[^>]*className="([^"]*)"/.exec(llm)?.[1] ?? "";
-  assert.ok(rootClass.length > 0, "LlmSection root must keep a flat class");
-  assert.equal(rootClass.split(/\s+/).some(token => /^(?:card|[a-z0-9-]+-card)$/.test(token)), false);
-  assert.match(css, /\.llm-switcher-hub\s*\{[^}]*border-top:\s*1px solid var\(--line\)/);
-  assert.match(tokens, /--line:\s*var\(--[a-z0-9-]+\);/);
-  assert.match(list, /llm-provider-card/);
+  assert.deepEqual(nestedCards(drawer), []);
+  assert.doesNotMatch(drawer, /bento-card|accounts-config-card/);
+  for (const token of [
+    "API 与密钥", "API Key 仅保存到本机 Vault", "脱敏", "detail-block",
+    "llm:providers-list", "llm:provider-save", "llm:test-connection",
+  ]) {
+    assert.ok(drawer.includes(token), `ApiConfigDrawer missing ${token}`);
+  }
+  assert.match(settings, /模型 API 接入/);
+  assert.match(settings, /drawer-row/);
+  assert.match(css, /\.detail-block\s*\{[^}]*border-bottom:\s*1px solid var\(--proto-line\)/);
+  assert.match(tokens, /--proto-line:\s*#[0-9a-f]{6};/);
 });

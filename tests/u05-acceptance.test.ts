@@ -21,9 +21,8 @@ import { createCreatorAccount, selectCreatorAccount } from "../apps/desktop/src/
 import { readLlmSettings } from "../apps/desktop/src/main/studio-support.ts";
 import { storyTools } from "../apps/desktop/src/main/story-tools.ts";
 import { consultationReply, isConsultation } from "../apps/desktop/src/shared/story-intent.ts";
-import { useCreatorAccountStore } from "../apps/desktop/src/renderer-react/stores/creator-account-store.ts";
-import { useBilingualStore } from "../apps/desktop/src/renderer-react/story/bilingual-store.ts";
-import { videoFreshness } from "../apps/desktop/src/renderer-react/story/video-stage-model.ts";
+import { switchCreatorAccount } from "../apps/desktop/src/renderer-react/state/app-actions.ts";
+import { useAppStore } from "../apps/desktop/src/renderer-react/state/app-store.ts";
 import type { DesktopIpcDependencies } from "../apps/desktop/src/main/ipc-types.ts";
 import { nestedCards } from "./helpers/craft-floor.ts";
 
@@ -139,40 +138,57 @@ test("U05 (b) non-mutating consultation keeps open draft and bilingual revision 
   assert.equal(consultationReply("不要精简，只讨论", false, false), null);
 
   const doc = approvedDoc("保留当前版本");
-  useBilingualStore.setState({ doc, tab: "xhs", cardIndex: 1, busy: "", note: "", error: "" });
+  useAppStore.setState({ doc, viewTab: "xhs", cardIndex: 1, busy: false, statusText: "", error: "" });
   const snapshot = structuredClone(doc);
   assert.ok(consultationReply("如果精简文案，会删掉什么？先不要改。", true, true));
-  assert.deepEqual(useBilingualStore.getState().doc, snapshot);
-  assert.equal(useBilingualStore.getState().doc?.xhs.revision, 1);
-  assert.equal(useBilingualStore.getState().doc?.xhs.approval, "approved");
-  assert.equal(useBilingualStore.getState().doc?.x.revision, 1);
-  assert.equal(useBilingualStore.getState().doc?.x.approval, "approved");
-  useBilingualStore.setState({ doc: null, tab: "xhs", cardIndex: 0, busy: "", note: "", error: "", video: undefined });
+  await useAppStore.getState().generateBilingual("   ");
+  assert.deepEqual(useAppStore.getState().doc, snapshot);
+  assert.equal(useAppStore.getState().busy, false);
+  assert.equal(useAppStore.getState().doc?.xhs.revision, 1);
+  assert.equal(useAppStore.getState().doc?.xhs.approval, "approved");
+  assert.equal(useAppStore.getState().doc?.x.revision, 1);
+  assert.equal(useAppStore.getState().doc?.x.approval, "approved");
+  useAppStore.setState({ doc: null, viewTab: "xhs", cardIndex: 0, busy: false, statusText: "", error: "", toast: "" });
 
-  const commands = await readFile(path.join(RENDERER, "story/story-commands.ts"), "utf8");
-  const guardAt = commands.indexOf("consultationReply(");
-  assert.ok(guardAt > 0, "story commands must consult the non-mutating guard");
-  for (const later of ["useBilingualStore.getState().close()", "parsePageCommand(text)", "wantsBilingualEdition(text)", "story-create"]) {
-    assert.ok(commands.indexOf(later) > guardAt, `consultation guard must precede ${later}`);
-  }
+  const store = await readFile(path.join(RENDERER, "state/app-store.ts"), "utf8");
+  assert.match(store, /generateBilingual: async \(input\) => \{[\s\S]*?const goal = input\.trim\(\);\s*\n\s*if \(!goal \|\| get\(\)\.busy\) return;/);
+  assert.match(store, /op: "story-bilingual"/);
+  assert.match(store, /op: "bilingual-save"/);
+  const conversation = await readFile(path.join(RENDERER, "ui/ConversationPane.tsx"), "utf8");
+  assert.match(conversation, /generateBilingual/);
+  assert.match(conversation, /if \(!text \|\| busy\) return/);
 });
 
 test("U05 (c) account switch resets bilingual workspace and isolates library references", async t => {
   const doc = approvedDoc("跨身份切换");
   const accountA = { currentId: "acct-switch-a", currentName: "甲号", accounts: [{ id: "acct-switch-a", name: "甲号", builtin: false }] };
-  useBilingualStore.setState({ doc, tab: "delivery", note: "opened" });
-  useCreatorAccountStore.setState({ account: accountA, loading: false, error: null });
-  assert.equal(useBilingualStore.getState().doc, null, "account switch must clear an open bilingual document");
-  assert.equal(useBilingualStore.getState().tab, "xhs");
-  useBilingualStore.setState({ doc, tab: "x" });
-  useCreatorAccountStore.setState({ account: { ...accountA }, loading: true, error: null });
-  assert.equal(useBilingualStore.getState().doc?.id, doc.id, "unchanged identity must keep the open draft");
-  useCreatorAccountStore.setState({
-    account: { currentId: "acct-switch-b", currentName: "乙号", accounts: [...accountA.accounts, { id: "acct-switch-b", name: "乙号", builtin: false }] },
-    loading: false, error: null,
-  });
-  assert.equal(useBilingualStore.getState().doc, null, "switching identity must clear the bilingual workspace");
-  useCreatorAccountStore.setState({ account: null, loading: false, error: null });
+  const accountB = { currentId: "acct-switch-b", currentName: "乙号", accounts: [...accountA.accounts, { id: "acct-switch-b", name: "乙号", builtin: false }] };
+  let nextAccount = accountA;
+  (globalThis as { window?: unknown }).window = {
+    creatorhub: {
+      invoke: async (channel: string) => {
+        if (channel === "creator:accounts") return { ok: true, data: nextAccount };
+        if (channel === "studio:works") return { ok: true, data: [] };
+        return { ok: true, data: null };
+      },
+    },
+  };
+  try {
+    useAppStore.setState({ doc, viewTab: "delivery", chatMessages: [{ id: "u1", role: "user", text: "旧身份说话" }] });
+    await switchCreatorAccount({ op: "select", id: "acct-switch-a" });
+    assert.equal(useAppStore.getState().doc, null, "account switch must clear an open bilingual document");
+    assert.equal(useAppStore.getState().viewTab, "xhs");
+    assert.deepEqual(useAppStore.getState().chatMessages, []);
+    useAppStore.setState({ doc, viewTab: "x", attachedRefs: [{ id: "library:1", label: "湖面.txt", text: "薄雾", source: "授权文件夹《甲素材》" }] });
+    nextAccount = accountB;
+    await switchCreatorAccount({ op: "select", id: "acct-switch-b" });
+    assert.equal(useAppStore.getState().doc, null, "switching identity must clear the bilingual workspace");
+    assert.equal(useAppStore.getState().account?.currentName, "乙号");
+    assert.deepEqual(useAppStore.getState().attachedRefs, [], "switching identity must clear library references");
+  } finally {
+    delete (globalThis as { window?: unknown }).window;
+    useAppStore.setState({ doc: null, account: null, chatMessages: [], attachedRefs: [], viewTab: "xhs", busy: false, error: "", statusText: "", toast: "" });
+  }
 
   const root = await tempDir(t, "u05-accounts-");
   const dataDir = path.join(root, "data");
@@ -301,7 +317,7 @@ test("U05 (d) U01-U04 state integration persists across restart with FIFO SQLite
   assert.equal(clip.meta.revision, 1);
   assert.equal(clip.meta.width, 1080);
   assert.equal(clip.meta.height, 1440);
-  assert.equal(videoFreshness(clip.meta.revision, doc.xhs.revision), "fresh");
+  assert.equal(clip.meta.revision, doc.xhs.revision, "fresh clip must match the current deck revision");
   const journal = JSON.parse(await readFile(path.join(await bilingualDocDir(dataDir, doc.id), "handoff.json"), "utf8")) as HandoffJournal;
   assert.equal(journal.targets["xiaohongshu-cn"]?.state, "done");
   assert.equal(journal.targets["x-en"]?.state, "done");
