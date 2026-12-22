@@ -1,6 +1,3 @@
-import type { AccountMetricSnapshot, PlatformId } from "../adapters/platforms.ts";
-import { SUPPORTED_PLATFORMS } from "../adapters/platforms.ts";
-
 import {
   BriefingConfigError,
   BriefingUpstreamError,
@@ -21,15 +18,7 @@ export type {
   LlmClient,
 };
 
-export type DailyBriefing = {
-  status: "generated" | "no_data";
-  generatedAt: string;
-  model: string;
-  summary: string;
-  sourceCount: number;
-};
-
-export function detectLlmProvider(
+function detectLlmProvider(
   baseUrl: string | undefined,
   model?: string,
 ): string {
@@ -48,7 +37,7 @@ export interface LlmProviderErrorPayload {
   code?: string;
 }
 
-export function parseLlmErrorPayload(body: string): LlmProviderErrorPayload {
+function parseLlmErrorPayload(body: string): LlmProviderErrorPayload {
   const text = body.trim();
   if (text.length > 0) {
     try {
@@ -80,103 +69,18 @@ export function parseLlmErrorPayload(body: string): LlmProviderErrorPayload {
         }
       }
     } catch {
-      // Non-JSON bodies fall back to the truncated raw text.
+      return { message: [...text].slice(0, 300).join("") };
     }
   }
   return { message: [...text].slice(0, 300).join("") };
-}
-
-const NO_DATA_SUMMARY = "暂无可用平台数据，请先完成至少一个平台的同步。";
-
-function latestPerPlatform(
-  snapshots: AccountMetricSnapshot[],
-): Map<PlatformId, AccountMetricSnapshot> {
-  const latest = new Map<PlatformId, AccountMetricSnapshot>();
-  for (const snapshot of snapshots) {
-    const existing = latest.get(snapshot.platform);
-    if (!existing || Date.parse(snapshot.syncedAt) > Date.parse(existing.syncedAt)) {
-      latest.set(snapshot.platform, snapshot);
-    }
-  }
-  return latest;
-}
-
-export function buildBriefingPrompt(snapshots: AccountMetricSnapshot[]): string {
-  const latest = latestPerPlatform(snapshots);
-  const rows: string[] = [];
-  for (const descriptor of SUPPORTED_PLATFORMS) {
-    const snapshot = latest.get(descriptor.id);
-    if (!snapshot) continue;
-    rows.push(
-      `${rows.length + 1}. ${descriptor.displayName} (${descriptor.id}) | 账号: ${snapshot.accountName} | 粉丝: ${snapshot.followers} | 近7日浏览: ${snapshot.viewsLast7d} | 同步时间: ${snapshot.syncedAt}`,
-    );
-  }
-
-  return [
-    "你是 CreatorHub 的创作者数据助手。",
-    "请根据下面各平台的最新账号指标，用中文写一份每日简报：先总结整体趋势，再逐平台点评，最后给出 1-3 条可执行建议。",
-    "平台数据：",
-    rows.length > 0 ? rows.join("\n") : "(暂无平台数据)",
-  ].join("\n");
-}
-
-export class BriefingEngine {
-  readonly #client: LlmClient;
-  readonly #now: () => Date;
-
-  constructor(client: LlmClient, now: () => Date = () => new Date()) {
-    this.#client = client;
-    this.#now = now;
-  }
-
-  async generate(
-    snapshots: AccountMetricSnapshot[],
-    config: BriefingByokConfig,
-  ): Promise<DailyBriefing> {
-    const apiKey = typeof config.apiKey === "string" ? config.apiKey.trim() : "";
-    if (apiKey.length === 0) {
-      throw new MissingApiKeyError();
-    }
-    const model = typeof config.model === "string" ? config.model.trim() : "";
-    if (model.length === 0) {
-      throw new BriefingConfigError();
-    }
-
-    const generatedAt = this.#now().toISOString();
-    const sourceCount = latestPerPlatform(snapshots).size;
-
-    if (sourceCount === 0) {
-      return {
-        status: "no_data",
-        generatedAt,
-        model,
-        summary: NO_DATA_SUMMARY,
-        sourceCount: 0,
-      };
-    }
-
-    const summary = await this.#client.complete(buildBriefingPrompt(snapshots), {
-      ...config,
-      apiKey,
-      model,
-    });
-
-    return {
-      status: "generated",
-      generatedAt,
-      model,
-      summary,
-      sourceCount,
-    };
-  }
 }
 
 const OPENAI_SYSTEM_PROMPT =
   "你是 CreatorHub 的专业创作者运营助手，请用简体中文输出简洁、可执行的每日简报。";
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 const DEFAULT_TEMPERATURE = 0.2;
-export const DEFAULT_MAX_TOKENS = 4096;
-export const DEFAULT_TIMEOUT_MS = 60000;
+const DEFAULT_MAX_TOKENS = 4096;
+const DEFAULT_TIMEOUT_MS = 60000;
 
 function completionRequest(prompt: string): LlmChatMessage[] {
   return [

@@ -14,7 +14,6 @@ import {createMcpHandlers} from "./handlers-mcp.ts";
 import {creatorHandlers} from "./creator-tools.ts";
 import {creatorAccountHandlers} from "./handlers-accounts.ts";
 import {libraryHandlers} from "./handlers-library.ts";
-import {libraryMigrationHandlers} from "./handlers-migration.ts";
 import {workHandlers} from "./works.ts";
 import {SUPPORTED_PLATFORMS} from "../adapters/platforms.ts";
 import {ok,fail,isRecord} from "./ipc-result.ts";
@@ -164,7 +163,7 @@ export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
   attachWebContentsSecurityGuards(win.webContents as unknown as Parameters<typeof attachWebContentsSecurityGuards>[0]);
   const handlers:Partial<IpcHandlers>={
     "web:side":sidePage(win),
-    ...workHandlers(deps,focusToken),...creatorHandlers(deps),...creatorAccountHandlers(deps),...libraryHandlers(deps),...libraryMigrationHandlers(deps),...createLlmHandlers(deps),...createMcpHandlers(deps),
+    ...workHandlers(deps,focusToken),...creatorHandlers(deps),...creatorAccountHandlers(deps),...libraryHandlers(deps),...createLlmHandlers(deps),...createMcpHandlers(deps),
     "account:session":async input=>{
       if(!sessions||!isRecord(input))return fail("INVALID_PAYLOAD");
       const platform=SUPPORTED_PLATFORMS.find(x=>x.id===input.platform)?.id;

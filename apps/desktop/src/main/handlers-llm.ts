@@ -2,9 +2,6 @@ import {BriefingConfigError,MissingApiKeyError} from "../core/briefing-engine.ts
 import { probeLlmConnection } from "../core/llm-connection.ts";
 import {
   fetchProviderModels,
-  parseCcSwitchImport,
-  pickFastestEndpoint,
-  testEndpoints,
   type LlmProviderCategory,
   type LlmProviderSaveInput,
   type PiApiFormat,
@@ -12,20 +9,16 @@ import {
 import {
   activateLlmProvider,
   deleteLlmProvider,
-  duplicateLlmProvider,
   getProviderSecret,
   listLlmProviders,
-  reorderLlmProviders,
   saveLlmProvider,
   syncLegacySetConfigToProviders,
 } from "./llm-provider-store.ts";
 import { LLM_API_KEY_ID, LLM_CONFIG_ID, readLlmSettings } from "./studio-support.ts";
 import type {
-
   LlmConfigView,
   LlmFetchModelsResponse,
   LlmProviderSaveResponse,
-  LlmSpeedtestResponse,
 } from "../shared/ipc-contract.ts";
 import type { DesktopIpcDependencies, IpcHandlers } from "./ipc-types.ts";
 import { fail, isRecord, nonEmptyString, ok, readOptionalRecord } from "./ipc-result.ts";
@@ -178,19 +171,6 @@ export function createLlmHandlers(
       }
     },
 
-    "llm:provider-duplicate": async (payload) => {
-      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
-      const id = nonEmptyString(payload.id);
-      if (!id) return fail("INVALID_PAYLOAD");
-      try {
-        const result = await duplicateLlmProvider(deps.vault, id);
-        if (!result) return fail("INVALID_PAYLOAD", "未找到该供应商配置");
-        return ok<LlmProviderSaveResponse>(result);
-      } catch {
-        return fail("INTERNAL_ERROR");
-      }
-    },
-
     "llm:provider-delete": async (payload) => {
       if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
       const id = nonEmptyString(payload.id);
@@ -199,17 +179,6 @@ export function createLlmHandlers(
         const state = await deleteLlmProvider(deps.vault, id);
         if (!state) return fail("INVALID_PAYLOAD", "未找到该供应商配置");
         return ok(state);
-      } catch {
-        return fail("INTERNAL_ERROR");
-      }
-    },
-
-    "llm:provider-reorder": async (payload) => {
-      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
-      const ids = readStringArray(payload.ids);
-      if (!ids) return fail("INVALID_PAYLOAD");
-      try {
-        return ok(await reorderLlmProviders(deps.vault, ids));
       } catch {
         return fail("INTERNAL_ERROR");
       }
@@ -243,38 +212,6 @@ export function createLlmHandlers(
         models: result.models,
         endpoint: result.endpoint,
       });
-    },
-
-    "llm:speedtest-endpoints": async (payload) => {
-      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
-      const urls = readStringArray(payload.urls);
-      if (!urls) return fail("INVALID_PAYLOAD");
-      const timeoutMs =
-        typeof payload.timeoutMs === "number" && Number.isFinite(payload.timeoutMs)
-          ? payload.timeoutMs
-          : undefined;
-      try {
-        const results = await testEndpoints(urls, { timeoutMs });
-        const fastest = pickFastestEndpoint(results);
-        return ok<LlmSpeedtestResponse>({
-          results,
-          fastestUrl: fastest?.url ?? null,
-        });
-      } catch {
-        return fail("LLM_NETWORK_ERROR", "端点测速失败");
-      }
-    },
-
-    "llm:import-ccswitch": async (payload) => {
-      if (!isRecord(payload)) return fail("INVALID_PAYLOAD");
-      const raw = typeof payload.input === "string" ? payload.input : "";
-      try {
-        const parsed = parseCcSwitchImport(raw);
-        return ok(parsed);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "无法解析导入内容";
-        return fail("INVALID_PAYLOAD", message);
-      }
     },
 
     "llm:test-connection": async (payload) => {

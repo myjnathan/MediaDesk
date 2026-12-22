@@ -21,7 +21,6 @@ export type Drawer =
   | "tools"
   | "background"
   | "appearance"
-  | "migration"
   | "avatar"
   | "delivery"
   | "finder"
@@ -43,14 +42,6 @@ export interface AttachedRef {
   label: string;
   text: string;
   source: string;
-}
-
-export interface LegacyWork {
-  id: string;
-  title: string;
-  count: number;
-  video: boolean;
-  article: boolean;
 }
 
 export interface StoryBilingualResponse {
@@ -93,7 +84,6 @@ export interface AppState {
   fullscreen: boolean;
   doc: BilingualDocument | null;
   bilingualList: BilingualSummary[];
-  legacyWork: LegacyWork | null;
   account: CreatorAccountState | null;
   llmLabel: string;
   llmActiveId: string | null;

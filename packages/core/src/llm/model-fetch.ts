@@ -3,11 +3,6 @@ import type { FetchedModel, PiApiFormat } from "./provider-types.ts";
 const FETCH_TIMEOUT_MS = 15_000;
 const ERROR_BODY_MAX_CHARS = 512;
 
-/**
- * Ported from CC Switch `model_fetch.rs`:
- * Known Anthropic/coding compatibility path suffixes, ordered longest-first so
- * `/api/anthropic` matches before `/anthropic`.
- */
 const KNOWN_COMPAT_SUFFIXES = [
   "/api/claudecode",
   "/api/anthropic",

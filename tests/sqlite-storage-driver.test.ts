@@ -44,7 +44,6 @@ test("sqlite driver round-trips JSON and text, validates keys, and rejects corru
   assert.equal(await driver.readText("style/STYLE.md"), "# 风格指南");
   assert.equal(driver.readTextSync("style/STYLE.md"), "# 风格指南");
 
-  // Rewriting a key replaces the value instead of appending.
   const rewritten: Draft[] = [{ id: "d2", title: "新草稿", markdown: "新正文" }];
   await driver.writeJson("runtime/drafts.json", rewritten);
   assert.deepEqual(await driver.readJson("runtime/drafts.json"), rewritten);
@@ -60,7 +59,6 @@ test("sqlite driver round-trips JSON and text, validates keys, and rejects corru
   driver.close();
   assert.throws(() => driver.readTextSync("style/STYLE.md"), /closed/);
 
-  // A reopened instance sees the committed values.
   const reopened = new SqliteStorageDriver({ rootDir: root });
   assert.deepEqual(await reopened.readJson("runtime/drafts.json"), rewritten);
   reopened.close();
@@ -95,7 +93,6 @@ test("first open migrates legacy encrypted vault and draft JSON, then runs only 
   const migratedHits = await driver.search("legacy-body-token");
   assert.ok(migratedHits.some((hit) => hit.docId === "draft_legacy"));
 
-  // Changing legacy files after migration must not overwrite the SQLite copy.
   await legacy.writeJson("runtime/drafts.json", [
     { id: "draft_late", title: "迟到的写入", markdown: "should-never-be-migrated" },
   ]);
@@ -136,7 +133,6 @@ test("unreadable legacy snapshot fails loudly, rolls back, and a later open migr
     error instanceof StorageError && error.code === "migration_read_failed";
   assert.throws(() => new SqliteStorageDriver({ rootDir: root }), failsLoudly);
 
-  // The marker was never written, so a second attempt retries (and still fails).
   assert.throws(() => new SqliteStorageDriver({ rootDir: root }), failsLoudly);
 
   const raw = new DatabaseSync(path.join(root, "mediadesk.db"));
@@ -153,7 +149,6 @@ test("unreadable legacy snapshot fails loudly, rolls back, and a later open migr
     raw.close();
   }
 
-  // Restoring permissions lets a fresh open migrate every legacy record.
   await fs.chmod(locked, 0o755);
   const driver = new SqliteStorageDriver({ rootDir: root });
   assert.deepEqual(await driver.readJson("runtime/drafts.json"), drafts);
@@ -218,13 +213,11 @@ test("FTS indexes drafts and chat history for CJK, English, scoped and short que
   assert.ok(scoped.length > 0);
   assert.ok(scoped.every((hit) => hit.key === "runtime/drafts.json"));
 
-  // Two-character queries fall back to LIKE because trigram needs three characters.
   const short = await driver.search("草稿");
   assert.ok(short.some((hit) => hit.docId === "d1"));
 
   assert.deepEqual(await driver.search("   "), []);
 
-  // Reindexing a collection drops tokens that no longer exist.
   await driver.writeJson("runtime/drafts.json", [
     { id: "d1", title: "全新标题", markdown: "完全不同的内容" },
   ]);
@@ -243,7 +236,7 @@ test("FTS query over 1200 drafts returns in under 50ms", async (t) => {
   }));
   await driver.writeJson("runtime/drafts.json", drafts);
 
-  await driver.search("创作者工具"); // warm the statement cache
+  await driver.search("创作者工具");
 
   const durations: number[] = [];
   for (let run = 0; run < 3; run += 1) {

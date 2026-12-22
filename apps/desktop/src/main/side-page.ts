@@ -13,8 +13,24 @@ import {
   sameHttpsOrigin,
 } from "./side-page-policy.ts";
 
-declare const __ARTICLE__:string;
 const LOCAL_PAGE_PREFIX="data:text/html;charset=utf-8,";
+const ARTICLE_EXTRACT_SCRIPT=`(()=>{
+  const doc=document.implementation.createHTMLDocument((document.title||"").slice(0,160));
+  const article=doc.createElement("article");
+  doc.body.append(article);
+  let remaining=64000;
+  for(const el of document.querySelectorAll("h1,h2,h3,p,li,pre,blockquote")){
+    if(!remaining)break;
+    if(el.closest("nav,aside,footer,form,[contenteditable],[hidden],[aria-hidden=true]")||!el.getClientRects().length||el.querySelector("input,textarea,select,[contenteditable],p,li"))continue;
+    const text=(el.innerText||el.textContent||"").trim().slice(0,remaining);
+    if(!text)continue;
+    const p=doc.createElement("p");
+    p.textContent=text+"\\n";
+    article.append(p);
+    remaining-=text.length;
+  }
+  return (article.textContent||"").slice(0,16000);
+})()`;
 
 export function sidePage(win:BrowserWindow):IpcHandlers["web:side"]{
   let view:WebContentsView|undefined, owner="", generation=0, ready=false;
@@ -94,7 +110,7 @@ export function sidePage(win:BrowserWindow):IpcHandlers["web:side"]{
     const before=generation;
     let text:unknown;
     try{
-      text=await target.webContents.executeJavaScriptInIsolatedWorld(1001,[{code:"(()=>{"+__ARTICLE__+"\nreturn Reader.extract()})()"}]);
+      text=await target.webContents.executeJavaScriptInIsolatedWorld(1001,[{code:ARTICLE_EXTRACT_SCRIPT}]);
     }catch{
       return fail("INVALID_PAYLOAD","未读到可引用的正文。");
     }

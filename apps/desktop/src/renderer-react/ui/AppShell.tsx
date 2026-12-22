@@ -15,7 +15,6 @@ import { AccountsDrawer } from "./drawers/AccountsDrawer.tsx";
 import { ToolsDrawer } from "./drawers/ToolsDrawer.tsx";
 import { BackgroundDrawer } from "./drawers/BackgroundDrawer.tsx";
 import { AppearanceDrawer } from "./drawers/AppearanceDrawer.tsx";
-import { MigrationDrawer } from "./drawers/MigrationDrawer.tsx";
 import { DeliveryModal } from "./drawers/DeliveryModal.tsx";
 import { AvatarDrawer } from "./drawers/AvatarDrawer.tsx";
 import { FinderModal } from "./drawers/FinderModal.tsx";
@@ -129,8 +128,6 @@ export function AppShell() {
         return <BackgroundDrawer />;
       case "appearance":
         return <AppearanceDrawer />;
-      case "migration":
-        return <MigrationDrawer />;
       case "workDetail":
         return <WorkDetailDrawer />;
       case "avatar":

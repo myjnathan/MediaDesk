@@ -45,7 +45,6 @@ export interface ScheduleDigestItem {
   guardrailPassed: boolean;
 }
 
-/** Stable digest over reminder-relevant content, independent of timestamps. */
 export function scheduleDigest(items: readonly ScheduleDigestItem[]): string {
   const canonical = [...items]
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -77,21 +76,18 @@ export interface ScheduleScanResult {
   };
 }
 
-/** ISO weekday (1 = Monday … 7 = Sunday) and a wall-clock minute of the day. */
 export interface WeeklySlot {
   dayOfWeek: number;
   hour: number;
   minute: number;
 }
 
-/** Recurring weekly posting slots for one platform in one IANA timezone. */
 export interface PlatformSlotConfig {
   platform: DraftTargetPlatform;
   timezone: string;
   slots: WeeklySlot[];
 }
 
-/** A resolved future slot, already converted to an absolute UTC instant. */
 export interface UpcomingSlot {
   plannedAt: string;
   dayOfWeek: number;

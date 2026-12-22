@@ -50,7 +50,6 @@ function toDocument(entry: unknown, index: number): IndexDocument | null {
   return { docId, title, body };
 }
 
-/** Flattens a stored JSON collection into searchable documents (drafts, chat turns...). */
 export function extractDocuments(value: unknown): IndexDocument[] {
   if (Array.isArray(value)) {
     const docs: IndexDocument[] = [];
@@ -90,11 +89,6 @@ function sanitizeFts5(raw: string): string {
     .trim();
 }
 
-/**
- * Builds FTS5 query variants: a sanitized exact phrase and an OR of distinct
- * CJK runs (>=3 chars) or Latin/digit words (>=3 chars). The OR variant fixes
- * CJK multi-word searches that previously returned zero trigram hits.
- */
 export function buildFts5Query(raw: string): {
   exactPhrase: string | null;
   orTokens: string | null;

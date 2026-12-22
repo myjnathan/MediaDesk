@@ -1,6 +1,3 @@
-// Low-level filesystem guards shared by account-scoped JSON stores and the
-// read-only creator library: never follow symlinks, require single-link
-// regular files, and verify the opened inode matches a prior lstat snapshot.
 
 import { constants, type Stats } from "node:fs";
 import fs from "node:fs/promises";

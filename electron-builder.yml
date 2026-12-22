@@ -11,10 +11,6 @@ files:
   - dist/electron-vite/**/*
   - package.json
 
-extraResources:
-  - from: node_modules/@mozilla/readability/LICENSE.md
-    to: licenses/mozilla-readability.md
-
 mac:
   icon: build/icon.icns
   category: public.app-category.productivity

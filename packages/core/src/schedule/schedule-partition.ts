@@ -1,4 +1,3 @@
-// Pure schedule helpers for ordering, scanning and account scoping. No host or IPC imports.
 import type { ScheduleItem, ScheduleScanItem, ScheduleScanResult } from "./types.ts";
 import { scheduleItemDigest } from "./types.ts";
 

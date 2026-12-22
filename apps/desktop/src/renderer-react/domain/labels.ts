@@ -11,10 +11,7 @@ export const ERROR_TEXT: Partial<Record<IpcErrorCode, string>> = {
   INVALID_LLM_CONFIG: "LLM 配置不完整。",
   LLM_NETWORK_ERROR: "LLM 网络连接失败，请检查 Base URL 与网络。",
   MCP_NOT_CONFIGURED: "尚未配置外部 MCP 服务器。",
-  MCP_IMPORT_FAILED: "外部文档导入失败。",
-  MCP_INVALID_JSON: "MCP 配置解析失败，请检查粘贴内容。",
   MCP_UNKNOWN_SERVER: "未找到该 MCP 服务器。",
-  MCP_SECRET_MISSING: "MCP 密钥尚未配置到 Vault。",
   EDIT_FAILED: "改稿失败，请重试。",
 };
 

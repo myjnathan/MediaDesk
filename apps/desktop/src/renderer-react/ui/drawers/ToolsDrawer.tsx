@@ -3,7 +3,6 @@ import { ArrowLeft, ChevronUp, Plus, RefreshCw } from "lucide-react";
 import type {
   McpConnectionTestResult,
   McpServerConfig,
-  McpServerPresetView,
   McpServerSummary,
 } from "../../../shared/ipc-contract.ts";
 import type { CreatorState } from "../../../shared/creator-tools.ts";
@@ -17,7 +16,6 @@ type Transport = McpServerConfig["transport"];
 const TRANSPORTS: Array<{ id: Transport; label: string }> = [
   { id: "stdio", label: "stdio（本地命令）" },
   { id: "streamableHttp", label: "Streamable HTTP" },
-  { id: "sse", label: "SSE" },
   { id: "http", label: "HTTP" },
 ];
 
@@ -26,7 +24,6 @@ export function ToolsDrawer() {
   const showToast = useAppStore((state) => state.showToast);
   const [skills, setSkills] = useState<CreatorState["skills"]>([]);
   const [servers, setServers] = useState<McpServerSummary[]>([]);
-  const [presets, setPresets] = useState<McpServerPresetView[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -56,14 +53,13 @@ export function ToolsDrawer() {
       try {
         const [toolsResult, mcpResult] = await Promise.allSettled([
           call<CreatorState>("creator:tools", { op: "read" }),
-          call<{ servers: McpServerSummary[]; presets: McpServerPresetView[] }>("mcp:list-servers"),
+          call<{ servers: McpServerSummary[] }>("mcp:list-servers"),
         ]);
         if (!live) return;
         if (toolsResult.status === "fulfilled") setSkills(toolsResult.value.skills);
         else setError(errorText(toolsResult.reason));
         if (mcpResult.status === "fulfilled") {
           setServers(Array.isArray(mcpResult.value.servers) ? mcpResult.value.servers : []);
-          setPresets(Array.isArray(mcpResult.value.presets) ? mcpResult.value.presets : []);
         } else if (toolsResult.status === "fulfilled") {
           setError(errorText(mcpResult.reason));
         }
@@ -77,11 +73,8 @@ export function ToolsDrawer() {
   }, []);
 
   async function refreshServers() {
-    const result = await call<{ servers: McpServerSummary[]; presets: McpServerPresetView[] }>(
-      "mcp:list-servers",
-    );
+    const result = await call<{ servers: McpServerSummary[] }>("mcp:list-servers");
     setServers(Array.isArray(result.servers) ? result.servers : []);
-    setPresets(Array.isArray(result.presets) ? result.presets : []);
   }
 
   async function toggleSkill(skill: CreatorState["skills"][number]) {
@@ -313,11 +306,6 @@ export function ToolsDrawer() {
             凭据环境变量（可选）
             <input value={tokenEnv} maxLength={80} placeholder="例如 GITHUB_TOKEN" onChange={(event) => setTokenEnv(event.target.value)} />
           </label>
-          {presets.length > 0 ? (
-            <p className="muted-note small">
-              可用预设：{presets.map((preset) => preset.label).join("、")}
-            </p>
-          ) : null}
           <div className="actions">
             <button type="button" className="soft" disabled={busy} onClick={() => setFormOpen(false)}>
               取消

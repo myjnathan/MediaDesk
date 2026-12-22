@@ -1,4 +1,3 @@
-import {clickDraftOnly} from "./draft-button.ts";
 import { SessionCaptureManager } from "./session-manager.ts";
 import {
   MAX_PAGE_TEXT,
@@ -87,7 +86,6 @@ export function createElectronSessionCapture(
         webPreferences: options.webPreferences,
       });
       return {
-        clickDraftOnly:()=>clickDraftOnly(window.webContents),
         loadURL: (url) => window.loadURL(url),
         show: () => window.show(),
         focus: () => window.focus(),

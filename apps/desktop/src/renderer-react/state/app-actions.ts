@@ -32,7 +32,6 @@ export async function switchCreatorAccount(
     viewTab: "xhs",
     mode: "A",
     activeWorkId: null,
-    legacyWork: null,
     error: "",
     statusText: "",
   });

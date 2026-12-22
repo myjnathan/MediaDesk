@@ -1,5 +1,5 @@
 import { McpClientError } from "./errors.ts";
-import type { McpPresetId, McpServerConfig, McpTransportKind } from "./types.ts";
+import type { McpServerConfig, McpTransportKind } from "./types.ts";
 
 export const MCP_SERVERS_FILE = "mcp-servers.json";
 export const VAULT_REF_PREFIX = "${vault:";
@@ -7,7 +7,7 @@ export const VAULT_REF_PREFIX = "${vault:";
 const VAULT_REF_SUFFIX = "}";
 const MAX_SERVERS = 64;
 const MAX_ID_LENGTH = 128;
-const TRANSPORTS: readonly McpTransportKind[] = ["stdio", "sse", "streamableHttp", "http"];
+const TRANSPORTS: readonly McpTransportKind[] = ["stdio", "streamableHttp", "http"];
 const SENSITIVE_EXACT = new Set(["authorization", "cookie"]);
 const SENSITIVE_FRAGMENTS = ["TOKEN", "KEY", "SECRET", "COOKIE", "PASSWORD"];
 
@@ -222,13 +222,6 @@ function parseEntry(mapId: string | undefined, entry: unknown): McpServerConfig 
   if (headers) config.headers = headers;
   if (typeof entry.vaultKeyId === "string") config.vaultKeyId = entry.vaultKeyId;
   if (typeof entry.tokenEnv === "string") config.tokenEnv = entry.tokenEnv;
-  if (
-    entry.preset === "notion" ||
-    entry.preset === "google-docs" ||
-    entry.preset === "filesystem"
-  ) {
-    config.preset = entry.preset as McpPresetId;
-  }
 
   if (config.transport === "stdio") {
     if (typeof config.command !== "string" || config.command.trim().length === 0) {

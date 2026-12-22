@@ -21,8 +21,17 @@ const goal = "搜索留白构图，做一篇小红书";
 const secret = "brave-secret-key";
 const TTL_MS = 15 * 60 * 1000;
 
-function groundedResponse() {
-  return JSON.stringify(fixturePages.map(page => ({ ...page, source: 1, quote })));
+function bilingualResponse() {
+  const xText = "Three framing habits for rain photos: find side light, lower the camera, and wipe the lens before you shoot.";
+  return JSON.stringify({
+    xhs: {
+      title: "雨天手机摄影避坑",
+      body: "雨停后先找侧光，让人物与背景分开。手机放低一点，保持地平线水平。最后擦干镜头再按快门，画面会干净很多。",
+      tags: ["摄影", "手机摄影", "雨天"],
+      pages: fixturePages,
+    },
+    x: { text: xText, posts: [xText] },
+  });
 }
 
 function searchPayload() {
@@ -202,7 +211,7 @@ test("storyTools persists unknown across restart and blocks automatic re-executi
     llmClient: { complete: async () => { calls++; throw new BriefingUpstreamError("timeout", 0, {}); } },
   } as unknown as DesktopIpcDependencies;
   const firstRun = storyTools(firstDeps);
-  const first = await firstRun({ op: "story-create", goal });
+  const first = await firstRun({ op: "story-bilingual", goal });
   assert.equal(first.ok, false);
   assert.equal(requests, 1);
   assert.equal(calls, 1);
@@ -215,20 +224,20 @@ test("storyTools persists unknown across restart and blocks automatic re-executi
     storage: secondStorage,
     checkpoints: new StoryCheckpointStore(Date.now, secondStorage),
     vault: { getSecret: (key: string) => key === "llm:config" ? JSON.stringify({ model: "local" }) : secret },
-    llmClient: { complete: async () => { retryCalls++; return groundedResponse(); } },
+    llmClient: { complete: async () => { retryCalls++; return bilingualResponse(); } },
   } as unknown as DesktopIpcDependencies;
   const secondRun = storyTools(secondDeps);
-  const blocked = await secondRun({ op: "story-create", goal });
+  const blocked = await secondRun({ op: "story-bilingual", goal });
   assert.equal(blocked.ok, false);
   assert.match(JSON.stringify(blocked), /结果未知.*计费.*重试/);
   assert.equal(retryCalls, 0);
   assert.equal(requests, 1);
 
-  const confirmed = await secondRun({ op: "story-create", goal, confirmRetry: true });
+  const confirmed = await secondRun({ op: "story-bilingual", goal, confirmRetry: true });
   assert.ok(confirmed.ok, JSON.stringify(confirmed));
-  assert.equal(retryCalls, 1);
-  assert.equal(requests, 1);
-  assert.equal((await secondRun({ op: "story-create", goal })).ok, true);
+  assert.equal(retryCalls, 2);
+  assert.equal(requests, 2);
+  assert.equal((await secondRun({ op: "story-bilingual", goal })).ok, true);
 });
 
 test("storyTools persists cancelled on stop and allows a fresh run after restart", async t => {
@@ -256,15 +265,15 @@ test("storyTools persists cancelled on stop and allows a fresh run after restart
     },
   } as unknown as DesktopIpcDependencies;
   const run = storyTools(deps);
-  const pending = run({ op: "story-create", goal });
+  const pending = run({ op: "story-bilingual", goal });
   await enteredComplete;
   assert.equal(calls, 1);
   await run({ op: "story-stop" });
-  release(groundedResponse());
+  release(bilingualResponse());
   assert.equal((await pending).ok, false);
   assert.equal(calls, 1);
-  const key = await import("../apps/desktop/src/main/story-checkpoint.ts").then(m => m.storyFingerprint(goal, undefined));
-  assert.equal(deps.checkpoints.peek(key)?.status, "cancelled");
+  const cancelled = [...deps.checkpoints.entries.values()].filter(entry => entry.status === "cancelled");
+  assert.equal(cancelled.length, 1);
   storage.close();
 
   const reopened = openSqlite(t, dataDir);
@@ -273,9 +282,9 @@ test("storyTools persists cancelled on stop and allows a fresh run after restart
     storage: reopened,
     checkpoints: new StoryCheckpointStore(Date.now, reopened),
     vault: deps.vault,
-    llmClient: { complete: async () => groundedResponse() },
+    llmClient: { complete: async () => bilingualResponse() },
   } as unknown as DesktopIpcDependencies);
-  const retried = await restartedRun({ op: "story-create", goal });
+  const retried = await restartedRun({ op: "story-bilingual", goal });
   assert.ok(retried.ok, JSON.stringify(retried));
 });
 

@@ -25,11 +25,6 @@ export interface DesktopLifecycleOptions {
 
 export type CloseOutcome = "hidden" | "closing";
 
-/**
- * Window-close vs full-quit state machine.
- * - Normal desktop runs hide the window on close so background work survives.
- * - E2E runs and explicit quits close normally and tear down once.
- */
 export class DesktopLifecycle {
   readonly #e2e: boolean;
   readonly #window: LifecycleWindow;
@@ -82,7 +77,6 @@ export class DesktopLifecycle {
     this.#quitting = true;
   }
 
-  /** Returns true when the window is live and has been restored. */
   onTrayRestore(): boolean {
     return this.activate();
   }

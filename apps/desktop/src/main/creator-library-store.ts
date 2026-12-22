@@ -1,7 +1,3 @@
-// Shared storage and filesystem primitives for the account-scoped creator
-// library and Wiki. Authorized folders are always read-only: symlinks,
-// hardlinks, hidden entries and traversal are refused, digests are SHA-256,
-// and JSON stores are written atomically under a per-file lock.
 
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -386,7 +382,6 @@ export async function excerptOf(file: string, fileName: string, size: number, ex
     const text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
     return text.replace(/\r\n?/g, "\n").replace(/[ \t　]+/g, " ").trim().slice(0, EXCERPT_MAX);
   } catch {
-    // Binary or non-UTF-8 content is described by metadata and manual notes only.
     return "";
   }
 }

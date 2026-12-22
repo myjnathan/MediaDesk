@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { call, errorText } from "../../ipc.ts";
-import type { Drawer, LegacyWork } from "../../state/app-store.ts";
+import type { Drawer } from "../../state/app-store.ts";
 import { useAppStore } from "../../state/app-store.ts";
 import { formatPlanTime, type DelegateRow, type ScheduleRow } from "../../domain/tasks.ts";
 import type { LibraryHit, WikiTopic } from "../sources/library-api.ts";
@@ -26,7 +26,6 @@ const SETTINGS: Array<{ id: string; label: string; detail: string; keywords: str
   { id: "tools", label: "工具中心（Skills / MCP）", detail: "技能开关、MCP 服务器、Computer Use", keywords: "skills mcp 工具 技能 扩展", drawer: "tools" },
   { id: "background", label: "后台运行与主动性", detail: "关窗继续后台 vs 完全退出", keywords: "后台 委托 排期 窗口 运行", drawer: "background" },
   { id: "appearance", label: "外观", detail: "伙伴名称、形象与头像大小", keywords: "伙伴 皮肤 头像 大小 外观", drawer: "appearance" },
-  { id: "migration", label: "资料迁移", detail: "从旧库只读复制并生成报告", keywords: "迁移 旧库 数据", drawer: "migration" },
   { id: "avatar", label: "个人信息与它了解的我", detail: "身份切换、记忆与待我处理", keywords: "身份 记忆 个人信息 待我处理", drawer: "avatar" },
 ];
 
@@ -39,7 +38,6 @@ export function FinderModal() {
   const accountKey = account?.currentId ?? "default";
 
   const [query, setQuery] = useState("");
-  const [legacy, setLegacy] = useState<LegacyWork[]>([]);
   const [topics, setTopics] = useState<WikiTopic[]>([]);
   const [schedule, setSchedule] = useState<ScheduleRow[]>([]);
   const [delegates, setDelegates] = useState<DelegateRow[]>([]);
@@ -50,14 +48,12 @@ export function FinderModal() {
     let live = true;
     void (async () => {
       try {
-        const [works, wiki, reminders, background] = await Promise.all([
-          call<LegacyWork[]>("studio:works", { op: "list" }),
+        const [wiki, reminders, background] = await Promise.all([
           call<{ topics: WikiTopic[] }>("creator:library", { op: "wiki-list" }),
           call<ScheduleRow[]>("schedule:local", { op: "list" }),
           call<DelegateRow[]>("schedule:local", { op: "delegate-list" }),
         ]);
         if (!live) return;
-        setLegacy(Array.isArray(works) ? works : []);
         setTopics(Array.isArray(wiki.topics) ? wiki.topics : []);
         setSchedule(Array.isArray(reminders) ? reminders : []);
         setDelegates(Array.isArray(background) ? background : []);
@@ -116,18 +112,6 @@ export function FinderModal() {
         detail: `双语作品 · 小红书 v${item.xhs.revision} · X v${item.x.revision}`,
         onSelect: () => {
           setActiveWorkId(`bilingual:${item.id}`);
-          setDrawer("workDetail");
-        },
-      });
-    }
-    for (const item of legacy) {
-      if (!matches(item.title)) continue;
-      works.push({
-        id: `legacy:${item.id}`,
-        title: item.title || "本机作品",
-        detail: `历史单语作品 · ${item.count} 个文件`,
-        onSelect: () => {
-          setActiveWorkId(`legacy:${item.id}`);
           setDrawer("workDetail");
         },
       });
@@ -201,7 +185,7 @@ export function FinderModal() {
     if (settings.length > 0) result.push({ name: "设置", entries: settings });
 
     return result;
-  }, [needle, bilingualList, legacy, hits, topics, schedule, delegates, setActiveWorkId, setDrawer, setArea]);
+  }, [needle, bilingualList, hits, topics, schedule, delegates, setActiveWorkId, setDrawer, setArea]);
 
   const firstEntry = groups[0]?.entries[0];
 

@@ -22,9 +22,6 @@ import {
 import { McpClientError } from "../packages/core/src/mcp-client/errors.ts";
 import {
   McpClientManager,
-  MCP_SERVER_PRESETS,
-  SseMcpTransport,
-  isWriteCapableTool,
   type McpTransport,
 } from "../packages/core/src/mcp-client/index.ts";
 import type { McpServerConfig } from "../packages/core/src/mcp-client/types.ts";
@@ -216,25 +213,6 @@ test("summaries never include commands, args, env, or secret values", () => {
 });
 
 
-test("server presets expose four transports and secret flags", () => {
-  const byId = new Map(MCP_SERVER_PRESETS.map((preset) => [preset.id, preset]));
-  assert.deepEqual(
-    MCP_SERVER_PRESETS.map((preset) => preset.id),
-    ["notion-remote", "notion-stdio", "google-docs", "filesystem", "videohot"],
-  );
-  assert.equal(byId.get("notion-remote")?.transport, "streamableHttp");
-  assert.equal(
-    byId.get("notion-remote")?.fields.find((field) => field.key === "Authorization")?.kind,
-    "secret",
-  );
-  assert.equal(byId.get("notion-stdio")?.transport, "stdio");
-  assert.equal(byId.get("notion-stdio")?.fields[0].kind, "secret");
-  assert.equal(byId.get("google-docs")?.fields[0].key, "GOOGLE_OAUTH_TOKEN");
-  assert.equal(byId.get("google-docs")?.fields[0].kind, "secret");
-  assert.equal(byId.get("filesystem")?.fields[0].kind, "path");
-  assert.ok(byId.get("filesystem")?.fields.every((field) => field.kind !== "secret"));
-});
-
 test("createDesktopServices loads an mcpServers map and persistMcpConfigs round-trips placeholders", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-config-"));
   let services: Awaited<ReturnType<typeof createDesktopServices>> | undefined;
@@ -374,15 +352,9 @@ test("MCP save, import, and remove roll back in-memory state when persistence fa
     } as unknown as DesktopIpcDependencies);
 
     const saveRes = await handlers["mcp:save-server"]!({
-      server: { id: "new-one", type: "streamableHttp", url: "https://example.org/mcp" },
+      server: { id: "new-one", name: "New One", transport: "streamableHttp", url: "https://example.org/mcp" },
     });
     assert.equal(saveRes.ok, false);
-    assert.deepEqual(mcp.listServers().map((s) => s.id), ["existing"]);
-
-    const importRes = await handlers["mcp:import-json"]!({
-      json: JSON.stringify({ mcpServers: { added: { type: "streamableHttp", url: "https://example.org/mcp" } } }),
-    });
-    assert.equal(importRes.ok, false);
     assert.deepEqual(mcp.listServers().map((s) => s.id), ["existing"]);
 
     const removeRes = await handlers["mcp:remove-server"]!({ id: "existing" });
@@ -435,28 +407,18 @@ test("rollback leaves unchanged server transports open and restores only changed
     } as unknown as DesktopIpcDependencies);
 
     const invalidRes = await handlers["mcp:save-server"]!({
-      server: { id: "keep", type: "streamableHttp" },
+      server: { id: "keep", name: "Keep", transport: "streamableHttp" },
     });
     assert.equal(invalidRes.ok, false);
     assert.equal(created[0].state.closed, false);
     assert.equal(created[1].state.closed, false);
 
     const saveRes = await handlers["mcp:save-server"]!({
-      server: { id: "other", name: "Other", type: "streamableHttp", url: "https://other.test/v2" },
+      server: { id: "other", name: "Other", transport: "streamableHttp", url: "https://other.test/v2" },
     });
     assert.equal(saveRes.ok, false);
     assert.equal(created[0].state.closed, false);
     assert.equal(mcp.listConfigs().find((config) => config.id === "other")?.url, "https://other.test/mcp");
-
-    const importRes = await handlers["mcp:import-json"]!({
-      json: JSON.stringify({
-        mcpServers: { added: { type: "streamableHttp", url: "https://added.test/mcp" } },
-      }),
-    });
-    assert.equal(importRes.ok, false);
-    assert.deepEqual(mcp.listConfigs().map((config) => config.id).sort(), ["keep", "other"]);
-    assert.equal(created[0].state.closed, false);
-    assert.equal(created.length, 2);
 
     await mcp.listTools("keep");
     assert.equal(created.length, 2);

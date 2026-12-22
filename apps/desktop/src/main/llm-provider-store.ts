@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import {
-  findProviderPreset,
   type LlmProviderCategory,
   type LlmProviderSaveInput,
   type LlmProvidersListResponse,
@@ -41,15 +40,19 @@ function readLegacyAsIndex(vault: ProviderVaultLike): StoredProvidersIndex {
   let temperature = DEFAULT_TEMPERATURE;
   const raw = vault.getSecret(LLM_CONFIG_ID);
   if (raw) {
+    let parsed: Record<string, unknown> = {};
     try {
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      if (typeof parsed.model === "string") model = parsed.model.trim();
-      if (typeof parsed.baseUrl === "string") baseUrl = normalizeUrl(parsed.baseUrl);
-      if (typeof parsed.temperature === "number" && Number.isFinite(parsed.temperature)) {
-        temperature = parsed.temperature;
+      const value: unknown = JSON.parse(raw);
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        parsed = value as Record<string, unknown>;
       }
     } catch {
-      // ignore malformed legacy config
+      parsed = {};
+    }
+    if (typeof parsed.model === "string") model = parsed.model.trim();
+    if (typeof parsed.baseUrl === "string") baseUrl = normalizeUrl(parsed.baseUrl);
+    if (typeof parsed.temperature === "number" && Number.isFinite(parsed.temperature)) {
+      temperature = parsed.temperature;
     }
   }
   const inferred = inferPresetFromLegacy(baseUrl, model);
@@ -147,18 +150,12 @@ export async function saveLlmProvider(
 ): Promise<{ provider: LlmProviderView; state: LlmProvidersListResponse }> {
   const index = loadIndex(vault);
   const now = new Date().toISOString();
-  const preset = input.presetId ? findProviderPreset(input.presetId) : undefined;
   const existing = input.id ? index.providers.find((item) => item.id === input.id) : undefined;
 
   const id = existing?.id ?? input.id?.trim() ?? `prov_${crypto.randomUUID().slice(0, 8)}`;
   const existingKey = existing ? getProviderSecret(vault, existing.id) : "";
   const incomingKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
-  const finalKey =
-    incomingKey.length > 0
-      ? incomingKey
-      : existingKey.length > 0
-        ? existingKey
-        : (preset?.defaultApiKey ?? "");
+  const finalKey = incomingKey.length > 0 ? incomingKey : existingKey;
 
   if (finalKey.length === 0) throw new Error("MISSING_API_KEY");
   const model = input.model.trim();
@@ -168,11 +165,11 @@ export async function saveLlmProvider(
   const apiFormat: PiApiFormat =
     input.apiFormat && VALID_FORMATS.has(input.apiFormat)
       ? input.apiFormat
-      : (existing?.apiFormat ?? preset?.apiFormat ?? "openai-completions");
+      : (existing?.apiFormat ?? "openai-completions");
   const category: LlmProviderCategory =
     input.category && VALID_CATEGORIES.has(input.category)
       ? input.category
-      : (existing?.category ?? preset?.category ?? "aggregator");
+      : (existing?.category ?? "aggregator");
   const temperature =
     typeof input.temperature === "number" && Number.isFinite(input.temperature)
       ? Math.max(0, Math.min(2, input.temperature))
@@ -181,7 +178,7 @@ export async function saveLlmProvider(
   const meta: StoredProviderMeta = {
     id,
     presetId: input.presetId?.trim() || existing?.presetId || "custom",
-    name: input.name.trim() || preset?.name || "自定义供应商",
+    name: input.name.trim() || "自定义供应商",
     category,
     apiFormat,
     baseUrl,
@@ -243,30 +240,6 @@ export async function activateLlmProvider(
   return listLlmProviders(vault);
 }
 
-export async function duplicateLlmProvider(
-  vault: ProviderVaultLike,
-  id: string,
-): Promise<{ provider: LlmProviderView; state: LlmProvidersListResponse } | null> {
-  const index = loadIndex(vault);
-  const source = index.providers.find((item) => item.id === id);
-  if (!source) return null;
-  return saveLlmProvider(vault, {
-    presetId: source.presetId,
-    name: `${source.name} (副本)`,
-    category: source.category,
-    apiFormat: source.apiFormat,
-    baseUrl: source.baseUrl,
-    endpoints: [...source.endpoints],
-    model: source.model,
-    models: [...source.models],
-    apiKey: getProviderSecret(vault, source.id),
-    temperature: source.temperature,
-    customHeaders: { ...source.customHeaders },
-    notes: source.notes,
-    activate: false,
-  });
-}
-
 export async function deleteLlmProvider(
   vault: ProviderVaultLike,
   id: string,
@@ -278,26 +251,6 @@ export async function deleteLlmProvider(
   if (index.activeId === id) {
     index.activeId = index.providers[0]?.id ?? null;
   }
-  await persistIndex(vault, index);
-  return listLlmProviders(vault);
-}
-
-export async function reorderLlmProviders(
-  vault: ProviderVaultLike,
-  orderedIds: readonly string[],
-): Promise<LlmProvidersListResponse> {
-  const index = loadIndex(vault);
-  const byId = new Map(index.providers.map((item) => [item.id, item]));
-  const reordered: StoredProviderMeta[] = [];
-  for (const id of orderedIds) {
-    const found = byId.get(id);
-    if (found) {
-      reordered.push(found);
-      byId.delete(id);
-    }
-  }
-  for (const leftover of byId.values()) reordered.push(leftover);
-  index.providers = reordered;
   await persistIndex(vault, index);
   return listLlmProviders(vault);
 }

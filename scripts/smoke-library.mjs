@@ -13,11 +13,6 @@ await writeFile(join(folder, "镜头说明.mp4"), Buffer.from("fake video bytes 
 await writeFile(join(folder, ".hidden"), "hidden", "utf8");
 await writeFile(join(folder, "外景", "湖面.txt"), "清晨的湖面有薄雾。", "utf8");
 await writeFile(join(folder, "外景", "晨雾", "晨雾.md"), "晨雾里远山层次变淡。", "utf8");
-const workDir = join(data, "作品", "1766000000000-aaaaaa");
-await mkdir(workDir, { recursive: true });
-await writeFile(join(workDir, "正文.md"), "历史作品正文：引用湖面薄雾资料。", "utf8");
-await writeFile(join(workDir, "资料来源.txt"), "授权文件夹《素材库》 · 外景/湖面.txt · SHA-256 0123456789ab", "utf8");
-await writeFile(join(workDir, "作品.json"), JSON.stringify({ title: "历史引用作品", files: ["正文.md"], schemaVersion: 1 }), "utf8");
 async function snapshot(dir) {
   const out = {};
   async function walk(cur, rel) {
@@ -31,7 +26,6 @@ async function snapshot(dir) {
   return out;
 }
 const originalSnapshot = await snapshot(folder);
-const workSnapshot = await snapshot(workDir);
 
 const { app, page, pageErrors, consoleErrors } = await launchSmoke({ home, data, user });
 const dialog = (title) => page.locator(`.md-dialog[aria-label="${title}"]`);
@@ -155,18 +149,6 @@ try {
   const revokedSearch = await invoke(page, "creator:library", { op: "search", query: "薄雾" });
   assert.ok(revokedSearch.ok && revokedSearch.data.hits.length === 0, JSON.stringify(revokedSearch));
 
-  await nav("作品");
-  const historyRow = page.locator(".work-row").filter({ hasText: "历史引用作品" });
-  await historyRow.waitFor();
-  await historyRow.locator(".work-row-main").click();
-  const detail = dialog("作品详情");
-  await detail.waitFor();
-  await detail.getByText("历史单语作品（只读）", { exact: false }).waitFor();
-  assert.ok((await detail.locator(".detail-text").innerText()).includes("历史作品正文：引用湖面薄雾资料。"));
-  await detail.getByRole("button", { name: "关闭", exact: true }).last().click();
-  await detail.waitFor({ state: "detached" });
-  assert.deepEqual(await snapshot(workDir), workSnapshot, "historical work must not be mutated");
-
   const finalSnapshot = await snapshot(folder);
   for (const [key, digest] of Object.entries(originalSnapshot)) {
     if (key === "外景/湖面.txt") continue;
@@ -175,7 +157,7 @@ try {
   assert.equal(Object.keys(finalSnapshot).length, Object.keys(originalSnapshot).length, "folder gained or lost files");
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(consoleErrors, []);
-  console.log("Library/Wiki clean-slate E2E passed: folders, notes, recall, Wiki alerts, citation chips, identity isolation, revocation and read-only legacy works.");
+  console.log("Library/Wiki clean-slate E2E passed: folders, notes, recall, Wiki alerts, citation chips, identity isolation and revocation.");
 } finally {
   if (!page.isClosed()) await page.screenshot({ path: join(home, "library-end.png") }).catch(() => undefined);
   await app.close().catch(() => undefined);

@@ -1,4 +1,3 @@
-import {buildSync} from "esbuild";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "electron-vite";
@@ -21,7 +20,6 @@ const emitDesignTokens = (): Plugin => ({
 
 export default defineConfig({
   main: {
-    define:{__ARTICLE__:JSON.stringify(buildSync({entryPoints:[fromRoot("./apps/desktop/src/main/article.ts")],bundle:true,write:false,format:"iife",globalName:"Reader"}).outputFiles[0].text)},
     plugins: [{
       name: "bundle-creator-skills",
       generateBundle() {

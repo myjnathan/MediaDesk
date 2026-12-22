@@ -1,7 +1,3 @@
-// Relevance-only recall for creator memory. Keeps recall quiet by default:
-// active rows return only on meaningful term overlap, expired corrections
-// return only for explicit history questions, and the joined reply stays
-// within 600 characters. Pure and independent of storage or IPC.
 
 import type { CreatorMemoryRow } from "./creator-memory.ts";
 

@@ -1,27 +1,22 @@
-import {saveXhsDraft} from "./xhs-draft.ts";
-import type {prepare} from "./story-delivery.ts";
-import {XHS_PUBLISH_URL} from "../adapters/xiaohongshu-driver.ts";
 import type { PlatformId } from "../adapters/platforms.ts";
-import { ADAPTER_USER_AGENT } from "../adapters/base-adapter.ts";
-import { getPlatformAdapter } from "../adapters/index.ts";
 import {
+  ADAPTER_USER_AGENT,
   HumanActionRequiredError,
+  PageContextError,
+  SESSION_PLATFORMS,
   SessionNotReadyError,
   detectChallenge,
   extractSessionTokens,
   renderCookieHeader,
   sessionPartition,
+  withTimeout,
+  DEFAULT_PAGE_CONTEXT_TIMEOUT_MS,
+  MAX_PAGE_TEXT,
+  cookieAllowed,
+  type SessionCaptureOptions,
   type SessionContext,
   type SessionPhase,
   type SessionStatusView,
-} from "../adapters/session-protocol.ts";
-import {
-  DEFAULT_PAGE_CONTEXT_TIMEOUT_MS,
-  MAX_PAGE_TEXT,
-  PageContextError,
-  cookieAllowed,
-  withTimeout,
-  type SessionCaptureOptions,
   type SessionWindow,
   type SessionWindowOptions,
 } from "./session-types.ts";
@@ -59,37 +54,7 @@ export class SessionCaptureManager {
   }
 
   #domains(platform: PlatformId): string[] {
-    return [...getPlatformAdapter(platform).definition.cookieDomains];
-  }
-
-  async sendDraft(folder:string,work:Awaited<ReturnType<typeof prepare>>,format:"images"|"video"|"voice"){
-    return saveXhsDraft(async url=>{
-      const platform="xiaohongshu",partition=sessionPartition(platform);
-      const win=this.#options.createWindow({platform,partition,url,userAgent:ADAPTER_USER_AGENT,
-        cookieDomains:this.#domains(platform),width:1180,height:820,show:true,
-        webPreferences:{partition,nodeIntegration:false,contextIsolation:true,sandbox:true}});
-      await win.loadURL(url);win.show();win.focus();
-      return win;
-    },folder,work,format);
-  }
-
-  #editor?:SessionWindow;
-  async openXhsEditor(){
-    // A separate window shares the account partition without navigating away from an unfinished draft.
-    if(this.#editor&&!this.#editor.isDestroyed()){
-      this.#editor.show();this.#editor.focus();return;
-    }
-    const platform="xiaohongshu";
-    const partition=sessionPartition(platform);
-    const window=this.#options.createWindow({
-      platform,partition,url:XHS_PUBLISH_URL,userAgent:ADAPTER_USER_AGENT,cookieDomains:this.#domains(platform),
-      width:1180,height:820,show:true,
-      webPreferences:{partition,nodeIntegration:false,contextIsolation:true,sandbox:true},
-    });
-    this.#editor=window;
-    window.on("closed",()=>{if(this.#editor===window)this.#editor=undefined});
-    try{await window.loadURL(XHS_PUBLISH_URL);window.show();window.focus()}
-    catch(error){if(!window.isDestroyed())window.close();throw error}
+    return [...SESSION_PLATFORMS[platform].cookieDomains];
   }
 
   async start(
@@ -107,14 +72,14 @@ export class SessionCaptureManager {
       }
     }
 
-    const adapter = getPlatformAdapter(platform);
+    const definition = SESSION_PLATFORMS[platform];
     const partition = sessionPartition(platform);
     const options: SessionWindowOptions = {
       platform,
-      url: adapter.definition.loginUrl,
+      url: definition.loginUrl,
       partition,
       userAgent: ADAPTER_USER_AGENT,
-      cookieDomains: [...adapter.definition.cookieDomains],
+      cookieDomains: [...definition.cookieDomains],
       width: 1024,
       height: 720,
       show: true,
@@ -230,7 +195,6 @@ export class SessionCaptureManager {
       capturedAt: this.#now().toISOString(),
     };
     if (tokens.csrfToken) context.csrfToken = tokens.csrfToken;
-    if (tokens.urlToken) context.urlToken = tokens.urlToken;
     return context;
   }
 
@@ -240,14 +204,14 @@ export class SessionCaptureManager {
     script: string,
     options: { keepOpen?: boolean; timeoutMs?: number } = {},
   ): Promise<unknown> {
-    const adapter = getPlatformAdapter(platform);
+    const definition = SESSION_PLATFORMS[platform];
     let origin: string;
     try {
       origin = new URL(targetUrl).origin;
     } catch {
       throw new PageContextError("origin_not_allowed");
     }
-    if (origin !== adapter.definition.pageOrigin) {
+    if (origin !== definition.pageOrigin) {
       throw new PageContextError("origin_not_allowed");
     }
 
@@ -269,7 +233,7 @@ export class SessionCaptureManager {
           url: targetUrl,
           partition,
           userAgent: ADAPTER_USER_AGENT,
-          cookieDomains: [...adapter.definition.cookieDomains],
+          cookieDomains: [...definition.cookieDomains],
           width: 1024,
           height: 720,
           show: false,

@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { createSmokeHome, invoke, launchSmoke } from "./smoke-app.mjs";
+import {
+  assertNoOverflow,
+  createSmokeHome,
+  invoke,
+  launchSmoke,
+  resizeWindow,
+} from "./smoke-app.mjs";
 
 const { home, data, user } = await createSmokeHome("md-story-");
 console.log("Isolated run", home);
@@ -128,10 +134,74 @@ try {
   await page.waitForSelector(".workspace .stage-xhs .paper img");
   await button("新对话").click();
   await page.waitForSelector(".emptyWork");
+
+  await page.click('button[aria-label="设置"]');
+  await dialog("设置").waitFor();
+  const sectionRows = await page.locator(".md-dialog button.drawer-row").allTextContents();
+  assert.equal(sectionRows.length, 5);
+  for (const label of ["模型 API 接入", "自媒体平台账号与登录", "工具中心（Skills / MCP）", "后台运行与主动性", "外观"]) {
+    assert.ok(sectionRows.some((text) => text.includes(label)), label);
+  }
+  assert.equal(sectionRows.some((text) => text.includes("资料迁移")), false);
+  await page.locator(".md-dialog button.drawer-row").filter({ hasText: "工具中心（Skills / MCP）" }).click();
+  const toolsDialog = dialog("工具中心（Skills / MCP）");
+  await toolsDialog.waitFor();
+  await toolsDialog.getByText("Skills 技能", { exact: true }).waitFor();
+  await toolsDialog.getByText("MCP 服务器", { exact: true }).waitFor();
+  assert.ok((await toolsDialog.innerText()).includes("内容源保持只读"));
+  assert.equal(/sse/i.test(await toolsDialog.innerText()), false, "retired SSE transport must not be offered");
+  const skillToggle = toolsDialog.locator('.list-row input[type="checkbox"]').first();
+  await skillToggle.waitFor();
+  const toggleBefore = await skillToggle.isChecked();
+  await skillToggle.click();
+  await toolsDialog.locator('.list-row input[type="checkbox"]').first().waitFor();
+  await skillToggle.click();
+  await page.waitForFunction((expected) => {
+    const input = document.querySelector('.md-dialog .list-row input[type="checkbox"]');
+    return input && !input.disabled && input.checked === expected;
+  }, toggleBefore);
+  await toolsDialog.getByRole("button", { name: "检查当前焦点", exact: true }).click();
+  await page.waitForFunction(() => /焦点检查通过|当前窗口未满足/.test(document.querySelector(".md-dialog")?.textContent ?? ""));
+  await page.keyboard.press("Escape");
+  await toolsDialog.waitFor({ state: "detached" });
+
+  await page.getByRole("button", { name: "网页", exact: true }).click();
+  const sideDialog = dialog("网页侧栏 · 选段引用");
+  await sideDialog.waitFor();
+  await field("HTTPS 网页地址").fill("file:///etc/hosts");
+  await button("打开网页").click();
+  await sideDialog.getByText("请输入 HTTPS 网页地址。").waitFor();
+  const article = "雨天的街角有反光，适合练习三分构图。清晨的湖面有薄雾，远山层次变淡。";
+  await field("或粘贴文字").fill(article);
+  await button("本地阅读").click();
+  await toast("已在受控网页视图中打开");
+  await sideDialog.getByText(/当前页面：/).waitFor();
+  await button("读取正文摘录").click();
+  const excerpt = page.locator('textarea[aria-label="正文摘录"]');
+  await excerpt.waitFor();
+  assert.ok((await excerpt.inputValue()).length > 0);
+  await excerpt.evaluate((element) => element.setSelectionRange(0, Math.min(12, element.value.length)));
+  await button("仅引用选中段").click();
+  await toast("已将所选段落引用到对话");
+  await page.locator(".md-ref-chip").filter({ hasText: "网页引用" }).waitFor();
+  await sideDialog.getByRole("button", { name: "关闭", exact: true }).last().click();
+  await sideDialog.waitFor({ state: "detached" });
+
+  await resizeWindow(app, page, 390, 844);
+  await assertNoOverflow(page, "narrow studio");
+  assert.equal(await page.locator(".md-nav button").count(), 4);
+  assert.equal(await page.locator('textarea[aria-label="对话输入"]').isVisible(), true);
+  await nav("资料");
+  await page.waitForSelector(".archive-shell");
+  await assertNoOverflow(page, "narrow sources");
+  await nav("创作");
+  await page.waitForSelector(".emptyWork");
+  await assertNoOverflow(page, "narrow workshop");
+
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(consoleErrors, []);
   await page.screenshot({ path: `${home}/story.png` });
-  console.log("Story clean-slate E2E passed: clean startup, persistent conversation, generation, paging, edit validation, modes, approval, save and works detail.");
+  console.log("Story clean-slate E2E passed: clean startup, persistent conversation, generation, paging, edit validation, modes, approval, save, works detail, side reading, settings/tools and narrow layout.");
 } finally {
   if (!page.isClosed()) await page.screenshot({ path: `${home}/end.png` }).catch(() => undefined);
   await app.close().catch(() => undefined);

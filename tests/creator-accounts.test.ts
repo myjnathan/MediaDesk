@@ -205,7 +205,6 @@ test("A07-01..03 photo and knowledge memories stay isolated across switch, corre
   const dir = await tempDir(t);
   const first = creatorHarness(dir);
 
-  // Default (legacy) account keeps using creator/memory.json.
   assert.equal(first.expectOk(await first.call({ op: "read" })).memories.length, 0);
   first.expectOk(await first.call({ op: "remember", text: "默认偏好保留", kind: "profile" }));
   assert.ok((await fsp.readFile(path.join(dir, "creator", "memory.json"), "utf8")).includes("默认偏好保留"));
@@ -214,7 +213,6 @@ test("A07-01..03 photo and knowledge memories stay isolated across switch, corre
   const photoId = photo.currentId!;
   first.expectOk(await first.call({ op: "remember", text: "我喜欢短句开头，不要标题党", kind: "profile" }));
   first.expectOk(await first.call({ op: "remember", text: "我每周三更新摄影号", kind: "note" }));
-  // Renderer-supplied accountId must be ignored; only the current account is written.
   const spoofed = first.expectOk(await first.call({
     op: "remember",
     text: "仅写入当前账号",
@@ -268,7 +266,6 @@ test("A07-01..03 photo and knowledge memories stay isolated across switch, corre
   assert.equal(photoAfter.length, 4);
   assert.ok(photoAfter.some((row) => !row.expired && row.text === "我喜欢短句开头和真实细节"));
 
-  // Restart: fresh handler instances read persisted current account and memories.
   const restarted = creatorHarness(dir);
   const state = await restarted.accounts({ op: "state" });
   assert.ok(state.ok);

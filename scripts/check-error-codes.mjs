@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { IPC_ERROR_CODES } from "../apps/desktop/src/shared/ipc-channels.ts";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const CHANNELS = path.join(ROOT, "apps/desktop/src/shared/ipc-channels.ts");
@@ -58,9 +59,7 @@ const channelsSource = read(CHANNELS);
 const union = quotedCodes(
   between(channelsSource, "export type IpcErrorCode =", "export const IPC_ERROR_CODES"),
 );
-const listed = quotedCodes(
-  between(channelsSource, "export const IPC_ERROR_CODES", "];"),
-);
+const listed = [...IPC_ERROR_CODES];
 const messages = [
   ...between(read(RESULTS), "ERROR_MESSAGES", "};").matchAll(/^\s{2}([A-Z][A-Z0-9_]*):/gm),
 ].map((match) => match[1]);
