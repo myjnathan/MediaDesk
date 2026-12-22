@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorText } from "../../ipc.ts";
 import { useAppStore } from "../../state/app-store.ts";
+import { readSourceMemory } from "../../state/sources-memory.ts";
 import { takeSourceFocus, subscribeSourceFocus } from "../source-focus.ts";
 import { libraryApi } from "./library-api.ts";
+import { useSourceRestore } from "./useSourceRestore.ts";
 import type {
   BrowseResult,
   FileRead,
@@ -14,64 +16,72 @@ import type {
   WikiSourceInput,
   WikiTopic,
 } from "./library-api.ts";
-import { usableCount } from "./library-count.ts";
-import { buildLibraryItems, headingForMode } from "./library-view.ts";
+import { libraryTotalCount, usableCount } from "./library-count.ts";
+import { buildLibraryItems, filterWikiTopics, headingForMode } from "./library-view.ts";
 
 export function useLibrary() {
   const account = useAppStore((state) => state.account);
   const addAttachedRef = useAppStore((state) => state.addAttachedRef);
+  const removeAttachedRefsForFolder = useAppStore((state) => state.removeAttachedRefsForFolder);
   const showToast = useAppStore((state) => state.showToast);
   const setArea = useAppStore((state) => state.setArea);
   const accountKey = account?.currentId ?? "default";
 
-  const [mode, setMode] = useState<LibraryMode>("all");
+  const [mode, setMode] = useState<LibraryMode>(() => readSourceMemory().mode);
   const [folders, setFolders] = useState<LibraryFolder[]>([]);
   const [revokedCount, setRevokedCount] = useState(0);
   const [notes, setNotes] = useState<LibraryNote[]>([]);
   const [alerts, setAlerts] = useState<LibraryAlert[]>([]);
   const [topics, setTopics] = useState<WikiTopic[]>([]);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => readSourceMemory().query);
   const [hits, setHits] = useState<LibraryHit[]>([]);
+  const [allCount, setAllCount] = useState(0);
   const [searchBusy, setSearchBusy] = useState(false);
   const [browse, setBrowse] = useState<BrowseResult | null>(null);
   const [file, setFile] = useState<FileRead | null>(null);
   const [topic, setTopic] = useState<WikiTopic | null>(null);
-  const [selectedAccessId, setSelectedAccessId] = useState<string | null>(null);
+  const [selectedAccessId, setSelectedAccessId] = useState<string | null>(() => readSourceMemory().selectedAccessId);
   const [creating, setCreating] = useState(false);
   const [candidates, setCandidates] = useState<LibraryHit[]>([]);
   const [loadingCandidates, setLoadingCandidates] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [hydrated, setHydrated] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const browsing = useRef(false);
   const refreshAll = useCallback(() => setReloadToken((value) => value + 1), []);
 
-  useEffect(() => {
-    setFolders([]);
-    setRevokedCount(0);
-    setNotes([]);
-    setAlerts([]);
-    setTopics([]);
-    setHits([]);
-    setBrowse(null);
-    setFile(null);
-    setTopic(null);
-    setCreating(false);
-    setSelectedAccessId(null);
-    setQuery("");
-  }, [accountKey]);
+  useSourceRestore(
+    accountKey,
+    { mode, query, browse, file, topic, selectedAccessId },
+    {
+      setMode, setQuery, setBrowse, setFile, setTopic, setSelectedAccessId, setHydrated,
+      resetLists: () => {
+        setFolders([]);
+        setRevokedCount(0);
+        setNotes([]);
+        setAlerts([]);
+        setTopics([]);
+        setHits([]);
+        setAllCount(0);
+        setCreating(false);
+      },
+    },
+    hydrated,
+  );
 
   useEffect(() => {
     let live = true;
     void (async () => {
       try {
-        const [state, wiki] = await Promise.all([libraryApi.state(), libraryApi.wikiList()]);
+        const [state, wiki, all] = await Promise.all([libraryApi.state(), libraryApi.wikiList(), libraryTotalCount()]);
         if (!live) return;
         setFolders(state.folders);
         setRevokedCount(state.revokedCount);
         setNotes(state.notes);
         setAlerts(state.alerts);
         setTopics(wiki.topics);
+        setAllCount(all);
         setError("");
       } catch (err) {
         if (live) setError(errorText(err));
@@ -81,7 +91,6 @@ export function useLibrary() {
       live = false;
     };
   }, [accountKey, reloadToken]);
-
   useEffect(() => {
     if (mode !== "all") return;
     let live = true;
@@ -105,7 +114,6 @@ export function useLibrary() {
       clearTimeout(timer);
     };
   }, [mode, query, accountKey, reloadToken]);
-
   async function browseFolder(folderId: string, relPath = "") {
     if (browsing.current) return;
     browsing.current = true;
@@ -127,25 +135,42 @@ export function useLibrary() {
   }
 
   useEffect(() => {
-    if (mode !== "folders" || browse || folders.length === 0 || browsing.current) return;
+    if (!hydrated || mode !== "folders" || browse || folders.length === 0 || browsing.current) return;
     void browseFolder(folders[0]!.id);
-  }, [mode, browse, folders]);
+  }, [hydrated, mode, browse, folders]);
 
   async function openFile(folderId: string, relPath: string) {
     setBusy(true);
     setError("");
     try {
-      const result = await libraryApi.read(folderId, relPath);
+      const dir = relPath.includes("/") ? relPath.slice(0, relPath.lastIndexOf("/")) : "";
+      const needsFolder = mode === "access" || mode === "wiki"
+        || (mode === "folders" && (browse?.folder.id !== folderId || browse.relPath !== dir));
+      const [result, located] = await Promise.all([
+        libraryApi.read(folderId, relPath),
+        needsFolder
+          ? libraryApi.browse(folderId, dir).catch((err) => {
+              console.warn("无法定位资料目录", err);
+              return null;
+            })
+          : Promise.resolve(null),
+      ]);
       setFile(result);
       setTopic(null);
       setCreating(false);
+      setSelectedAccessId(null);
+      if (located) {
+        setBrowse(located);
+        setMode("folders");
+      } else if (needsFolder) {
+        setMode("all");
+      }
     } catch (err) {
       setError(errorText(err));
     } finally {
       setBusy(false);
     }
   }
-
   async function openTopic(topicId: string) {
     setBusy(true);
     setError("");
@@ -180,7 +205,7 @@ export function useLibrary() {
   async function attachFolder(path: string): Promise<string | null> {
     try {
       const result = await libraryApi.attach(path);
-      if (result.canceled) return "未选择文件夹。";
+      if (result.canceled) return null;
       if (result.folder) {
         showToast(`已只读接入《${result.folder.name}》`);
         refreshAll();
@@ -197,6 +222,7 @@ export function useLibrary() {
     setBusy(true);
     try {
       await libraryApi.revoke(folderId);
+      removeAttachedRefsForFolder(folderId);
       if (browse?.folder.id === folderId) setBrowse(null);
       if (file?.folder.id === folderId) setFile(null);
       if (selectedAccessId === folderId) setSelectedAccessId(null);
@@ -320,8 +346,8 @@ export function useLibrary() {
       text: (file.excerpt || file.note || file.name).slice(0, 1400),
       source: `授权文件夹《${file.folder.name}》 · ${file.relPath}`,
     });
-    showToast("已将资料引用到对话。");
     setArea("home");
+    showToast("已将资料引用到对话。");
   }
 
   function citeTopic() {
@@ -339,19 +365,11 @@ export function useLibrary() {
       text,
       source: `专题 Wiki《${topic.title}》 · ${usableCount(topic)} 份依据`,
     });
-    showToast("已将专题依据引用到对话。");
     setArea("home");
+    showToast("已将专题依据引用到对话。");
   }
 
-  const wikiFiltered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return topics;
-    return topics.filter((item) =>
-      `${item.title} ${item.overview} ${item.manualOpinion} ${item.points.join(" ")}`
-        .toLowerCase()
-        .includes(needle),
-    );
-  }, [topics, query]);
+  const wikiFiltered = useMemo(() => filterWikiTopics(topics, query), [topics, query]);
 
   const selectedFileKey = file ? `${file.folder.id}/${file.relPath}` : null;
   const items = buildLibraryItems({
@@ -372,7 +390,7 @@ export function useLibrary() {
 
   return {
     account, mode, folders, revokedCount, notes, alerts, topics, query, setQuery,
-    hits, searchBusy, browse, file, topic, selectedAccessId, setSelectedAccessId,
+    hits, allCount, searchBusy, browse, file, topic, selectedAccessId, setSelectedAccessId,
     creating, setCreating, candidates, loadingCandidates, busy, error, items, heading,
     changeMode, browseFolder, openFile, saveNote, revokeFolder, startCreate,
     createWiki, saveOpinion, refreshWiki, attachFolder, citeFile, citeTopic,

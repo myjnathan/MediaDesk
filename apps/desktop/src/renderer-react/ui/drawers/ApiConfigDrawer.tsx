@@ -7,34 +7,18 @@ import type {
 import { call, errorText } from "../../ipc.ts";
 import { useAppStore } from "../../state/app-store.ts";
 import { Dialog } from "../Dialog.tsx";
-
-type Category = "" | "official" | "cn" | "aggregator" | "local";
-
-const API_FORMATS: Array<{ id: PiApiFormat; label: string }> = [
-  { id: "openai-completions", label: "OpenAI Completions" },
-  { id: "openai-responses", label: "OpenAI Responses" },
-  { id: "anthropic-messages", label: "Anthropic Messages" },
-  { id: "google-generative-ai", label: "Google Generative AI" },
-];
-const CATEGORIES: Array<{ id: Category; label: string }> = [
-  { id: "", label: "默认分类" }, { id: "official", label: "官方" }, { id: "cn", label: "国内" },
-  { id: "aggregator", label: "聚合" }, { id: "local", label: "本地" },
-];
-
-function probeText(result: LlmProbeResult): string {
-  if (result.ok) {
-    return `连接成功 · ${result.latencyMs}ms · 模型 ${result.model}`;
-  }
-  const detail = result.message ? ` · ${result.message}` : result.status ? ` · HTTP ${result.status}` : "";
-  return `连接失败${detail}`;
-}
+import { API_FORMATS, CATEGORIES, probeText, type Category } from "./api-config-options.ts";
 
 export function ApiConfigDrawer() {
   const setDrawer = useAppStore((state) => state.setDrawer);
+  const popDrawer = useAppStore((state) => state.popDrawer);
+  const drawerStack = useAppStore((state) => state.drawerStack);
   const llmLabel = useAppStore((state) => state.llmLabel);
   const llmActiveId = useAppStore((state) => state.llmActiveId);
   const refreshLlmLabel = useAppStore((state) => state.refreshLlmLabel);
   const showToast = useAppStore((state) => state.showToast);
+  const previousDrawer = drawerStack.length >= 2 ? drawerStack[drawerStack.length - 2] : null;
+  const backLabel = previousDrawer === "settings" ? "返回设置" : "返回工作台";
 
   const [providers, setProviders] = useState<LlmProviderView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -62,7 +46,8 @@ export function ApiConfigDrawer() {
         const state = await call<LlmProvidersListResponse>("llm:providers-list");
         if (!live) return;
         setProviders(state.providers);
-        await refreshLlmLabel();
+        const synced = await refreshLlmLabel();
+        if (live && !synced) setError(useAppStore.getState().error || "读取当前模型配置失败，请重试。");
       } catch (err) {
         if (live) setError(errorText(err));
       } finally {
@@ -138,7 +123,10 @@ export function ApiConfigDrawer() {
       applyState(result.state);
       setFormOpen(false);
       resetForm();
-      await refreshLlmLabel();
+      if (!(await refreshLlmLabel())) {
+        setError("已保存供应商配置，但同步当前模型失败，请重试。");
+        return;
+      }
       showToast("已保存 API 配置。");
     } catch (err) {
       setError(errorText(err));
@@ -154,7 +142,10 @@ export function ApiConfigDrawer() {
     try {
       const state = await call<LlmProvidersListResponse>("llm:provider-activate", { id });
       applyState(state);
-      await refreshLlmLabel();
+      if (!(await refreshLlmLabel())) {
+        setError("已切换供应商，但同步当前模型失败，请重试。");
+        return;
+      }
       showToast("已切换当前模型供应商。");
     } catch (err) {
       setError(errorText(err));
@@ -175,7 +166,10 @@ export function ApiConfigDrawer() {
         setFormOpen(false);
         resetForm();
       }
-      await refreshLlmLabel();
+      if (!(await refreshLlmLabel())) {
+        setError("已删除供应商配置，但同步当前模型失败，请重试。");
+        return;
+      }
       showToast("已删除供应商配置。");
     } catch (err) {
       setError(errorText(err));
@@ -228,10 +222,10 @@ export function ApiConfigDrawer() {
   }
 
   return (
-    <Dialog title="API 与密钥" side onClose={() => setDrawer(null)}>
-      <button type="button" className="soft drawer-back" onClick={() => setDrawer("settings")}>
+    <Dialog title="API 与密钥" side onClose={() => setDrawer(null)} onEscape={popDrawer}>
+      <button type="button" className="soft drawer-back" onClick={popDrawer}>
         <ArrowLeft size={14} aria-hidden="true" />
-        返回设置
+        {backLabel}
       </button>
       <p className="muted-note">
         当前模型：{llmLabel}。API Key 仅保存到本机 Vault，界面只显示脱敏预览。

@@ -227,15 +227,30 @@ try {
   await button("分发作品").click();
   const deliveryDrawer = dialog("多平台分发");
   await deliveryDrawer.waitFor();
-  await deliveryDrawer.getByText("请先登录并审核至少一个平台").waitFor();
+  await deliveryDrawer.getByText("请先登录平台").waitFor();
   assert.equal(await deliveryDrawer.locator('input[type="checkbox"]:not(:disabled)').count(), 0);
   await deliveryDrawer.getByRole("button", { name: "关闭", exact: true }).last().click();
   await deliveryDrawer.waitFor({ state: "detached" });
   await page.locator(".tabs [role=tab]").filter({ hasText: "本地分发" }).click();
   await page.waitForSelector(".stage-delivery .deliveryView");
+  const localBoxes = await page.locator(".stage-delivery .deliveryTargets input[type=checkbox]")
+    .evaluateAll((nodes) => nodes.map((node) => ({ disabled: node.disabled, checked: node.checked })));
+  assert.equal(localBoxes.length, 2);
+  assert.ok(
+    localBoxes.every((box) => box.disabled && !box.checked),
+    `local delivery must gate unauthenticated targets: ${JSON.stringify(localBoxes)}`,
+  );
+  assert.ok((await page.locator(".stage-delivery .deliveryView").innerText()).includes("未登录"));
   const requestsBeforeHandoff = chatPaths.length;
-  await button("核对并记录本地交接").click();
-  await page.waitForSelector(".stage-delivery .deliveryResults");
+  const batch = await works({
+    op: "bilingual-deliver",
+    id: docId,
+    action: "handoff",
+    targets: ["xiaohongshu-cn", "x-en"],
+  });
+  assert.ok(batch.ok, JSON.stringify(batch));
+  assert.equal(batch.data.results.length, 2);
+  assert.ok(batch.data.results.every((row) => row.state === "done"));
   const status = await works({ op: "bilingual-deliver", id: docId, action: "status" });
   assert.ok(status.ok, JSON.stringify(status));
   assert.equal(status.data.journal.targets["xiaohongshu-cn"].state, "done");

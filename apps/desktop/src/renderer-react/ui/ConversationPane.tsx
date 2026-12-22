@@ -17,7 +17,7 @@ export function ConversationPane() {
   const openBilingual = useAppStore((state) => state.openBilingual);
   const removeAttachedRef = useAppStore((state) => state.removeAttachedRef);
   const startNewChat = useAppStore((state) => state.startNewChat);
-  const setDrawer = useAppStore((state) => state.setDrawer);
+  const pushDrawer = useAppStore((state) => state.pushDrawer);
   const setArea = useAppStore((state) => state.setArea);
   const [draft, setDraft] = useState("");
   const chatRef = useRef<HTMLDivElement>(null);
@@ -47,7 +47,7 @@ export function ConversationPane() {
         <strong>{partnerName}</strong>
         <i className="online" aria-hidden="true" />
         <span className="fill" />
-        <button type="button" className="md-icon-btn" title="全局搜索 · ⌘K / Ctrl K" aria-label="全局搜索" onClick={() => setDrawer("finder")}>
+        <button type="button" className="md-icon-btn" title="全局搜索 · ⌘K / Ctrl K" aria-label="全局搜索" onClick={() => pushDrawer("finder")}>
           <Search size={18} strokeWidth={1.8} aria-hidden="true" />
         </button>
         <button type="button" className="md-icon-btn" title="新对话" aria-label="新对话" onClick={startNewChat}>
@@ -153,7 +153,7 @@ export function ConversationPane() {
             <button type="button" className="md-icon-btn" title="引用资料" aria-label="引用资料" onClick={() => setArea("sources")}>
               <Plus size={18} strokeWidth={1.8} aria-hidden="true" />
             </button>
-            <button type="button" className="model" title="模型与 API" onClick={() => setDrawer("api")}>
+            <button type="button" className="model" title="模型与 API" onClick={() => pushDrawer("api")}>
               {llmLabel}
               <ChevronDown size={13} aria-hidden="true" />
             </button>

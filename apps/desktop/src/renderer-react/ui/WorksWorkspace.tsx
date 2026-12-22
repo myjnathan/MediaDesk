@@ -9,9 +9,11 @@ import { useWorkFavorites } from "./work-prefs.ts";
 export function WorksWorkspace() {
   const account = useAppStore((state) => state.account);
   const bilingualList = useAppStore((state) => state.bilingualList);
+  const bilingualListError = useAppStore((state) => state.bilingualListError);
   const refreshBilingualList = useAppStore((state) => state.refreshBilingualList);
   const activeWorkId = useAppStore((state) => state.activeWorkId);
   const setActiveWorkId = useAppStore((state) => state.setActiveWorkId);
+  const setActiveWorkEdition = useAppStore((state) => state.setActiveWorkEdition);
   const setDrawer = useAppStore((state) => state.setDrawer);
   const accountKey = account?.currentId ?? "default";
   const { favorites, toggle } = useWorkFavorites();
@@ -78,7 +80,14 @@ export function WorksWorkspace() {
 
   function openDetail(row: WorkRowModel) {
     setActiveWorkId(row.key);
+    setActiveWorkEdition(null);
     setDrawer("workDetail");
+  }
+
+  async function reload() {
+    setLoading(true);
+    await refreshBilingualList();
+    setLoading(false);
   }
 
   return (
@@ -96,7 +105,14 @@ export function WorksWorkspace() {
             />
           </label>
         </div>
-        {rows.length === 0 ? (
+        {bilingualListError ? (
+          <div className="md-inline-error" role="alert">
+            无法读取本机作品：{bilingualListError}
+            <button type="button" className="soft" disabled={loading} onClick={() => void reload()}>
+              重试
+            </button>
+          </div>
+        ) : rows.length === 0 ? (
           <p className="muted-note">
             {loading ? "正在读取本机作品…" : "还没有匹配的作品。在左侧说出目标即可开始创作。"}
           </p>

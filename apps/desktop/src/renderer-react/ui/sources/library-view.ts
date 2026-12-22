@@ -101,3 +101,13 @@ export function headingForMode(mode: LibraryMode, browse: BrowseResult | null): 
   if (mode === "folders") return browse?.folder.name ?? "电脑文件夹";
   return "来源与授权";
 }
+
+export function filterWikiTopics(topics: WikiTopic[], query: string): WikiTopic[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return topics;
+  return topics.filter((item) =>
+    `${item.title} ${item.overview} ${item.manualOpinion} ${item.points.join(" ")}`
+      .toLowerCase()
+      .includes(needle),
+  );
+}

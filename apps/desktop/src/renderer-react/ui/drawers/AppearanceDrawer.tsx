@@ -11,6 +11,7 @@ const SKINS: Array<{ id: PartnerSkin; label: string; hint: string }> = [
 
 export function AppearanceDrawer() {
   const setDrawer = useAppStore((state) => state.setDrawer);
+  const popDrawer = useAppStore((state) => state.popDrawer);
   const partnerName = useAppStore((state) => state.partnerName);
   const partnerSkin = useAppStore((state) => state.partnerSkin);
   const partnerSize = useAppStore((state) => state.partnerSize);
@@ -18,7 +19,7 @@ export function AppearanceDrawer() {
   const [nameDraft, setNameDraft] = useState(partnerName);
 
   return (
-    <Dialog title="外观" side onClose={() => setDrawer(null)}>
+    <Dialog title="外观" side onClose={() => setDrawer(null)} onEscape={popDrawer}>
       <button type="button" className="soft drawer-back" onClick={() => setDrawer("settings")}>
         <ArrowLeft size={14} aria-hidden="true" />
         返回设置

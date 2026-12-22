@@ -8,6 +8,7 @@ import { Dialog } from "../Dialog.tsx";
 
 export function BackgroundDrawer() {
   const setDrawer = useAppStore((state) => state.setDrawer);
+  const popDrawer = useAppStore((state) => state.popDrawer);
   const setArea = useAppStore((state) => state.setArea);
   const account = useAppStore((state) => state.account);
   const [delegates, setDelegates] = useState<DelegateRow[]>([]);
@@ -36,7 +37,7 @@ export function BackgroundDrawer() {
   const paused = delegates.filter((row) => row.status === "paused").length;
 
   return (
-    <Dialog title="后台运行与主动性" side onClose={() => setDrawer(null)}>
+    <Dialog title="后台运行与主动性" side onClose={() => setDrawer(null)} onEscape={popDrawer}>
       <button type="button" className="soft drawer-back" onClick={() => setDrawer("settings")}>
         <ArrowLeft size={14} aria-hidden="true" />
         返回设置

@@ -16,7 +16,7 @@ export interface SessionStatus {
   updatedAt: string;
 }
 
-export const SESSION_PHASE_LABELS: Record<SessionPhase, string> = {
+const SESSION_PHASE_LABELS: Record<SessionPhase, string> = {
   idle: "未登录",
   opening: "正在打开",
   awaiting_user: "等待本人登录",

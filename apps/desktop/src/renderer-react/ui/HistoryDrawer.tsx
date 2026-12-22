@@ -41,6 +41,9 @@ export function HistoryDrawer() {
       <p>
         当前版本 v{currentRevision} · {approved ? "已核对" : "未核对"}。恢复旧稿会生成一个新版本，旧回执不会沿用。
       </p>
+      {viewTab !== "xhs" && viewTab !== "x" ? (
+        <p className="muted-note small">当前在代码短片或本地分发标签，历史版本按小红书版本展示与恢复。</p>
+      ) : null}
       {history.length === 0 ? (
         <p>还没有历史版本。每次改稿会在这里保留旧稿。</p>
       ) : (

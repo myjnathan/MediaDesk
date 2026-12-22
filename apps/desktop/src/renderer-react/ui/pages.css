@@ -195,6 +195,13 @@
   padding: 13px 4px;
 }
 
+.detail-block[data-focused="true"] {
+  border-radius: 10px;
+  outline: 2px solid var(--proto-accent);
+  outline-offset: 2px;
+  padding-inline: 8px;
+}
+
 .detail-block:last-child {
   border-bottom: 0;
 }
