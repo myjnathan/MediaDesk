@@ -400,7 +400,7 @@ details[open] summary svg:last-child { transform: rotate(90deg); }
 
 .md-toast {
   position: fixed;
-  bottom: 84px;
+  top: 58px;
   left: 50%;
   transform: translateX(-50%);
   background: var(--proto-action-bg);

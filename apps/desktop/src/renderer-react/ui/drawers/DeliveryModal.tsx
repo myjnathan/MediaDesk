@@ -2,7 +2,12 @@ import { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
 import type { HandoffJournal, HandoffPreview, HandoffResult } from "../../../shared/bilingual.ts";
 import { call, errorText } from "../../ipc.ts";
-import { DELIVERY_TARGETS, deliveryEligible, deliveryGateText } from "../../domain/delivery.ts";
+import {
+  DELIVERY_TARGETS,
+  deliveryCtaLabel,
+  deliveryEligible,
+  deliveryGateText,
+} from "../../domain/delivery.ts";
 import { sessionPhaseLabel, type SessionStatus } from "../../domain/session.ts";
 import { handoffStateLabel } from "../../domain/works.ts";
 import { useAppStore } from "../../state/app-store.ts";
@@ -153,6 +158,9 @@ export function DeliveryModal() {
   }
 
   const selectedCount = TARGETS.filter((item) => selected[item.target] && eligible(item.target)).length;
+  const approvedCount = TARGETS.filter((item) => previews[item.target]?.approved === true).length;
+  const loggedInCount = TARGETS.filter((item) => sessions[item.target]?.state === "authenticated").length;
+  const ctaLabel = deliveryCtaLabel(approvedCount, loggedInCount, TARGETS.length);
   const records = TARGETS.map((item) => journal?.targets[item.target]).filter(Boolean);
   const hasUnknown = records.some((record) => record?.unknown || record?.state === "pending");
 
@@ -189,7 +197,7 @@ export function DeliveryModal() {
       (item) => item.target,
     );
     if (targets.length === 0) {
-      showToast("请先登录并审核至少一个平台。");
+      showToast(`${ctaLabel}。`);
       return;
     }
     const outcome = await deliverBatch(targets, confirmRetry);
@@ -215,16 +223,7 @@ export function DeliveryModal() {
         const loggedIn = session?.state === "authenticated";
         const canSelect = approved && loggedIn;
         const unknown = Boolean(record?.unknown || record?.state === "pending");
-        const status = unknown
-          ? "结果未知"
-          : !approved
-            ? "待审核"
-            : !loggedIn
-              ? "未登录"
-              : record?.state === "done"
-                ? "已回读"
-                : "已审核 · 未分发";
-        const statusOk = status === "已回读" || status === "已审核 · 未分发";
+        const readBack = record?.state === "done";
         const loginLabel = sessionPhaseLabel(session?.state ?? "idle");
         const gating = deliveryGateText(approved, session);
         const cover =
@@ -252,8 +251,11 @@ export function DeliveryModal() {
             <span className="grow">
               <span className="delivery-line">
                 <b>{item.label}</b>
-                <span className={statusOk ? "badge ok" : "badge"}>{status}</span>
+                <span className={approved ? "badge ok" : "badge"}>{approved ? "已审核" : "待审核"}</span>
+                <span className={loggedIn ? "badge ok" : "badge"}>{loggedIn ? "已登录" : "未登录"}</span>
                 <span className="badge">v{revision}</span>
+                {unknown ? <span className="badge">结果未知</span> : null}
+                {readBack ? <span className="badge ok">已回读</span> : null}
               </span>
               <small>
                 账号：{preview?.account ?? "本机模拟账号"} · 登录：
@@ -334,7 +336,7 @@ export function DeliveryModal() {
           disabled={busy || loading || selectedCount === 0}
           onClick={() => void dispatch()}
         >
-          {selectedCount > 0 ? `一键分发已选 ${selectedCount} 端` : "请先登录并审核至少一个平台"}
+          {selectedCount > 0 ? `一键分发已选 ${selectedCount} 端` : ctaLabel}
         </button>
       </div>
     </Dialog>

@@ -4,11 +4,12 @@ import type { HandoffJournal, HandoffResult, HandoffTarget } from "../../shared/
 import { call, errorText } from "../ipc.ts";
 import {
   DELIVERY_TARGETS,
+  deliveryCtaLabel,
   deliveryEligible,
   deliveryGateText,
   type DeliveryTarget,
 } from "../domain/delivery.ts";
-import { sessionPhaseLabel, type SessionStatus } from "../domain/session.ts";
+import type { SessionStatus } from "../domain/session.ts";
 import { useAppStore } from "../state/app-store.ts";
 
 function stateLabel(state: string): string {
@@ -110,6 +111,9 @@ export function DeliveryStage() {
   }
 
   const chosenCount = DELIVERY_TARGETS.filter((item) => selected[item.target] && eligible(item)).length;
+  const approvedCount = DELIVERY_TARGETS.filter((item) => (item.edition === "xhs" ? doc.xhs : doc.x).approval === "approved").length;
+  const loggedInCount = DELIVERY_TARGETS.filter((item) => sessions[item.target]?.state === "authenticated").length;
+  const ctaLabel = deliveryCtaLabel(approvedCount, loggedInCount, DELIVERY_TARGETS.length);
 
   async function refreshStatus() {
     try {
@@ -141,7 +145,7 @@ export function DeliveryStage() {
       .filter((item) => selected[item.target] && eligible(item))
       .map((item) => item.target);
     if (targets.length === 0) {
-      showToast("请先登录并审核至少一个平台。");
+      showToast(`${ctaLabel}。`);
       return;
     }
     const outcome = await deliverBatch(targets);
@@ -174,8 +178,14 @@ export function DeliveryStage() {
                 onChange={(event) => setSelected((prev) => ({ ...prev, [item.target]: event.target.checked }))}
               />
               <span>
-                <b>{item.label}</b> · v{edition.revision} · {approved ? "已审核" : "待审核"} · 登录：
-                {session ? sessionPhaseLabel(session.state) : "未登录"}
+                <span className="delivery-line">
+                  <b>{item.label}</b>
+                  <span className={approved ? "badge ok" : "badge"}>{approved ? "已审核" : "待审核"}</span>
+                  <span className={loggedIn ? "badge ok" : "badge"}>{loggedIn ? "已登录" : "未登录"}</span>
+                  <span className="badge">v{edition.revision}</span>
+                  {record?.unknown || record?.state === "pending" ? <span className="badge">结果未知</span> : null}
+                  {record?.state === "done" ? <span className="badge ok">已回读</span> : null}
+                </span>
                 <small>{deliveryGateText(approved, session)}</small>
                 <small>{record ? `${stateLabel(record.state)} · ${record.message}` : "尚无本地交接记录"}</small>
               </span>

@@ -16,7 +16,7 @@ import type {
   WikiSourceInput,
   WikiTopic,
 } from "./library-api.ts";
-import { usableCount } from "./library-count.ts";
+import { libraryTotalCount, usableCount } from "./library-count.ts";
 import { buildLibraryItems, filterWikiTopics, headingForMode } from "./library-view.ts";
 
 export function useLibrary() {
@@ -35,6 +35,7 @@ export function useLibrary() {
   const [topics, setTopics] = useState<WikiTopic[]>([]);
   const [query, setQuery] = useState(() => readSourceMemory().query);
   const [hits, setHits] = useState<LibraryHit[]>([]);
+  const [allCount, setAllCount] = useState(0);
   const [searchBusy, setSearchBusy] = useState(false);
   const [browse, setBrowse] = useState<BrowseResult | null>(null);
   const [file, setFile] = useState<FileRead | null>(null);
@@ -62,6 +63,7 @@ export function useLibrary() {
         setAlerts([]);
         setTopics([]);
         setHits([]);
+        setAllCount(0);
         setCreating(false);
       },
     },
@@ -72,13 +74,14 @@ export function useLibrary() {
     let live = true;
     void (async () => {
       try {
-        const [state, wiki] = await Promise.all([libraryApi.state(), libraryApi.wikiList()]);
+        const [state, wiki, all] = await Promise.all([libraryApi.state(), libraryApi.wikiList(), libraryTotalCount()]);
         if (!live) return;
         setFolders(state.folders);
         setRevokedCount(state.revokedCount);
         setNotes(state.notes);
         setAlerts(state.alerts);
         setTopics(wiki.topics);
+        setAllCount(all);
         setError("");
       } catch (err) {
         if (live) setError(errorText(err));
@@ -88,7 +91,6 @@ export function useLibrary() {
       live = false;
     };
   }, [accountKey, reloadToken]);
-
   useEffect(() => {
     if (mode !== "all") return;
     let live = true;
@@ -112,7 +114,6 @@ export function useLibrary() {
       clearTimeout(timer);
     };
   }, [mode, query, accountKey, reloadToken]);
-
   async function browseFolder(folderId: string, relPath = "") {
     if (browsing.current) return;
     browsing.current = true;
@@ -143,8 +144,7 @@ export function useLibrary() {
     setError("");
     try {
       const dir = relPath.includes("/") ? relPath.slice(0, relPath.lastIndexOf("/")) : "";
-      const needsFolder =
-        mode === "access" || mode === "wiki"
+      const needsFolder = mode === "access" || mode === "wiki"
         || (mode === "folders" && (browse?.folder.id !== folderId || browse.relPath !== dir));
       const [result, located] = await Promise.all([
         libraryApi.read(folderId, relPath),
@@ -171,7 +171,6 @@ export function useLibrary() {
       setBusy(false);
     }
   }
-
   async function openTopic(topicId: string) {
     setBusy(true);
     setError("");
@@ -391,7 +390,7 @@ export function useLibrary() {
 
   return {
     account, mode, folders, revokedCount, notes, alerts, topics, query, setQuery,
-    hits, searchBusy, browse, file, topic, selectedAccessId, setSelectedAccessId,
+    hits, allCount, searchBusy, browse, file, topic, selectedAccessId, setSelectedAccessId,
     creating, setCreating, candidates, loadingCandidates, busy, error, items, heading,
     changeMode, browseFolder, openFile, saveNote, revokeFolder, startCreate,
     createWiki, saveOpinion, refreshWiki, attachFolder, citeFile, citeTopic,

@@ -82,8 +82,16 @@ export const useAppStore = create<AppState>((set, get) => ({
     const clamped = Math.min(48, Math.max(24, Math.round(width * 10) / 10));
     set({ conversationWidth: clamped });
   },
-  setDrawer: (drawer) => set(drawer ? { drawer, drawerStack: [drawer] } : { drawer: null, drawerStack: [] }),
-  pushDrawer: (drawer) =>
+  setDrawer: (drawer) => {
+    if (!drawer) {
+      set({ drawer: null, drawerStack: [] });
+      return;
+    }
+    clearToastTimer();
+    set({ drawer, drawerStack: [drawer], toast: "" });
+  },
+  pushDrawer: (drawer) => {
+    clearToastTimer();
     set((state) => {
       const base = state.drawer
         ? state.drawerStack[state.drawerStack.length - 1] === state.drawer
@@ -91,8 +99,9 @@ export const useAppStore = create<AppState>((set, get) => ({
           : [state.drawer]
         : state.drawerStack;
       const stack = base[base.length - 1] === drawer ? base : [...base, drawer];
-      return { drawer, drawerStack: stack };
-    }),
+      return { drawer, drawerStack: stack, toast: "" };
+    });
+  },
   popDrawer: () =>
     set((state) => {
       const base = state.drawer

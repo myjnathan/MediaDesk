@@ -75,7 +75,7 @@ export function SourcesWorkspace() {
         folders={lib.folders}
         mode={lib.mode}
         activeFolderId={lib.browse?.folder.id ?? null}
-        allCount={lib.hits.length}
+        allCount={lib.allCount}
         wikiCount={lib.topics.length}
         accountName={lib.account?.currentName ?? "默认账号"}
         onMode={lib.changeMode}

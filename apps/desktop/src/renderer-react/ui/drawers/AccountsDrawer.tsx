@@ -138,8 +138,8 @@ export function AccountsDrawer() {
           管理创作身份
         </button>
         <span className="fill" />
-        <button type="button" className="soft" onClick={popDrawer}>
-          {backLabel}
+        <button type="button" className="soft" onClick={() => setDrawer(null)}>
+          关闭
         </button>
       </div>
     </Dialog>

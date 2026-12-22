@@ -33,3 +33,13 @@ export function deliveryGateText(
   }
   return "已审核且已登录，可本地模拟交接。";
 }
+
+export function deliveryCtaLabel(
+  approvedCount: number,
+  loggedInCount: number,
+  total: number,
+): string {
+  if (approvedCount === total && loggedInCount === 0) return "请先登录平台";
+  if (approvedCount === 0 && loggedInCount > 0) return "请先审核待分发版本";
+  return "请先登录并审核至少一个平台";
+}

@@ -166,6 +166,7 @@ export function createWorkOperations(get: GetApp, set: SetApp): Pick<AppState, W
           busy: false,
           statusText: "",
           error: "",
+          toast: "",
         }));
         await get().refreshBilingualList();
       } catch (error) {
@@ -177,6 +178,7 @@ export function createWorkOperations(get: GetApp, set: SetApp): Pick<AppState, W
           busy: false,
           statusText: "",
           error: message,
+          toast: "",
         }));
       }
     },

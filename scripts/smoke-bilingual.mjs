@@ -227,7 +227,7 @@ try {
   await button("分发作品").click();
   const deliveryDrawer = dialog("多平台分发");
   await deliveryDrawer.waitFor();
-  await deliveryDrawer.getByText("请先登录并审核至少一个平台").waitFor();
+  await deliveryDrawer.getByText("请先登录平台").waitFor();
   assert.equal(await deliveryDrawer.locator('input[type="checkbox"]:not(:disabled)').count(), 0);
   await deliveryDrawer.getByRole("button", { name: "关闭", exact: true }).last().click();
   await deliveryDrawer.waitFor({ state: "detached" });
