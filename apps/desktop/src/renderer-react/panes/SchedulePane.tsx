@@ -53,7 +53,7 @@ export function SchedulePane(){
     }catch(e){warn(errorText(e))}finally{lock(false)}
   }
 
-  return <div className="md-config">
+  return <div className="md-config md-schedule">
     <h2>排期与后台委托</h2>
     <p>应用运行时提醒。仅在你授权的委托范围内于关窗后准备本地候选，不会自动上传或公开发布。</p>
     <form className="md-line" onSubmit={e=>{e.preventDefault();void runSchedule("new")}}>

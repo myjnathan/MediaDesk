@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import "../renderer/design-tokens.css";
 import "./styles/llm-switcher.css";
 import "./styles/llm-hub-flat.css";
+import "./styles/works.css";
 import { Studio } from "./story/Studio.tsx";
 
 function platformId(): "darwin" | "win32" | "linux" {
@@ -24,4 +25,3 @@ createRoot(container).render(
     <Studio />
   </StrictMode>,
 );
-import "./styles/creator.css";

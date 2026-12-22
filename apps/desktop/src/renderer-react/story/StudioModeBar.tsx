@@ -1,10 +1,10 @@
 import { ArrowLeft, ArrowRight, Lock, LockOpen, PencilLine } from "lucide-react";
 import type { WorkspaceMode } from "./studio-store.ts";
 
-const MODES: ReadonlyArray<{ id: WorkspaceMode; label: string }> = [
-  { id: "A", label: "A 默认创作" },
-  { id: "B", label: "B 专注编辑" },
-  { id: "C", label: "C 发布前预览" },
+const MODES: ReadonlyArray<{ id: WorkspaceMode; label: string; short: string }> = [
+  { id: "A", label: "A 默认创作", short: "创作" },
+  { id: "B", label: "B 专注编辑", short: "专注编辑" },
+  { id: "C", label: "C 发布前预览", short: "发布前预览" },
 ];
 
 interface StudioModeBarProps {
@@ -37,10 +37,12 @@ export function StudioModeBar({
           <button
             key={item.id}
             type="button"
+            aria-label={item.label}
+            title={item.label}
             aria-pressed={mode === item.id}
             onClick={() => onMode(item.id)}
           >
-            {item.label}
+            {item.short}
           </button>
         ))}
       </div>

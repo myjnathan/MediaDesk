@@ -110,7 +110,7 @@ export function VideoStage({ clip, deckRevision, busy, onRender }: VideoStagePro
           {preview.muted ? <VolumeX aria-hidden="true" size={14} /> : <Volume2 aria-hidden="true" size={14} />}
           {preview.muted ? "取消静音" : "静音预览"}
         </button>
-        <button type="button" disabled={Boolean(busy)} onClick={onRender}>
+        <button type="button" className="bl-primary" disabled={Boolean(busy)} onClick={onRender}>
           <RotateCcw aria-hidden="true" size={14} />
           {clip ? "重新生成" : "生成 3:4 视频"}
         </button>

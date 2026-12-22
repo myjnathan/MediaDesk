@@ -219,3 +219,60 @@
   --mist: #e3eceb;
   --cloud: #dae3e6;
 }
+
+/* Prototype 1:1 visual parity tokens (docs/prd/visual/ui.css & docs/prd/studio/*.css). */
+:root {
+  --proto-white: #ffffff;
+  --proto-ink: #222527;
+  --proto-muted: #707579;
+  --proto-soft: #65696c;
+  --proto-tab-ink: #74797c;
+  --proto-line: #e6e7e7;
+  --proto-footer-line: #dedfe0;
+  --proto-footer-bg: #fcfcfc;
+  --proto-warm: #f8f8f5;
+  --proto-stage: #f7f8fa;
+  --proto-stage-focus: #efefed;
+  --proto-stage-preview: #eeeeec;
+  --proto-bubble-user: #eaeae5;
+  --proto-pill-active: #f0f1f2;
+  --proto-tab-active: #f2f3f4;
+  --proto-mode-bg: #eeeef0;
+  --proto-search-bg: #f4f5f5;
+  --proto-field-bg: #fafbfb;
+  --proto-pill-border: #dedfdc;
+  --proto-composer-border: #dcdedc;
+  --proto-composer-focus: #9caeba;
+  --proto-chosen-bg: #edf3f9;
+  --proto-chosen-ink: #214e79;
+  --proto-action-bg: #222628;
+  --proto-action-hover: #44494e;
+  --proto-accent: #096bcf;
+  --proto-tag-ink: #41698b;
+  --proto-online: #5d9477;
+  --proto-avatar-bg: #dae5ef;
+  --proto-avatar-ink: #304d67;
+  --proto-avatar-hover: #c9dceb;
+  --proto-suggestion-bg: #e9eff2;
+  --proto-suggestion-ink: #466276;
+  --proto-hover-tint: rgba(0, 0, 0, 0.04);
+  --proto-rail-active: #e9eae6;
+  --proto-divider-soft: #e4e6e1;
+  --proto-trace-line: #cbd0d3;
+  --proto-result-border: #e2e3df;
+  --proto-result-bg: rgba(255, 255, 255, 0.79);
+  --proto-input-border: #dddddd;
+  --proto-shadow-card: 0 7px 25px rgba(23, 39, 52, 0.09), 0 0 0 1px rgba(0, 0, 0, 0.05);
+  --proto-shadow-composer: 0 3px 8px rgba(17, 17, 17, 0.06);
+  --proto-shadow-dialog: 0 24px 70px rgba(17, 17, 17, 0.14);
+  --proto-shadow-pill: 0 1px 4px rgba(0, 0, 0, 0.12);
+  --proto-shadow-soft: 0 1px 3px rgba(17, 17, 17, 0.06);
+  --proto-backdrop: rgba(22, 32, 45, 0.2);
+  --proto-chip-ink: #525659;
+  --proto-chip-hover-border: #aaaaaa;
+  --proto-model-ink: #6b7074;
+  --proto-footer-ink: #696f74;
+  --proto-mode-ink: #62676a;
+  --proto-mode-on-ink: #171a20;
+  --proto-splitter-hover: #92baf1;
+}

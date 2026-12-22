@@ -10,6 +10,9 @@ export function StoryDesk({
   active,
   reset,
   working,
+  finderButtonId,
+  onOpenFinder,
+  onNewWork,
 }: {
   tab: TabId;
   web: boolean;
@@ -17,7 +20,21 @@ export function StoryDesk({
   active: boolean;
   reset: number;
   working: (b: boolean) => void;
+  finderButtonId: string;
+  onOpenFinder(): void;
+  onNewWork(): void;
 }) {
   const engine = useStoryEngine({ active, web, reset, working });
-  return <StoryDeskView engine={engine} tab={tab} web={web} closeWeb={closeWeb} active={active} />;
+  return (
+    <StoryDeskView
+      engine={engine}
+      tab={tab}
+      web={web}
+      closeWeb={closeWeb}
+      active={active}
+      finderButtonId={finderButtonId}
+      onOpenFinder={onOpenFinder}
+      onNewWork={onNewWork}
+    />
+  );
 }
