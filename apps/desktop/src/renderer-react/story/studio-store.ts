@@ -76,6 +76,26 @@ interface StudioState {
   setComputerUseEnabled(enabled: boolean): void;
 }
 
+export interface StageBarState {
+  page: number;
+  pageCount: number;
+  locked: boolean;
+  disabled: boolean;
+  move(delta: number): void;
+  edit(): void;
+  toggleLock(): void;
+}
+
+export const useStageBarStore = create<StageBarState>(() => ({
+  page: 0,
+  pageCount: 0,
+  locked: false,
+  disabled: true,
+  move: () => undefined,
+  edit: () => undefined,
+  toggleLock: () => undefined,
+}));
+
 export const useStudioStore = create<StudioState>((set) => ({
   mode: initialMode(),
   conversationWidth: initialWidth(),

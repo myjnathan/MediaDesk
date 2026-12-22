@@ -161,14 +161,6 @@ function XhsPanel({ doc, busy }: { doc: BilingualDocument; busy: string }) {
           >
             编辑文案
           </button>
-          <button
-            type="button"
-            disabled={locked || doc.xhs.approval === "approved"}
-            onClick={() => void approveEdition("xhs", doc.xhs.revision)}
-          >
-            <Check aria-hidden="true" size={14} />
-            {doc.xhs.approval === "approved" ? "已核对 v" + doc.xhs.revision : "核对此版"}
-          </button>
           <button type="button" disabled={locked} onClick={() => setHistoryOpen(!historyOpen)}>
             <History aria-hidden="true" size={14} />版本记录
           </button>
@@ -229,6 +221,12 @@ function XhsPanel({ doc, busy }: { doc: BilingualDocument; busy: string }) {
           <EditionHistory edition="xhs" doc={doc} busy={busy} onRestore={(revision) => void restoreVersion("xhs", revision)} />
         )}
       </div>
+      <div className="bl-actions">
+        <small>{doc.xhs.approval === "approved" ? "已核对该平台当前版本" : "核对后可进行本地交接"}</small>
+        <button type="button" className="bl-primary" disabled={locked || doc.xhs.approval === "approved"} onClick={() => void approveEdition("xhs", doc.xhs.revision)}>
+          <Check aria-hidden="true" size={14} />{doc.xhs.approval === "approved" ? "已核对 v" + doc.xhs.revision : "核对此版"}
+        </button>
+      </div>
     </div>
   );
 }
@@ -270,14 +268,6 @@ function XPanel({ doc, busy }: { doc: BilingualDocument; busy: string }) {
             }}
           >
             <PencilLine aria-hidden="true" size={14} />{editOpen ? "收起编辑" : "编辑 X 文案"}
-          </button>
-          <button
-            type="button"
-            disabled={locked || doc.x.approval === "approved"}
-            onClick={() => void approveEdition("x", doc.x.revision)}
-          >
-            <Check aria-hidden="true" size={14} />
-            {doc.x.approval === "approved" ? "已核对 v" + doc.x.revision : "核对此版"}
           </button>
           <button type="button" disabled={locked} onClick={() => setHistoryOpen(!historyOpen)}>
             <History aria-hidden="true" size={14} />版本记录
@@ -324,6 +314,12 @@ function XPanel({ doc, busy }: { doc: BilingualDocument; busy: string }) {
         {historyOpen && (
           <EditionHistory edition="x" doc={doc} busy={busy} onRestore={(revision) => void restoreVersion("x", revision)} />
         )}
+      </div>
+      <div className="bl-actions">
+        <small>纯文字校样可直接交付；改动后请重新核对。</small>
+        <button type="button" className="bl-primary" disabled={locked || doc.x.approval === "approved"} onClick={() => void approveEdition("x", doc.x.revision)}>
+          <Check aria-hidden="true" size={14} />{doc.x.approval === "approved" ? "已核对 v" + doc.x.revision : "核对此版"}
+        </button>
       </div>
     </div>
   );

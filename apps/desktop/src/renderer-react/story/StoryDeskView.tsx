@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { PenLine } from "lucide-react";
 import type { TabId } from "../app-state.ts";
 import { LibraryPane } from "../panes/LibraryPane.tsx";
 import { SchedulePane } from "../panes/SchedulePane.tsx";
@@ -19,9 +20,21 @@ interface StoryDeskViewProps {
   web: boolean;
   closeWeb: () => void;
   active: boolean;
+  finderButtonId: string;
+  onOpenFinder(): void;
+  onNewWork(): void;
 }
 
-export function StoryDeskView({ engine, tab, web, closeWeb, active }: StoryDeskViewProps) {
+export function StoryDeskView({
+  engine,
+  tab,
+  web,
+  closeWeb,
+  active,
+  finderButtonId,
+  onOpenFinder,
+  onNewWork,
+}: StoryDeskViewProps) {
   const {
     story, images, index, select, busy, error, setError, status, goal, setGoal, edit, setEdit,
     attachment, resumeGoal, attempt, initialized, hasWork, need, title, copy, detail, setDetail,
@@ -29,7 +42,6 @@ export function StoryDeskView({ engine, tab, web, closeWeb, active }: StoryDeskV
     locked, player, input,
   } = engine;
   const mode = useStudioStore((state) => state.mode);
-  const setMode = useStudioStore((state) => state.setMode);
   const conversationWidth = useStudioStore((state) => state.conversationWidth);
   const setConversationWidth = useStudioStore((state) => state.setConversationWidth);
   const partnerName = useStudioStore((state) => state.partnerName);
@@ -55,6 +67,9 @@ export function StoryDeskView({ engine, tab, web, closeWeb, active }: StoryDeskV
           initialized={initialized}
           attachment={attachment}
           partnerName={partnerName}
+          finderButtonId={finderButtonId}
+          onOpenFinder={onOpenFinder}
+          onNewWork={onNewWork}
           onChangeGoal={setGoal}
           onSubmit={engine.submit}
           onExample={engine.example}
@@ -71,15 +86,11 @@ export function StoryDeskView({ engine, tab, web, closeWeb, active }: StoryDeskV
               <BilingualWorkspace />
             ) : !hasWork ? (
               <div className="md-empty">
-                <div className="md-print" aria-hidden="true"><svg viewBox="0 0 160 186" fill="none" stroke="currentColor" strokeWidth="1.5">
-                  <rect x="17" y="13" width="124" height="158" rx="10" fill="white" />
-                  <path d="M32 36h57M32 44h36M32 141h96M32 151h65" />
-                  <rect x="32" y="59" width="94" height="67" rx="4" />
-                  <circle cx="100" cy="78" r="8" fill="currentColor" />
-                  <path d="M32 113l26-29 35 42m-10-12 19-17 24 23" />
-                </svg></div>
-                <h2>{busy ? "正在制作你的作品" : error ? "这次创作还没完成" : "从左侧开始创作"}</h2>
-                <p>{busy || error ? message : "输入一个想法或选择左侧建议，封面、内页和发布文案会出现在这里。"}</p>
+                <div className="md-empty-art" aria-hidden="true">
+                  <PenLine size={26} strokeWidth={1.5} />
+                </div>
+                <h2>{busy ? "正在制作你的作品" : error ? "这次创作还没完成" : "先从一份作品开始"}</h2>
+                <p>{busy || error ? message : "输入一个想法，或在左侧选择建议，封面、内页与发布文案会出现在这里。"}</p>
                 <BilingualLauncher />
               </div>
             ) : (
@@ -116,7 +127,6 @@ export function StoryDeskView({ engine, tab, web, closeWeb, active }: StoryDeskV
                 onMovie={engine.movie}
                 onReveal={engine.revealWork}
                 onImport={(files) => void engine.importPhotos(files)}
-                onMode={setMode}
                 onMove={engine.movePage}
                 onEditCurrent={engine.editCurrent}
                 onToggleLock={engine.toggleLock}

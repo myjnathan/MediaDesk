@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Plus, Sparkles } from "lucide-react";
+import { ArrowUp, Plus, Search, Sparkles } from "lucide-react";
 import { planProduction } from "../../shared/production-plan.ts";
 import { useShellStore } from "../app-state.ts";
 import { CurrentAccountBadge } from "../components/CurrentAccountBadge.tsx";
@@ -21,6 +21,7 @@ interface ConversationPaneProps {
   initialized: boolean;
   attachment?: StoryAttachment;
   partnerName: string;
+  finderButtonId: string;
   onChangeGoal(value: string): void;
   onSubmit(): void;
   onExample(n: number): void;
@@ -29,6 +30,8 @@ interface ConversationPaneProps {
   onResume(): void;
   onDiscard(): void;
   onReturnFromError(): void;
+  onOpenFinder(): void;
+  onNewWork(): void;
 }
 
 interface LlmConfigView {
@@ -51,6 +54,7 @@ export function StudioConversationPane({
   initialized,
   attachment,
   partnerName,
+  finderButtonId,
   onChangeGoal,
   onSubmit,
   onExample,
@@ -59,6 +63,8 @@ export function StudioConversationPane({
   onResume,
   onDiscard,
   onReturnFromError,
+  onOpenFinder,
+  onNewWork,
 }: ConversationPaneProps) {
   const composer = useRef<HTMLTextAreaElement>(null);
   const [modelLabel, setModelLabel] = useState("演示模式");
@@ -89,28 +95,41 @@ export function StudioConversationPane({
 
   return (
     <aside className="studio-conversation" aria-label="创作对话">
-      <div className="story-talk">
+      <div className="mate story-talk">
         <img
           className="story-pet"
           alt={partnerName}
           src={"./muse/skins/red-panda/" + (busy ? "thinking" : error ? "alert" : "idle") + ".webp"}
         />
         <div className="story-talk-copy">
-          <h2>{busy ? "正在创作" : hasWork ? partnerName : "今天想创作什么？"}</h2>
-          {!hasWork && !busy && <p>告诉我主题和读者，按需查资料、做图文，或转成短片。</p>}
+          <h2>{partnerName}</h2>
         </div>
+        <i className="online" aria-hidden="true" />
+        <span className="fill" />
+        <button
+          id={finderButtonId}
+          type="button"
+          className="md-mate-button"
+          title="查找 (⌘K)"
+          aria-label="查找"
+          aria-keyshortcuts="Meta+K Control+K"
+          aria-haspopup="dialog"
+          onClick={onOpenFinder}
+        >
+          <Search aria-hidden="true" size={17} strokeWidth={1.8} />
+        </button>
+        <button
+          type="button"
+          className="md-mate-button"
+          title="新创作"
+          aria-label="新创作"
+          disabled={!!busy}
+          onClick={onNewWork}
+        >
+          <Plus aria-hidden="true" size={18} strokeWidth={1.8} />
+        </button>
       </div>
       <CurrentAccountBadge />
-      <button
-        type="button"
-        className="choose-model story-model"
-        data-model-indicator={modelLabel}
-        title="当前模型，点击配置 API 与密钥"
-        onClick={() => useShellStore.getState().openAccountsSection("ai")}
-      >
-        <Sparkles aria-hidden="true" size={13} strokeWidth={1.8} />
-        {modelLabel}
-      </button>
       <div className="story-log">
         {(attempt || hasWork) && <p>{attempt || storyGoal}</p>}
         {busy && attempt && <small>{planProduction(attempt).steps.join(" → ")}</small>}
@@ -187,8 +206,7 @@ export function StudioConversationPane({
             }
           }}
         />
-        <div>
-          <small>按需检索 · 自动保存</small>
+        <div className="md-composer-row">
           <button
             type="button"
             className="md-ref-open"
@@ -199,12 +217,23 @@ export function StudioConversationPane({
           >
             <Plus aria-hidden="true" size={16} strokeWidth={1.9} />
           </button>
+          <button
+            type="button"
+            className="choose-model story-model"
+            data-model-indicator={modelLabel}
+            title="当前模型，点击配置 API 与密钥"
+            onClick={() => useShellStore.getState().openAccountsSection("ai")}
+          >
+            <Sparkles aria-hidden="true" size={13} strokeWidth={1.8} />
+            {modelLabel}
+          </button>
+          <span className="fill" />
           {busy === "正在生成图文…" || busy.includes("双语") ? (
-            <button type="button" onClick={onStop}>
+            <button type="button" className="md-send md-stop" onClick={onStop}>
               停止
             </button>
           ) : (
-            <button type="submit" aria-label="生成图文" disabled={edit || !initialized || !!busy || !goal.trim()}>
+            <button type="submit" className="md-send" aria-label="生成图文" disabled={edit || !initialized || !!busy || !goal.trim()}>
               <ArrowUp aria-hidden="true" size={18} strokeWidth={1.8} />
             </button>
           )}

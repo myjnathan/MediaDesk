@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -12,9 +12,8 @@ import { planProduction } from "../../shared/production-plan.ts";
 import { count, pageAt, type Story } from "./art.ts";
 import { PageCheck } from "./PageCheck.tsx";
 import { StoryCopyPanel } from "./StoryCopyPanel.tsx";
-import { StudioModeBar } from "./StudioModeBar.tsx";
 import type { ClipData } from "./story-video.ts";
-import type { WorkspaceMode } from "./studio-store.ts";
+import { type WorkspaceMode, useStageBarStore } from "./studio-store.ts";
 
 interface StoryStageProps {
   story: Story;
@@ -49,7 +48,6 @@ interface StoryStageProps {
   onMovie(): void;
   onReveal(): void;
   onImport(files: File[]): void;
-  onMode(mode: WorkspaceMode): void;
   onMove(delta: number): void;
   onEditCurrent(): void;
   onToggleLock(): void;
@@ -89,7 +87,6 @@ export function StoryStage({
   onMovie,
   onReveal,
   onImport,
-  onMode,
   onMove,
   onEditCurrent,
   onToggleLock,
@@ -97,6 +94,34 @@ export function StoryStage({
 }: StoryStageProps) {
   const reader = mode === "C";
   const mp4 = planProduction(story.goal).format !== "images";
+  const bar = useRef({ onMove, onEditCurrent, onToggleLock });
+  bar.current = { onMove, onEditCurrent, onToggleLock };
+  useEffect(() => {
+    useStageBarStore.setState({
+      move: (delta) => bar.current.onMove(delta),
+      edit: () => bar.current.onEditCurrent(),
+      toggleLock: () => bar.current.onToggleLock(),
+    });
+    return () => {
+      useStageBarStore.setState({
+        page: 0,
+        pageCount: 0,
+        locked: false,
+        disabled: true,
+        move: () => undefined,
+        edit: () => undefined,
+        toggleLock: () => undefined,
+      });
+    };
+  }, []);
+  useEffect(() => {
+    useStageBarStore.setState({
+      page: index,
+      pageCount: story.pages.length,
+      locked,
+      disabled: !!busy || edit,
+    });
+  }, [index, story.pages.length, locked, busy, edit]);
   return (
     <>
       {!reader && (
@@ -196,17 +221,6 @@ export function StoryStage({
           onVideo={onVideo}
         />
       </div>
-      <StudioModeBar
-        mode={mode}
-        page={index}
-        pageCount={story.pages.length}
-        locked={locked}
-        disabled={!!busy || edit}
-        onMode={onMode}
-        onMove={onMove}
-        onEdit={onEditCurrent}
-        onToggleLock={onToggleLock}
-      />
       {!reader && edit && (
         <div className="story-fields">
           <strong>第 {index + 1} 页</strong>
