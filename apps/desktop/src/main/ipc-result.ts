@@ -10,8 +10,10 @@ const ERROR_MESSAGES: Record<IpcErrorCode, string> = {
   LLM_NETWORK_ERROR: "LLM network request failed",
   MCP_NOT_CONFIGURED: "MCP import is not configured",
   EDIT_FAILED: "Edit failed",
+  CONFIRM_RETRY_REQUIRED: "Explicit retry confirmation required",
   MCP_UNKNOWN_SERVER: "Unknown MCP server",
   UNAUTHORIZED_SENDER: "The IPC sender is not authorized",
+  DSH_UNAVAILABLE: "The local agent runtime is not available",
 };
 
 export function ok<T>(data: T): IpcResult<T> {

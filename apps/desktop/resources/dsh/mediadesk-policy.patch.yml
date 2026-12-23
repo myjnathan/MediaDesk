@@ -1,0 +1,63 @@
+# MediaDesk-owned overlay for the bundled official DSH SDK runtime.
+# Ordinary conversation must not inherit coding-agent filesystem, shell, web,
+# workflow, scheduling or self-modification tools. Business capabilities are
+# added only by MediaDesk's own reviewed Cordis plugin and host bridge.
+- id: tool-plugin-manager
+  disabled: true
+- id: tool-bash
+  disabled: true
+- id: tool-pwsh
+  disabled: true
+- id: persistent-bash
+  disabled: true
+- id: persistent-pwsh
+  disabled: true
+- id: tool-jobs
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: tool-fs-search
+  disabled: true
+- id: skill-filesystem
+  disabled: true
+- id: skill-office
+  disabled: true
+- id: tool-skill
+  disabled: true
+- id: tool-goal
+  disabled: true
+- id: tool-result-pruner
+  disabled: true
+- id: tool-agent-team
+  disabled: true
+- id: tool-subagent-control
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: tool-workflow
+  disabled: true
+- id: workflow-ptc
+  disabled: true
+- id: tool-todo
+  disabled: true
+- id: tool-web
+  disabled: true
+- id: tool-schedule
+  disabled: true
+- id: tool-ask-user
+  disabled: true
+- id: present
+  disabled: true
+- id: tool-document
+  disabled: true
+- id: tool-cordis
+  disabled: true
+# Auxiliary model calls are not part of MediaDesk's same-model ordinary chat.
+- id: session-title-llm
+  disabled: true
+- id: session-telemetry-otel
+  disabled: true
+- id: otel
+  disabled: true

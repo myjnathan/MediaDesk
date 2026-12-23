@@ -12,6 +12,9 @@
     "scripts/**/*.mjs",
     "tests/**/*.ts"
   ],
+  "ignore": [
+    "apps/desktop/resources/dsh/plugins/**"
+  ],
   "rules": {
     "files": "error",
     "dependencies": "error",

@@ -124,10 +124,21 @@
   border-radius: 8px;
   background: var(--proto-search-bg);
   color: var(--proto-list-icon-ink);
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   flex: none;
   overflow: hidden;
+}
+
+.work-thumb-kind {
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 .work-row-text {

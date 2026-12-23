@@ -1,13 +1,13 @@
 ---
 created: 2026-12-20
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 # MediaDesk 产品需求地图
 
 > [工程交付地图与领取顺序](../factory/wbs.md) · 首版为小红书中文与英文 X。旧 A–E 专项保留验收终点，先对照 #50 和当前工作包，不按历史排期直接派工。
 
-[文档地图](../README.md) · [首版行为规格草案](../factory/spec.md) · [P6 架构及九项决定](../architecture/README.md)
+[文档地图](../README.md) · [首版行为规格](../factory/spec.md) · [P6 架构及九项决定](../architecture/README.md)
 
 **[P5 一致性审查与首版验收地图](p5-review.md)** · 首版按 P4 / P4.1 与已确认的 P5 执行。旧编号用于追踪专项，不直接决定首版先后。
 

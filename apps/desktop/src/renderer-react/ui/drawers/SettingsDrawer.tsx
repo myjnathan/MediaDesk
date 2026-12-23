@@ -7,6 +7,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { useAppStore, type Drawer } from "../../state/app-store.ts";
+import { modelStatusText } from "../../domain/model-status.ts";
 import { Dialog } from "../Dialog.tsx";
 
 const SECTIONS: Array<{
@@ -24,6 +25,7 @@ const SECTIONS: Array<{
 
 export function SettingsDrawer() {
   const llmLabel = useAppStore((state) => state.llmLabel);
+  const llmStatus = useAppStore((state) => state.llmStatus);
   const account = useAppStore((state) => state.account);
   const setDrawer = useAppStore((state) => state.setDrawer);
   const pushDrawer = useAppStore((state) => state.pushDrawer);
@@ -31,7 +33,7 @@ export function SettingsDrawer() {
   return (
     <Dialog title="设置" side onClose={() => setDrawer(null)}>
       <p className="muted-note">
-        当前模型：{llmLabel} · 创作身份：{account?.currentName ?? "默认账号"}
+        当前模型：{modelStatusText(llmStatus, llmLabel)} · 创作身份：{account?.currentName ?? "默认账号"}
       </p>
       {SECTIONS.map(({ drawer, label, hint, Icon }) => (
         <button

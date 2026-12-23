@@ -1,4 +1,5 @@
 import {BriefingConfigError,MissingApiKeyError} from "../core/briefing-engine.ts";
+import {existsSync} from "node:fs";
 import { probeLlmConnection } from "../core/llm-connection.ts";
 import {
   fetchProviderModels,
@@ -36,6 +37,21 @@ const VALID_CATEGORIES = new Set<LlmProviderCategory>([
   "aggregator",
   "local",
 ]);
+
+async function e2eModelConfigDelay(): Promise<void> {
+  if (process.env.MEDIADESK_E2E !== "1") return;
+  const gate = process.env.MEDIADESK_E2E_LLM_GET_CONFIG_GATE;
+  if (gate) {
+    const deadline = Date.now() + 8000;
+    while (existsSync(gate) && Date.now() < deadline) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    }
+    return;
+  }
+  const delay = Number(process.env.MEDIADESK_E2E_LLM_GET_CONFIG_DELAY_MS ?? "0");
+  if (!Number.isFinite(delay) || delay <= 0) return;
+  await new Promise<void>((resolve) => setTimeout(resolve, Math.min(5000, Math.round(delay))));
+}
 
 function readStringArray(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -88,7 +104,10 @@ export function createLlmHandlers(
     };
   };
   return {
-    "llm:get-config": async () => ok(readLlmConfig()),
+    "llm:get-config": async () => {
+      await e2eModelConfigDelay();
+      return ok(readLlmConfig());
+    },
 
     "llm:set-config": async (payload) => {
       if (!isRecord(payload)) return fail("INVALID_PAYLOAD");

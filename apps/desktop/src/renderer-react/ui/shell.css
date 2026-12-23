@@ -255,6 +255,15 @@ details[open] summary svg:last-child { transform: rotate(90deg); }
 .composer-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 
 .model { font-size: 13px; color: var(--proto-model-ink); padding: 3px 8px; border-radius: 999px; min-height: 0; }
+.dsh-confirm { margin: 0 4px 16px; padding: 14px; border: 1px solid var(--proto-line); border-radius: 14px; background: var(--proto-warm); }
+.dsh-confirm strong { display: block; margin-bottom: 6px; }
+.dsh-confirm p { margin: 0 0 6px; color: var(--proto-soft); font-size: 13px; line-height: 1.55; white-space: pre-wrap; }
+.dsh-confirm small { display: block; color: var(--proto-muted); font-size: 12px; }
+.dsh-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.dsh-confirm-actions button { min-height: 32px; padding: 6px 14px; border-radius: 16px; }
+.dsh-confirm-actions .confirm-write { background: var(--proto-action-bg); color: var(--proto-white); }
+.dsh-confirm-actions .confirm-write:hover { background: var(--proto-action-hover); }
+.dsh-receipt { margin: 0 4px 16px; padding: 10px 12px; border-radius: 12px; background: var(--proto-chosen-bg); color: var(--proto-chosen-ink); font-size: 13px; line-height: 1.5; }
 .send, .primary { background: var(--proto-action-bg); color: var(--proto-white); border-radius: 24px; }
 .send { width: 36px; height: 36px; padding: 0; min-height: 36px; flex: none; }
 .send:hover, .primary:hover { background: var(--proto-action-hover); }

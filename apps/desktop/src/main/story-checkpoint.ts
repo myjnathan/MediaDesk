@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   CHECKPOINT_STORAGE_KEY,
   isSyncCheckpointStorage,
@@ -18,10 +18,11 @@ export type StoryPlan = {
   steps: PlanStep[];
 };
 export type OperationStatus = "pending" | "unknown" | "cancelled" | "done";
-export type CheckpointOperation = { key: string; opId: string; revision: number };
+export type CheckpointOperation = { key: string; opId: string; revision: number; runId: string };
 export type CheckpointPayload = { sources?: StorySource[]; query?: string | null; notice?: string; context?: string };
 export type CheckpointEntry = {
   key: string;
+  runId?: string;
   opId: string;
   status: OperationStatus;
   sources?: StorySource[];
@@ -60,6 +61,7 @@ function parseCheckpointSnapshot(raw: unknown): CheckpointSnapshot | null {
       key: row.key, opId: row.opId, status: row.status as OperationStatus,
       revision: row.revision, createdAt: row.createdAt, updatedAt: row.updatedAt, at: row.at,
     };
+    if (typeof row.runId === "string" && row.runId) entry.runId = row.runId;
     if (Array.isArray(row.sources)) {
       const sources = sanitizeSources(row.sources);
       if (sources.length) entry.sources = sources;
@@ -221,15 +223,25 @@ export class StoryCheckpointStore {
     };
   }
 
+  peekWithoutExpiry(key: string): CheckpointEntry | undefined {
+    const entry = this.entries.get(key);
+    if (!entry) return undefined;
+    return {
+      ...entry,
+      ...(entry.sources ? { sources: entry.sources.map(source => ({ ...source })) } : {}),
+    };
+  }
+
   beginOperation(key: string, data: CheckpointPayload = {}): CheckpointOperation {
     const now = this.now();
     const existing = this.fresh(key);
     const revision = ++this.#nextRevision;
     const opId = this.#opId();
+    const runId = existing?.runId ?? randomUUID();
     const sources = data.sources !== undefined ? sanitizeSources(data.sources) :
       existing?.sources ? existing.sources.map(source => ({ ...source })) : undefined;
     const entry: CheckpointEntry = {
-      key, opId, status: "pending", revision, createdAt: existing?.createdAt ?? now, updatedAt: now, at: now,
+      key, runId, opId, status: "pending", revision, createdAt: existing?.createdAt ?? now, updatedAt: now, at: now,
       ...(sources ? { sources } : {}),
       ...(data.query !== undefined ? { query: data.query } : existing?.query !== undefined ? { query: existing.query } : {}),
       ...(data.notice !== undefined ? { notice: data.notice.slice(0, 12000) } : existing?.notice !== undefined ? { notice: existing.notice } : {}),
@@ -238,7 +250,7 @@ export class StoryCheckpointStore {
     this.entries.set(key, entry);
     this.#prune();
     this.#persist();
-    return { key, opId, revision };
+    return { key, opId, revision, runId };
   }
 
   saveSources(key: string, data: { sources: StorySource[]; query: string | null; notice: string; context: string }): void {
@@ -246,6 +258,7 @@ export class StoryCheckpointStore {
     const existing = this.fresh(key);
     const sources = sanitizeSources(data.sources);
     if (existing) {
+      existing.runId ??= randomUUID();
       existing.sources = sources;
       existing.query = data.query;
       existing.notice = data.notice.slice(0, 12000);
@@ -255,7 +268,7 @@ export class StoryCheckpointStore {
     } else {
       const revision = ++this.#nextRevision;
       this.entries.set(key, {
-        key, opId: this.#opId(), status: "done", sources, query: data.query,
+        key, runId: randomUUID(), opId: this.#opId(), status: "done", sources, query: data.query,
         notice: data.notice.slice(0, 12000), context: data.context.slice(0, 4000),
         revision, createdAt: now, updatedAt: now, at: now,
       });
@@ -322,7 +335,7 @@ export class StoryCheckpointStore {
     }
     if (existing?.status === "cancelled") return false;
     const entry: CheckpointEntry = existing ?? {
-      key, opId: this.#opId(), status: "unknown", revision: ++this.#nextRevision,
+      key, runId: randomUUID(), opId: this.#opId(), status: "unknown", revision: ++this.#nextRevision,
       createdAt: now, updatedAt: now, at: now,
     };
     entry.status = "unknown";

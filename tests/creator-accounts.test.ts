@@ -311,3 +311,20 @@ test("A07-01..03 creatorTurn loads only the current account's memories for creat
     /账号配置/,
   );
 });
+
+test("successful account creation or selection invalidates host authority; reads and rejected selection do not", async (t) => {
+  const dir = await tempDir(t);
+  const { deps } = creatorHarness(dir);
+  let revocations = 0;
+  const accounts = creatorAccountHandlers(deps, () => { revocations += 1; })["creator:accounts"]!;
+
+  assert.equal((await accounts({ op: "state" })).ok, true);
+  assert.equal(revocations, 0);
+  const created = await accounts({ op: "create", name: "隔离授权测试账号" });
+  assert.equal(created.ok, true);
+  assert.equal(revocations, 1);
+  assert.equal((await accounts({ op: "select", id: "missing-account" })).ok, false);
+  assert.equal(revocations, 1);
+  assert.equal((await accounts({ op: "select", id: null })).ok, true);
+  assert.equal(revocations, 2);
+});

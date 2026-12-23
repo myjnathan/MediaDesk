@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Search, Star } from "lucide-react";
+import { Image, Images, Layers, MessagesSquare, Search, Star } from "lucide-react";
 import type { HandoffJournal } from "../../shared/bilingual.ts";
 import { call } from "../ipc.ts";
-import { describeBilingual, type WorkRowModel } from "../domain/works.ts";
+import { describeBilingual, type WorkFormatKind, type WorkRowModel } from "../domain/works.ts";
 import { useAppStore } from "../state/app-store.ts";
 import { useWorkFavorites } from "./work-prefs.ts";
+
+const FORMAT_ICONS: Record<WorkFormatKind, typeof Image> = {
+  mixed: Layers,
+  gallery: Images,
+  thread: MessagesSquare,
+  single: Image,
+};
 
 export function WorksWorkspace() {
   const account = useAppStore((state) => state.account);
@@ -119,11 +126,19 @@ export function WorksWorkspace() {
         ) : (
           rows.map((row) => {
             const starred = Boolean(favorites[row.key]);
+            const FormatIcon = FORMAT_ICONS[row.format.kind];
             return (
               <div className={activeWorkId === row.key ? "work-row current" : "work-row"} key={row.key}>
                 <button type="button" className="work-row-main" onClick={() => openDetail(row)}>
-                  <span className="work-thumb" aria-hidden="true">
-                    <BookOpen size={24} strokeWidth={1.5} aria-hidden="true" />
+                  <span
+                    className="work-thumb"
+                    role="img"
+                    aria-label={`作品形态：${row.format.label}`}
+                    title={`作品形态：${row.format.label}`}
+                    data-work-format={row.format.kind}
+                  >
+                    <FormatIcon size={24} strokeWidth={1.5} aria-hidden="true" />
+                    <small className="work-thumb-kind" aria-hidden="true">{row.format.short}</small>
                   </span>
                   <span className="work-row-text">
                     <b>{row.title}</b>

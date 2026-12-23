@@ -5,12 +5,14 @@ import type {
 import type { CreatorAccountState } from "../../shared/creator-account.ts";
 import type { LlmConfigView, LlmProvidersListResponse } from "../../shared/ipc-contract.ts";
 import { call, errorText } from "../ipc.ts";
+import type { LlmStatus } from "../domain/model-status.ts";
 import {
   activeProviderId,
   createWorkOperations,
   labelFromConfig,
 } from "./app-operations.ts";
 import { resetSourceMemory } from "./sources-memory.ts";
+import { storyRefFolderScope } from "./ref-scope.ts";
 import type { AppState } from "./app-types.ts";
 
 export type {
@@ -24,6 +26,11 @@ export type {
 } from "./app-types.ts";
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+function dependsOnRevokedFolder(ref: { id: string; folderIds?: string[] }, folderId: string): boolean {
+  const scope = storyRefFolderScope(ref);
+  return scope.unscoped || scope.folders.includes(folderId);
+}
 
 function clearToastTimer(): void {
   if (toastTimer) {
@@ -48,14 +55,19 @@ export const useAppStore = create<AppState>((set, get) => ({
   bilingualList: [],
   bilingualListError: "",
   account: null,
-  llmLabel: "演示模式",
+  llmLabel: "",
   llmActiveId: null,
+  llmStatus: "loading" as LlmStatus,
   chatMessages: [],
   attachedRefs: [],
   busy: false,
   statusText: "",
   toast: "",
   error: "",
+  storyRetry: null,
+  storyRetryConfirmed: false,
+  attachmentRevocationEpoch: 0,
+  revokedFolderEpochs: {},
   partnerName: "Muse",
   partnerSkin: "red-panda",
   partnerSize: 1,
@@ -123,9 +135,33 @@ export const useAppStore = create<AppState>((set, get) => ({
   removeAttachedRef: (id) =>
     set((state) => ({ attachedRefs: state.attachedRefs.filter((item) => item.id !== id) })),
   removeAttachedRefsForFolder: (folderId) =>
-    set((state) => ({
-      attachedRefs: state.attachedRefs.filter((item) => !item.id.startsWith(`lib:${folderId}/`)),
-    })),
+    set((state) => {
+      const attachedRefs = state.attachedRefs.filter((item) => !dependsOnRevokedFolder(item, folderId));
+      const attachmentRevocationEpoch = state.attachmentRevocationEpoch + 1;
+      const revokedFolderEpochs = { ...state.revokedFolderEpochs, [folderId]: attachmentRevocationEpoch };
+      const pending = state.storyRetry;
+      if (!pending) return { attachedRefs, attachmentRevocationEpoch, revokedFolderEpochs };
+      const refs = pending.refs.filter((ref) => !dependsOnRevokedFolder(ref, folderId));
+      if (refs.length === pending.refs.length) return { attachedRefs, attachmentRevocationEpoch, revokedFolderEpochs };
+      if (refs.length === 0) {
+        const message = "引用资料授权已变更，原待确认目标已失效；请重新选择资料后再提交。";
+        const matches = state.error === pending.message;
+        const chatMessages = matches
+          ? state.chatMessages.map((item, index, items) =>
+              index === items.length - 1 && item.role === "assistant" && item.text === pending.message
+                ? { ...item, text: message } : item)
+          : state.chatMessages;
+        return {
+          attachedRefs, attachmentRevocationEpoch, revokedFolderEpochs, storyRetry: null, storyRetryConfirmed: false,
+          ...(matches ? { error: message, chatMessages } : {}),
+        };
+      }
+      const localText = refs.map((ref) => ref.text).join("\n\n").slice(0, 16000);
+      return {
+        attachedRefs, attachmentRevocationEpoch, revokedFolderEpochs, storyRetryConfirmed: false,
+        storyRetry: { goal: pending.goal, message: pending.message, ...(localText ? { localText } : {}), refs },
+      };
+    }),
   clearAttachedRefs: () => set({ attachedRefs: [] }),
   setPartner: (patch) =>
     set((state) => ({
@@ -147,10 +183,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       drawer: null,
       drawerStack: [],
       error: "",
+      storyRetry: null,
+      storyRetryConfirmed: false,
       statusText: "",
       toast: "",
       busy: false,
       accountEpoch: state.accountEpoch + 1,
+      attachmentRevocationEpoch: 0,
+      revokedFolderEpochs: {},
     }));
   },
   resetForIdentity: (account) => {
@@ -159,6 +199,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => ({
       account,
       accountEpoch: state.accountEpoch + 1,
+      attachmentRevocationEpoch: 0,
+      revokedFolderEpochs: {},
       doc: null,
       chatMessages: [],
       attachedRefs: [],
@@ -171,6 +213,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       bilingualList: [],
       bilingualListError: "",
       error: "",
+      storyRetry: null,
+      storyRetryConfirmed: false,
       statusText: "",
       busy: false,
       toast: "",
@@ -196,7 +240,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       const providerList = providers.status === "fulfilled" ? providers.value : null;
       patch.llmLabel = labelFromConfig(config.value);
       patch.llmActiveId = activeProviderId(config.value, providerList);
-    } else if (!failure) failure = errorText(config.reason);
+      patch.llmStatus = "ready";
+    } else {
+      failure = errorText(config.reason);
+      if (get().llmStatus === "loading") patch.llmStatus = "error";
+    }
     if (account.status === "fulfilled") patch.account = account.value;
     else if (!failure) failure = errorText(account.reason);
     if (list.status === "fulfilled") {
@@ -216,13 +264,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       call<LlmProvidersListResponse>("llm:providers-list"),
     ]);
     if (config.status === "rejected") {
-      set({ error: errorText(config.reason) });
+      set({ error: errorText(config.reason), ...(get().llmStatus === "ready" ? {} : { llmStatus: "error" as LlmStatus }) });
       return false;
     }
     const providerList = providers.status === "fulfilled" ? providers.value : null;
     set({
       llmLabel: labelFromConfig(config.value),
       llmActiveId: activeProviderId(config.value, providerList),
+      llmStatus: "ready",
     });
     return true;
   },

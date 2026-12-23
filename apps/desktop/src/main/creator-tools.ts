@@ -43,7 +43,18 @@ async function update(deps: DesktopIpcDependencies, action: Record<string, unkno
   if (!deps.storage || !deps.dataDir) throw new Error("本地存储不可用");
   const config = await readCreatorSettings(deps);
   const { op, id, enabled, searchMode, searchProvider, memoryEnabled, key } = action;
-  if (op === "settings") {
+  if (op === "clear-search-key") {
+    if (config.searchProvider === "wiki") throw new Error("当前检索来源无需搜索密钥");
+    const keyId = keyName(config.searchProvider);
+    const previous = deps.vault.getSecret(keyId);
+    deps.vault.deleteSecret(keyId);
+    try {
+      await deps.vault.flush();
+    } catch (error) {
+      if (previous !== null && previous !== undefined) deps.vault.setSecret(keyId, previous);
+      throw error;
+    }
+  } else if (op === "settings") {
     if (searchMode === "off" || searchMode === "on" || searchMode === "auto") config.searchMode = searchMode;
     if (searchProvider === "deepseek" || searchProvider === "brave" || searchProvider === "wiki") config.searchProvider = searchProvider;
     if (typeof memoryEnabled === "boolean") config.memoryEnabled = memoryEnabled;

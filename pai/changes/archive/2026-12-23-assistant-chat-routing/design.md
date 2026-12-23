@@ -1,0 +1,5 @@
+# Design: Controlled intent routing before MediaDesk actions
+
+The model receives only controlled router instructions and the user message. It returns JSON containing either a direct reply or story.generate with an extracted goal. Parsing rejects malformed, empty, or unknown actions before any workflow runs. Chat replies return directly to the renderer without calling story handlers. Story intents invoke the existing story handler; its typed failure is carried through AssistantWorkflowError and returned with the original code so confirmation/retry and revocation remain unchanged.
+
+Availability is deliberately limited to story.generate in this slice. Untrusted model text never names an arbitrary IPC channel or executes host code. The router uses the configured model through the existing client. Injectable completion in routeAssistantIntention supports deterministic tests. Verification covers parsing, chat zero-workflow, story goal forwarding, invalid decisions, network failure, and existing story confirmation regressions. Real model billing/cancel, additional allowlisted capabilities, and new-build CUA proof remain explicit gaps.

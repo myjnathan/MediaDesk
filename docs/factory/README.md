@@ -1,11 +1,11 @@
 ---
 created: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 # MediaDesk 软件工厂文档地图
 
-> [文档总入口](../README.md) · [总入口 Issue #50](https://github.com/myjnathan/MediaDesk/issues/50) · 当前阶段：`Validate`（审核稿 `3666047` 待同步远端）
+> [文档总入口](../README.md) · [总入口 Issue #50](https://github.com/myjnathan/MediaDesk/issues/50) · 当前阶段：`Build`（#50 已确认 Build 放行；本地基线 `main@a9fc20e`，验收等级 `local_artifact`；当前事实以 [PROJECT_STATE.md](../../PROJECT_STATE.md) 为准）
 
 本目录按**渐进式披露**分为三层。新会话从 **L0/L1** 进入，除非需要回溯证据，不预读历史记录。
 

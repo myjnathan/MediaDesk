@@ -5,6 +5,8 @@ const tsFiles = [];
 const rendererFiles = [];
 
 function walk(dir, extFilter, out) {
+  const generatedDshRuntime = path.join("apps", "desktop", "resources", "dsh", "runtime");
+  if (dir === generatedDshRuntime || dir.startsWith(generatedDshRuntime + path.sep)) return;
   if (!fs.existsSync(dir)) return;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);

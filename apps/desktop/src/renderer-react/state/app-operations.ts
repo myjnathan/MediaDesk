@@ -1,12 +1,14 @@
 import type { BilingualDocument, BilingualEdit } from "../../shared/bilingual.ts";
 import type { LlmConfigView, LlmProvidersListResponse } from "../../shared/ipc-contract.ts";
-import { call, errorText } from "../ipc.ts";
+import { call, errorText, IpcCallError } from "../ipc.ts";
 import { renderCardFrames } from "../ui/card-svg.ts";
+import { invalidatedByRevocation, storySubmissionFolderScope } from "./ref-scope.ts";
 import type {
   AppState,
   ChatMessage,
   DeliveryResponse,
   StoryBilingualResponse,
+  StoryRefSnapshot,
 } from "./app-types.ts";
 
 export type SetApp = (partial: Partial<AppState> | ((state: AppState) => Partial<AppState>)) => void;
@@ -36,6 +38,9 @@ export function activeProviderId(
 type WorkOperationKeys =
   | "openBilingual"
   | "generateBilingual"
+  | "stopCurrentOperation"
+  | "retryStoryGeneration"
+  | "setStoryRetryConfirmed"
   | "editXhsCard"
   | "editXhsCopy"
   | "editXText"
@@ -76,7 +81,156 @@ export function createWorkOperations(get: GetApp, set: SetApp): Pick<AppState, W
     }
   }
 
+  let storyPollEpoch = 0;
+  async function runStory(input: string, confirmRetry: boolean, appendUser: boolean, original?: { localText: string; refs: StoryRefSnapshot[] }): Promise<void> {
+    let pollEpoch: number | undefined;
+    let statusTimer: ReturnType<typeof setInterval> | undefined;
+    try {
+    const goal = input.trim();
+    const state = get();
+    if (!goal || state.busy) return;
+    pollEpoch = ++storyPollEpoch;
+    const epoch = state.accountEpoch;
+    const attachmentRevocationEpoch = state.attachmentRevocationEpoch;
+    const priorMessages = !appendUser && state.chatMessages.at(-1)?.role === "user" && state.chatMessages.at(-1)?.text === goal
+      ? state.chatMessages.slice(0, -1) : state.chatMessages;
+    const history = priorMessages.map(({ role, text }) => ({ role, text })).slice(-20);
+    const localText = original ? original.localText : state.attachedRefs.map((ref) => ref.text).join("\n\n").slice(0, 16000);
+    const submittedRefs = (original ? original.refs : state.attachedRefs).map(({ id, text, folderIds }) =>
+      ({ id, text, ...(folderIds ? { folderIds: [...folderIds] } : {}) }));
+    const attachmentScope = storySubmissionFolderScope(submittedRefs);
+    const userMessage: ChatMessage = { id: uid("u"), role: "user", text: goal };
+    set((latest) => ({
+      ...(appendUser ? { chatMessages: [...latest.chatMessages, userMessage], storyRetry: null } : {}),
+      busy: true,
+      statusText: confirmRetry ? "正在按确认重试双语生成…" : "正在生成双语版本…",
+      error: "",
+      storyRetryConfirmed: false,
+    }));
+    statusTimer = globalThis.setInterval(() => {
+      if (pollEpoch !== storyPollEpoch || !get().busy || stale(epoch)) {
+        globalThis.clearInterval(statusTimer);
+        return;
+      }
+      void call<{ status: string | null; steps: Array<{ title: string; status: string; unknown?: boolean }> } | null>(
+        "studio:works", { op: "story-status" },
+      ).then((observed) => {
+        if (!observed?.status || pollEpoch !== storyPollEpoch || stale(epoch) || !get().busy) return;
+        const statusLabels: Record<string, string> = { running: "运行中", blocked: "阻塞待确认", completed: "已完成", cancelled: "已取消", paused: "已暂停" };
+        const stepLabels: Record<string, string> = { running: "执行中", completed: "完成", failed: "已知失败", unknown: "结果未知", queued: "排队" };
+        const step = observed.steps.find((item) => item.status === "running") ?? observed.steps.find((item) => item.status !== "completed") ?? observed.steps[0];
+        const details = step ? ` · ${step.title} ${stepLabels[step.status] ?? step.status}${step.unknown ? "（未确认付费）" : ""}` : "";
+        set({ statusText: `Harness ${statusLabels[observed.status] ?? observed.status}${details}` });
+      }).catch(() => undefined);
+    }, 400);
+    try {
+      const routed = await call<{ kind: "reply"; text: string; trace?: string[] } | { kind: "story"; result: StoryBilingualResponse } | StoryBilingualResponse>("studio:works", {
+        op: "story-bilingual",
+        goal,
+        ...(!confirmRetry && history.length > 0 ? { history } : {}),
+        ...(confirmRetry ? { confirmRetry: true } : {}),
+        ...(localText ? { attachment: { localText } } : {}),
+      });
+      if (stale(epoch)) return;
+      if ("kind" in routed && routed.kind === "reply") {
+        set((latest) => ({
+          chatMessages: [...latest.chatMessages, { id: uid("a"), role: "assistant", text: routed.text, ...(routed.trace?.length ? { trace: routed.trace } : {}) }],
+          busy: false, statusText: "", error: "", toast: "", storyRetry: null, storyRetryConfirmed: false,
+        }));
+        return;
+      }
+      const story = "kind" in routed && routed.kind === "story" ? routed.result : routed;
+      if (invalidatedByRevocation(get(), attachmentRevocationEpoch, submittedRefs)) {
+        const message = "引用资料授权已变更，本次在途结果未保存；请重新选择资料后再提交。";
+        set((latest) => ({
+          chatMessages: [...latest.chatMessages, { id: uid("a"), role: "assistant", text: message }],
+          busy: false, statusText: "", error: message, toast: "",
+          storyRetry: null, storyRetryConfirmed: false,
+        }));
+        return;
+      }
+      const saved = await call<BilingualDocument>("studio:works", {
+        op: "bilingual-save",
+        goal,
+        edition: story.edition,
+        notice: story.notice ?? "",
+        sources: story.sources ?? [],
+        ...(attachmentScope.folderIds.length > 0 || attachmentScope.unscoped ? { attachmentScope } : {}),
+      });
+      if (stale(epoch)) return;
+      const trace: string[] = [];
+      if (Array.isArray(story.toolCalls)) {
+        for (const step of story.toolCalls) {
+          if (step && typeof step.name === "string") {
+            trace.push(`工具 · ${step.name}${step.arguments ? "：" + step.arguments : ""}`.slice(0, 140));
+          }
+        }
+      }
+      if (Array.isArray(story.sources) && story.sources.length > 0) {
+        trace.push(`已核对 ${story.sources.length} 条公开来源`);
+      }
+      if (story.notice) trace.push(story.notice.slice(0, 140));
+      const assistant: ChatMessage = {
+        id: uid("a"),
+        role: "assistant",
+        text: "已完成小红书四页图文与英文 X 版本，并保存到本机。可以分别查看、编辑与核对。",
+        ...(trace.length > 0 ? { trace } : {}),
+        workId: saved.id,
+        workTitle: saved.xhs.title || goal,
+      };
+      set((latest) => ({
+        doc: saved,
+        viewTab: "xhs",
+        mode: "A",
+        cardIndex: 0,
+        area: "home",
+        chatMessages: [...latest.chatMessages, assistant],
+        attachedRefs: latest.attachedRefs.filter((current) =>
+          !submittedRefs.some((ref) => ref.id === current.id && ref.text === current.text)),
+        busy: false,
+        statusText: "",
+        error: "",
+        toast: "",
+        storyRetry: null,
+        storyRetryConfirmed: false,
+      }));
+      await get().refreshBilingualList();
+    } catch (error) {
+      if (stale(epoch)) return;
+      const authorizationChanged = error instanceof IpcCallError && error.code === "CONFIRM_RETRY_REQUIRED" &&
+        invalidatedByRevocation(get(), attachmentRevocationEpoch, submittedRefs);
+      const message = authorizationChanged
+        ? "引用资料授权已变更，本次未建立可重试快照；请重新选择资料后再提交。"
+        : errorText(error);
+      const needsConfirm = error instanceof IpcCallError && error.code === "CONFIRM_RETRY_REQUIRED" && !authorizationChanged;
+      const assistant: ChatMessage = { id: uid("a"), role: "assistant", text: message };
+      set((latest) => ({
+        chatMessages: [...latest.chatMessages, assistant],
+        busy: false,
+        statusText: "",
+        error: message,
+        toast: "",
+        ...(needsConfirm
+          ? { storyRetry: { goal, message, ...(localText ? { localText } : {}), refs: submittedRefs }, storyRetryConfirmed: false }
+          : { storyRetry: null, storyRetryConfirmed: false }),
+      }));
+    }
+    } finally {
+      if (pollEpoch !== undefined && pollEpoch === storyPollEpoch) storyPollEpoch += 1;
+      if (statusTimer !== undefined) globalThis.clearInterval(statusTimer);
+    }
+  }
+
   return {
+    stopCurrentOperation: async () => {
+      if (!get().busy) return;
+      try {
+        await call("studio:works", { op: "story-stop" });
+      } catch (error) {
+        get().showToast(errorText(error));
+      }
+    },
+
     openBilingual: async (id, edition) => {
       if (get().busy) return;
       const epoch = get().accountEpoch;
@@ -107,81 +261,14 @@ export function createWorkOperations(get: GetApp, set: SetApp): Pick<AppState, W
       }
     },
 
-    generateBilingual: async (input) => {
-      const goal = input.trim();
-      const state = get();
-      if (!goal || state.busy) return;
-      const epoch = state.accountEpoch;
-      const localText = state.attachedRefs.map((ref) => ref.text).join("\n\n").slice(0, 16000);
-      const userMessage: ChatMessage = { id: uid("u"), role: "user", text: goal };
-      set((latest) => ({
-        chatMessages: [...latest.chatMessages, userMessage],
-        busy: true,
-        statusText: "正在生成双语版本…",
-        error: "",
-      }));
-      try {
-        const story = await call<StoryBilingualResponse>("studio:works", {
-          op: "story-bilingual",
-          goal,
-          ...(localText ? { attachment: { localText } } : {}),
-        });
-        if (stale(epoch)) return;
-        const saved = await call<BilingualDocument>("studio:works", {
-          op: "bilingual-save",
-          goal,
-          edition: story.edition,
-          notice: story.notice ?? "",
-          sources: story.sources ?? [],
-        });
-        if (stale(epoch)) return;
-        const trace: string[] = [];
-        if (Array.isArray(story.toolCalls)) {
-          for (const step of story.toolCalls) {
-            if (step && typeof step.name === "string") {
-              trace.push(`工具 · ${step.name}${step.arguments ? "：" + step.arguments : ""}`.slice(0, 140));
-            }
-          }
-        }
-        if (Array.isArray(story.sources) && story.sources.length > 0) {
-          trace.push(`已核对 ${story.sources.length} 条公开来源`);
-        }
-        if (story.notice) trace.push(story.notice.slice(0, 140));
-        const assistant: ChatMessage = {
-          id: uid("a"),
-          role: "assistant",
-          text: "已完成小红书四页图文与英文 X 版本，并保存到本机。可以分别查看、编辑与核对。",
-          ...(trace.length > 0 ? { trace } : {}),
-          workId: saved.id,
-          workTitle: saved.xhs.title || goal,
-        };
-        set((latest) => ({
-          doc: saved,
-          viewTab: "xhs",
-          mode: "A",
-          cardIndex: 0,
-          area: "home",
-          chatMessages: [...latest.chatMessages, assistant],
-          attachedRefs: [],
-          busy: false,
-          statusText: "",
-          error: "",
-          toast: "",
-        }));
-        await get().refreshBilingualList();
-      } catch (error) {
-        if (stale(epoch)) return;
-        const message = errorText(error);
-        const assistant: ChatMessage = { id: uid("a"), role: "assistant", text: message };
-        set((latest) => ({
-          chatMessages: [...latest.chatMessages, assistant],
-          busy: false,
-          statusText: "",
-          error: message,
-          toast: "",
-        }));
-      }
+    generateBilingual: (input) => runStory(input, false, true),
+    retryStoryGeneration: async () => {
+      const pending = get().storyRetry;
+      if (!pending || !get().storyRetryConfirmed || get().busy) return;
+      await runStory(pending.goal, true, false, { localText: pending.localText ?? "", refs: pending.refs ?? [] });
     },
+    setStoryRetryConfirmed: (confirmed) =>
+      set((latest) => latest.storyRetry ? { storyRetryConfirmed: confirmed } : {}),
 
     editXhsCard: (cardId, patch) => {
       const edit: BilingualEdit = { source: "manual", cardId, ...patch };

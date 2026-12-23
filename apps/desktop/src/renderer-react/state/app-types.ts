@@ -8,6 +8,7 @@ import type {
   HandoffTarget,
 } from "../../shared/bilingual.ts";
 import type { CreatorAccountState } from "../../shared/creator-account.ts";
+import type { LlmStatus } from "../domain/model-status.ts";
 
 export type Area = "home" | "sources" | "works" | "tasks";
 export type WorkspaceMode = "A" | "B" | "C";
@@ -42,6 +43,7 @@ export interface AttachedRef {
   label: string;
   text: string;
   source: string;
+  folderIds?: string[];
 }
 
 export interface StoryBilingualResponse {
@@ -49,6 +51,19 @@ export interface StoryBilingualResponse {
   toolCalls?: Array<{ id?: string; name?: string; arguments?: string; result?: string }>;
   sources?: Array<{ title: string; snippet: string; url: string; date?: string }>;
   notice?: string;
+}
+
+export interface StoryRefSnapshot {
+  id: string;
+  text: string;
+  folderIds?: string[];
+}
+
+export interface StoryRetryRequest {
+  goal: string;
+  message: string;
+  localText?: string;
+  refs: StoryRefSnapshot[];
 }
 
 export interface DeliveryResponse {
@@ -91,12 +106,17 @@ export interface AppState {
   account: CreatorAccountState | null;
   llmLabel: string;
   llmActiveId: string | null;
+  llmStatus: LlmStatus;
   chatMessages: ChatMessage[];
   attachedRefs: AttachedRef[];
   busy: boolean;
   statusText: string;
   toast: string;
   error: string;
+  storyRetry: StoryRetryRequest | null;
+  storyRetryConfirmed: boolean;
+  attachmentRevocationEpoch: number;
+  revokedFolderEpochs: Record<string, number>;
   partnerName: string;
   partnerSkin: PartnerSkin;
   partnerSize: number;
@@ -127,6 +147,9 @@ export interface AppState {
   refreshAccount(): Promise<void>;
   openBilingual(id: string, edition?: BilingualEditionName): Promise<void>;
   generateBilingual(goal: string): Promise<void>;
+  stopCurrentOperation(): Promise<void>;
+  retryStoryGeneration(): Promise<void>;
+  setStoryRetryConfirmed(confirmed: boolean): void;
   editXhsCard(cardId: string, patch: CardPatch): Promise<BilingualDocument | null>;
   editXhsCopy(patch: CopyPatch): Promise<BilingualDocument | null>;
   editXText(patch: XTextPatch): Promise<BilingualDocument | null>;

@@ -16,8 +16,9 @@ import type {
   WikiSourceInput,
   WikiTopic,
 } from "./library-api.ts";
-import { libraryTotalCount, usableCount } from "./library-count.ts";
+import { libraryTotalCount } from "./library-count.ts";
 import { buildLibraryItems, filterWikiTopics, headingForMode } from "./library-view.ts";
+import { buildFileAttachedRef, buildTopicAttachedRef } from "./attach-ref.ts";
 
 export function useLibrary() {
   const account = useAppStore((state) => state.account);
@@ -340,35 +341,16 @@ export function useLibrary() {
 
   function citeFile() {
     if (!file) return;
-    addAttachedRef({
-      id: `lib:${file.folder.id}/${file.relPath}`,
-      label: file.name,
-      text: (file.excerpt || file.note || file.name).slice(0, 1400),
-      source: `授权文件夹《${file.folder.name}》 · ${file.relPath}`,
-    });
+    addAttachedRef(buildFileAttachedRef(file));
     setArea("home");
     showToast("已将资料引用到对话。");
   }
-
   function citeTopic() {
     if (!topic) return;
-    const text = [
-      `概览：${topic.overview}`,
-      ...(topic.points.length > 0 ? [`要点：${topic.points.join("；")}`] : []),
-      ...(topic.manualOpinion ? [`我的观点：${topic.manualOpinion}`] : []),
-    ]
-      .join("\n")
-      .slice(0, 1400);
-    addAttachedRef({
-      id: `wiki:${topic.id}`,
-      label: topic.title,
-      text,
-      source: `专题 Wiki《${topic.title}》 · ${usableCount(topic)} 份依据`,
-    });
+    addAttachedRef(buildTopicAttachedRef(topic));
     setArea("home");
     showToast("已将专题依据引用到对话。");
   }
-
   const wikiFiltered = useMemo(() => filterWikiTopics(topics, query), [topics, query]);
 
   const selectedFileKey = file ? `${file.folder.id}/${file.relPath}` : null;

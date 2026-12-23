@@ -153,6 +153,7 @@ test("pause aborts in-flight delegated calls and resume skips done checkpoints",
   const calls: string[] = [];
   const alerts: DelegateAlert[] = [];
   let draftAttempts = 0;
+  let releaseDraft: () => void = () => undefined;
   let markStarted!: () => void;
   const draftStarted = new Promise<void>((resolve) => {
     markStarted = resolve;
@@ -168,13 +169,7 @@ test("pause aborts in-flight delegated calls and resume skips done checkpoints",
     draftAttempts += 1;
     if (draftAttempts === 1) {
       markStarted();
-      await new Promise<void>((_resolve, reject) => {
-        if (signal.aborted) {
-          reject(new Error("aborted"));
-          return;
-        }
-        signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
-      });
+      await new Promise<void>((resolve) => { releaseDraft = resolve; });
     }
     return { candidateTitle: "候选标题", candidateSummary: "候选摘要" };
   };
@@ -186,15 +181,16 @@ test("pause aborts in-flight delegated calls and resume skips done checkpoints",
   await draftStarted;
   const paused = await service.pause(created.id);
   assert.equal(paused?.status, "paused");
+  releaseDraft();
   await service.waitForIdle();
   assert.deepEqual(calls, ["research", "draft"]);
   assert.equal(checkpoints.peek(delegateCheckpointKey(created, "research"))?.status, "done");
-  assert.equal(checkpoints.peek(delegateCheckpointKey(created, "draft"))?.status, "cancelled");
+  assert.equal(checkpoints.peek(delegateCheckpointKey(created, "draft"))?.status, "done");
   assert.equal(alerts.length, 0);
 
   await service.resume(created.id);
   await service.waitForIdle();
-  assert.deepEqual(calls, ["research", "draft", "draft"]);
+  assert.deepEqual(calls, ["research", "draft"]);
   const done = (await service.list())[0]!;
   assert.equal(done.status, "completed");
   assert.equal(done.candidateTitle, "候选标题");

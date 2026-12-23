@@ -23,6 +23,7 @@ const TRANSPORTS: Array<{ id: Transport; label: string }> = [
 export function ToolsDrawer() {
   const setDrawer = useAppStore((state) => state.setDrawer);
   const popDrawer = useAppStore((state) => state.popDrawer);
+  const drawerStack = useAppStore((state) => state.drawerStack);
   const showToast = useAppStore((state) => state.showToast);
   const [skills, setSkills] = useState<CreatorState["skills"]>([]);
   const [searchState, setSearchState] = useState<Pick<CreatorState, "searchMode" | "searchProvider" | "hasKey"> | null>(null);
@@ -193,9 +194,9 @@ export function ToolsDrawer() {
 
   return (
     <Dialog title="工具中心（Skills / MCP）" side onClose={() => setDrawer(null)} onEscape={popDrawer}>
-      <button type="button" className="soft drawer-back" onClick={() => setDrawer("settings")}>
+      <button type="button" className="soft drawer-back" onClick={popDrawer}>
         <ArrowLeft size={14} aria-hidden="true" />
-        返回设置
+        {drawerStack[drawerStack.length - 2] === "settings" ? "返回设置" : "返回工作台"}
       </button>
       {error ? <p role="alert" className="md-error">{error}</p> : null}
       {loading ? <p className="muted-note">正在读取技能与 MCP 配置…</p> : null}
@@ -240,11 +241,12 @@ export function ToolsDrawer() {
 
       <h3>MCP 服务器</h3>
       <p className="muted-note small">内容源保持只读；添加服务器不等于授权任意工具调用。</p>
+      <div ref={formRef}>
       <div className="inline-form">
         <button
           type="button"
           className="soft"
-          aria-label="添加 MCP"
+          aria-label={formOpen ? "收起 MCP 配置" : "添加 MCP"}
           disabled={busy}
           onClick={() => setFormOpen((open) => !open)}
         >
@@ -253,7 +255,7 @@ export function ToolsDrawer() {
           ) : (
             <Plus size={14} aria-hidden="true" />
           )}
-          {formOpen ? "收起配置" : "添加 MCP"}
+          {formOpen ? "收起 MCP 配置" : "添加 MCP"}
         </button>
         <button type="button" className="soft" disabled={busy} onClick={() => void refreshServers()}>
           <RefreshCw size={13} aria-hidden="true" />
@@ -294,7 +296,7 @@ export function ToolsDrawer() {
         })
       )}
       {formOpen ? (
-        <div ref={formRef}>
+        <div>
           <label className="field">
             服务器标识
             <input value={serverId} maxLength={64} placeholder="例如 filesystem" onChange={(event) => setServerId(event.target.value)} />
@@ -343,6 +345,7 @@ export function ToolsDrawer() {
           </div>
         </div>
       ) : null}
+      </div>
 
       <h3>Computer Use 焦点检查</h3>
       <p className="muted-note small">

@@ -152,6 +152,114 @@ function braveDate(value: unknown): string {
   return Number.isNaN(parsed) ? "" : new Date(parsed).toISOString().slice(0, 10);
 }
 
+const WIKI_STOP_PHRASES = /为什么|为何|是什么|怎么样|如何|最新|进展|动态|消息|新闻|相关|资料|介绍|科普|解释|查询|搜索|查找|一下|有哪些|哪些|最近|近期|本周|本月|今天|目前|现在|多少/g;
+const WIKI_LATIN_STOP = new Set(["the", "and", "for", "with", "what", "why", "how", "latest", "news", "about", "from", "this", "that"]);
+
+function wikiTermList(text: string, includeShort: boolean): string[] {
+  const terms = new Set<string>();
+  for (const raw of text.match(/[\p{L}\p{N}][\p{L}\p{N}+#._-]*/gu) ?? []) {
+    const word = raw.replace(/[._-]+$/u, "").toLowerCase();
+    if (!word) continue;
+    const han = word.match(/\p{Script=Han}+/gu) ?? [];
+    if (han.length > 0 && !word.replace(/\p{Script=Han}+/gu, "")) {
+      for (const run of han) {
+        if (run.length === 1) {
+          if (includeShort) terms.add(run);
+          continue;
+        }
+        for (let index = 0; index < run.length - 1; index += 1) terms.add(run.slice(index, index + 2));
+      }
+      continue;
+    }
+    if (WIKI_LATIN_STOP.has(word)) continue;
+    if (word.length >= (includeShort ? 1 : 2)) terms.add(word);
+  }
+  return [...terms];
+}
+
+function wikiTerms(query: string): string[] {
+  const normalized = query.normalize("NFKC").toLowerCase();
+  const filtered = normalized.replace(WIKI_STOP_PHRASES, " ");
+  return wikiTermList(filtered, false).length > 0
+    ? wikiTermList(filtered, false)
+    : wikiTermList(filtered, true).length > 0
+      ? wikiTermList(filtered, true)
+      : wikiTermList(normalized, true);
+}
+
+function wikiTokens(text: string): Set<string> {
+  return new Set(
+    (text.match(/[\p{L}\p{N}][\p{L}\p{N}+#._-]*/gu) ?? [])
+      .map((token) => token.replace(/[._-]+$/u, "").toLowerCase())
+      .filter(Boolean),
+  );
+}
+
+function wikiContains(text: string, tokens: Set<string>, term: string): boolean {
+  if (/\p{Script=Han}/u.test(term) || !/^[\p{L}\p{N}]/u.test(term)) return text.includes(term);
+  if (tokens.has(term)) return true;
+  if (term.length < 4) return false;
+  for (const token of tokens) {
+    if (token.startsWith(term)) return true;
+  }
+  return false;
+}
+
+function wikiRelevance(query: string, row: unknown): number {
+  const terms = wikiTerms(query);
+  if (terms.length === 0) return 0;
+  const title = clean((row as { title?: unknown } | null)?.title, 160).normalize("NFKC").toLowerCase();
+  const snippet = clean((row as { snippet?: unknown } | null)?.snippet, 800).normalize("NFKC").toLowerCase();
+  const titleTokens = wikiTokens(title);
+  const snippetTokens = wikiTokens(snippet);
+  let score = 0;
+  let matched = 0;
+  for (const term of terms) {
+    if (wikiContains(title, titleTokens, term)) {
+      score += 4;
+      matched += 1;
+    } else if (term.length > 1 && wikiContains(snippet, snippetTokens, term)) {
+      score += 1;
+      matched += 1;
+    }
+  }
+  if (matched === 0) return 0;
+  const compactQuery = query.normalize("NFKC").toLowerCase().replace(WIKI_STOP_PHRASES, " ").replace(/[^\p{L}\p{N}]+/gu, "");
+  const compactTitle = title.replace(/[^\p{L}\p{N}]+/gu, "");
+  if (compactQuery.length >= 2 && compactTitle.includes(compactQuery)) score += 8;
+  return score;
+}
+
+export function wikiSearchUrl(query: string, env: NodeJS.ProcessEnv = process.env): string {
+  const e2e = env.MEDIADESK_E2E === "1";
+  const override = e2e ? env.MEDIADESK_E2E_WIKI_BASE_URL : undefined;
+  let url: URL;
+  if (e2e) {
+    if (!override || !override.trim() || override.trim() !== override) throw new Error("E2E 搜索入口无效");
+    try {
+      url = new URL(override);
+    } catch {
+      throw new Error("E2E 搜索入口无效");
+    }
+    const loopback = url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+    if (url.protocol !== "http:" || !loopback || url.username || url.password || url.search || url.hash ||
+      (url.pathname !== "/" && url.pathname !== "")) {
+      throw new Error("E2E 搜索入口无效");
+    }
+    url.pathname = "/w/api.php";
+  } else {
+    url = new URL("https://zh.wikipedia.org/w/api.php");
+  }
+  url.search = new URLSearchParams({
+    action: "query",
+    list: "search",
+    format: "json",
+    srlimit: "5",
+    srsearch: query,
+  }).toString();
+  return url.toString();
+}
+
 async function searchSources(provider: Provider, query: string, key: string, signal?: AbortSignal): Promise<Source[]> {
   if (provider !== "wiki" && !key) throw new Error("请先在「工具中心 → 联网检索」中配置搜索密钥");
   const timeout = AbortSignal.timeout(9500);
@@ -166,7 +274,7 @@ async function searchSources(provider: Provider, query: string, key: string, sig
     url = "https://api.search.brave.com/res/v1/web/search?count=5&q=" + encodeURIComponent(query);
     init.headers = { "X-Subscription-Token": key };
   } else {
-    url = "https://zh.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=5&srsearch=" + encodeURIComponent(query);
+    url = wikiSearchUrl(query);
     init.headers = { "User-Agent": "MediaDesk/1.0 (desktop reading assistant)" };
   }
   const response = await fetch(url, init);
@@ -184,17 +292,12 @@ async function searchSources(provider: Provider, query: string, key: string, sig
   const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   let rows = provider === "wiki" ? data.query?.search : provider === "brave" ? data.web?.results : data.results;
   if (!Array.isArray(rows)) throw new Error("搜索格式异常");
-  if (provider === "wiki" && /为什么|为何/.test(query)) {
-    const subject = query.replace(/为什么|为何/g, " ");
-    let topic = "";
-    for (const row of rows) {
-      const title = clean(row?.title, 100);
-      if (/^\p{Script=Han}{2,}$/u.test(title) && subject.includes(title) && title.length > topic.length) topic = title;
-    }
-    if (topic) {
-      const matched = rows.filter((row: { title?: unknown }) => clean(row?.title, 100).includes(topic));
-      if (matched.length) rows = matched;
-    }
+  if (provider === "wiki") {
+    const ranked = rows
+      .map((row: unknown, index: number) => ({ row, index, score: wikiRelevance(query, row) }))
+      .filter((item: { score: number }) => item.score > 0)
+      .sort((left: { score: number; index: number }, right: { score: number; index: number }) => right.score - left.score || left.index - right.index);
+    rows = ranked.map((item: { row: unknown }) => item.row);
   }
   const sources: Source[] = [];
   for (const row of rows) {

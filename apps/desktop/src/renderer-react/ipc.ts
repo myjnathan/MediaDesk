@@ -6,7 +6,7 @@ export interface IpcFailure {
   error?: { code?: string; message?: string };
 }
 
-class IpcCallError extends Error {
+export class IpcCallError extends Error {
   code: IpcErrorCode | "UNKNOWN_CHANNEL";
 
   constructor(code: IpcErrorCode | "UNKNOWN_CHANNEL", message: string) {

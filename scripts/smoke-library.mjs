@@ -135,10 +135,16 @@ try {
   await rail("专题 Wiki");
   await page.locator(".archive-item").filter({ hasText: "雨雾题材" }).click();
   await page.locator(".archive-sheet h1").filter({ hasText: "雨雾题材" }).waitFor();
+  await button("引用依据").click();
+  const derivedChip = page.locator(".md-ref-chip").filter({ hasText: "雨雾题材" });
+  await derivedChip.waitFor();
+  await openSources();
   await rail("来源与授权");
   await page.locator(".archive-answer-item").filter({ hasText: "素材库" }).click();
   await button("撤销授权").click();
   await toast("已撤销文件夹授权");
+  await derivedChip.waitFor({ state: "detached" });
+  assert.equal(await page.locator(".md-ref-chip").count(), 0, "revoking the source folder must drop derived cited refs");
   await page.locator(".archive-sheet").getByText("已授权 0 个文件夹").waitFor();
   await rail("专题 Wiki");
   await page.locator(".archive-item").filter({ hasText: "雨雾题材" }).click();
@@ -157,7 +163,7 @@ try {
   assert.equal(Object.keys(finalSnapshot).length, Object.keys(originalSnapshot).length, "folder gained or lost files");
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(consoleErrors, []);
-  console.log("Library/Wiki clean-slate E2E passed: folders, notes, recall, Wiki alerts, citation chips, identity isolation and revocation.");
+  console.log("Library/Wiki clean-slate E2E passed: folders, notes, recall, Wiki alerts, live citation chips, identity isolation, and revocation automatically removes derived cited refs.");
 } finally {
   if (!page.isClosed()) await page.screenshot({ path: join(home, "library-end.png") }).catch(() => undefined);
   await app.close().catch(() => undefined);

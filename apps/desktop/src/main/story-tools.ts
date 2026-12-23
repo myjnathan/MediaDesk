@@ -5,7 +5,7 @@ import { readCreatorSettings, restrictedCreatorGoal } from "./creator-tools.ts";
 import { currentCreatorAccountId } from "./creator-account.ts";
 import { accountLocation, assertNoSymlinks, readLibraryDoc } from "./creator-library-store.ts";
 import { readWikiDoc } from "./creator-wiki-store.ts";
-import { runBilingualStory } from "./story-bilingual.ts";
+import { runBilingualStory } from "./story-runtime.ts";
 import { fail, ok } from "./ipc-result.ts";
 import type { DesktopIpcDependencies } from "./ipc-types.ts";
 import { readLlmSettings } from "./studio-support.ts";
@@ -26,6 +26,7 @@ function failure(err: unknown) {
   }
   if (err instanceof Error && err.message === "source") return "资料不足或引文无法核对，未保存成品。";
   if (err instanceof Error && err.message === "layout") return "自动修正后画面仍未通过检查，请更换模型或简化主题。";
+  if (err instanceof Error && err.message === "completion") return "模型结果已返回，但完成记录未保存；请核对模型用量后明确确认重试。";
   if (err instanceof Error && "code" in err && ["EACCES", "ENOSPC", "EROFS"].includes(String(err.code))) return "本机写入失败，请检查存储空间与文件权限。";
   return "创作中断，未保存新作品。请重试。";
 }
@@ -77,7 +78,7 @@ export function storyTools(deps: DesktopIpcDependencies) {
   let activeOp: CheckpointOperation | undefined;
   let plan: StoryPlan | undefined;
   const checkpoints = deps.checkpoints ?? new StoryCheckpointStore(Date.now, deps.storage);
-  return async (input: Record<string, unknown>) => {
+  const handler = async (input: Record<string, unknown>) => {
     if (input.op === "story-stop") {
       if (activeKey && activeOp) checkpoints.cancelOperation(activeKey, activeOp.opId);
       active?.abort();
@@ -110,10 +111,10 @@ export function storyTools(deps: DesktopIpcDependencies) {
       activeKey = key;
       const saved = checkpoints.peek(key);
       if ((saved?.status === "unknown" || saved?.status === "pending") && input.confirmRetry !== true) {
-        return fail("EDIT_FAILED", "上次模型请求结果未知，可能已经计费。为避免重复扣费已停止自动重试，请核对模型用量后明确选择重试。");
+        return fail("CONFIRM_RETRY_REQUIRED", "上次模型请求结果未知，可能已经计费。为避免重复扣费已停止自动重试，请核对模型用量后明确选择重试。");
       }
       const outcome = await runBilingualStory({
-        deps, goal, attachment: input.attachment, settings, checkpoints, key, accountId, signal, need, plan,
+        deps, goal, attachment: input.attachment, settings, checkpoints, key, accountId, signal, need, plan, confirmRetry: input.confirmRetry === true,
         controls: {
           setOperation: next => { activeOp = next; },
           setPhase: () => {},
@@ -123,9 +124,19 @@ export function storyTools(deps: DesktopIpcDependencies) {
       if (!outcome.ok) return fail(outcome.code, outcome.message);
       return ok({ ...outcome.data, plan: planSnapshot(plan) });
     } catch (err) {
-      return fail("EDIT_FAILED", signal.aborted ? "已停止，本次不会保存新作品。" : failure(err));
+      const unknown = Boolean(!signal.aborted && key && checkpoints.peek(key)?.status === "unknown");
+      return fail(unknown ? "CONFIRM_RETRY_REQUIRED" : "EDIT_FAILED", signal.aborted ? "已停止，本次不会保存新作品。" : failure(err));
     } finally {
       plan = undefined; active = undefined; activeKey = undefined; activeOp = undefined;
     }
   };
+  return Object.assign(handler, {
+    async status() {
+      if (!activeKey || !activeOp || !active) return null;
+      return {
+        status: "running",
+        steps: [{ id: "bilingual", title: "双语故事生成", status: "running", attempts: 1 }],
+      };
+    },
+  });
 }

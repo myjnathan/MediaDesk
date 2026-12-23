@@ -6,6 +6,13 @@ import type {
 } from "../../shared/bilingual.ts";
 
 export type WorkKind = "bilingual";
+export type WorkFormatKind = "mixed" | "gallery" | "thread" | "single";
+
+export interface WorkFormat {
+  kind: WorkFormatKind;
+  short: string;
+  label: string;
+}
 
 export interface WorkRowModel {
   key: string;
@@ -17,6 +24,7 @@ export interface WorkRowModel {
   status: string;
   ok: boolean;
   sortKey: number;
+  format: WorkFormat;
 }
 
 function workKey(kind: WorkKind, id: string): string {
@@ -73,7 +81,28 @@ export function describeBilingual(item: BilingualSummary, journal?: HandoffJourn
     status: status.label,
     ok: status.ok,
     sortKey: Date.parse(item.updatedAt) || 0,
+    format: describeWorkFormat(item),
   };
+}
+
+function normalizedCount(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
+}
+
+export function describeWorkFormat(item: Pick<BilingualSummary, "xhs" | "x">): WorkFormat {
+  const cards = normalizedCount(item.xhs.cards);
+  const posts = normalizedCount(item.x.posts);
+  const kind: WorkFormatKind = cards > 1
+    ? (posts > 1 ? "mixed" : "gallery")
+    : (posts > 1 ? "thread" : "single");
+  const short = kind === "mixed" ? "图卡+串帖"
+    : kind === "gallery" ? "多图卡"
+      : kind === "thread" ? "串帖" : "单帖";
+  const cardsLabel = cards > 1 ? `小红书 ${cards} 张图卡`
+    : cards === 1 ? "小红书单张图卡" : "无小红书图卡";
+  const postsLabel = posts > 1 ? `X ${posts} 条串帖`
+    : posts === 1 ? "X 单帖" : "无 X 帖";
+  return { kind, short, label: `${cardsLabel} · ${postsLabel}` };
 }
 
 export function approvalStatus(state: "unapproved" | "approved"): { label: string; ok: boolean } {

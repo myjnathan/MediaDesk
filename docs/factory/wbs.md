@@ -1,11 +1,11 @@
 ---
 created: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 # MediaDesk 工程交付地图
 
-2026-12-21 · [GitHub 总入口 #50](https://github.com/myjnathan/MediaDesk/issues/50) · 本版范围为 Validate。工作包进度、占用和转入 Build 的决定记录在对应 Issue。
+2026-12-21（2026-12-23 更新阶段） · [GitHub 总入口 #50](https://github.com/myjnathan/MediaDesk/issues/50) · 当前阶段为 Build（按 #50 已确认范围推进；当前事实与验收等级见 [PROJECT_STATE.md](../../PROJECT_STATE.md)）。工作包进度、占用和验收证据记录在对应 Issue。
 
 **如何接手**　从[文档地图](../README.md)进入，按当前 Issue 查[首版规格](spec.md)对应行及[四步任务](tasks.md)。以 [P4](../discovery/definition.md)、[P4.1](../discovery/library-definition.md)、[P5 首版地图](../prd/p5-review.md)和 [P6](../architecture/README.md) 为准。旧 05.1 专项保留独立终点。缺本轮文档时先补齐基线，不能拿旧版说明替代。下文 V、U 是工作包编号，正文核验 V01–08 属于 PRD 用例，引用时写明所属文档。
 

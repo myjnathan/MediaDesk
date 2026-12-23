@@ -6,6 +6,7 @@ import type {
 } from "../../../shared/ipc-contract.ts";
 import { call, errorText } from "../../ipc.ts";
 import { useAppStore } from "../../state/app-store.ts";
+import { modelStatusText } from "../../domain/model-status.ts";
 import { Dialog } from "../Dialog.tsx";
 import { API_FORMATS, CATEGORIES, probeText, type Category } from "./api-config-options.ts";
 
@@ -14,6 +15,7 @@ export function ApiConfigDrawer() {
   const popDrawer = useAppStore((state) => state.popDrawer);
   const drawerStack = useAppStore((state) => state.drawerStack);
   const llmLabel = useAppStore((state) => state.llmLabel);
+  const llmStatus = useAppStore((state) => state.llmStatus);
   const llmActiveId = useAppStore((state) => state.llmActiveId);
   const refreshLlmLabel = useAppStore((state) => state.refreshLlmLabel);
   const showToast = useAppStore((state) => state.showToast);
@@ -228,7 +230,7 @@ export function ApiConfigDrawer() {
         {backLabel}
       </button>
       <p className="muted-note">
-        当前模型：{llmLabel}。API Key 仅保存到本机 Vault，界面只显示脱敏预览。
+        当前模型：{modelStatusText(llmStatus, llmLabel)}。API Key 仅保存到本机 Vault，界面只显示脱敏预览。
       </p>
       {error ? <p role="alert" className="md-error">{error}</p> : null}
       {notice ? <p className="muted-note small">{notice}</p> : null}

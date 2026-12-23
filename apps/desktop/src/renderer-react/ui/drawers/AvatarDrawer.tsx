@@ -5,6 +5,7 @@ import { call, errorText } from "../../ipc.ts";
 import { formatPlanTime, isCompletableSchedule, type ScheduleRow } from "../../domain/tasks.ts";
 import { switchCreatorAccount } from "../../state/app-actions.ts";
 import { useAppStore } from "../../state/app-store.ts";
+import { identityStatusText } from "../../domain/model-status.ts";
 import { Dialog } from "../Dialog.tsx";
 
 interface PendingApproval {
@@ -48,6 +49,8 @@ export function AvatarDrawer() {
   const setActiveWorkEdition = useAppStore((state) => state.setActiveWorkEdition);
   const pushDrawer = useAppStore((state) => state.pushDrawer);
   const showToast = useAppStore((state) => state.showToast);
+  const llmActiveId = useAppStore((state) => state.llmActiveId);
+  const llmStatus = useAppStore((state) => state.llmStatus);
   const accountKey = account?.currentId ?? "default";
 
   const [memories, setMemories] = useState<CreatorState["memories"]>([]);
@@ -162,7 +165,7 @@ export function AvatarDrawer() {
         <span className="md-avatar" aria-hidden="true">{currentName.slice(0, 1)}</span>
         <span className="grow">
           <b>{currentName}</b>
-          <small>当前创作身份 · 仅本机演示空间</small>
+          <small>{identityStatusText(llmStatus, llmActiveId)}</small>
         </span>
       </div>
       {error ? <p role="alert" className="md-error">{error}</p> : null}

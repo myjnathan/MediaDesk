@@ -23,7 +23,14 @@ export interface BackgroundDelegate {
   lastError?: string;
   candidateTitle?: string;
   candidateSummary?: string;
+  alertPending?: boolean;
   alertedAt?: string;
+}
+
+export interface DelegateHarnessObservation {
+  status: string | null;
+  steps: Array<{ id: string; title: string; status: string; attempts: number; unknown: boolean }>;
+  unavailable?: string;
 }
 
 export interface CreateDelegateInput {
@@ -49,16 +56,22 @@ export interface DelegateStepResult {
   candidateSummary?: string;
 }
 
-export type DelegateRunner = (context: DelegateStepContext) => Promise<DelegateStepResult | void>;
+export type DelegateRunner = ((context: DelegateStepContext) => Promise<DelegateStepResult | void>) & {
+  /** Official DSH sessions can be aborted immediately; legacy runners settle in-flight paid steps first. */
+  readonly abortOnPause?: boolean;
+  /** Official DSH owns its child-process execution; skip the legacy capability wrapper. */
+  readonly directExecution?: boolean;
+};
 
 export interface DelegateAlert {
+  id: string;
   delegate: BackgroundDelegate;
   title: string;
   body: string;
 }
 
 export interface BackgroundDelegateServiceOptions {
-  storage: Pick<StorageDriver, "readJson" | "writeJson">;
+  storage: StorageDriver;
   checkpoints: StoryCheckpointStore;
   accountId?: () => Promise<string | null>;
   runner: DelegateRunner;
@@ -66,6 +79,7 @@ export interface BackgroundDelegateServiceOptions {
   now?: () => Date;
   idFactory?: () => string;
   onError?: (error: unknown) => void;
+  workerEntry?: string | null;
 }
 
 export function delegateCheckpointKey(
@@ -124,6 +138,7 @@ export function parseDelegates(raw: unknown): BackgroundDelegate[] {
     if (typeof row.lastError === "string") record.lastError = row.lastError;
     if (typeof row.candidateTitle === "string") record.candidateTitle = row.candidateTitle;
     if (typeof row.candidateSummary === "string") record.candidateSummary = row.candidateSummary;
+    if (typeof row.alertPending === "boolean") record.alertPending = row.alertPending;
     if (typeof row.alertedAt === "string") record.alertedAt = row.alertedAt;
     items.push(record);
   }

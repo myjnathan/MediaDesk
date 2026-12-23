@@ -13,6 +13,8 @@ export const ERROR_TEXT: Partial<Record<IpcErrorCode, string>> = {
   MCP_NOT_CONFIGURED: "尚未配置外部 MCP 服务器。",
   MCP_UNKNOWN_SERVER: "未找到该 MCP 服务器。",
   EDIT_FAILED: "改稿失败，请重试。",
+  CONFIRM_RETRY_REQUIRED: "请核对模型用量后确认重试。",
+  DSH_UNAVAILABLE: "本地 Agent 运行时尚未就绪。",
 };
 
 export const CONNECTION_STATUS_TEXT: Record<string, string> = {

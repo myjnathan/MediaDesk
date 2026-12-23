@@ -19,8 +19,12 @@ function respond(response, body) {
   try { parsed = JSON.parse(body); } catch (error) { console.warn("mock parse failed", String(error)); }
   const messages = Array.isArray(parsed.messages) ? parsed.messages : [];
   const hasTools = Array.isArray(parsed.tools) && parsed.tools.length > 0;
-  const hasToolResult = messages.some((message) => message.role === "tool");
-  const payload = hasTools && !hasToolResult
+  const hasToolResult = messages.some((message) => message.role === "tool"), agent = hasTools && parsed.tools.some((tool) => tool?.function?.name === "story_generate");
+  const router = messages.some((message) => String(message.content ?? "").includes("对话路由器")), user = [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
+  const payload = router
+    ? { choices: [{ message: { role: "assistant", content: JSON.stringify({ action: "story.generate", goal: String(user).split("用户消息：\n").pop() }) } }] }
+    : agent ? { choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: "story_1", type: "function", function: { name: "story_generate", arguments: JSON.stringify({ goal: String(user) }) } }] } }] }
+    : hasTools && !hasToolResult
     ? { choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "research", arguments: JSON.stringify({ query: "雨天手机摄影" }) } }] } }] }
     : hasTools ? { choices: [{ message: { role: "assistant", content: JSON.stringify(XHS) } }] }
       : { choices: [{ message: { role: "assistant", content: JSON.stringify({ text: X_TEXT, posts: [X_TEXT] }) } }] };
@@ -353,6 +357,30 @@ try {
     } finally {
       await invoke(page, "creator:tools", { op: "settings", searchMode: "auto", searchProvider: "wiki" }).catch(() => undefined);
     }
+  });
+
+  await check("E12 (F19) tools returns to source and clears saved search key", async () => {
+    await nav("创作"); await page.click('button[aria-label="设置"]'); await dialog("设置").waitFor();
+    try {
+      await page.locator(".md-dialog button.drawer-row").filter({ hasText: "工具中心" }).click();
+      const tools = dialog("工具中心（Skills / MCP）"); await tools.waitFor();
+      await tools.locator('select[aria-label="检索来源"]').selectOption("deepseek"); await tools.locator('input[aria-label="搜索 API Key"]').fill("fixture-search-key");
+      await tools.getByRole("button", { name: "保存检索设置", exact: true }).click(); await toast("已保存联网检索设置");
+      const clear = tools.getByRole("button", { name: "清除已保存密钥", exact: true }); await clear.waitFor({ timeout: 5000 }); await clear.click(); await toast("已清除已保存的搜索 API Key");
+      soft(await clear.count() === 0, "clear action stayed after saved key removal");
+      soft(!(await tools.textContent())?.includes("已保存密钥"), "saved-key badge remained after clearing");
+      await tools.getByRole("button", { name: "返回设置", exact: true }).click(); await dialog("设置").waitFor();
+      soft(await tools.count() === 0, "ToolsDrawer back from Settings did not pop one layer");
+      await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+      const finder = dialog("全局搜索"); await finder.waitFor();
+      await finder.locator('input[aria-label="全局关键词"]').fill("联网检索");
+      const entry = finder.locator(".finder-item").filter({ hasText: "工具中心" }); await entry.waitFor();
+      await entry.click(); await tools.waitFor();
+      soft(await tools.getByRole("button", { name: "返回工作台", exact: true }).count() === 1, "Finder-sourced tools did not label workspace return");
+      soft(!(await tools.textContent())?.includes("已保存密钥"), "cleared key reappeared after reopening");
+      await tools.getByRole("button", { name: "返回工作台", exact: true }).click(); await sleep(150);
+      soft(await page.locator(".md-dialog").count() === 0, "Finder-sourced tools back left another dialog open");
+    } finally { await invoke(page, "creator:tools", { op: "settings", searchMode: "auto", searchProvider: "wiki" }).catch(() => undefined); }
   });
 
   if (pageErrors.length > 0) failures.push(`pageerror: ${pageErrors.join(" | ")}`);

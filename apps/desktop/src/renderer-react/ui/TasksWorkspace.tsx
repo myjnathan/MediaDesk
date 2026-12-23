@@ -2,14 +2,17 @@ import { useEffect, useState } from "react";
 import { call, errorText } from "../ipc.ts";
 import { DRAFT_PLATFORM_OPTIONS, platformName } from "../domain/platforms.ts";
 import {
-  DELEGATE_STATUS_LABELS,
   SCHEDULE_STATUS_LABELS,
+  delegateStatusText,
   formatPlanTime,
+  harnessObservationText,
   isCompletableSchedule,
+  isNativePausePending,
   type DelegateRow,
   type ScheduleRow,
 } from "../domain/tasks.ts";
 import { useAppStore } from "../state/app-store.ts";
+import { createDelegatePoller } from "../domain/delegate-poll.ts";
 
 const DELEGATE_OPS = {
   pause: "delegate-pause",
@@ -56,6 +59,20 @@ export function TasksWorkspace() {
       live = false;
     };
   }, [accountKey]);
+
+  const harnessWatching = delegates.some((row) => row.status === "active" || row.harness?.status === "running" || isNativePausePending(row.harness));
+  useEffect(() => {
+    if (!harnessWatching) return;
+    const poller = createDelegatePoller(
+      () => call<DelegateRow[]>("schedule:local", { op: "delegate-list" }),
+      setDelegates,
+    );
+    const timer = window.setInterval(poller.poll, 1000);
+    return () => {
+      poller.stop();
+      window.clearInterval(timer);
+    };
+  }, [harnessWatching, accountKey]);
 
   async function createReminder() {
     const title = reminderTitle.trim();
@@ -138,7 +155,10 @@ export function TasksWorkspace() {
     try {
       const list = await call<DelegateRow[]>("schedule:local", { op, id });
       setDelegates(Array.isArray(list) ? list : []);
-      showToast(op === DELEGATE_OPS.pause ? "已暂停后台委托。" : op === DELEGATE_OPS.resume ? "已继续后台委托。" : "已撤销后台委托。");
+      const pausedRow = Array.isArray(list) ? list.find((row) => row.id === id) : undefined;
+      showToast(op === DELEGATE_OPS.pause
+        ? (isNativePausePending(pausedRow?.harness) ? "暂停请求已接收，正在等待当前步骤完成；不会自动重放。" : "已暂停后台委托。")
+        : op === DELEGATE_OPS.resume ? "已继续后台委托。" : "已撤销后台委托。");
     } catch (err) {
       const message = errorText(err);
       setError(message);
@@ -289,10 +309,11 @@ export function TasksWorkspace() {
               <span className="task-main">
                 <b>{row.draftId}</b>
                 <small>
-                  {platformName(row.platform)} · {DELEGATE_STATUS_LABELS[row.status] ?? row.status}
+                  {platformName(row.platform)} · {delegateStatusText(row)}
                   {row.candidateTitle ? ` · 候选：${row.candidateTitle}` : ""}
                   {row.lastError ? ` · ${row.lastError}` : ""}
                 </small>
+                <small className="harness-observation">{harnessObservationText(row.harness)}</small>
               </span>
               <div className="task-actions">
                 <label className="task-check">

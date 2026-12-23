@@ -55,6 +55,24 @@ export function SearchSettingsSection(props: {
     }
   }
 
+  async function clearSavedKey() {
+    if (busy) return;
+    onBusyChange(true);
+    onError("");
+    try {
+      const next = await call<CreatorState>("creator:tools", { op: "clear-search-key" });
+      setApiKey("");
+      onUpdated(next);
+      showToast("已清除已保存的搜索 API Key。");
+    } catch (err) {
+      const message = errorText(err);
+      onError(message);
+      showToast(message);
+    } finally {
+      onBusyChange(false);
+    }
+  }
+
   return (
     <>
       <h3>联网检索</h3>
@@ -112,6 +130,11 @@ export function SearchSettingsSection(props: {
           </label>
         ) : null}
         <div className="detail-block-actions">
+          {savedKeyForProvider ? (
+            <button type="button" className="soft" disabled={busy} onClick={() => void clearSavedKey()}>
+              清除已保存密钥
+            </button>
+          ) : null}
           <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
             <Check size={14} aria-hidden="true" />
             保存检索设置

@@ -3,6 +3,7 @@ node_modules/
 dist/
 out/
 release/
+release-*/
 *.tgz
 .env
 .env.*
@@ -13,6 +14,8 @@ release/
 .DS_Store
 .claude/settings.local.json
 .ai/runs/
+# Installed by scripts/bundle-dsh-runtime.mjs; large, platform-specific build input.
+apps/desktop/resources/dsh/runtime/
 __pycache__/
 *.pyc
 .verify-baseline.log

@@ -19,6 +19,7 @@ import {
   withBilingualDocLock,
 } from "./bilingual-store.ts";
 import { currentCreatorAccountId } from "./creator-account.ts";
+import { accountLocation, assertNoSymlinks, readLibraryDoc, withLock } from "./creator-library-store.ts";
 
 function parseEdit(raw: unknown): BilingualEdit {
   if (!isRecord(raw)) throw Error("编辑内容无效。");
@@ -58,6 +59,48 @@ function editionName(value: unknown): BilingualEditionName {
   return value;
 }
 
+interface SaveAttachmentScope {
+  folderIds: string[];
+  unscoped: boolean;
+}
+
+function parseSaveAttachmentScope(raw: unknown): SaveAttachmentScope | null {
+  if (raw === undefined) return null;
+  if (!isRecord(raw) || !Array.isArray(raw.folderIds) || raw.folderIds.length > 64 ||
+      raw.folderIds.some((id) => typeof id !== "string" || !id || id.length > 200) ||
+      (raw.unscoped !== undefined && typeof raw.unscoped !== "boolean")) {
+    throw Error("引用授权范围无效，未保存作品。");
+  }
+  return { folderIds: [...new Set(raw.folderIds as string[])], unscoped: raw.unscoped === true };
+}
+
+async function saveWithAttachmentScope(
+  dataDir: string,
+  accountId: string | null,
+  doc: BilingualDocument,
+  scope: SaveAttachmentScope | null,
+): Promise<void> {
+  if (!scope) {
+    await saveBilingualDocument(dataDir, doc, accountId);
+    return;
+  }
+  if (scope.unscoped) throw Error("引用的旧版专题无法核对授权，请重新选择资料后再保存。");
+  if (scope.folderIds.length === 0) {
+    await saveBilingualDocument(dataDir, doc, accountId);
+    return;
+  }
+  const location = accountLocation(dataDir, "library.json", accountId);
+  await withLock(location.file, async () => {
+    await assertNoSymlinks(location);
+    const library = await readLibraryDoc(location.file);
+    const active = new Set(library.folders.filter((folder) => !folder.revokedAt).map((folder) => folder.id));
+    if (scope.folderIds.some((id) => !active.has(id))) {
+      throw Error("引用的资料已撤销授权或不属于当前身份，请重新选择资料后再保存。");
+    }
+    await saveBilingualDocument(dataDir, doc, accountId);
+  });
+}
+
 export function composerWorks(deps: DesktopIpcDependencies) {
   return async (payload: Record<string, unknown>): Promise<IpcResult<unknown>> => {
     if (!deps.dataDir) return fail("INVALID_PAYLOAD");
@@ -68,12 +111,13 @@ export function composerWorks(deps: DesktopIpcDependencies) {
       if (op === "bilingual-save") {
         if (typeof payload.goal !== "string") return fail("INVALID_PAYLOAD");
         const edition = parseGeneratedEdition(payload.edition);
+        const attachmentScope = parseSaveAttachmentScope(payload.attachmentScope);
         const doc = createBilingualDocument(edition, {
           goal: payload.goal,
           notice: typeof payload.notice === "string" ? payload.notice : undefined,
           sources: payload.sources,
         });
-        await saveBilingualDocument(dataDir, doc, accountId);
+        await saveWithAttachmentScope(dataDir, accountId, doc, attachmentScope);
         return ok(doc);
       }
       if (op === "bilingual-list") return ok(await listBilingualDocuments(dataDir, accountId));

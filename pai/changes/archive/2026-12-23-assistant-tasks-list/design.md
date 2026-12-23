@@ -1,0 +1,3 @@
+# Design: Host-injected scheduled task query
+
+electron-shell passes listTasks backed by deps.schedule.list for the current creator account into workHandlers. The assistant router binds only works.tasks.list to it. The host deterministically renders count and at most ten title/status/time rows, treating invalid responses or missing injection as errors. Model chooses the intent only; it cannot pass arbitrary query or mutation parameters. Tests cover parsing, empty/nonempty summary, invalid result and missing callback. Real Electron smoke sends four left-sidebar turns: chat, works, tasks, delegates; each coincidentally uses one no-tools router request and no story result or mutation. This is deterministic local fixture proof, not real-provider or installed-app CUA proof.

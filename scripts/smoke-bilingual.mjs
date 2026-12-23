@@ -25,8 +25,15 @@ const llmServer = createServer((request, response) => {
     const messages = Array.isArray(parsed.messages) ? parsed.messages : [];
     const hasTools = Array.isArray(parsed.tools) && parsed.tools.length > 0;
     const hasToolResult = messages.some((message) => message.role === "tool");
+    const agent = hasTools && parsed.tools.some((tool) => tool?.function?.name === "story_generate");
     response.writeHead(200, { "content-type": "application/json" });
-    if (hasTools && !hasToolResult) {
+    if (agent) {
+      const user = [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
+      response.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: "story_1", type: "function", function: { name: "story_generate", arguments: JSON.stringify({ goal: String(user) }) } }] } }] }));
+    } else if (messages.some((message) => String(message.content ?? "").includes("对话路由器"))) {
+      const user = [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
+      response.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: JSON.stringify({ action: "story.generate", goal: String(user).split("用户消息：\n").pop() }) } }] }));
+    } else if (hasTools && !hasToolResult) {
       response.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "research", arguments: JSON.stringify({ query: "雨天手机摄影" }) } }] } }] }));
     } else if (hasTools && hasToolResult) {
       response.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: JSON.stringify(XHS) } }] }));

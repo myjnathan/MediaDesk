@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Check, ChevronDown, ChevronRight, FileText, Plus, Search, X } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, ChevronRight, FileText, Plus, Search, Square, X } from "lucide-react";
 import { useAppStore } from "../state/app-store.ts";
+import { modelStatusText } from "../domain/model-status.ts";
 import { cardDataUrl, renderCardSvg } from "./card-svg.ts";
+import { useDshChat } from "../use-dsh-chat.ts";
+import { DshConversationPane } from "./DshConversationPane.tsx";
 
 export function ConversationPane() {
   const partnerName = useAppStore((state) => state.partnerName);
@@ -12,8 +15,14 @@ export function ConversationPane() {
   const busy = useAppStore((state) => state.busy);
   const statusText = useAppStore((state) => state.statusText);
   const error = useAppStore((state) => state.error);
+  const storyRetry = useAppStore((state) => state.storyRetry);
+  const storyRetryConfirmed = useAppStore((state) => state.storyRetryConfirmed);
   const llmLabel = useAppStore((state) => state.llmLabel);
+  const llmStatus = useAppStore((state) => state.llmStatus);
   const generateBilingual = useAppStore((state) => state.generateBilingual);
+  const stopCurrentOperation = useAppStore((state) => state.stopCurrentOperation);
+  const retryStoryGeneration = useAppStore((state) => state.retryStoryGeneration);
+  const setStoryRetryConfirmed = useAppStore((state) => state.setStoryRetryConfirmed);
   const openBilingual = useAppStore((state) => state.openBilingual);
   const removeAttachedRef = useAppStore((state) => state.removeAttachedRef);
   const startNewChat = useAppStore((state) => state.startNewChat);
@@ -21,13 +30,16 @@ export function ConversationPane() {
   const setArea = useAppStore((state) => state.setArea);
   const [draft, setDraft] = useState("");
   const chatRef = useRef<HTMLDivElement>(null);
+  const dshChat = useDshChat();
 
   useEffect(() => {
     const node = chatRef.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [chatMessages, statusText]);
+  }, [chatMessages, statusText, storyRetry]);
 
   const skinState = busy ? "thinking" : error ? "alert" : "idle";
+
+  if (dshChat.available) return <DshConversationPane chat={dshChat} />;
 
   function submit() {
     const text = draft.trim();
@@ -74,8 +86,8 @@ export function ConversationPane() {
                 <div className="trace">{message.trace.join("\n")}</div>
               </details>
             ) : null}
-            <p>{message.text}</p>
-            {message.role === "assistant" && message.workId ? (
+            {message.role === "assistant" ? <p>{message.text}</p> : message.text}
+            {message.workId ? (
               <button
                 type="button"
                 className="result"
@@ -107,6 +119,28 @@ export function ConversationPane() {
         {busy ? (
           <div className="reply" role="status">
             <p>{statusText || "正在处理…"}</p>
+          </div>
+        ) : null}
+        {storyRetry && error === storyRetry.message && !busy ? (
+          <div className="reply" role="group" aria-label="确认重试生成">
+            <label className="task-check">
+              <input
+                type="checkbox"
+                checked={storyRetryConfirmed}
+                onChange={(event) => setStoryRetryConfirmed(event.target.checked)}
+              />
+              我已核对模型用量，允许重试原目标与所附资料
+            </label>
+            <div className="chips">
+              <button
+                type="button"
+                className="soft"
+                disabled={!storyRetryConfirmed}
+                onClick={() => void retryStoryGeneration()}
+              >
+                确认重试
+              </button>
+            </div>
           </div>
         ) : null}
       </div>
@@ -154,13 +188,19 @@ export function ConversationPane() {
               <Plus size={18} strokeWidth={1.8} aria-hidden="true" />
             </button>
             <button type="button" className="model" title="模型与 API" onClick={() => pushDrawer("api")}>
-              {llmLabel}
+              {modelStatusText(llmStatus, llmLabel)}
               <ChevronDown size={13} aria-hidden="true" />
             </button>
             <span className="fill" />
-            <button type="submit" className="send" title="发送" aria-label="发送" disabled={busy || !draft.trim()}>
-              <ArrowUp size={18} strokeWidth={2} aria-hidden="true" />
-            </button>
+            {busy ? (
+              <button type="button" className="send stop" title="停止生成" aria-label="停止生成" onClick={() => void stopCurrentOperation()}>
+                <Square size={17} strokeWidth={2} aria-hidden="true" />
+              </button>
+            ) : (
+              <button type="submit" className="send" title="发送" aria-label="发送" disabled={!draft.trim()}>
+                <ArrowUp size={18} strokeWidth={2} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </form>
       </div>

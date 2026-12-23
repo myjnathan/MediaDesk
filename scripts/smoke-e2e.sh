@@ -16,3 +16,11 @@ echo "SIGKILL mid-generation recovery and duplicate paid-call guard"
 node scripts/smoke-recovery.mjs
 echo "Flow continuity: API back/Esc, library cite/revoke, mode reset, delivery gating, X approval, login return, list refresh, modal/toast/identity isolation"
 node scripts/smoke-continuity.mjs
+echo "Tools follow-ups: MCP expand keeps its collapse control inside the scrolled drawer"
+node scripts/smoke-tools-followups.mjs
+echo "Works formats: current mixed and gallery compositions expose distinct icon, short label and exact accessible name"
+node scripts/smoke-works-formats.mjs
+echo "Search relevance: loopback wiki HTTP injection verifies relevant sources and the no-result gap in real Electron"
+node scripts/smoke-search-relevance.mjs
+echo "Model hydration: loading, ready and avatar status stay truthful before/after config return"
+node scripts/smoke-model-hydration.mjs

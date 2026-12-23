@@ -1,9 +1,11 @@
 ---
 created: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 # P6.2 · Agent 与 Harness
+
+> **2026-12-23 决策覆盖**：本页早期自研 Harness 机制不再作为实现目标。MediaDesk 保留自有产品层，捆绑固定版本官方 DeepSeek Harness 完整内核，只自研 Cordis 业务工具适配并删除旧自研 Harness；当前权威决策见 [PROJECT_STATE.md](../../PROJECT_STATE.md) 和 [upstream-harness-ui-adoption](../../pai/changes/upstream-harness-ui-adoption/proposal.md)。下文保留为历史产品语义参考，不授权继续扩展自研循环。
 
 2026-12-21 · 六项机制已确认。双层循环、动态规划、按需分工与上下文、干预与手改保护、持久恢复、按成果验收。具体调度器留待 P6.9 对照。上位决定见 [P6.1](README.md)。行为沿用 [P5.5.2 执行](../prd/agent-execution.md)、[记忆](../prd/agent-memory.md)、[工具](../prd/agent-tools.md)、[后台委托](../prd/agent-background.md)、[独立检查](../prd/agent-quality.md)和[平台交付](../prd/content-delivery.md)。本页只讨论实现机制。
 
@@ -85,3 +87,55 @@ flowchart TD
 | J06 · 视频工具返回成功但实际黑屏 | 独立解码与画面检查拦截，保留工程，有限返工 |
 
 [研究索引 A02–A05](sources.md) · 尚未运行这些对照。[P6.3](works.md) 已确认对象关系、存储与迁移方向。
+
+## 实现切片：核心 Harness 基础（2026-12-23）
+
+为提前稳定后续自主任务的恢复与隔离边界，先在 `packages/core/src/harness/` 实现不依赖 Electron 的核心件，再逐步接回故事生成与后台委托：
+
+- **Session 日志**（`session.ts`）：版本化追加事件与连续序号，加载时重放并验证所有状态转换；损坏、断号、未知版本直接拒绝，不覆盖原日志。
+- **检查点恢复**（`runtime.ts`）：派发 worker 前先持久化步骤开始与操作 ID；重新发现无终态的 `running` 步骤时标记 `unknown` 并阻塞会话，不自动重放。未知或确定失败步骤只有显式确认才可重新排队；阻塞会话仍可取消，同进程共享存储的并发运行/恢复通过会话单飞收敛。
+- **逐调用沙箱**（`sandbox-policy.ts`、`worker.ts`）：默认 `read-only`，显式 `workspace-write`；工作区根在创建会话时规范化为物理目录，每次调用前复查未被替换为软链接；根与入口拒绝权限通配字符，入口不得位于可写根内。
+- **受控 worker**：主进程以 argv 启动受信 Node worker，不经 shell；使用 Node 权限模型限制文件读写，只传入最小环境变量；主机强制超时、取消、输入/输出上限并终止进程组；响应按请求 ID 与协议校验。入口脚本属受信加载代码，不含秘密；未知退出保留 `unknown`，已声明的确定性失败保留 `failed`。
+- **控制面**：支持步骤间暂停、恢复、取消；暂停时在途步骤可落结果，但不再派发下一步；若完成的已是最后一步则直接完成会话；取消后不再派发。
+
+**边界（H1）**：核心基础切片未改 IPC/UI 与故事生成，后台委托的接入见下一节；Node 权限模型不限制网络，不能取代未来接入不可信代码前的操作系统级沙箱。持久化锁与会话单飞只覆盖同一进程、同一个 `StorageDriver` 实例，跨进程并发写日志尚未支持；Windows 进程树回收也缺少本机实测。此处结论仅对应自动化测试与本地进程/文件边界，不等于真实模型或产品验收。
+
+## 实现切片：后台委托接入 Harness 会话（2026-12-23）
+
+> H4-R1/R2/R3 更新（2026-12-23）：生产后台已删除 `DelegateHarnessJournal` 的手工 append/start/complete/fail/markReused 写入；会话创建/恢复走 `runtime.recover/createSession`，遗留 running 由 runtime 规范化 unknown，显式确认及已有 done 检查点的安全重排走 `runtime.requeueStep`，真实 queued 执行走 `runtime.run`，旧 done 在 runtime 派发到 adapter 时直接返回复用标记而不调用实际 runner。故事工具也已迁到 `driveStoryHarness`：真实 `executeBilingualStory` 只做检索、模型、校验与计费检查点，轮转/恢复/步骤事件由 runtime 负责，确认重试沿用 blocked→显式 requeue；旧 `beginStoryHarness` 仅保留为既有低层回归夹具，生产入口不再调用，后续清理。实际研究/模型适配器仍在主进程受控 host runner 中运行；生产 worker/主机能力桥与桌面状态尚未完成。
+
+> H4-R4 更新（2026-12-23）：核心 worker 已具备受控宿主能力桥：仅在调用方显式注册能力时启动 IPC，worker 通过带版本/请求 ID 的消息请求 allowlist 能力，凭证和真实处理函数留在父进程；输入/输出/时间预算、类型化 unknown 与 abort 传播由真实子进程测试覆盖。当前生产能力 worker 尚未注册这些能力，后台/故事仍走主进程 host runner；桥本身不限制 worker 自有网络权限，不能单独当作完整 OS 网络沙箱。
+
+> H4-R5 更新（2026-12-23）：Electron 生产 shell 的后台委托注入随构建/打包发布的 `harness-production-worker.mjs`；真实 worker 验证 `delegate.execute` 步骤并经宿主桥请求 `delegate.execute` 能力，宿主重读活动委托/账户/研究检查点后调用既有真实 runner。暂停会终止真实 worker并取消宿主模型调用。故事生产仍为主进程 host runner，测试中服务默认无 workerEntry 保持直调对照；真实 Electron 后台路径、完整 OS 网络隔离与桌面状态继续单独验收，不能仅凭 Node 集成测试写成产品通过。
+
+> H4-R6 更新：桌面任务页经 `delegate-list` 增加真实 Harness 会话只读观测（状态、步骤、尝试数、unknown），列表操作响应同样携带；运行中每秒刷新。损坏日志降级为不可读并保留原字节。只提供观察，不新增直接 Harness pause/cancel/requeue UI。
+
+> H4-R8 更新：故事 busy 期间经 `studio:works story-status` 读取活动 runId 对应真实 HarnessSession，状态栏显示总状态/步骤；唯一轮询代次与 finally 清理防止旧响应覆盖后续操作。故事实际模型仍在主进程。
+
+真实 `BackgroundDelegateService` 执行路径已接入 Harness 会话日志，同时保留旧计费幂等账本：
+
+- **稳定会话**：`DelegateHarnessJournal` 按创作身份与委托 ID 派生 `delegate-<sha256>` 会话，记录 `research`、`draft` 两个步骤；同身份重启后继续更新同一日志。
+- **先意图后结果**：真实委托 runner 调用前追加 `step.started` 并保存操作 ID；成功后追加 `step.completed` 与结果。进入 `#run` 前发现遗留 `running` 步骤会收敛为 `unknown` 并阻塞，不自动重放。
+- **双账本职责**：`StoryCheckpointStore` 继续保存昂贵模型/检索调用的幂等载荷；升级前及崩溃遗留的 `done` 检查点（含已超过 15 分钟 TTL，经 `peekWithoutExpiry` 读取）映射为 Harness 复用完成事件，不重新调用 runner；若 Harness 因同一操作遗留 running 被规范为 blocked/unknown/failed，`markReused` 先对已由 done 检查点证明无不确定性的当前步骤 `step.requeued` 再记录复用，避免安全结果卡在“仅可人工恢复”；旧 `unknown/pending` 仍先阻止启动。
+- **显式恢复**：自动启动（`create`、`resumeOnLaunch`）不重排阻塞步骤；仅用户显式 `resume(id)` 将阻塞的未知或已知取消失败步骤重新排队，并把该步骤仍为 unknown/pending 的旧检查点按 opId 落为已知 cancelled，随后继续执行；再次失败会重新记录 unknown 并停止，不留下虚假 running。暂停在途摘要记录 `DELEGATE_CANCELLED` 已知失败，退出（包括 runner 已返回但应用进入退出保存窗口）一律记录未知，撤权保持终止。
+- **失败保护**：Harness 会话日志损坏或写入失败时停止委托且不调用 runner/不继续下一步；原损坏日志不被覆盖。
+- **draft 恢复投影**：draft 的 Harness `step.completed` 已写但委托记录未更新时，恢复/复用以 `applyResult` 幂等回填已保存候选标题（`candidateTitle` 或检查点 `context`）与摘要（`candidateSummary` 或检查点 `notice`）；research 不改候选字段，零额外 runner 调用。
+- **候选提醒待投递**：完成只持久 `alertPending`，不预写 `alertedAt`；启动补偿与完成投递共用在最终服务锁内复验授权/状态/开关后调用 `notify`，成功才确认并清 pending，失败保留。确认保存失败回滚内存原字段，重试携带稳定 `background-delegate:<id>`；静音/撤权清 pending 并借同一锁阻止尚未发出的提醒。生产通知适配器按 id 做进程内去重，系统通知已展示而确认尚未落盘/跨进程崩溃仍属至少一次外部投递窗口，稳定 id 供外层幂等。
+- **适配器与撤权原子性**：可注入桌面通知器只在 `show` 成功返回后占稳定 ID，同步抛错可再次展示，不支持通知抛错不占 ID；测试禁用模式不探测不展示。撤权在同一次持久转换内清 `alertPending`，返回记录、仓库记录和重启均不携带陈旧待提醒。
+- **完成写盘回滚**：`#complete` 写盘失败恢复原状态/更新时间/错误/待提醒字段并重抛，runtime catch 才能把恢复后的 active 如实存为 stopped + 错误；下次启动复用已保存步骤投影后重新完成并提醒一次，不把失败静默写成 completed。
+
+**边界**：该接入覆盖真实后台委托服务及持久化日志，后台 runner 仍在本进程执行检索与模型适配器，**没有**伪装成已经过 Node worker 或 OS 沙箱；`HarnessRuntime` 的受控 worker 仍服务于后续不受信工具路径。新增测试覆盖事件顺序、旧检查点迁移、未知重启防重扣、暂停恢复、损坏日志；现有后台生命周期与 SQLite 重启测试全部回归通过。
+
+## 实现切片：故事生成接入 Harness 会话（2026-12-23）
+
+真实 `storyTools` / `runBilingualStory` 路径已接入 Harness 会话日志，保留原作故事计费检查点与界面流程：
+
+- **运行标识**：`StoryCheckpointStore` 的条目与操作增加 `runId`，同一任务跨多次模型尝试保持，成功清理后下次生成获得新值；`storyHarnessSessionId` 按账号、检查点 key 与 runId 派生稳定会话。
+- **生命周期**：外部检索或模型调用前追加 `step.started`（单步骤 `bilingual`）；成功先持久追加 `step.completed`（只记录页数/帖数，不写标题、模型原文或密钥）再清理计费检查点；完成写入失败时保留原检查点并阻断自动付费重放。若 completed 已落盘但检查点清理前中断，后续从确定性 `runId:next:N` 找到或创建首个非 completed 会话，历史 completed 不被覆盖/卡死。
+- **失败语义**：停止/丢弃/已知格式或上游失败写 `step.failed` 且 `unknown=false`（丢弃同时把仍 pending 的检查点落为 cancelled），下次正常提交自动在同一会话重排；模型在途异常写 `step.unknown` 且 `unknown=true`，继承原检查点确认门禁，只有 `confirmRetry` 显式重排；打开时遗留 `running` 规范化为 `HARNESS_INTERRUPTED`，损坏日志或写入失败在外部调用前停止且保留损坏字节。
+- **渲染器显式确认**：`CONFIRM_RETRY_REQUIRED` 错误码把未知结果（含 Harness 完成写失败先落 unknown、以及已解析检查点但会话 running 的崩溃窗口）带到创作页；待确认保存目标、错误、原附件拼接文本与每条引用的 `{id,text}` 快照。默认未勾选的用量核对与禁用的「确认重试」按钮阻止普通重发，只有用户勾选并点击才用原目标与原资料附带 `confirmRetry:true` 重发，不新增用户气泡；成功后只消费本次提交中 `{id,text}` 均匹配的引用，保留等待期间新加或同 ID 更新文本的资料，并清理待确认、保存新作品；新对话/身份切换清除状态，已知失败不展示该确认分组。
+- **撤权失效**：文件和派生 Wiki 引用分别由纯构造器 `buildFileAttachedRef` / `buildTopicAttachedRef` 生成并携带依赖文件夹 `folderIds`，实际 `useLibrary` 引用入口调用同一构造器并以单测验证文本截断/回退/可用计数/去重。文件夹撤权成功后 `removeAttachedRefsForFolder` 从 attached 与待确认快照剔除 `lib:<folderId>/...`、依赖该文件夹的 Wiki 及无依赖元数据的旧 Wiki（保守），保留无关专题；重算剩余快照文本并取消勾选，无剩余则清空待确认，并仅在错误仍匹配旧待确认消息时把 error/尾部 assistant 更新为授权变更失效提示。故事请求在途时发生撤权，确认码返回不建立快照，提示授权已变更并要求重新提交；手动移除/换附件仍保持原快照语义。
+- **精确撤权记账**：`revokedFolderEpochs[folder]` 与全局序号记录撤权；`storyRefFolderScope` 合并 `folderIds` 与 lib ID 所属 folder，旧无依赖 wiki/畸形 lib 保守 unscoped。提交时捕获 epoch；故事成功返回后在保存前若提交依赖已撤权，丢弃结果不保存、提示在途结果未保存；确认码同样仅受影响提交不建快照。撤销无关文件夹保留合法待确认与成功结果；已开始保存 IPC 后的竞态及已保存作品不回滚，列为边界。
+- **保存点最终授权**：`bilingual-save` 在存在附件依赖时携带 `attachmentScope {folderIds, unscoped}`。主进程校验形状后，unscoped 旧来源拒绝；明确 deps 在 `accountLocation(dataDir,"library.json",accountId)` 上与 `creatorLibrary` 同一 `withLock` 内读取活动授权并写作品——撤权先入锁则保存失败且不落盘，保存先入锁完成则视为撤权前已保存、不回溯删除。无 scope 的手动保存保持原行为。
+- **真实撤权 E2E**：`smoke-library` 在隔离 Electron 重开派生专题真实点击“引用依据”，确认 chip 出现后点击“撤销授权”，自动断言 chip detached 与引用数 0，并保留既有专题排除来源/手写观点/原文件不变断言；覆盖 Hook 接线与派生 `folderIds`，不只是状态单测。
+- **边界**：只在完整异步 `StorageDriver` 下写 Harness，局部只读测试替身不启用；故事执行仍在主进程内，未经过 worker 或 OS 沙箱，也无跨进程日志并发锁。`tests/story-harness.test.ts` 8/8 覆盖成功/轮换、已知失败、SQLite 重开未知恢复、用户停止、遗留 running、损坏日志、完成写失败阻断与 completed 未清理的确定性轮换；既有故事/后台测试回归。

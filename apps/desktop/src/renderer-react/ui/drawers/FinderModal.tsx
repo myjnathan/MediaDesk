@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { call, errorText } from "../../ipc.ts";
-import type { Drawer } from "../../state/app-store.ts";
 import { useAppStore } from "../../state/app-store.ts";
 import { formatPlanTime, type DelegateRow, type ScheduleRow } from "../../domain/tasks.ts";
+import { matchFinderSettings } from "../../domain/finder-settings.ts";
 import type { LibraryHit, WikiTopic } from "../sources/library-api.ts";
 import { usableCount } from "../sources/library-count.ts";
 import { requestSourceFocus } from "../source-focus.ts";
@@ -19,15 +19,6 @@ interface FinderGroup {
   name: string;
   entries: FinderEntry[];
 }
-
-const SETTINGS: Array<{ id: string; label: string; detail: string; keywords: string; drawer: Drawer }> = [
-  { id: "ai", label: "模型 API 接入", detail: "供应商、密钥脱敏与连接测试", keywords: "api key 模型 密钥 llm", drawer: "api" },
-  { id: "accounts", label: "平台账号与登录", detail: "平台会话、登录窗口与刷新", keywords: "账号 登录 会话 小红书 x", drawer: "accounts" },
-  { id: "tools", label: "工具中心（Skills / MCP）", detail: "技能开关、MCP 服务器、Computer Use", keywords: "skills mcp 工具 技能 扩展", drawer: "tools" },
-  { id: "background", label: "后台运行与主动性", detail: "关窗继续后台 vs 完全退出", keywords: "后台 委托 排期 窗口 运行", drawer: "background" },
-  { id: "appearance", label: "外观", detail: "伙伴名称、形象与头像大小", keywords: "伙伴 皮肤 头像 大小 外观", drawer: "appearance" },
-  { id: "avatar", label: "个人信息与它了解的我", detail: "身份切换、记忆与待我处理", keywords: "身份 记忆 个人信息 待我处理", drawer: "avatar" },
-];
 
 export function FinderModal() {
   const setDrawer = useAppStore((state) => state.setDrawer);
@@ -177,9 +168,7 @@ export function FinderModal() {
     }
     if (tasks.length > 0) result.push({ name: "任务与排期", entries: tasks });
 
-    const settings: FinderEntry[] = SETTINGS.filter((item) =>
-      matches(`${item.label} ${item.detail} ${item.keywords}`),
-    ).map((item) => ({
+    const settings: FinderEntry[] = matchFinderSettings(needle).map((item) => ({
       id: `setting:${item.id}`,
       title: item.label,
       detail: item.detail,

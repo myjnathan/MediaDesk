@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import test, { beforeEach } from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { useAppStore } from "../apps/desktop/src/renderer-react/state/app-store.ts";
 import { switchCreatorAccount } from "../apps/desktop/src/renderer-react/state/app-actions.ts";
 import { getErrorRecoveryAction } from "../apps/desktop/src/renderer-react/domain/error-recovery.ts";
+import { matchFinderSettings } from "../apps/desktop/src/renderer-react/domain/finder-settings.ts";
+import { creatorHandlers } from "../apps/desktop/src/main/creator-tools.ts";
+import type { DesktopIpcDependencies } from "../apps/desktop/src/main/ipc-types.ts";
 import type {
   BilingualDocument,
   BilingualSummary,
@@ -139,6 +145,7 @@ function resetStore(): void {
     account: null,
     llmLabel: "演示模式",
     llmActiveId: null,
+    llmStatus: "ready",
     chatMessages: [],
     attachedRefs: [],
     busy: false,
@@ -416,4 +423,58 @@ test("T08 error recovery maps search and model errors to the right drawer stack 
   assert.deepEqual(useAppStore.getState().drawerStack, ["tools"]);
   useAppStore.getState().popDrawer();
   assert.equal(useAppStore.getState().drawer, null);
+});
+
+test("T09 tools return follows source and saved search key can be cleared safely", async (t) => {
+  resetStore();
+  useAppStore.getState().setDrawer("settings");
+  useAppStore.getState().pushDrawer("tools");
+  assert.deepEqual(useAppStore.getState().drawerStack, ["settings", "tools"]);
+  useAppStore.getState().popDrawer();
+  assert.equal(useAppStore.getState().drawer, "settings");
+  useAppStore.getState().setDrawer("tools");
+  useAppStore.getState().popDrawer();
+  assert.equal(useAppStore.getState().drawer, null);
+  assert.deepEqual(matchFinderSettings("联网检索").map((item) => item.id), ["tools"]);
+  assert.equal(matchFinderSettings("不存在的设置项").length, 0);
+
+  const dataDir = await mkdtemp(join(tmpdir(), "flow-search-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  let config = { disabled: [], custom: [], memoryEnabled: false, searchMode: "auto", searchProvider: "deepseek" };
+  const secrets = new Map<string, string>([["creator.search.deepseek", "fixture-search-key"]]);
+  let flushFails = true;
+  const deps = {
+    dataDir,
+    storage: {
+      readJson: async () => config,
+      writeJson: async (_key: string, value: typeof config) => { config = structuredClone(value); },
+    },
+    vault: {
+      getSecret: (key: string) => secrets.get(key) ?? null,
+      setSecret: (key: string, value: string) => { secrets.set(key, value); },
+      deleteSecret: (key: string) => secrets.delete(key),
+      flush: async () => { if (flushFails) throw new Error("磁盘已满"); },
+    },
+  } as unknown as DesktopIpcDependencies;
+  const call = creatorHandlers(deps)["creator:tools"]!;
+  const before = await call({ op: "read" });
+  assert.ok(before.ok);
+  assert.equal((before.data as { hasKey: boolean }).hasKey, true);
+  const failedClear = await call({ op: "clear-search-key" });
+  assert.equal(failedClear.ok, false);
+  assert.equal(secrets.get("creator.search.deepseek"), "fixture-search-key");
+  const afterFailure = await call({ op: "read" });
+  assert.ok(afterFailure.ok);
+  assert.equal((afterFailure.data as { hasKey: boolean }).hasKey, true);
+  flushFails = false;
+  const cleared = await call({ op: "clear-search-key" });
+  assert.ok(cleared.ok, cleared.ok ? "" : cleared.error.message);
+  assert.equal((cleared.data as { hasKey: boolean }).hasKey, false);
+  assert.equal(secrets.has("creator.search.deepseek"), false);
+  assert.equal(JSON.stringify(cleared).includes("fixture-search-key"), false);
+  const again = await call({ op: "clear-search-key" });
+  assert.ok(again.ok);
+  assert.equal((again.data as { hasKey: boolean }).hasKey, false);
+  assert.equal(config.searchProvider, "deepseek");
+  assert.equal(config.searchMode, "auto");
 });

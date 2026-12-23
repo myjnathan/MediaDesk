@@ -17,7 +17,8 @@ const IPC_CHANNELS = [
   "llm:provider-activate",
   "llm:provider-delete",
   "llm:fetch-models",
-  "llm:test-connection"
+  "llm:test-connection",
+  "dsh:chat"
 ] as const;
 export type IpcChannel = (typeof IPC_CHANNELS)[number];
 
@@ -31,8 +32,10 @@ export type IpcErrorCode =
   | "LLM_NETWORK_ERROR"
   | "MCP_NOT_CONFIGURED"
   | "EDIT_FAILED"
+  | "CONFIRM_RETRY_REQUIRED"
   | "MCP_UNKNOWN_SERVER"
-  | "UNAUTHORIZED_SENDER";
+  | "UNAUTHORIZED_SENDER"
+  | "DSH_UNAVAILABLE";
 
 export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "UNKNOWN_CHANNEL",
@@ -44,8 +47,10 @@ export const IPC_ERROR_CODES: readonly IpcErrorCode[] = [
   "LLM_NETWORK_ERROR",
   "MCP_NOT_CONFIGURED",
   "EDIT_FAILED",
+  "CONFIRM_RETRY_REQUIRED",
   "MCP_UNKNOWN_SERVER",
   "UNAUTHORIZED_SENDER",
+  "DSH_UNAVAILABLE",
 ];
 
 export interface IpcError {

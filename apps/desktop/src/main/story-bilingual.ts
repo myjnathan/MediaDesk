@@ -8,6 +8,20 @@ import type { DesktopIpcDependencies } from "./ipc-types.ts";
 import { updatePlanStep, type CheckpointOperation, type StoryCheckpointStore, type StoryPlan } from "./story-checkpoint.ts";
 import type { LlmSettings } from "./studio-support.ts";
 
+export class StoryExecutionError extends Error {
+  readonly code: string;
+  readonly unknown: boolean;
+  readonly original: unknown;
+
+  constructor(code: string, message: string, unknown: boolean, original?: unknown) {
+    super(message);
+    this.name = "StoryExecutionError";
+    this.code = code;
+    this.unknown = unknown;
+    this.original = original;
+  }
+}
+
 export type BilingualEdition = {
   xhs: { title: string; body: string; tags: string[]; pages: Scene[]; revision: number; verification: "unverified" | "verified" };
   x: { text: string; posts: string[]; revision: number; verification: "unverified" | "verified" };
@@ -15,7 +29,7 @@ export type BilingualEdition = {
 
 type LocalizedXhsEdit = { pageIndex?: number; deckTitle?: string; body?: string; tags?: string[]; title?: string; caption?: string };
 type BilingualFailure = { ok: false; code: "INVALID_PAYLOAD" | "EDIT_FAILED"; message: string };
-type BilingualRunContext = {
+export type BilingualRunContext = {
   deps: DesktopIpcDependencies;
   goal: string;
   attachment: unknown;
@@ -26,9 +40,11 @@ type BilingualRunContext = {
   signal: AbortSignal;
   need: string;
   plan: StoryPlan;
+  confirmRetry?: boolean;
   controls: { setOperation: (op: CheckpointOperation) => void; setPhase: (phase: string) => void; setModelInFlight: (flag: boolean) => void };
 };
-type BilingualRunOutcome = { ok: true; data: { edition: BilingualEdition; toolCalls: ToolCallTrace[]; sources: { title: string; snippet: string; url: string; date?: string }[]; notice: string } } | BilingualFailure;
+export type BilingualRunOutcome = { ok: true; data: { edition: BilingualEdition; toolCalls: ToolCallTrace[]; sources: { title: string; snippet: string; url: string; date?: string }[]; notice: string } } | BilingualFailure;
+export type BilingualSuccess = Extract<BilingualRunOutcome, { ok: true }>;
 type StageOptions<T> = { system: string; user: string; tools: LlmToolDefinition[]; forceTool?: string; parse: (raw: string) => T; repairHint: string; phase: string };
 
 const CJK_RE = /[㐀-鿿]/;
@@ -220,7 +236,7 @@ export function editLocalizedXhsEdition(edition: BilingualEdition, edit: Localiz
   };
 }
 
-async function resolveAttachment(
+export async function resolveAttachment(
   attachment: unknown,
 ): Promise<{ material: string } | { error: { code: BilingualFailure["code"]; message: string } }> {
   if (attachment === undefined) return { material: "" };
@@ -234,18 +250,16 @@ async function resolveAttachment(
   return { error: { code: "INVALID_PAYLOAD", message: "请检查文档 ID。" } };
 }
 
-export async function runBilingualStory(ctx: BilingualRunContext): Promise<BilingualRunOutcome> {
+export async function executeBilingualStory(
+  ctx: BilingualRunContext,
+  material: string,
+  initialOp: CheckpointOperation,
+): Promise<BilingualSuccess> {
   const { deps, checkpoints, key, signal, plan } = ctx;
-  let op: CheckpointOperation | undefined;
+  let op: CheckpointOperation | undefined = initialOp;
   let modelInFlight = false;
   const setModel = (flag: boolean) => { modelInFlight = flag; ctx.controls.setModelInFlight(flag); };
   try {
-    if (signal.aborted) return { ok: false, code: "EDIT_FAILED", message: "已停止，本次不会保存新作品。" };
-    const attachment = await resolveAttachment(ctx.attachment);
-    if ("error" in attachment) return { ok: false, ...attachment.error };
-    const material = attachment.material;
-    op = checkpoints.beginOperation(key);
-    ctx.controls.setOperation(op);
     const creator = await readCreatorSettings(deps);
     const suppliedMaterial = !!material && ctx.need !== "recent" && ctx.need !== "explicit";
     ctx.controls.setPhase(ctx.need === "none" ? "正在选择技能与创作偏好…" : "正在检索公开资料并核对日期…");
@@ -257,6 +271,7 @@ export async function runBilingualStory(ctx: BilingualRunContext): Promise<Bilin
       notice: extra.notice ?? "",
       sources: (extra.sources ?? []).map(source => ({ ...source })),
     };
+    const searchedQueries = new Set<string>(extra.query ? [extra.query] : []);
     if (toolState.sources.length) {
       checkpoints.saveSources(key, { sources: toolState.sources, query: toolState.query, notice: toolState.notice, context: extra.context ?? "" });
     }
@@ -277,9 +292,11 @@ export async function runBilingualStory(ctx: BilingualRunContext): Promise<Bilin
       }
       if (!query) return JSON.stringify({ error: "missing query" });
       const skipSearch = suppliedMaterial && creator.searchMode === "auto";
-      const cached = skipSearch || (toolState.sources.length > 0 && query === toolState.query);
+      const cached = skipSearch || searchedQueries.has(query);
       if (!cached) {
         const result = await creatorResearch(deps, query, signal);
+        searchedQueries.add(query);
+        if (result.query) searchedQueries.add(result.query);
         if (result.query) toolState.query = result.query;
         if (result.notice) toolState.notice = toolState.notice ? toolState.notice + "\n\n" + result.notice : result.notice;
         for (const source of result.sources) {
@@ -360,17 +377,23 @@ export async function runBilingualStory(ctx: BilingualRunContext): Promise<Bilin
     };
     const sources = toolState.sources.length ? toolState.sources : (checkpoints.peek(key)?.sources ?? []);
     const notice = toolState.notice || checkpoints.peek(key)?.notice || "";
-    checkpoints.clear(key);
     return { ok: true, data: { edition, toolCalls: trace, sources, notice } };
   } catch (error) {
     if (error instanceof Error && error.message === DISCARD) {
-      return { ok: false, code: "EDIT_FAILED", message: "草稿在生成期间已被取消或修改，本次结果已丢弃。" };
+      if (op) checkpoints.cancelOperation(key, op.opId);
+      throw new StoryExecutionError("STORY_DISCARDED", "草稿在生成期间已被取消或修改，本次结果已丢弃。", false);
     }
     if (signal.aborted) {
       if (op) checkpoints.cancelOperation(key, op.opId);
-      return { ok: false, code: "EDIT_FAILED", message: "已停止，本次不会保存新作品。" };
+      throw new StoryExecutionError("STORY_CANCELLED", "已停止，本次不会保存新作品。", false);
     }
-    if (op && (modelInFlight || checkpoints.peek(key)?.status === "pending")) checkpoints.markUnknown(key, op);
-    throw error;
+    const unknown = Boolean(op && (modelInFlight || checkpoints.peek(key)?.status === "pending"));
+    if (op && unknown) checkpoints.markUnknown(key, op);
+    throw new StoryExecutionError(
+      unknown ? "STORY_UNKNOWN" : "STORY_FAILED",
+      error instanceof Error ? error.message : String(error),
+      unknown,
+      error,
+    );
   }
 }
