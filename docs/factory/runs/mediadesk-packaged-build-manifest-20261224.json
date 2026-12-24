@@ -1,0 +1,38 @@
+{
+  "schema": "mediadesk-packaged-build-manifest/v1",
+  "acceptance": "local_artifact",
+  "publishable": false,
+  "application": {
+    "name": "MediaDesk",
+    "version": "0.1.130"
+  },
+  "platform": "darwin",
+  "architecture": "arm64",
+  "electron": {
+    "version": "35.7.5"
+  },
+  "node": {
+    "version": "v24.22.3"
+  },
+  "dsh": {
+    "package": "@deepseek-ai/dsh",
+    "version": "0.3.0-rc.4",
+    "runtimePlatform": "darwin",
+    "runtimeArch": "arm64"
+  },
+  "artifacts": {
+    "appAsar": {
+      "bytes": 4997001,
+      "sha256": "d21eb62549a29ac40329cb9358a41606ff87a308d116e486b073bc244450283b"
+    },
+    "runtimeManifestSha256": "1a9df97f9eba731b29a2589b9237180c77242e5e9d82a883391971f3d6f33412",
+    "webExtensionClientSha256": "128c072dbd00517b501e78b717f5e3afacddeb5d5b97dc83ce1a639ae0e950f2"
+  },
+  "signature": {
+    "type": "ad-hoc-linker-signed",
+    "developerId": false,
+    "notarization": "not-verified",
+    "publishable": false,
+    "note": "仅本机 ad-hoc／链接器签名，不是 Developer ID 可分发公证版"
+  }
+}
