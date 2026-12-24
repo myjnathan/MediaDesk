@@ -3,6 +3,7 @@ productName: MediaDesk
 copyright: Copyright © 2026 Nathan
 asar: true
 npmRebuild: false
+electronDist: node_modules/electron/dist
 
 directories:
   output: release

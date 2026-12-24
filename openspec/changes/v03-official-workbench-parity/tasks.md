@@ -41,7 +41,7 @@ Spec 先冻结可观察行为，再按依赖逐片红绿；未完成项不以文
 
 ## E. 可重复构建与验收清理
 
-- [ ] 4.1 打包默认解析本机匹配版本 Electron 分发/校验缓存，离线 `dist:dir`；错误版本明确失败。（部分进展：`scripts/clean-dist-dir.mjs` 在 `npm run dist:dir` 前只清理当前平台/架构对应的单个 release 子目录，避免 electron-builder 复用陈旧 app.asar；真实重建 asar SHA-256 与清单一致 d21eb625…450283b。完整离线缓存/错误版本矩阵未验。）
+- [ ] 4.1 打包默认解析本机匹配版本 Electron 分发/校验缓存，离线 `dist:dir`；错误版本明确失败。（部分进展：`scripts/clean-dist-dir.mjs` 在 `npm run dist:dir` 前只清理当前平台/架构对应的单个 release 子目录，避免 electron-builder 复用陈旧 app.asar；真实重建 asar SHA-256 与清单一致 d21eb625…450283b。`electron-builder.yml` 配置 `electronDist: node_modules/electron/dist` 后，真实 `dist:dir` 日志显示 using custom unpacked Electron distribution 并从本机复制，不再出现下载；新打包 arm64 应用完整 UI 冒烟通过。错误版本失败矩阵／跨平台尚未验，不勾完成。）
 - [ ] 4.2 构建清单：版本、Electron/Node/DSH、asar SHA-256、签名类型；ad-hoc 与 Developer ID/公证明确区分。（部分进展：新增 `scripts/report-packaged-build.mjs` 从真实 app 读取 Plist／runtime manifest／codesign 并计算 asar、runtime manifest、扩展 client 哈希；本地 arm64 未签名目录包输出 `docs/factory/runs/mediadesk-packaged-build-manifest-20261224.json`：应用0.1.130、Electron35.7.5、Node v24.22.3、DSH0.3.0-rc.4、asar SHA d21eb6…450283b，签名 `ad-hoc-linker-signed`、developerId=false、公证 not-verified、publishable=false。仅 darwin-arm64 本地目录包证据；Developer ID／公证／跨平台及正式发布未验，不勾完成。）
 - [ ] 4.3 正式签名/公证脚本与缺凭据门禁；本机仅 ad-hoc 时报告 local_artifact，不写正式已发布。
 - [ ] 4.4 验收候选只读清单/导出工具：精确 ID、来源、测试归属证据；按确认 ID 幂等隔离/清理，默认不删未知；执行删除前再次获用户确认。
