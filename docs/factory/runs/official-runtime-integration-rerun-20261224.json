@@ -1,0 +1,11 @@
+{
+  "schema": "mediadesk-official-runtime-integration-rerun/v1",
+  "scope": "local_bundled_runtime_with_isolated_fixtures",
+  "realProviderCalls": 0,
+  "defaultVerifySkippedCount": 9,
+  "controllerSuite": { "tests": 5, "pass": 5, "fail": 0, "skipped": 0 },
+  "officialIntegrationSuite": { "tests": 16, "pass": 16, "fail": 0, "skipped": 0 },
+  "covered": ["ordinary official reply projection", "production supervisor real SDK turn/drain/reopen", "official background draft", "official structured four-card loopback", "structured invalid retry and cumulative usage", "legal abstain no placeholder", "explicit authorization gate with loopback still no overall release", "controller real official Web health/stop"],
+  "notCovered": ["real authorized provider model quality", "official workbench real streaming tool call through packaged product default", "C4 formal modal wiring"],
+  "residualOfficialProcesses": 0
+}

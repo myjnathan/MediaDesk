@@ -48,7 +48,7 @@ Spec 先冻结可观察行为，再按依赖逐片红绿；未完成项不以文
 
 ## F. 验证、独立验收与交付
 
-- [ ] 5.1 受影响单测先红后绿；`./scripts/verify.sh` 全量 8/8，类型/Lint/knip/构建/既有业务回归保持。
+- [ ] 5.1 受影响单测先红后绿；`./scripts/verify.sh` 全量 8/8，类型/Lint/knip/构建/既有业务回归保持。（补充实跑：默认 verify 的9项skip均由显式固定随包 Node／DSH 入口补跑；控制器5/5、官方集成批16/16，0 skip，真实供应商调用0，残留官方进程0。证据 `docs/factory/runs/official-runtime-integration-rerun-20261224.json`。仍不替代真实授权质量与打包默认入口验收。）
 - [ ] 5.2 开发及真实打包 Electron 冒烟：官方整页流式回复、PNG、候选、集成弹窗、失败恢复与退出无残留。（部分进展：真实本地 arm64 `electron-builder --dir -c.mac.identity=null` 未签名应用包成功；包内 `dsh/web-extension`、runtime、policy、plugins 均存在，打包与源扩展 client SHA-256 一致。使用 `MEDIADESK_PACKAGED_BIN` 运行真实 UI 冒烟可启用开关并进入官方工作台 ready，但切到作品路由后状态停在 `ready, visible=false`，8 秒未清理到 idle；清理陈旧输出后重打包并确认 asar 内 live chunk 哈希与 dist 一致；继续移除 120ms 宽限定时器、改为生命周期队列内立即 hide→dispose，开发态完整冒烟通过（含快速离区/回区），但打包应用在 showInactive 可见窗口下仍于作品路由停在 ready, visible=false。根因随后定位为控制器 `defaultGroupAlive` 依赖 PATH 执行 `ps`，打包冒烟空 PATH 时 catch 保守返回存活导致停止等待超时；改用绝对 `/bin/ps`（回退 `/usr/bin/ps`）后，重新干净打包的 arm64 应用完整 UI 冒烟通过：启用 ready 全宽、模态隐藏恢复、三路由、离区 idle、回区重启、关闭按钮重载回退旧工作区、进程与临时数据零残留。证据 `docs/factory/runs/dsh-workbench-ui-packaged-smoke-20261224.json`。新增快速回归：真实 detached 子进程＋`process.env.PATH=""` 验证默认进程组探测存活→SIGKILL→收敛 false。仅本地未签名目录产物，正式签名/公证/安装入口仍待后续。）
 - [ ] 5.3 原生 Computer Use 从安装入口验证关键路径和弹窗层级，保存版本化证据；检查无正式凭据泄漏。
 - [ ] 5.4 独立只读验收回执（G4）；工程/规格/产品轴分开，产品与发布未验不写 PASS。
