@@ -1,0 +1,10 @@
+{
+  "schema": "mediadesk-macos-signing-report/v1",
+  "mode": "local-adhoc",
+  "acceptance": "local_artifact",
+  "publishable": false,
+  "developerId": false,
+  "notarized": false,
+  "verification": "codesign --verify --deep --strict",
+  "note": "仅本机临时使用；不是 Developer ID 可分发签名或 Apple 公证。"
+}

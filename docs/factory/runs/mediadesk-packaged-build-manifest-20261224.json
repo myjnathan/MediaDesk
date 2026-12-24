@@ -29,7 +29,7 @@
     "webExtensionClientSha256": "128c072dbd00517b501e78b717f5e3afacddeb5d5b97dc83ce1a639ae0e950f2"
   },
   "signature": {
-    "type": "ad-hoc-linker-signed",
+    "type": "ad-hoc",
     "developerId": false,
     "notarization": "not-verified",
     "publishable": false,
