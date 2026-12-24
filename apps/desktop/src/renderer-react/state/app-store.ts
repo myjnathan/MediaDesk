@@ -12,6 +12,7 @@ import {
   labelFromConfig,
 } from "./app-operations.ts";
 import { resetSourceMemory } from "./sources-memory.ts";
+import { hideWorkbenchBeforeOverlay } from "../domain/workbench-overlay-guard.ts";
 import { storyRefFolderScope } from "./ref-scope.ts";
 import type { AppState } from "./app-types.ts";
 
@@ -80,6 +81,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (state.drawer) set({ drawer: null, drawerStack: [] });
       return;
     }
+    if (area !== "home") hideWorkbenchBeforeOverlay();
     clearToastTimer();
     set({ area, toast: "", drawer: null, drawerStack: [] });
   },
@@ -99,10 +101,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({ drawer: null, drawerStack: [] });
       return;
     }
+    hideWorkbenchBeforeOverlay();
     clearToastTimer();
     set({ drawer, drawerStack: [drawer], toast: "" });
   },
   pushDrawer: (drawer) => {
+    hideWorkbenchBeforeOverlay();
     clearToastTimer();
     set((state) => {
       const base = state.drawer

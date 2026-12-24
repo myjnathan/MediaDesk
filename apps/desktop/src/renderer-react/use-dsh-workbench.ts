@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkbenchPresentation } from "../shared/dsh-workbench.ts";
 import { DshWorkbenchClient, type WorkbenchBounds, type WorkbenchBridge } from "./domain/dsh-workbench-client.ts";
+import { registerWorkbenchPreHide } from "./domain/workbench-overlay-guard.ts";
 import { errorText } from "./ipc.ts";
 
 export interface DshWorkbenchView {
@@ -30,10 +31,12 @@ export function useDshWorkbench(bridge?: WorkbenchBridge): DshWorkbenchView {
     const current = new DshWorkbenchClient(bridge ?? window.creatorhub);
     if (pendingDisposal) { clearTimeout(pendingDisposal); pendingDisposal = undefined; }
     client.current = current;
+    const releasePreHide = registerWorkbenchPreHide(() => { if (client.current === current) void current.setVisible(false).catch(() => undefined); });
     const unsubscribe = current.subscribe(value => { if (active) setPresentation(value); });
     void current.connect().catch(reason => { if (active) setError(errorText(reason)); });
     return () => {
       active = false;
+      releasePreHide();
       unsubscribe();
       if (client.current === current) client.current = null;
       void serial(async () => { await current.setVisible(false); }).catch(() => undefined);
