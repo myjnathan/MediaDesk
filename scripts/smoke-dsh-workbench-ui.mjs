@@ -50,6 +50,11 @@ try {
   });
   assert.equal(rect.x >= 0 && rect.width > rect.x && rect.height > 0, true);
   assert.equal(officialProcesses(), 1);
+  const extensionMarker = await app.evaluate(async ({ webContents }) => {
+    const pages = webContents.getAllWebContents().filter(contents => /^http:\/\/127\.0\.0\.1:\d+\/?$/.test(contents.getURL()));
+    return pages.length === 1 ? await pages[0].executeJavaScript("document.documentElement.dataset.mediadeskExtension || ''") : `unexpected-pages-${pages.length}`;
+  });
+  assert.equal(extensionMarker, "illustration_render:read-only;candidate:read-only");
   await page.locator('button[aria-label="设置"]').click();
   await page.waitForSelector('[role="dialog"]');
   await waitForState(page, value => value.visible === false, "drawer hides view");
@@ -93,7 +98,8 @@ try {
   assert.deepEqual(consoleErrors, []);
   const report = {
     schema: "mediadesk-dsh-workbench-ui-smoke/v1", ok: true, defaultWorkspacePreserved: true, settingsToggleEnabled: true, settingsToggleDisabled: true,
-    enabledReplacedCreation: true, readyVisible: true, nativeBounds: rect, legacySessionRetired: true, legacySessionRestoredOnRollback: true,
+    enabledReplacedCreation: true, readyVisible: true, nativeBounds: rect, extensionMarker,
+    legacySessionRetired: true, legacySessionRestoredOnRollback: true,
     drawerHidView: true, closeRestoredView: true, dialogHidView: true, dialogCloseRestoredView: true,
     worksRouteMounted: true, tasksRouteMounted: true, sourcesRouteMounted: true,
     leavingHomeDisposed: true, returningHomeRestarted: true,

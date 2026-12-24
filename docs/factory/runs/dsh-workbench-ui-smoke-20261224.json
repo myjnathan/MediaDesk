@@ -12,6 +12,7 @@
     "width": 1280,
     "height": 738
   },
+  "extensionMarker": "illustration_render:read-only;candidate:read-only",
   "legacySessionRetired": true,
   "legacySessionRestoredOnRollback": true,
   "drawerHidView": true,
