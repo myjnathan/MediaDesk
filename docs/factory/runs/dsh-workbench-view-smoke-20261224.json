@@ -17,11 +17,16 @@
   "entryConsumed": true,
   "dom": {
     "ready": "complete",
-    "textLength": 292,
-    "controls": 14
+    "textLength": 323,
+    "controls": 21
   },
-  "screenshotBytes": 193583,
-  "screenshotSha256": "a4938d17f0b22c79b1c1b87de3212f9650437b02a879616fcdf2505251a76f8a",
+  "extensionMarker": "illustration_render:read-only;candidate:read-only",
+  "slotRegistrations": {
+    "toolCallToolview": true,
+    "actionCardBody": true
+  },
+  "screenshotBytes": 177141,
+  "screenshotSha256": "8cb1eeefbe6be5fde82a19dc22592df32cfe76d26430c58d79adf16ea77b2382",
   "finalPhase": "idle",
   "childrenAfterDispose": 0,
   "controllerState": "stopped",

@@ -14,7 +14,7 @@ if (!output) {
   const compileDir = await mkdtemp(path.join(os.tmpdir(), "md-workbench-electron-build-"));
   let application;
   try {
-    for (const name of ["dsh-workbench-runtime", "dsh-workbench-controller", "dsh-workbench-view", "dsh-workbench-electron-host"]) {
+    for (const name of ["dsh-workbench-runtime", "dsh-workbench-extension", "dsh-workbench-controller", "dsh-workbench-view", "dsh-workbench-electron-host"]) {
       const source = await readFile(path.join(root, "apps/desktop/src/main", `${name}.ts`), "utf8");
       const compiled = ts.transpileModule(source, {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true, strict: true },

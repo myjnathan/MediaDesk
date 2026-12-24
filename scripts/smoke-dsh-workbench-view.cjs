@@ -30,7 +30,7 @@ async function run() {
       policyPath: path.join(resourcesRoot, "mediadesk-policy.patch.yml"),
       pluginPath: path.join(resourcesRoot, "plugins/mediadesk-business.mjs"),
     };
-    const controller = new DshWorkbenchController({ resourcesRoot, paths, dataParent, startupTimeoutMs: 20_000, stopTimeoutMs: 5_000 });
+    const controller = new DshWorkbenchController({ resourcesRoot, extensionSource: path.join(resourcesRoot, "web-extension"), paths, dataParent, startupTimeoutMs: 20_000, stopTimeoutMs: 5_000 });
     const host = createElectronWorkbenchNativeHost(window, require("electron"));
     const phases = [];
     stage = "start";
@@ -48,6 +48,7 @@ async function run() {
     const dom = await native.webContents.executeJavaScript(
       "({ ready: document.readyState, textLength: document.body?.innerText?.length ?? 0, controls: document.querySelectorAll('button,input,textarea,a').length })",
     );
+    const extensionMarker = await native.webContents.executeJavaScript("document.documentElement.dataset.mediadeskExtension || ''");
     const png = (await native.webContents.capturePage()).toPNG();
     stage = "visibility";
     assembly.setVisible(false);
@@ -65,9 +66,12 @@ async function run() {
     report = {
       schema: "mediadesk-dsh-workbench-view-smoke/v1", ok: started.phase === "ready" && initialVisible && hidden && restored && health.ok
         && entryConsumed && closed.phase === "idle" && childrenAfterDispose === 0 && stopped && dataFiles === 0
-        && dom.ready === "complete" && dom.textLength > 0 && dom.controls > 0 && png.byteLength > 0,
+        && dom.ready === "complete" && dom.textLength > 0 && dom.controls > 0 && png.byteLength > 0
+        && extensionMarker === "illustration_render:read-only;candidate:read-only",
       phases, mountedChildren: mounted.length, initialVisible, hidden, restored, healthOk: health.ok,
-      entryConsumed, dom, screenshotBytes: png.byteLength, screenshotSha256: createHash("sha256").update(png).digest("hex"),
+      entryConsumed, dom, extensionMarker,
+      slotRegistrations: { toolCallToolview: extensionMarker.includes("illustration_render:read-only"), actionCardBody: extensionMarker.includes("candidate:read-only") },
+      screenshotBytes: png.byteLength, screenshotSha256: createHash("sha256").update(png).digest("hex"),
       finalPhase: closed.phase, childrenAfterDispose, controllerState: stopped ? "stopped" : "not-stopped", dataFiles,
     };
   } catch (error) {
