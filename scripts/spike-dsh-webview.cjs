@@ -7,7 +7,6 @@ const { app, BrowserWindow, WebContentsView, session: electronSession } = requir
 const { execFileSync, spawn } = require("node:child_process");
 const { createHash, randomUUID } = require("node:crypto");
 const { mkdtemp, rm, writeFile } = require("node:fs/promises");
-const { appendFileSync } = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
@@ -17,10 +16,6 @@ const entry = path.join(root, "apps/desktop/resources/dsh/runtime/dsh/node_modul
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const outputIndex = process.argv.indexOf("--output");
 const outputPath = outputIndex >= 0 ? process.argv[outputIndex + 1] : "";
-function progress(stage) {
-  if (outputPath) try { appendFileSync(`${outputPath}.progress`, `${stage}\n`, { encoding: "utf8", mode: 0o600 }); } catch { /* probe must continue without progress file */ }
-}
-progress("module-loaded");
 app.disableHardwareAcceleration();
 
 let temp = "";
@@ -150,19 +145,14 @@ async function stopOfficial() {
 }
 
 app.whenReady().then(async () => {
-  progress("app-ready");
   let report;
   try {
     await startOfficial();
-    progress("official-started");
     const page = await inspectView();
-    progress("view-inspected");
     const shutdown = await stopOfficial();
-    progress("official-stopped");
     report = { schema: "mediadesk-dsh-webview-spike/v1", officialWebStarted: true, viewLoaded: page.queryCleared,
       officialVersion: "0.3.0-rc.4", ...page, shutdown };
   } catch (error) {
-    progress(`failed:${typeof error?.code === "string" ? error.code : error?.name ?? "unknown"}`);
     report = { schema: "mediadesk-dsh-webview-spike/v1", ok: false, code: typeof error?.code === "string" ? error.code : "PROBE_FAILED" };
   } finally {
     try { if (child && !childClosed) await stopOfficial(); } catch { /* report below is already unknown */ }
@@ -182,8 +172,7 @@ app.whenReady().then(async () => {
     await writeFile(outputPath, serialized, { encoding: "utf8", mode: 0o600 });
   } else process.stdout.write(serialized);
   app.exit(report.ok ? 0 : 1);
-}).catch(error => {
-  progress(`unhandled:${error?.name ?? "unknown"}`);
+}).catch(() => {
   const failed = '{"ok":false,"code":"PROBE_FAILED"}\n';
   if (outputPath) { try { require("node:fs").writeFileSync(outputPath, failed); } catch { /* no secret in fallback */ } }
   process.stdout.write(failed); app.exit(1);

@@ -3,7 +3,7 @@
   "officialWebStarted": true,
   "viewLoaded": true,
   "officialVersion": "0.3.0-rc.4",
-  "finalOrigin": "http://127.0.0.1:52082",
+  "finalOrigin": "http://127.0.0.1:52272",
   "finalPath": "/",
   "queryCleared": true,
   "tokenStillInUrl": false,
@@ -13,8 +13,8 @@
     "controls": 27
   },
   "cookieCount": 1,
-  "screenshotBytes": 215067,
-  "screenshotSha256": "58fc15bc8386a8de6f5f6a1432d26e2fd9baf556dcca76f19dcb83a9a3357cb3",
+  "screenshotBytes": 215083,
+  "screenshotSha256": "cf292a565108ca8448c224b659b2e6b93a91e6d3d3b8e831d766b0858f543af0",
   "requests": {
     "sameOriginAllowed": 52,
     "externalBlocked": 0
