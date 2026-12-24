@@ -1,16 +1,17 @@
 {
   "schema": "mediadesk-c4-modal-spike/v1",
   "officialWebStarted": true,
-  "origin": "http://127.0.0.1:56788",
+  "origin": "http://127.0.0.1:57427",
   "parent": {
     "loaded": true,
     "cookieCount": 1
   },
   "pagesExercised": [
     "official-plugins-settings",
-    "official-connectors-settings"
+    "official-connectors-settings",
+    "official-general-and-model-settings"
   ],
-  "generalAccountOrModelSettingsExercised": false,
+  "generalAccountOrModelSettingsExercised": true,
   "boundary": "仅打开一次性官方环境页面；未输入凭据、未安装连接器/插件、未连接任何第三方；连接器实验开关只写临时 DSH_HOME 并随清理删除。",
   "first": {
     "role": "official-plugins-settings",
@@ -32,12 +33,12 @@
       "连接器": true
     },
     "officialPageVerified": true,
-    "initialOrigin": "http://127.0.0.1:56788",
+    "initialOrigin": "http://127.0.0.1:57427",
     "initialPath": "/",
     "queryCleared": true,
     "dom": {
       "ready": "complete",
-      "controls": 45
+      "controls": 44
     },
     "modal": true,
     "linkedParent": true,
@@ -73,12 +74,63 @@
       "Linear": true
     },
     "officialPageVerified": true,
-    "initialOrigin": "http://127.0.0.1:56788",
+    "initialOrigin": "http://127.0.0.1:57427",
     "initialPath": "/",
     "queryCleared": true,
     "dom": {
       "ready": "complete",
-      "controls": 44
+      "controls": 43
+    },
+    "modal": true,
+    "linkedParent": true,
+    "externalNavigationBlocked": true,
+    "closed": true
+  },
+  "third": {
+    "role": "official-general-and-model-settings",
+    "steps": [
+      {
+        "label": "插件",
+        "didClick": true
+      },
+      {
+        "label": "aria:账号菜单",
+        "didClick": true
+      },
+      {
+        "label": "startsWith:设置",
+        "didClick": true
+      },
+      {
+        "label": "模型",
+        "didClick": true
+      }
+    ],
+    "requiredTextsFound": {
+      "通用设置": true,
+      "语言": true,
+      "外观": true,
+      "版本与更新": true,
+      "模型": true,
+      "Agent 预设": true,
+      "远程连接": true,
+      "DeepSeek API": true,
+      "API 密钥": true,
+      "未检测到环境变量": true,
+      "deepseek-official": true,
+      "deepseek-flash": true,
+      "DeepSeek-V4.1-Flash": true,
+      "deepseek-v4-pro": true,
+      "添加模型": true,
+      "添加模型提供商": true
+    },
+    "officialPageVerified": true,
+    "initialOrigin": "http://127.0.0.1:57427",
+    "initialPath": "/",
+    "queryCleared": true,
+    "dom": {
+      "ready": "complete",
+      "controls": 65
     },
     "modal": true,
     "linkedParent": true,

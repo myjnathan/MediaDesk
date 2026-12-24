@@ -73,7 +73,7 @@ async function boot(env) {
 
 async function modalChild(parent, sess, origin, targetUrl, { role, steps = [], requiredTexts = [] }) {
   const child = new BrowserWindow({
-    parent, modal: true, show: false, width: 640, height: 560,
+    parent, modal: true, show: false, width: 1280, height: 820,
     webPreferences: { session: sess, sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   let blockedExternal = 0;
@@ -84,16 +84,27 @@ async function modalChild(parent, sess, origin, targetUrl, { role, steps = [], r
     } catch { event.preventDefault(); blockedExternal += 1; }
   });
   await Promise.race([child.loadURL(targetUrl), delay(15_000).then(() => { throw Object.assign(new Error(), { code: "CHILD_LOAD_TIMEOUT" }); })]);
-  if (steps.length) await delay(700);
+  if (steps.length) await delay(1500);
   const clicked = [];
+  const observedPages = [];
   for (const label of steps) {
-    const didClick = await child.webContents.executeJavaScript(
-      "(() => { const label = " + JSON.stringify(label) + "; const item = Array.from(document.querySelectorAll('button,[role=button],a')).find(element => (element.innerText || element.getAttribute('aria-label') || '').trim() === label); if (!item) return false; item.click(); return true; })()"
-    );
+    let didClick = false;
+    if (label.startsWith("aria:")) {
+      const aria = label.slice(5);
+      const buttonSelector = "button[aria-label=" + JSON.stringify(aria) + "]";
+      didClick = await child.webContents.executeJavaScript(
+        "(() => { const item = Array.from(document.querySelectorAll(" + JSON.stringify(buttonSelector) + ")).find(element => { const r = element.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.x >= 0 && r.right <= window.innerWidth; }); if (!item) return false; item.click(); return true; })()"
+      );
+    } else {
+      didClick = await child.webContents.executeJavaScript(
+        "(() => { const label = " + JSON.stringify(label) + "; let item = label.startsWith('startsWith:') ? Array.from(document.querySelectorAll('button,[role=button],a')).find(element => (element.innerText || element.getAttribute('aria-label') || '').trim().startsWith(label.slice(11))) : Array.from(document.querySelectorAll('button,[role=button],a')).find(element => (element.innerText || element.getAttribute('aria-label') || element.getAttribute('title') || '').trim() === label); if (!item) return false; item.click(); return true; })()"
+      );
+    }
     clicked.push({ label, didClick });
-    await delay(label === "启用 连接器" ? 1400 : label === "继续" ? 500 : 900);
+    await delay(label === "启用 连接器" ? 1400 : label === "继续" ? 500 : label === "startsWith:设置" || label === "模型" ? 1200 : 950);
+    observedPages.push(await child.webContents.executeJavaScript("(document.body.innerText || '').slice(0, 12000)"));
   }
-  const observedText = steps.length ? await child.webContents.executeJavaScript("(document.body.innerText || '').slice(0, 12000)") : "";
+  const observedText = observedPages.join("\n");
   const requiredTextsFound = Object.fromEntries(requiredTexts.map(text => [text, observedText.includes(text)]));
   const finalUrl = child.webContents.getURL();
   const parsed = new URL(finalUrl);
@@ -142,6 +153,11 @@ async function run() {
     steps: ["插件", "启用 连接器", "连接器"],
     requiredTexts: ["官方连接器", "导入 MCP 服务器", "添加 MCP 服务器", "飞书", "企业微信", "钉钉", "腾讯会议", "Notion", "腾讯文档", "Linear"],
   });
+  const third = await modalChild(parentWindow, sess, origin, parentUrl, {
+    role: "official-general-and-model-settings",
+    steps: ["插件", "aria:账号菜单", "startsWith:设置", "模型"],
+    requiredTexts: ["通用设置", "语言", "外观", "版本与更新", "模型", "Agent 预设", "远程连接", "DeepSeek API", "API 密钥", "未检测到环境变量", "deepseek-official", "deepseek-flash", "DeepSeek-V4.1-Flash", "deepseek-v4-pro", "添加模型", "添加模型提供商"],
+  });
   const finalCookies = (await sess.cookies.get({ url: origin })).map(cookie => cookie.name).sort();
   const sameCookies = JSON.stringify(parentCookies) === JSON.stringify(finalCookies);
   const parentReady = !parentWindow.isDestroyed() && new URL(parentUrl).origin === origin && view.webContents.getURL() === parentUrl;
@@ -149,9 +165,9 @@ async function run() {
   const report = {
     schema: "mediadesk-c4-modal-spike/v1", officialWebStarted: true, origin,
     parent: { loaded: parentReady, cookieCount: parentCookies.length },
-    pagesExercised: ["official-plugins-settings", "official-connectors-settings"], generalAccountOrModelSettingsExercised: false,
+    pagesExercised: ["official-plugins-settings", "official-connectors-settings", "official-general-and-model-settings"], generalAccountOrModelSettingsExercised: true,
     boundary: "仅打开一次性官方环境页面；未输入凭据、未安装连接器/插件、未连接任何第三方；连接器实验开关只写临时 DSH_HOME 并随清理删除。",
-    first, second, twiceReusedSameSessionCookie: sameCookies && parentCookies.length > 0,
+    first, second, third, twiceReusedSameSessionCookie: sameCookies && parentCookies.length > 0,
     reopened: second.initialOrigin === origin && second.queryCleared && second.closed,
     childAddressCarriesAuthQuery: false, shutdown,
   };
@@ -160,6 +176,7 @@ async function run() {
     && first.modal && second.modal && first.linkedParent && second.linkedParent
     && first.externalNavigationBlocked && second.externalNavigationBlocked
     && first.officialPageVerified && second.officialPageVerified
+    && third.modal && third.linkedParent && third.externalNavigationBlocked && third.closed && third.officialPageVerified
     && !report.childAddressCarriesAuthQuery && shutdown.exited && shutdown.groupGone && !shutdown.forced;
   return report;
 }
