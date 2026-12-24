@@ -1,0 +1,29 @@
+{
+  "schema": "mediadesk-dsh-workbench-view-smoke/v1",
+  "ok": true,
+  "phases": [
+    "idle",
+    "loading",
+    "ready",
+    "ready",
+    "ready",
+    "idle"
+  ],
+  "mountedChildren": 1,
+  "initialVisible": true,
+  "hidden": true,
+  "restored": true,
+  "healthOk": true,
+  "entryConsumed": true,
+  "dom": {
+    "ready": "complete",
+    "textLength": 292,
+    "controls": 14
+  },
+  "screenshotBytes": 193583,
+  "screenshotSha256": "a4938d17f0b22c79b1c1b87de3212f9650437b02a879616fcdf2505251a76f8a",
+  "finalPhase": "idle",
+  "childrenAfterDispose": 0,
+  "controllerState": "stopped",
+  "dataFiles": 0
+}
