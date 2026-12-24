@@ -51,12 +51,21 @@ try {
   await page.locator(".md-nav button", { hasText: "创作" }).click();
   await page.waitForSelector('.md-workbench-live-stage[data-host-phase="ready"]', { timeout: 30_000 });
   assert.equal(officialProcesses(), 1);
+  await page.evaluate(() => localStorage.removeItem("mediadesk.workbench.enable"));
+  await page.reload();
+  await page.waitForSelector(".workspace");
+  await waitUntil(() => officialProcesses() === 0, "reload cleanup before rollback");
+  assert.equal(await page.locator(".md-workbench-live-stage").count(), 0);
+  const rolledBack = await invoke(page, "dsh:workbench", { op: "state" });
+  assert.equal(rolledBack.ok, true);
+  assert.equal(rolledBack.data.phase, "idle");
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(consoleErrors, []);
   const report = {
     schema: "mediadesk-dsh-workbench-ui-smoke/v1", ok: true, defaultWorkspacePreserved: true,
     enabledReplacedCreation: true, readyVisible: true, nativeBounds: rect, conversationPreserved: true,
     drawerHidView: true, closeRestoredView: true, leavingHomeDisposed: true, returningHomeRestarted: true,
+    rollbackRestoredDefault: true, rollbackOfficialProcesses: officialProcesses(),
     officialProcessesAtEnd: officialProcesses(), pageErrors: pageErrors.length, consoleErrors: consoleErrors.length,
   };
   await writeFile(output, `${JSON.stringify(report, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });

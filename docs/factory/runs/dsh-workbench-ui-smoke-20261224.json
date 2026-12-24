@@ -15,7 +15,9 @@
   "closeRestoredView": true,
   "leavingHomeDisposed": true,
   "returningHomeRestarted": true,
-  "officialProcessesAtEnd": 1,
+  "rollbackRestoredDefault": true,
+  "rollbackOfficialProcesses": 0,
+  "officialProcessesAtEnd": 0,
   "pageErrors": 0,
   "consoleErrors": 0
 }
