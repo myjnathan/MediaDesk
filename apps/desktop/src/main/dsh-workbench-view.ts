@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
+import type { WorkbenchPresentation } from "../shared/dsh-workbench.ts";
 import type { WorkbenchError, WorkbenchView } from "./dsh-workbench-controller.ts";
+export type { WorkbenchPresentation } from "../shared/dsh-workbench.ts";
 
 export interface WorkbenchRect { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 export interface WorkbenchSize { readonly width: number; readonly height: number }
@@ -33,12 +35,6 @@ export interface DshWorkbenchProcessPort {
   start(): Promise<{ readonly ok: true; readonly view: WorkbenchView } | { readonly ok: false; readonly error: WorkbenchError; readonly view: WorkbenchView }>;
   takeEntryUrl(): string | null;
   stop(): Promise<{ readonly ok: boolean }>;
-}
-export interface WorkbenchPresentation {
-  readonly phase: "idle" | "loading" | "ready" | "error";
-  readonly message: string;
-  readonly canRetry: boolean;
-  readonly visible: boolean;
 }
 export interface DshWorkbenchViewAssemblyOptions {
   readonly controller: DshWorkbenchProcessPort;

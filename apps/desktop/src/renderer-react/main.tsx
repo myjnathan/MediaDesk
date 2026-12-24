@@ -6,6 +6,7 @@ import "./ui/workspace.css";
 import "./ui/archive.css";
 import "./ui/pages.css";
 import "./ui/candidate-review.css";
+import "./ui/dsh-workbench-surface.css";
 import { AppShell } from "./ui/AppShell.tsx";
 
 const container = document.getElementById("root");

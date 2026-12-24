@@ -1,0 +1,25 @@
+{
+  "schema": "mediadesk-dsh-workbench-surface-smoke/v1",
+  "ok": true,
+  "loading": {
+    "phase": "loading",
+    "busy": "true"
+  },
+  "error": {
+    "phase": "error",
+    "hasRetry": true
+  },
+  "retrying": {
+    "phase": "loading",
+    "retryCount": "1"
+  },
+  "failedAgain": {
+    "phase": "error"
+  },
+  "ready": {
+    "phase": "ready",
+    "label": "官方工作台内容区域"
+  },
+  "screenshotBytes": 69900,
+  "screenshotSha256": "cca0133939336e668c0a0f692d75bb122500718bea08cd511963e61101bbf211"
+}

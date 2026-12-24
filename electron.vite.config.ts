@@ -55,7 +55,10 @@ export default defineConfig({
       outDir: fromRoot("./dist/electron-vite/renderer"),
       emptyOutDir: true,
       rolldownOptions: {
-        input: fromRoot("./apps/desktop/src/renderer-react/index.html"),
+        input: {
+          index: fromRoot("./apps/desktop/src/renderer-react/index.html"),
+          workbenchStatusPreview: fromRoot("./apps/desktop/src/renderer-react/workbench-status-preview.html"),
+        },
       },
     },
   },
