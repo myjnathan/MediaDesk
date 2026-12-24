@@ -8,6 +8,7 @@ if (!output) throw Error("missing report output path");
 const { home, data, user } = await createSmokeHome("md-workbench-ui-");
 const officialProcesses = () => execFileSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" })
   .split("\n").filter(line => /dsh[/\\]lib[/\\]bin\.js.*--profile web/.test(line)).length;
+async function waitForState(page, predicate, label) { const deadline = Date.now() + 8000; while (Date.now() < deadline) { const result = await invoke(page, "dsh:workbench", { op: "state" }); if (result.ok === true && predicate(result.data)) return; await new Promise(resolve => setTimeout(resolve, 50)); } throw Error(`state timeout: ${label}`); }
 async function waitUntil(predicate, label, timeout = 8_000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
@@ -40,12 +41,25 @@ try {
   assert.equal(officialProcesses(), 1);
   await page.locator('button[aria-label="设置"]').click();
   await page.waitForSelector('[role="dialog"]');
-  await page.waitForFunction(async () => ((await window.creatorhub.invoke("dsh:workbench", { op: "state" })).data.visible === false));
+  await waitForState(page, value => value.visible === false, "drawer hides view");
   assert.equal(officialProcesses(), 1, "covered view hides rather than destroying its official process");
   await page.keyboard.press("Escape");
-  await page.waitForFunction(async () => ((await window.creatorhub.invoke("dsh:workbench", { op: "state" })).data.visible === true));
+  await waitForState(page, value => value.visible === true, "drawer close restores view");
+  await page.locator("button", { hasText: "审阅候选" }).click();
+  await page.waitForSelector(".candidate-review-backdrop");
+  await waitForState(page, value => value.visible === false, "dialog hides view");
+  await page.locator('button[aria-label="关闭候选审阅"]').click();
+  await page.waitForSelector(".candidate-review-backdrop", { state: "detached" });
+  await waitForState(page, value => value.visible === true, "dialog close restores view");
+  await page.locator(".md-nav button", { hasText: "作品" }).click();
+  await page.locator("h1", { hasText: /^作品$/ }).waitFor();
+  await waitForState(page, value => value.phase === "idle", "workbench idle");
+  await waitUntil(() => officialProcesses() === 0, "works route stops official process");
+  await page.locator(".md-nav button", { hasText: "任务" }).click();
+  await page.locator("h1", { hasText: /^任务$/ }).waitFor();
   await page.locator(".md-nav button", { hasText: "资料" }).click();
-  await page.waitForFunction(async () => ((await window.creatorhub.invoke("dsh:workbench", { op: "state" })).data.phase === "idle"));
+  await page.waitForSelector(".archive-shell");
+  await waitForState(page, value => value.phase === "idle", "route leaves workbench");
   assert.equal(await page.locator(".md-workbench-live-stage").count(), 0);
   await waitUntil(() => officialProcesses() === 0, "official process exit after leaving home");
   await page.locator(".md-nav button", { hasText: "创作" }).click();
@@ -56,6 +70,7 @@ try {
   await page.waitForSelector(".workspace");
   await waitUntil(() => officialProcesses() === 0, "reload cleanup before rollback");
   assert.equal(await page.locator(".md-workbench-live-stage").count(), 0);
+  await waitForState(page, value => value.phase === "idle", "reload cleanup");
   const rolledBack = await invoke(page, "dsh:workbench", { op: "state" });
   assert.equal(rolledBack.ok, true);
   assert.equal(rolledBack.data.phase, "idle");
@@ -64,7 +79,9 @@ try {
   const report = {
     schema: "mediadesk-dsh-workbench-ui-smoke/v1", ok: true, defaultWorkspacePreserved: true,
     enabledReplacedCreation: true, readyVisible: true, nativeBounds: rect, conversationPreserved: true,
-    drawerHidView: true, closeRestoredView: true, leavingHomeDisposed: true, returningHomeRestarted: true,
+    drawerHidView: true, closeRestoredView: true, dialogHidView: true, dialogCloseRestoredView: true,
+    worksRouteMounted: true, tasksRouteMounted: true, sourcesRouteMounted: true,
+    leavingHomeDisposed: true, returningHomeRestarted: true,
     rollbackRestoredDefault: true, rollbackOfficialProcesses: officialProcesses(),
     officialProcessesAtEnd: officialProcesses(), pageErrors: pageErrors.length, consoleErrors: consoleErrors.length,
   };
