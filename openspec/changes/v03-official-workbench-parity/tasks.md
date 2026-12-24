@@ -30,7 +30,7 @@ Spec 先冻结可观察行为，再按依赖逐片红绿；未完成项不以文
 
 ## D. 官方整页工作台实现
 
-- [ ] 3.1 工作台控制器：启动/健康检查/错误分类/单实例/退出清理，版本锁定资源校验；纯测试与官方进程集成。
+- [x] 3.1 工作台控制器：启动/健康检查/错误分类/单实例/退出清理，版本锁定资源校验；纯测试与官方进程集成。（`dsh-workbench-runtime.ts` 校验固定 manifest/Node/目标/路径/入口尺寸；`dsh-workbench-controller.ts` 提供脱敏环境与报告、一次性入口交付、单实例、健康检查、超时/早退/意外退出/spawn 错误、SIGTERM→SIGKILL 组清理与目录移除。`tests/dsh-workbench-runtime.test.ts` 2 项、`tests/dsh-workbench-controller.test.ts` 4 项；真实随包官方 Web 进程集成启动/健康/优雅退出通过。仅独立控制器已实现，尚未接入主窗口或 view 装配。）
 - [ ] 3.2 主进程工作台 session/view 装配：隔离分区、loopback 导航栅栏、权限拒绝、凭据脱敏、bounds/可见性、加载与重试 UI。
 - [ ] 3.3 创作主工作区替换为官方整页；保留 MediaDesk 导航、作品/资料/任务路由和宿主模态先隐藏 view 的层级规则。
 - [ ] 3.4 官方客户端 MediaDesk 扩展：PNG/回执/错误/候选审阅/业务确认动作卡，复用现有业务组件或迁入官方槽位；不复制官方基础控件。
