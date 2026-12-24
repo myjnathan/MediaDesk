@@ -82,6 +82,8 @@ test("固定结构化子集在隔离目录执行，按实际返回汇总结果�
   assert.equal(report.cases[0]?.usage?.totalTokens, 12);
   assert.equal(report.summary.allUsageReported, false);
   assert.equal(report.summary.totalTokens, null, "abstain path has no returned usage, so totals stay unknown rather than estimated");
+  assert.equal(report.summary.reportedAttempts, null, "injected generators that omit attempt evidence stay unknown");
+  assert.equal(report.summary.repairRetries, null);
   assert.deepEqual(await readdir(root), [], "throwaway evaluation data directory is removed");
 });
 
@@ -128,13 +130,13 @@ test("失败尝试保留官方实际报告的用量并进入完整汇总；缺�
     call += 1;
     if (call === 1) {
       const candidate = envelope(input.delegateId, { inputTokens: 10, outputTokens: 2, totalTokens: 12 });
-      return { candidateTitle: candidate.payload.title, candidateSummary: candidate.payload.body, structuredCandidate: candidate };
+      return { candidateTitle: candidate.payload.title, candidateSummary: candidate.payload.body, structuredCandidate: candidate, structuredAttempts: 1 };
     }
     if (call === 2) throw Object.assign(new Error("abstained with provider usage"), {
-      code: "STORY_MODEL_ABSTAINED", usage: { inputTokens: 3, outputTokens: 1, totalTokens: 4 },
+      code: "STORY_MODEL_ABSTAINED", usage: { inputTokens: 3, outputTokens: 1, totalTokens: 4 }, attempts: 2,
     });
     throw Object.assign(new Error("repair attempts exhausted"), {
-      code: "STORY_CANDIDATE_INVALID", usage: { inputTokens: 5, outputTokens: 2, totalTokens: 7 },
+      code: "STORY_CANDIDATE_INVALID", usage: { inputTokens: 5, outputTokens: 2, totalTokens: 7 }, attempts: 3,
     });
   }) as StructuredGenerator;
   const loaded = readRealEvalConfig(env, true);
@@ -146,7 +148,10 @@ test("失败尝试保留官方实际报告的用量并进入完整汇总；缺�
     { inputTokens: 3, outputTokens: 1, totalTokens: 4 },
     { inputTokens: 5, outputTokens: 2, totalTokens: 7 },
   ]);
-  assert.deepEqual(complete.summary, { inputTokens: 18, outputTokens: 5, totalTokens: 23, allUsageReported: true });
+  assert.deepEqual(complete.summary, { inputTokens: 18, outputTokens: 5, totalTokens: 23, allUsageReported: true, reportedAttempts: 6, repairRetries: 3 });
+  assert.deepEqual(complete.cases.map(row => row.attempts), [1, 2, 3]);
+  assert.equal(complete.summary.reportedAttempts, 6);
+  assert.equal(complete.summary.repairRetries, 3, "only extra repair turns after the first count as retries");
   call = 0;
   const generatePartial = (async (_config, input) => {
     call += 1;
@@ -160,7 +165,7 @@ test("失败尝试保留官方实际报告的用量并进入完整汇总；缺�
   const partial = await runStructuredModelEval(loaded.config, { paths, generate: generatePartial, evidenceSource: "loopback-stub" });
   assert.equal(partial.cases[1]?.usage, null);
   assert.equal(partial.cases[2]?.usage, null, "negative token counts are discarded, not clamped or estimated");
-  assert.deepEqual(partial.summary, { inputTokens: null, outputTokens: null, totalTokens: null, allUsageReported: false });
+  assert.deepEqual(partial.summary, { inputTokens: null, outputTokens: null, totalTokens: null, allUsageReported: false, reportedAttempts: null, repairRetries: null });
 });
 
 test("无显式授权运行CLI返回not-run/退出码2且不输出密钥", () => {

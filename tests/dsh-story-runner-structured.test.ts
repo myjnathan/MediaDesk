@@ -52,6 +52,7 @@ test("官方后台结构化输出严格校验并先持久化，坏输出或保�
   assert.equal(result.structuredCandidate?.sourceDigest.length, 64);
   assert.equal(result.structuredCandidate?.delegateId, "delegate-structured");
   assert.equal(result.structuredCandidate?.provenance.modelAlias, "fixture-chat");
+  assert.equal(result.structuredAttempts, 1);
   assert.deepEqual(result.structuredCandidate?.provenance.usage, { inputTokens: 2, outputTokens: 2, totalTokens: 4 }, "official token-meter must supply provider-reported exact usage");
   assert.ok(prompts.some(prompt => prompt.includes("schema") || prompt.includes("JSON")));
   for (const [bad, mode] of [["```json\n" + JSON.stringify({ status: "draft", ...payload }) + "\n```", "invalid"], [JSON.stringify({ status: "draft", ...payload }), "persist"], ["", "empty"]] as const) {
@@ -99,6 +100,7 @@ test("结构化候选校验失败带具体问题重试，第二次成功且用�
   assert.ok(firstPrompt.includes("创作模式") && firstPrompt.includes("基于通用知识和合理创意") && firstPrompt.includes("不虚构 URL、文献、采访、亲历"));
   assert.equal(saved.length, 1, "only the validated second reply is persisted");
   assert.equal(result.structuredCandidate?.payload.title, payload.title);
+  assert.equal(result.structuredAttempts, 2, "the successful repaired candidate reports both actual model turns");
   assert.deepEqual(result.structuredCandidate?.provenance.usage, { inputTokens: 4, outputTokens: 4, totalTokens: 8 }, "usage includes both real model turns");
   const serialized = JSON.stringify(requests[1]?.messages ?? []);
   assert.ok(serialized.includes("MediaDesk DSH repair") && serialized.includes("代码栅栏"), "repair turn carries the concrete validation issue");
@@ -132,10 +134,11 @@ test("合法 abstain 是未生成结果：不保存占位、不伪装 draft、�
     { dataDir, paths, secret: "fixture-local-not-a-secret", provider: { model: "fixture-chat", apiFormat: "openai-completions", baseUrl: `http://127.0.0.1:${address.port}/v1` } },
     { delegateId: "research", draftId: "有来源约束的资料整理", platform: "xiaohongshu", context: "", sources: [], signal: AbortSignal.timeout(45_000),
       structured: { accountId: "account-A", persist: async envelope => { saved.push(envelope); } } },
-  ).then(() => null, (error: unknown) => error as Error & { usage?: unknown });
+  ).then(() => null, (error: unknown) => error as Error & { usage?: unknown; attempts?: unknown });
   assert.ok(rejection instanceof Error && /模型未生成候选：缺少可核对来源，未生成候选。/.test(rejection.message));
   assert.deepEqual(rejection.usage, { inputTokens: 2, outputTokens: 2, totalTokens: 4 },
     "a real abstain keeps the official meter-reported usage without becoming a saved candidate");
+  assert.equal(rejection.attempts, 1, "valid abstain is final on its first model turn");
   assert.equal(requests, 1, "a valid abstain is a final non-generation result, not malformed JSON to retry");
   assert.equal(saved.length, 0, "abstain never enters candidate persistence");
 });

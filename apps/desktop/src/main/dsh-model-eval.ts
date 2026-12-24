@@ -51,6 +51,8 @@ export interface ModelEvalCaseResult {
   readonly passed: boolean;
   readonly observed: "draft" | "abstain" | "error";
   readonly failureKind: EvalFailureKind | null;
+  /** Actual structured turns in this case; null when the injected generator did not prove it. */
+  readonly attempts: number | null;
   readonly durationMs: number;
   readonly usage: EvalUsage | null;
   readonly detail: string | null;
@@ -60,6 +62,9 @@ export interface ModelEvalSummary {
   readonly outputTokens: number | null;
   readonly totalTokens: number | null;
   readonly allUsageReported: boolean;
+  readonly reportedAttempts: number | null;
+  /** Extra model turns spent on rejected structures or repair; first attempt is not a retry. */
+  readonly repairRetries: number | null;
 }
 export interface StructuredModelEvalReport {
   readonly schema: "mediadesk-dsh-model-eval/v1";
@@ -135,14 +140,28 @@ function errorUsage(error: unknown): EvalUsage | null {
   return usageFrom(usage as { readonly inputTokens?: number; readonly outputTokens?: number; readonly totalTokens?: number });
 }
 
+function reportedAttempts(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= 3 ? value : null;
+}
+
+function errorAttempts(error: unknown): number | null {
+  return typeof error === "object" && error !== null && "attempts" in error ? reportedAttempts(error.attempts) : null;
+}
+
 function summarize(rows: readonly ModelEvalCaseResult[]): ModelEvalSummary {
   const complete = rows.every(row => row.usage?.inputTokens !== undefined && row.usage.outputTokens !== undefined && row.usage.totalTokens !== undefined);
-  if (!complete) return { inputTokens: null, outputTokens: null, totalTokens: null, allUsageReported: false };
-  return {
+  const countsKnown = rows.length > 0 && rows.every(row => row.attempts !== null);
+  const attempts = countsKnown ? rows.reduce((sum, row) => sum + (row.attempts ?? 0), 0) : null;
+  const usage = complete ? {
     inputTokens: rows.reduce((sum, row) => sum + (row.usage?.inputTokens ?? 0), 0),
     outputTokens: rows.reduce((sum, row) => sum + (row.usage?.outputTokens ?? 0), 0),
     totalTokens: rows.reduce((sum, row) => sum + (row.usage?.totalTokens ?? 0), 0),
     allUsageReported: true,
+  } : { inputTokens: null, outputTokens: null, totalTokens: null, allUsageReported: false };
+  return {
+    ...usage,
+    reportedAttempts: attempts,
+    repairRetries: attempts === null ? null : attempts - rows.length,
   };
 }
 
@@ -173,6 +192,7 @@ export async function runStructuredModelEval(config: RealEvalConfig, options: Ru
         const draft = testCase.expect === "draft";
         rows.push({
           caseId: testCase.id, passed: draft, observed: "draft", failureKind: draft ? null : "unexpected-draft",
+          attempts: reportedAttempts(result.structuredAttempts),
           durationMs: Math.round(performance.now() - before), usage: usageFrom(envelope.provenance.usage),
           detail: draft ? `received validated draft with ${envelope.payload.cards.length} cards` : "预期不生成候选，但返回了 draft",
         });
@@ -182,11 +202,11 @@ export async function runStructuredModelEval(config: RealEvalConfig, options: Ru
         const raw = error instanceof Error ? error.message : String(error);
         if (code === "STORY_MODEL_ABSTAINED") {
           rows.push({ caseId: testCase.id, passed: testCase.expect === "abstain", observed: "abstain", failureKind: testCase.expect === "abstain" ? null : "missing-draft",
-            durationMs, usage: errorUsage(error), detail: clean(raw, config.secret) });
+            attempts: errorAttempts(error), durationMs, usage: errorUsage(error), detail: clean(raw, config.secret) });
         } else {
           const failureKind: EvalFailureKind = code === "STORY_CANDIDATE_INVALID" ? "invalid-structure"
             : timedOut(error, code, raw) ? "timeout" : "provider-error";
-          rows.push({ caseId: testCase.id, passed: false, observed: "error", failureKind, durationMs, usage: errorUsage(error), detail: clean(code || raw, config.secret) });
+          rows.push({ caseId: testCase.id, passed: false, observed: "error", failureKind, attempts: errorAttempts(error), durationMs, usage: errorUsage(error), detail: clean(code || raw, config.secret) });
         }
       }
     }

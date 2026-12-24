@@ -30,11 +30,13 @@ export interface DshDraftInput {
 class DshStoryRunError extends Error {
   readonly code: "STORY_MODEL_FAILED" | "STORY_IDLE_TIMEOUT" | "STORY_CANDIDATE_INVALID" | "STORY_MODEL_ABSTAINED";
   readonly usage?: { readonly inputTokens: number; readonly outputTokens: number; readonly totalTokens: number };
-  constructor(code: DshStoryRunError["code"], message: string, usage?: DshStoryRunError["usage"]) {
+  readonly attempts?: number;
+  constructor(code: DshStoryRunError["code"], message: string, usage?: DshStoryRunError["usage"], attempts?: number) {
     super(message);
     this.name = "DshStoryRunError";
     this.code = code;
     this.usage = usage;
+    this.attempts = attempts;
   }
 }
 
@@ -73,7 +75,7 @@ function promptFor(input: DshDraftInput): string {
 }
 
 /** One official SDK session per draft step, isolated from the interactive chat runtime. */
-export async function generateWithDsh(config: DshStoryConfig, input: DshDraftInput): Promise<{ candidateTitle: string; candidateSummary: string; structuredCandidate?: StructuredCandidateEnvelope }> {
+export async function generateWithDsh(config: DshStoryConfig, input: DshDraftInput): Promise<{ candidateTitle: string; candidateSummary: string; structuredCandidate?: StructuredCandidateEnvelope; structuredAttempts?: number }> {
   input.signal.throwIfAborted();
   const service = await createConfiguredDshChat({
     dataDir: config.dataDir, provider: config.provider, secret: config.secret, paths: config.paths,
@@ -127,13 +129,13 @@ export async function generateWithDsh(config: DshStoryConfig, input: DshDraftInp
       if (!generated.ok) {
         const problems = generated.issues.slice(0, 8).map(issue => `${issue.path}：${issue.message}`).join("；");
         if (attempt === maxAttempts) {
-          throw new DshStoryRunError("STORY_CANDIDATE_INVALID", `结构化生成连续三次未通过校验：${problems}`, usage);
+          throw new DshStoryRunError("STORY_CANDIDATE_INVALID", `结构化生成连续三次未通过校验：${problems}`, usage, attempt);
         }
         prompt = `[MediaDesk DSH repair] 上次结果未通过宿主严格校验：${problems}。只返回一个符合判别契约的完整 JSON 对象（draft 或 abstain），不要说明、Markdown 或代码栅栏，不得省略或截断。`;
         continue;
       }
       if (generated.kind === "abstain") {
-        throw new DshStoryRunError("STORY_MODEL_ABSTAINED", `模型未生成候选：${generated.message}`, usage);
+        throw new DshStoryRunError("STORY_MODEL_ABSTAINED", `模型未生成候选：${generated.message}`, usage, attempt);
       }
       const made = createCandidateEnvelope({
         raw: JSON.stringify(generated.payload), delegateId: input.delegateId, accountId: input.structured.accountId, createdAt,
@@ -142,9 +144,9 @@ export async function generateWithDsh(config: DshStoryConfig, input: DshDraftInp
       if (made.ok) {
         await input.structured.persist(made.envelope);
         // Legacy readers keep a human-readable body projection; the full validated candidate lives in the envelope.
-        return { candidateTitle: made.envelope.payload.title, candidateSummary: made.envelope.payload.body, structuredCandidate: made.envelope };
+        return { candidateTitle: made.envelope.payload.title, candidateSummary: made.envelope.payload.body, structuredCandidate: made.envelope, structuredAttempts: attempt };
       }
-      throw new DshStoryRunError("STORY_CANDIDATE_INVALID", `结构化候选封装失败：${made.issues.map(issue => issue.message).join("；")}`, usage);
+      throw new DshStoryRunError("STORY_CANDIDATE_INVALID", `结构化候选封装失败：${made.issues.map(issue => issue.message).join("；")}`, usage, attempt);
     }
     throw new DshStoryRunError("STORY_MODEL_FAILED", "官方模型未能返回候选。");
   } finally {
