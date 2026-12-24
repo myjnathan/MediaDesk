@@ -1,0 +1,62 @@
+{
+  "schema": "mediadesk-acceptance-artifact-inventory/v1",
+  "readOnly": true,
+  "cleanupSupported": false,
+  "acceptance": "local_artifact",
+  "publishable": false,
+  "candidates": [
+    {
+      "id": "local-app-sha256:d21eb62549a29ac40329cb9358a41606ff87a308d116e486b073bc244450283b",
+      "kind": "packaged-app-directory",
+      "sourcePath": "release/mac-arm64/MediaDesk.app",
+      "directoryStat": "not-content-addressed",
+      "asar": {
+        "bytes": 4997001,
+        "sha256": "d21eb62549a29ac40329cb9358a41606ff87a308d116e486b073bc244450283b"
+      },
+      "testOwnership": [
+        {
+          "path": "tests/dsh-workbench-extension-assets.test.ts",
+          "sha256": "f6634a9137a276e1206134f1ae013c93f3320b68312bdd8edbadaff06797ee3c",
+          "availability": "present-and-hashed"
+        },
+        {
+          "path": "tests/dsh-workbench-extension-client.test.mjs",
+          "sha256": "73db3e8f9dfb71a0c84a103d7e17bfe35e9d109188e665a5ba8bbff79b0250ed",
+          "availability": "present-and-hashed"
+        },
+        {
+          "path": "tests/dsh-workbench-service.test.ts",
+          "sha256": "307f75d5f166077a570d4aaee4ceeb994f0ea127dee5b48d11a70397005f252b",
+          "availability": "present-and-hashed"
+        },
+        {
+          "path": "tests/macos-local-signing-gate.test.mjs",
+          "sha256": "24b3a4c12ba49d81ee4e49db357a13f60c577509c402b6f960c736590f604b7c",
+          "availability": "present-and-hashed"
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "path": "docs/factory/runs/mediadesk-packaged-build-manifest-20261224.json",
+      "bytes": 1037,
+      "sha256": "ac61f24c984eae164d0d8d6b63bf7b8630168e28f143482a3a4e0fff590c2d7e",
+      "source": "checked-in-run-evidence"
+    },
+    {
+      "path": "docs/factory/runs/mediadesk-macos-local-signing-20261224.json",
+      "bytes": 328,
+      "sha256": "4b9f1aa5cd3c186a05e2d0c0b783d227a7cb299b3f6312c6677395345203945f",
+      "source": "checked-in-run-evidence"
+    },
+    {
+      "path": "docs/factory/runs/dsh-workbench-ui-packaged-smoke-20261224.json",
+      "bytes": 876,
+      "sha256": "ac8877a20cbfcf23c93c2eeb11c225bdeb1e7bb021eb7be3bf546f35fb7ad37a",
+      "source": "checked-in-run-evidence"
+    }
+  ],
+  "warning": "清单仅枚举指定路径与哈希；目录其他文件未被递归承诺，不代表正式发布候选。默认不提供或执行任何删除。"
+}
