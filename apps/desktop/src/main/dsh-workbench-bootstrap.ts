@@ -21,7 +21,7 @@ export function createDesktopDshWorkbench(
     : path.join(install.cwd, "apps/desktop/resources/dsh");
   const bundled = path.join(resources, "runtime");
   const workbench = new DshWorkbenchRuntime({
-    createController: () => new DshWorkbenchController({ resourcesRoot: resources, paths: {
+    createController: () => new DshWorkbenchController({ resourcesRoot: resources, extensionSource: path.join(resources, "web-extension"), paths: {
       nodePath: path.join(bundled, "node/node_modules/node/bin/node"),
       entryPath: path.join(bundled, "dsh/node_modules/@deepseek-ai/dsh/lib/bin.js"),
       policyPath: path.join(resources, "mediadesk-policy.patch.yml"),

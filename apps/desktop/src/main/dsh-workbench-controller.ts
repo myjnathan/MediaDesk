@@ -2,6 +2,7 @@ import { execFileSync, spawn, type ChildProcess, type SpawnOptions } from "node:
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { prepareDshWorkbenchExtension } from "./dsh-workbench-extension.ts";
 import {
   PINNED_DSH_RUNTIME, validatePinnedDshRuntime,
   type DshRuntimePaths, type RuntimeValidationCode,
@@ -9,7 +10,7 @@ import {
 
 type WorkbenchFailureCode = RuntimeValidationCode
   | "ALREADY_RUNNING" | "SPAWN_FAILED" | "START_TIMEOUT" | "PROCESS_EXITED"
-  | "UNEXPECTED_ENTRY" | "NOT_READY" | "HEALTH_UNREACHABLE" | "HEALTH_FAILED" | "STOP_INCOMPLETE";
+  | "UNEXPECTED_ENTRY" | "NOT_READY" | "HEALTH_UNREACHABLE" | "HEALTH_FAILED" | "STOP_INCOMPLETE" | "EXTENSION_SETUP_FAILED";
 
 export interface WorkbenchError {
   readonly code: WorkbenchFailureCode;
@@ -53,6 +54,7 @@ export interface DshWorkbenchControllerOptions {
   readonly startupTimeoutMs?: number;
   readonly stopTimeoutMs?: number;
   readonly healthTimeoutMs?: number;
+  readonly extensionSource?: string;
   readonly spawn?: SpawnImpl;
   readonly killGroup?: KillImpl;
   readonly groupAlive?: AliveImpl;
@@ -114,6 +116,7 @@ export class DshWorkbenchController {
   readonly #startupTimeoutMs: number;
   readonly #stopTimeoutMs: number;
   readonly #healthTimeoutMs: number;
+  readonly #extensionSource: string | undefined;
   readonly #spawn: SpawnImpl;
   readonly #killGroup: KillImpl;
   readonly #groupAlive: AliveImpl;
@@ -137,6 +140,7 @@ export class DshWorkbenchController {
     this.#startupTimeoutMs = options.startupTimeoutMs ?? 20_000;
     this.#stopTimeoutMs = options.stopTimeoutMs ?? 5_000;
     this.#healthTimeoutMs = options.healthTimeoutMs ?? 2_500;
+    this.#extensionSource = options.extensionSource;
     this.#spawn = options.spawn ?? ((command, args, spawnOptions) => spawn(command, [...args], spawnOptions));
     this.#killGroup = options.killGroup ?? defaultKillGroup;
     this.#groupAlive = options.groupAlive ?? defaultGroupAlive;
@@ -178,7 +182,15 @@ export class DshWorkbenchController {
     try {
       this.#temp = await mkdtemp(path.join(this.#dataParent, "md-workbench-"));
       const env = this.#cleanEnvironment(this.#temp);
-      const child = this.#spawn(this.#paths.nodePath, [this.#paths.entryPath, "--profile", "web", "--no-open", "--host", "127.0.0.1", "--port", "0"],
+      let extensionArgs: string[] = [];
+      if (this.#extensionSource) {
+        try {
+          const prepared = await prepareDshWorkbenchExtension({ nodePath: this.#paths.nodePath, entryPath: this.#paths.entryPath,
+            extensionSource: this.#extensionSource, env, cwd: this.#temp, timeoutMs: Math.min(this.#startupTimeoutMs, 10_000) });
+          extensionArgs = ["--patch", prepared.patchPath];
+        } catch { throw new WorkbenchFailure("EXTENSION_SETUP_FAILED", "官方工作台只读扩展初始化失败；未启动该进程，可显式重试。", true); }
+      }
+      const child = this.#spawn(this.#paths.nodePath, [this.#paths.entryPath, "--profile", "web", ...extensionArgs, "--no-open", "--host", "127.0.0.1", "--port", "0"],
         { cwd: this.#temp, env, detached: process.platform !== "win32", shell: false, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
       this.#child = child;
       child.once("exit", (code: number | null) => {

@@ -16,6 +16,8 @@ extraResources:
     to: dsh/mediadesk-policy.patch.yml
   - from: apps/desktop/resources/dsh/plugins
     to: dsh/plugins
+  - from: apps/desktop/resources/dsh/web-extension
+    to: dsh/web-extension
   - from: apps/desktop/resources/dsh/runtime
     to: dsh/runtime
     filter:
