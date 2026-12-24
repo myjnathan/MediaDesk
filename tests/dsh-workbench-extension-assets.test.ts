@@ -22,6 +22,10 @@ test("随包工作台扩展只声明官方客户端只读槽位，host面无RPC�
     "read-only presentation extension cannot access network, host IPC or storage");
   assert.match(client, /name: "tool\.call\.toolview",\s*key: "illustration_render"/);
   assert.match(client, /action: "mediadesk_candidate_review"/);
+  assert.match(client, /function CandidateReviewBody\(props\)/);
+  assert.match(client, /props\.summary/);
+  assert.equal(/\bprops\.act\b|\.act\s*\(/.test(client), false, "read-only body never invokes host action authority");
+  assert.match(client, /不创建草稿、不批准、不发布，也不提供业务操作/);
   assert.match(client, /"data-mediadesk": "illustration-toolview", "data-readonly": "true"/);
   assert.match(client, /block\.isError === true/);
   assert.equal(client.includes('block.error.code.replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 64)'), true);

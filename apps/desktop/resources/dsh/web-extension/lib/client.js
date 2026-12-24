@@ -23,11 +23,12 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function CandidateReviewBody() {
+    function CandidateReviewBody(props) {
       return React.createElement(
         "div",
         { "data-mediadesk": "candidate-action-card", "data-readonly": "true" },
-        "待审阅候选：仅预览，不创建草稿、不批准、不发布。",
+        props.summary,
+        React.createElement("p", null, "候选审阅仅只读展示官方摘要；不创建草稿、不批准、不发布，也不提供业务操作。"),
       );
     }
 
