@@ -1,0 +1,80 @@
+{
+  "schema": "mediadesk-ao-two-worker-pilot/v1",
+  "observedAt": "2026-12-24T07:59:56.450265+00:00",
+  "ao": {
+    "commit": "d3eb90a81d179d9814e5ad280face59c8a16aed4",
+    "date": "",
+    "version": "0.16.2"
+  },
+  "tmux": "tmux 3.8a",
+  "agentHarness": "agy",
+  "authorizedAtStart": true,
+  "dataDirIsolated": true,
+  "telemetryRemote": "off",
+  "project": {
+    "id": "ao-two-worker-fixture",
+    "kind": "single_repo",
+    "defaultBranch": "main",
+    "isolatedLocalNoRemote": true
+  },
+  "baseCommit": "9c42a50b2d932c0afdebdb26da2e5a28c0150929",
+  "mainUnchanged": true,
+  "workers": [
+    {
+      "id": "ao-two-worker-fixture-1",
+      "name": "worker-alpha",
+      "aoStatus": "idle",
+      "harness": "agy",
+      "mode": "chat",
+      "provisionState": "ready",
+      "branch": "orchestrator/alpha-report/root",
+      "head": "6c9b99999020d470f2017ac2a65d36ace75f1eca",
+      "commitTitle": "docs: add worker alpha report",
+      "changedFiles": [
+        "A\tnotes/worker-alpha.md"
+      ],
+      "statusShort": "",
+      "fileBody": "# Worker Alpha Report\n\nThis file was produced in the worker-alpha isolated worktree.",
+      "onlyOwnFile": true,
+      "otherWorkerFileAbsent": true,
+      "clean": true,
+      "commitNotBase": true,
+      "branchState": {
+        "commits": 1,
+        "unpushed": 1
+      },
+      "worktreeRelative": "data/worktrees/ao-two-worker-fixture/ao-two-worker-fixture-1"
+    },
+    {
+      "id": "ao-two-worker-fixture-2",
+      "name": "worker-beta",
+      "aoStatus": "idle",
+      "harness": "agy",
+      "mode": "chat",
+      "provisionState": "ready",
+      "branch": "orchestrator/worker-beta-report/root",
+      "head": "fa33b47b1da44d54773e18aa5536663be49ca875",
+      "commitTitle": "docs: add worker beta report",
+      "changedFiles": [
+        "A\tnotes/worker-beta.md"
+      ],
+      "statusShort": "",
+      "fileBody": "# Worker Beta Report\n\nThis file was produced in the worker-beta isolated worktree.",
+      "onlyOwnFile": true,
+      "otherWorkerFileAbsent": true,
+      "clean": true,
+      "commitNotBase": true,
+      "branchState": {
+        "commits": 1,
+        "unpushed": 1
+      },
+      "worktreeRelative": "data/worktrees/ao-two-worker-fixture/ao-two-worker-fixture-2"
+    }
+  ],
+  "aoReportDoneSeenForBoth": true,
+  "allTasksRanOnRealWorkers": true,
+  "pushedByPilot": false,
+  "prCreated": false,
+  "mergePerformed": false,
+  "modelEvaluationClaimed": false
+}
