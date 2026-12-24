@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { call, errorText } from "../ipc.ts";
+import { hideWorkbenchBeforeOverlay } from "../domain/workbench-overlay-guard.ts";
 import type { BilingualSummary } from "../../shared/bilingual.ts";
 
 type Field = "title" | "body" | "tags" | "cards";
@@ -118,7 +119,7 @@ export function StructuredCandidateReview() {
   }
 
   return <>
-    <button type="button" className="md-foot-link candidate-review-link" onClick={() => setOpen(true)}>审阅候选</button>
+    <button type="button" className="md-foot-link candidate-review-link" onClick={() => { hideWorkbenchBeforeOverlay(); setOpen(true); }}>审阅候选</button>
     {open ? <div className="candidate-review-backdrop" role="presentation" onClick={event => { if (event.target === event.currentTarget && !busy) setOpen(false); }}>
       <section className="candidate-review" role="dialog" aria-modal="true" aria-label="后台候选审阅">
         <header><h2>后台候选审阅</h2><button type="button" onClick={() => setOpen(false)} disabled={busy} aria-label="关闭候选审阅">关闭</button></header>
