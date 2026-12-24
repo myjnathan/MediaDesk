@@ -14,7 +14,6 @@ export interface DshWorkbenchView {
 }
 const IDLE: WorkbenchPresentation = Object.freeze({ phase: "idle", message: "", canRetry: false, visible: false });
 let lifecycle: Promise<void> = Promise.resolve();
-let pendingDisposal: ReturnType<typeof setTimeout> | undefined;
 function serial<T>(operation: () => Promise<T>): Promise<T> {
   const pending = lifecycle.then(operation, operation);
   lifecycle = pending.then(() => undefined, () => undefined);
@@ -29,7 +28,6 @@ export function useDshWorkbench(bridge?: WorkbenchBridge): DshWorkbenchView {
   useEffect(() => {
     let active = true;
     const current = new DshWorkbenchClient(bridge ?? window.creatorhub);
-    if (pendingDisposal) { clearTimeout(pendingDisposal); pendingDisposal = undefined; }
     client.current = current;
     const releasePreHide = registerWorkbenchPreHide(() => { if (client.current === current) void current.setVisible(false).catch(() => undefined); });
     const unsubscribe = current.subscribe(value => { if (active) setPresentation(value); });
@@ -39,12 +37,9 @@ export function useDshWorkbench(bridge?: WorkbenchBridge): DshWorkbenchView {
       releasePreHide();
       unsubscribe();
       if (client.current === current) client.current = null;
-      void serial(async () => { await current.setVisible(false); }).catch(() => undefined);
-      if (pendingDisposal) clearTimeout(pendingDisposal);
-      pendingDisposal = setTimeout(() => {
-        pendingDisposal = undefined;
-        void serial(() => current.dispose()).catch(() => undefined);
-      }, 120);
+      void serial(async () => {
+        try { await current.setVisible(false); } finally { await current.dispose(); }
+      }).catch(() => undefined);
     };
   }, [bridge]);
   const run = useCallback(async (action: () => Promise<unknown>) => {

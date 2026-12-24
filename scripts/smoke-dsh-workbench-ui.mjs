@@ -22,6 +22,10 @@ try {
   const launched = await launchSmoke({ home, data, user });
   app = launched.app;
   const { page, pageErrors, consoleErrors } = launched;
+  if (process.env.MEDIADESK_PACKAGED_BIN) {
+    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.showInactive(); });
+    await page.waitForFunction(() => document.visibilityState === "visible");
+  }
   assert.equal(await page.locator(".workspace").count(), 1, "default path keeps existing creation workspace");
   assert.equal(await page.locator('textarea[aria-label="对话输入"]').count(), 1, "default path keeps existing conversation");
   await page.locator('button[aria-label="设置"]').click();
