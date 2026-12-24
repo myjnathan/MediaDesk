@@ -136,7 +136,13 @@ export type RunModelEvalOptions = RunModelEvalBase & (
 export function classifyEvidenceSource(baseUrl: string): "real-provider" | "loopback-stub" {
   try {
     const url = new URL(baseUrl);
-    return url.protocol === "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ? "real-provider" : "loopback-stub";
+    const host = url.hostname.toLowerCase().replace(/\.$/, "");
+    const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)?.slice(1).map(Number);
+    const localHost = host === "localhost" || host.endsWith(".localhost")
+      || (ipv4 !== undefined && ipv4.length === 4 && ipv4.every(part => part <= 255) && (ipv4[0] === 127 || ipv4[0] === 0))
+      || ["[::1]", "[::]", "[::ffff:7f00:1]"].includes(host)
+      || /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/.test(host);
+    return url.protocol === "https:" && !localHost ? "real-provider" : "loopback-stub";
   } catch {
     return "loopback-stub";
   }

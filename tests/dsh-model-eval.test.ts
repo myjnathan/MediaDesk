@@ -102,7 +102,9 @@ test("固定结构化子集在隔离目录执行，按实际返回汇总结果�
 
 test("证据来源由传输强制派生：回环HTTP/HTTPS和非法地址均不能成为真实质量证据", () => {
   assert.equal(classifyEvidenceSource("https://api.provider.example/v1"), "real-provider");
-  for (const value of ["http://127.0.0.1:4567/v1", "http://localhost:4567/v1", "http://[::1]:4567/v1", "https://127.0.0.1:4567/v1", "https://localhost:4567/v1", "not-a-url"]) {
+  assert.equal(classifyEvidenceSource("https://api.provider.example./v1"), "real-provider", "a trailing root dot on a public hostname stays public");
+  for (const value of ["http://127.0.0.1:4567/v1", "http://localhost:4567/v1", "http://[::1]:4567/v1", "https://127.0.0.1:4567/v1", "https://localhost:4567/v1", "not-a-url",
+    "https://localhost./v1", "https://api.localhost./v1", "https://127.0.0.2/v1", "https://127.1/v1", "https://2130706433/v1", "https://0.0.0.0/v1", "https://[::]/v1", "https://[::ffff:127.0.0.1]/v1"]) {
     assert.equal(classifyEvidenceSource(value), "loopback-stub", value);
   }
 });
