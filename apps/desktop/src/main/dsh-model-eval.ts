@@ -101,13 +101,26 @@ const CASES: readonly EvalCase[] = [
 ];
 
 export type StructuredGenerator = typeof generateWithDsh;
-export interface RunModelEvalOptions {
+interface RunModelEvalBase {
   readonly paths: DshRuntimePaths;
-  readonly generate?: StructuredGenerator;
-  readonly evidenceSource?: "real-provider" | "loopback-stub";
   readonly timeoutMs?: number;
   readonly now?: () => Date;
   readonly testDataRoot?: string;
+}
+/** Only the real generator reaches the transport-derived source; injected generators are always labelled as stubs. */
+export type RunModelEvalOptions = RunModelEvalBase & (
+  | { readonly generate?: undefined; readonly evidenceSource?: "loopback-stub" }
+  | { readonly generate: StructuredGenerator; readonly evidenceSource: "loopback-stub" }
+);
+
+/** Loopback TLS and plain HTTP never qualify as real-provider quality evidence. */
+export function classifyEvidenceSource(baseUrl: string): "real-provider" | "loopback-stub" {
+  try {
+    const url = new URL(baseUrl);
+    return url.protocol === "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ? "real-provider" : "loopback-stub";
+  } catch {
+    return "loopback-stub";
+  }
 }
 
 function clean(value: string, secret: string): string {
@@ -221,7 +234,7 @@ export async function runStructuredModelEval(config: RealEvalConfig, options: Ru
   try { providerHost = new URL(config.provider.baseUrl).hostname; } catch { /* already rejected by config loader */ }
   return {
     schema: "mediadesk-dsh-model-eval/v1", status: "completed", scope: "structured-story-subset",
-    ok: rows.every(row => row.passed), evidenceSource: options.evidenceSource ?? "real-provider",
+    ok: rows.every(row => row.passed), evidenceSource: options.generate !== undefined ? "loopback-stub" : classifyEvidenceSource(config.provider.baseUrl),
     model: config.provider.model, apiFormat: config.provider.apiFormat as EvalApiFormat, providerHost,
     approvalRef: config.approvalRef, startedAt, durationMs: Math.round(performance.now() - startedMs),
     cases: Object.freeze(rows), summary: summarize(rows),

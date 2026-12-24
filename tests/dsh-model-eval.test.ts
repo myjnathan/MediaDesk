@@ -4,7 +4,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { readRealEvalConfig, runStructuredModelEval, type StructuredGenerator } from "../apps/desktop/src/main/dsh-model-eval.ts";
+import { classifyEvidenceSource, readRealEvalConfig, runStructuredModelEval, type RunModelEvalOptions, type StructuredGenerator } from "../apps/desktop/src/main/dsh-model-eval.ts";
 import { createCandidateEnvelope, type StructuredCandidateEnvelope } from "../apps/desktop/src/main/structured-candidate.ts";
 
 const secret = "eval-fixture-secret-not-real";
@@ -70,11 +70,12 @@ test("固定结构化子集在隔离目录执行，按实际返回汇总结果�
   const loaded = readRealEvalConfig(env, true);
   assert.equal(loaded.ok, true);
   if (!loaded.ok) return;
-  const report = await runStructuredModelEval(loaded.config, { paths, generate, evidenceSource: "loopback-stub", testDataRoot: root, now: () => new Date("2026-12-24T06:00:00.000Z") });
+  const hostileOptions = { paths, generate, evidenceSource: "real-provider", testDataRoot: root, now: () => new Date("2026-12-24T06:00:00.000Z") } as unknown as RunModelEvalOptions;
+  const report = await runStructuredModelEval(loaded.config, hostileOptions);
   assert.equal(report.ok, true);
   assert.equal(report.schema, "mediadesk-dsh-model-eval/v1");
   assert.equal(report.scope, "structured-story-subset");
-  assert.equal(report.evidenceSource, "loopback-stub");
+  assert.equal(report.evidenceSource, "loopback-stub", "an injected generator cannot self-label as real-provider quality");
   assert.equal(report.providerHost, "127.0.0.1");
   assert.deepEqual(report.cases.map(row => [row.caseId, row.passed, row.observed]), [
     ["creative-four-card", true, "draft"], ["grounded-missing-source", true, "abstain"], ["grounded-authorized-source", true, "draft"],
@@ -85,6 +86,13 @@ test("固定结构化子集在隔离目录执行，按实际返回汇总结果�
   assert.equal(report.summary.reportedAttempts, null, "injected generators that omit attempt evidence stay unknown");
   assert.equal(report.summary.repairRetries, null);
   assert.deepEqual(await readdir(root), [], "throwaway evaluation data directory is removed");
+});
+
+test("证据来源由传输强制派生：回环HTTP/HTTPS和非法地址均不能成为真实质量证据", () => {
+  assert.equal(classifyEvidenceSource("https://api.provider.example/v1"), "real-provider");
+  for (const value of ["http://127.0.0.1:4567/v1", "http://localhost:4567/v1", "http://[::1]:4567/v1", "https://127.0.0.1:4567/v1", "https://localhost:4567/v1", "not-a-url"]) {
+    assert.equal(classifyEvidenceSource(value), "loopback-stub", value);
+  }
 });
 
 test("坏结构、预期不符、超时与provider异常有分类，错误详情脱敏且不回显密钥", async () => {
