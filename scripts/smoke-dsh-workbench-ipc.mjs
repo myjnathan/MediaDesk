@@ -29,9 +29,39 @@ try {
   assert.equal(hidden.data.phase, "idle");
   const retry = await invoke(page, "dsh:workbench", { op: "retry" });
   assert.deepEqual(retry, state, "retry before an explicit start/error cannot launch a process");
+  await page.evaluate(() => {
+    window.__workbenchEvents = [];
+    window.__workbenchUnsubscribe = window.creatorhub.on("dsh-workbench:presentation", payload => {
+      window.__workbenchEvents.push(payload);
+    });
+  });
+  const started = await invoke(page, "dsh:workbench", { op: "start" });
+  assert.equal(started.ok, true, JSON.stringify(started.error ?? null));
+  assert.equal(started.data.phase, "ready");
+  assert.equal(started.data.visible, false, "pending hidden state survives explicit start");
+  const phases = await page.evaluate(() => window.__workbenchEvents.map(item => item.phase));
+  assert.equal(phases.includes("loading"), true);
+  assert.equal(phases.at(-1), "ready");
+  const eventsText = JSON.stringify(await page.evaluate(() => window.__workbenchEvents));
+  assert.equal(eventsText.includes("http://127.0.0.1"), false);
+  assert.equal(eventsText.includes("token"), false);
+  const shown = await invoke(page, "dsh:workbench", { op: "visible", visible: true });
+  assert.equal(shown.ok, true);
+  assert.equal(shown.data.phase, "ready");
+  assert.equal(shown.data.visible, true);
+  const activeLayout = await invoke(page, "dsh:workbench", { op: "layout", bounds: { x: 0, y: 0, width: 640, height: 480 } });
+  assert.equal(activeLayout.ok, true);
+  assert.equal(activeLayout.data.accepted, true);
+  assert.equal(activeLayout.data.presentation.visible, true);
+  const duringStart = execFileSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" })
+    .split("\n").filter(line => /dsh[/\\]lib[/\\]bin\.js.*--profile web/.test(line));
+  assert.equal(duringStart.length > 0, true, "explicit start launched the pinned official runtime");
   const disposed = await invoke(page, "dsh:workbench", { op: "dispose" });
   assert.equal(disposed.ok, true);
   assert.equal(disposed.data.phase, "idle");
+  await page.evaluate(() => window.__workbenchUnsubscribe?.());
+  const finalPhases = await page.evaluate(() => window.__workbenchEvents.map(item => item.phase));
+  assert.equal(finalPhases.at(-1), "idle");
   const unknown = await invoke(page, "dsh:workbench:rpc", { op: "start" });
   assert.equal(unknown.ok, false);
   assert.equal(unknown.error.code, "UNKNOWN_CHANNEL");
@@ -44,6 +74,10 @@ try {
     schema: "mediadesk-dsh-workbench-ipc-smoke/v1", ok: true, existingWorkspaceMounted: true,
     initialState: state.data.phase, extraFieldRejected: rejected.error.code, malformedBoundsRejected: malformed.error.code,
     pendingLayoutAccepted: layout.data.accepted, explicitRetryLaunched: false, disposedState: disposed.data.phase,
+    startPhase: started.data.phase, pendingHiddenPreserved: started.data.visible === false, eventPhases: finalPhases,
+    sensitiveEventsFound: eventsText.includes("127.0.0.1") || eventsText.includes("token"),
+    shownVisible: shown.data.visible, activeLayoutAccepted: activeLayout.data.accepted,
+    officialProcessesWhileStarted: duringStart.length,
     unknownChannelRejected: unknown.error.code, officialWebProcesses: processes.length, pageErrors: pageErrors.length, consoleErrors: consoleErrors.length,
   };
   await writeFile(output, `${JSON.stringify(report, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
