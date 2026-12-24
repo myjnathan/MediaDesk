@@ -22,7 +22,7 @@ Spec 先冻结可观察行为，再按依赖逐片红绿；未完成项不以文
 ## C. G2 技术尖刺（先测不可行点，不先接生产）
 
 - [x] 2.1 Electron 隔离 `WebContentsView`：官方 Web profile 临时 HOME/随机端口，token 入口由视图交换并清除 query，不输出子进程日志；脱敏报告、same-origin 请求栅栏、截图与进程组清理通过（`scripts/run-spike-dsh-webview.mjs`，证据 `docs/factory/runs/c1-webview-spike-20261224.json`）。
-- [ ] 2.2 官方 web profile + MediaDesk Cordis 业务插件/策略补丁同进程：22 自有工具、零原生编码工具；业务桥只持 main 内存令牌。
+- [x] 2.2 官方 web profile + MediaDesk Cordis 业务插件/策略补丁同进程：隔离启动后公共工具注册表恰为22个自有工具、缺失0／额外0；无原生编码工具；main 内存桥令牌仅注入临时子环境，不写配置、报告或日志（`scripts/spike-c2-tools.mjs`）。
 - [ ] 2.3 官方客户端槽位薄扩展：用随包 loader 注册 PNG 工具结果/候选动作卡，最少只读视图；确认不改官方 bundle、HTML/CSS/TSX 类型入口可用。
 - [ ] 2.4 同一认证会话的受管子窗口：第三方设置/连接器/插件页面作为模态弹窗，origin、cookie、关闭/重开、父窗口阻塞、无 token 泄漏。
 - [ ] 2.5 宿主业务确认链：工作台动作卡→窄 main 端点→账本签发/消费；无授权点击/过期/重放/切账号拒绝。

@@ -1,0 +1,43 @@
+{
+  "schema": "mediadesk-c2-tools-spike/v1",
+  "officialWebStarted": true,
+  "officialVersion": "0.3.0-rc.4",
+  "bridgeReady": true,
+  "businessTools": {
+    "expected": 22,
+    "found": 22,
+    "names": [
+      "candidates_get",
+      "candidates_list",
+      "delegate_create_request",
+      "delegate_pause_request",
+      "delegate_resume_request",
+      "delegate_revoke_request",
+      "delegates_list",
+      "illustration_render",
+      "schedule_list",
+      "story_generate",
+      "task_cancel_request",
+      "work_approve_request",
+      "work_cards_list",
+      "work_edit_body_request",
+      "work_edit_card_caption_request",
+      "work_edit_card_title_request",
+      "work_edit_tags_request",
+      "work_edit_title_request",
+      "work_import_delegate_request",
+      "work_reorder_request",
+      "works_get",
+      "works_list_recent"
+    ],
+    "missing": [],
+    "extra": []
+  },
+  "nativeCodingToolsAbsent": true,
+  "exactBusinessSurface": true,
+  "shutdown": {
+    "exited": true,
+    "tokenLeaked": false
+  },
+  "ok": true
+}
