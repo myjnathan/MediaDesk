@@ -19,7 +19,8 @@ const IPC_CHANNELS = [
   "llm:fetch-models",
   "llm:test-connection",
   "dsh:chat",
-  "dsh:adopt-candidate"
+  "dsh:adopt-candidate",
+  "dsh:workbench"
 ] as const;
 export type IpcChannel = (typeof IPC_CHANNELS)[number];
 

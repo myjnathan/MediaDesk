@@ -1,4 +1,4 @@
-const BRIDGE_EVENT_CHANNELS = ["workspace-interrupted", "dsh-chat:snapshot"] as const;
+const BRIDGE_EVENT_CHANNELS = ["workspace-interrupted", "dsh-chat:snapshot", "dsh-workbench:presentation"] as const;
 export type BridgeEventChannel = (typeof BRIDGE_EVENT_CHANNELS)[number];
 
 export function isBridgeEventChannel(value: unknown): value is BridgeEventChannel {
