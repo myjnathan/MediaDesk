@@ -110,6 +110,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
   grid-template-columns: var(--p, 32%) 1px minmax(0, 1fr);
   min-height: 0;
 }
+.md-shell.workbench-mode .md-main { grid-template-columns: minmax(0, 1fr); }
 
 .md-aside, .md-section {
   min-height: 0;

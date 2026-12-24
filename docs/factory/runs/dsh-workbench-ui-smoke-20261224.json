@@ -7,12 +7,13 @@
   "enabledReplacedCreation": true,
   "readyVisible": true,
   "nativeBounds": {
-    "x": 410,
+    "x": 0,
     "y": 56,
-    "width": 869,
+    "width": 1280,
     "height": 738
   },
-  "conversationPreserved": true,
+  "legacySessionRetired": true,
+  "legacySessionRestoredOnRollback": true,
   "drawerHidView": true,
   "closeRestoredView": true,
   "dialogHidView": true,

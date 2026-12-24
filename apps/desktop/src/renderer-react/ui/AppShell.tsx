@@ -162,7 +162,7 @@ export function AppShell() {
   }
 
   return (
-    <div className={fullscreen ? "md-shell fullscreen" : "md-shell"} data-mode={mode}>
+    <div className={`md-shell${fullscreen ? " fullscreen" : ""}${workbenchEnabled ? " workbench-mode" : ""}`} data-mode={mode}>
       <header className="md-header">
         <div className="md-brand">
           <svg viewBox="0 0 32 32" width="29" height="29" fill="currentColor" aria-hidden="true">
@@ -205,21 +205,21 @@ export function AppShell() {
         </button>
       </header>
       <main className="md-main" style={{ "--p": `${conversationWidth}%` } as CSSProperties}>
-        <aside className="md-aside">
-          <ConversationPane />
-        </aside>
-        <div
-          className="md-splitter"
-          role="separator"
-          aria-label="调整对话区宽度"
-          aria-orientation="vertical"
-          tabIndex={0}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-          onDoubleClick={() => setConversationWidth(32)}
-        />
+        {workbenchEnabled ? null : <>
+          <aside className="md-aside"><ConversationPane /></aside>
+          <div
+            className="md-splitter"
+            role="separator"
+            aria-label="调整对话区宽度"
+            aria-orientation="vertical"
+            tabIndex={0}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            onDoubleClick={() => setConversationWidth(32)}
+          />
+        </>}
         <section className="md-section">
           {area === "home" ? (workbenchEnabled ? <DshWorkbenchLiveSurface covered={Boolean(drawer) || dialogOpen} /> : <CreationWorkspace />) : null}
           {area === "sources" ? <SourcesWorkspace /> : null}

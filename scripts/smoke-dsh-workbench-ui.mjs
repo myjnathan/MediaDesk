@@ -23,6 +23,7 @@ try {
   app = launched.app;
   const { page, pageErrors, consoleErrors } = launched;
   assert.equal(await page.locator(".workspace").count(), 1, "default path keeps existing creation workspace");
+  assert.equal(await page.locator('textarea[aria-label="对话输入"]').count(), 1, "default path keeps existing conversation");
   await page.locator('button[aria-label="设置"]').click();
   await page.waitForSelector('[role="dialog"]');
   const enableButton = page.locator("button", { hasText: "启用官方工作台" });
@@ -31,7 +32,10 @@ try {
   await page.waitForSelector('.md-workbench-live-stage[data-host-phase="ready"]', { timeout: 30_000 });
   await page.waitForSelector('.md-workbench-surface[data-phase="ready"]');
   assert.equal(await page.locator(".workspace").count(), 0, "enabled home replaces old creation surface");
-  assert.equal(await page.locator('textarea[aria-label="对话输入"]').count(), 1, "MediaDesk navigation and conversation remain");
+  assert.equal(await page.locator('textarea[aria-label="对话输入"]').count(), 0, "legacy writable conversation is removed with the old creation surface");
+  assert.equal(await page.locator(".md-aside").count(), 0, "no parallel old chat sidebar while official workbench is active");
+  assert.equal(await page.locator(".md-splitter").count(), 0);
+  assert.equal(await page.locator(".md-nav").count(), 1, "MediaDesk navigation remains");
   const ready = await invoke(page, "dsh:workbench", { op: "state" });
   assert.equal(ready.ok, true);
   assert.equal(ready.data.phase, "ready");
@@ -40,7 +44,7 @@ try {
     const box = element.getBoundingClientRect();
     return { x: Math.floor(box.left), y: Math.floor(box.top), width: Math.floor(box.width), height: Math.floor(box.height) };
   });
-  assert.equal(rect.x > 0 && rect.width > 0 && rect.height > 0, true);
+  assert.equal(rect.x >= 0 && rect.width > rect.x && rect.height > 0, true);
   assert.equal(officialProcesses(), 1);
   await page.locator('button[aria-label="设置"]').click();
   await page.waitForSelector('[role="dialog"]');
@@ -74,6 +78,7 @@ try {
   assert.equal(await disableButton.getAttribute("aria-pressed"), "true");
   await disableButton.click();
   await page.waitForSelector(".workspace");
+  await page.waitForSelector('textarea[aria-label="对话输入"]');
   await waitUntil(() => officialProcesses() === 0, "reload cleanup before rollback");
   assert.equal(await page.locator(".md-workbench-live-stage").count(), 0);
   await waitForState(page, value => value.phase === "idle", "reload cleanup");
@@ -84,7 +89,7 @@ try {
   assert.deepEqual(consoleErrors, []);
   const report = {
     schema: "mediadesk-dsh-workbench-ui-smoke/v1", ok: true, defaultWorkspacePreserved: true, settingsToggleEnabled: true, settingsToggleDisabled: true,
-    enabledReplacedCreation: true, readyVisible: true, nativeBounds: rect, conversationPreserved: true,
+    enabledReplacedCreation: true, readyVisible: true, nativeBounds: rect, legacySessionRetired: true, legacySessionRestoredOnRollback: true,
     drawerHidView: true, closeRestoredView: true, dialogHidView: true, dialogCloseRestoredView: true,
     worksRouteMounted: true, tasksRouteMounted: true, sourcesRouteMounted: true,
     leavingHomeDisposed: true, returningHomeRestarted: true,
