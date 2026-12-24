@@ -28,7 +28,7 @@ async function main() {
   if (!paths) return emit({ schema, status: "not-run", ok: false, evidenceSource: "none", reason: "RUNTIME_UNAVAILABLE",
     message: "未找到随包官方 DSH runtime；未发起真实调用。" }, 2);
   const report = await runStructuredModelEval(loaded.config, { paths });
-  return emit(report, report.ok ? 0 : 1);
+  return emit(report, report.qualityGatePassed ? 0 : 1);
 }
 
 main().then(code => { process.exitCode = code; }).catch(() => {

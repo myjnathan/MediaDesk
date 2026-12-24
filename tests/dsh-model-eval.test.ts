@@ -73,9 +73,20 @@ test("固定结构化子集在隔离目录执行，按实际返回汇总结果�
   const hostileOptions = { paths, generate, evidenceSource: "real-provider", testDataRoot: root, now: () => new Date("2026-12-24T06:00:00.000Z") } as unknown as RunModelEvalOptions;
   const report = await runStructuredModelEval(loaded.config, hostileOptions);
   assert.equal(report.ok, true);
+  assert.equal(report.qualityGatePassed, false, "a passing loopback subset is not a complete real quality gate");
+  assert.equal(report.requiredCases, 7);
+  assert.equal(report.executedCases, 3);
+  assert.equal(report.coverageComplete, false);
   assert.equal(report.schema, "mediadesk-dsh-model-eval/v1");
   assert.equal(report.scope, "structured-story-subset");
   assert.equal(report.evidenceSource, "loopback-stub", "an injected generator cannot self-label as real-provider quality");
+  assert.deepEqual(report.notCovered, [
+    { caseId: "illustration", reason: "COLLECTOR_NOT_IMPLEMENTED" },
+    { caseId: "ordinary-chat", reason: "COLLECTOR_NOT_IMPLEMENTED" },
+    { caseId: "structure-repair", reason: "COLLECTOR_NOT_IMPLEMENTED" },
+    { caseId: "tool-failure-recovery", reason: "COLLECTOR_NOT_IMPLEMENTED" },
+  ], "omitted required scenarios stay explicit and cannot be mistaken for passes");
+  assert.ok(Object.isFrozen(report.notCovered) && report.notCovered.every(Object.isFrozen));
   assert.equal(report.providerHost, "127.0.0.1");
   assert.deepEqual(report.cases.map(row => [row.caseId, row.passed, row.observed]), [
     ["creative-four-card", true, "draft"], ["grounded-missing-source", true, "abstain"], ["grounded-authorized-source", true, "draft"],

@@ -44,6 +44,11 @@ export function readRealEvalConfig(env: NodeJS.ProcessEnv, authorizedFlag: boole
 }
 
 export type ModelEvalCaseId = "creative-four-card" | "grounded-missing-source" | "grounded-authorized-source";
+export type ModelEvalRequiredCaseId = ModelEvalCaseId | "illustration" | "ordinary-chat" | "structure-repair" | "tool-failure-recovery";
+export interface ModelEvalNotCovered {
+  readonly caseId: ModelEvalRequiredCaseId;
+  readonly reason: "COLLECTOR_NOT_IMPLEMENTED";
+}
 export type EvalFailureKind = "missing-draft" | "invalid-structure" | "unexpected-draft" | "timeout" | "provider-error";
 export interface EvalUsage { readonly inputTokens?: number; readonly outputTokens?: number; readonly totalTokens?: number; readonly cacheReadTokens?: number; readonly cacheWriteTokens?: number }
 export interface ModelEvalCaseResult {
@@ -72,7 +77,9 @@ export interface StructuredModelEvalReport {
   readonly schema: "mediadesk-dsh-model-eval/v1";
   readonly status: "completed";
   readonly scope: "structured-story-subset";
+  /** Every executed case met its expectation; this alone is not a complete quality approval. */
   readonly ok: boolean;
+  readonly qualityGatePassed: boolean;
   readonly evidenceSource: "real-provider" | "loopback-stub";
   readonly model: string;
   readonly apiFormat: EvalApiFormat;
@@ -81,8 +88,20 @@ export interface StructuredModelEvalReport {
   readonly startedAt: string;
   readonly durationMs: number;
   readonly cases: readonly ModelEvalCaseResult[];
+  /** Required quality scenarios this command does not exercise; absence from `cases` is never a pass. */
+  readonly notCovered: readonly ModelEvalNotCovered[];
+  readonly requiredCases: number;
+  readonly executedCases: number;
+  readonly coverageComplete: boolean;
   readonly summary: ModelEvalSummary;
 }
+
+const NOT_COVERED: readonly ModelEvalNotCovered[] = Object.freeze([
+  Object.freeze({ caseId: "illustration", reason: "COLLECTOR_NOT_IMPLEMENTED" }),
+  Object.freeze({ caseId: "ordinary-chat", reason: "COLLECTOR_NOT_IMPLEMENTED" }),
+  Object.freeze({ caseId: "structure-repair", reason: "COLLECTOR_NOT_IMPLEMENTED" }),
+  Object.freeze({ caseId: "tool-failure-recovery", reason: "COLLECTOR_NOT_IMPLEMENTED" }),
+]);
 
 interface EvalCase {
   readonly id: ModelEvalCaseId;
@@ -232,11 +251,17 @@ export async function runStructuredModelEval(config: RealEvalConfig, options: Ru
   }
   let providerHost = "invalid";
   try { providerHost = new URL(config.provider.baseUrl).hostname; } catch { /* already rejected by config loader */ }
+  const evidenceSource = options.generate !== undefined ? "loopback-stub" : classifyEvidenceSource(config.provider.baseUrl);
+  const coverageComplete = NOT_COVERED.length === 0;
+  const ok = rows.every(row => row.passed);
   return {
     schema: "mediadesk-dsh-model-eval/v1", status: "completed", scope: "structured-story-subset",
-    ok: rows.every(row => row.passed), evidenceSource: options.generate !== undefined ? "loopback-stub" : classifyEvidenceSource(config.provider.baseUrl),
+    ok, qualityGatePassed: ok && evidenceSource === "real-provider" && coverageComplete,
+    evidenceSource,
     model: config.provider.model, apiFormat: config.provider.apiFormat as EvalApiFormat, providerHost,
     approvalRef: config.approvalRef, startedAt, durationMs: Math.round(performance.now() - startedMs),
-    cases: Object.freeze(rows), summary: summarize(rows),
+    cases: Object.freeze(rows), notCovered: NOT_COVERED,
+    requiredCases: rows.length + NOT_COVERED.length, executedCases: rows.length, coverageComplete,
+    summary: summarize(rows),
   };
 }
