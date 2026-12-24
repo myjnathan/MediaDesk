@@ -2,7 +2,7 @@ import {sidePage} from "./side-page.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {app, BrowserWindow, dialog, ipcMain, safeStorage, shell, Notification, powerMonitor, Tray, Menu, nativeImage} from "electron";
+import {app, BrowserWindow, dialog, ipcMain, safeStorage, shell, Notification, powerMonitor, Tray, Menu, nativeImage, WebContentsView, session as electronSession} from "electron";
 import {ScheduleScheduler} from "../../../../packages/core/src/schedule/scheduler.ts";
 import {resolveDataDir} from "../../../../packages/core/src/storage/storage-driver.ts";
 import {createDesktopServices} from "./desktop-services.ts";
@@ -26,7 +26,7 @@ import {createDesktopNotifier} from "./desktop-notification.ts";
 import {isDraftTarget} from "../../../../packages/core/src/studio/draft-first.ts";
 import type {DesktopIpcDependencies,IpcHandlers} from "./ipc-types.ts";
 import {HostGrantLedger} from "../../../../packages/core/src/agent-host/grant-ledger.ts";
-import {dshChatHandlers,createStructuredCandidateHandlers} from "./handlers-dsh-chat.ts";
+import {dshChatHandlers,createStructuredCandidateHandlers} from "./handlers-dsh-chat.ts"; import {createDshWorkbenchHandlers} from "./handlers-dsh-workbench.ts"; import {createDesktopDshWorkbench} from "./dsh-workbench-bootstrap.ts";
 import {createConfiguredDshChat,resolveDshRuntimePaths} from "./dsh-chat-runtime.ts"; import {createDshStoryTool} from "./dsh-story-tool.ts";
 import {readChatArtifact} from "./chat-artifacts.ts"; import {renderIllustrationToArtifact} from "./illustration-render.ts";
 import {getProviderSecret,listLlmProviders} from "./llm-provider-store.ts";
@@ -283,7 +283,7 @@ export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
       proposeWorkEdit:(input)=>dshAction.proposeWorkEdit(input),
     }:{}),
   }):null;
-  if(dshChat&&dshAction)dshAction.setListener((confirmation)=>dshChat.setConfirmation(confirmation));
+  if(dshChat&&dshAction)dshAction.setListener((confirmation)=>dshChat.setConfirmation(confirmation)); const workbench=createDesktopDshWorkbench(win,{session:electronSession,WebContentsView},{isPackaged:app.isPackaged,resourcesPath:process.resourcesPath,cwd:process.cwd()});
   let tray:Tray|null=null;
   const lifecycle=new DesktopLifecycle({
     e2e:test,
@@ -295,7 +295,7 @@ export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
       closeServices:async()=>{
         let runtimeError:unknown;
         try{await dshChat?.shutdown()}catch(error){runtimeError=error}
-        try{await deps.mcp.close()}finally{deps.storage.close()}
+        try{await workbench.dispose()}catch(error){runtimeError??=error}; try{await deps.mcp.close()}finally{deps.storage.close()}
         if(runtimeError)throw runtimeError;
       },
       exit:()=>{tray?.destroy();tray=null;app.quit()},
@@ -320,7 +320,7 @@ export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
   attachWebContentsSecurityGuards(win.webContents as unknown as Parameters<typeof attachWebContentsSecurityGuards>[0]);
   const handlers:Partial<IpcHandlers>={
     "web:side":sidePage(win),
-    ...workHandlers(deps,focusToken),...creatorHandlers(deps),...creatorAccountHandlers(deps,()=>{hostGrants.revokeAll();dshAction?.revokeAll()}),...libraryHandlers(deps),...createLlmHandlers(deps),...createMcpHandlers(deps),...dshChatHandlers(dshChat,dshAction??undefined),...createStructuredCandidateHandlers({dataDir,storage:deps.storage,ledger:hostGrants}),
+    ...workHandlers(deps,focusToken),...creatorHandlers(deps),...creatorAccountHandlers(deps,()=>{hostGrants.revokeAll();dshAction?.revokeAll()}),...libraryHandlers(deps),...createLlmHandlers(deps),...createMcpHandlers(deps),...dshChatHandlers(dshChat,dshAction??undefined),...createStructuredCandidateHandlers({dataDir,storage:deps.storage,ledger:hostGrants}),...createDshWorkbenchHandlers(workbench,{viewport:()=>{const {width,height}=win.getContentBounds();return {width,height}}}),
     "account:session":async input=>{
       if(!sessions||!isRecord(input))return fail("INVALID_PAYLOAD");
       const platform=SUPPORTED_PLATFORMS.find(x=>x.id===input.platform)?.id;
