@@ -2,6 +2,8 @@
   "schema": "mediadesk-dsh-workbench-ui-smoke/v1",
   "ok": true,
   "defaultWorkspacePreserved": true,
+  "settingsToggleEnabled": true,
+  "settingsToggleDisabled": true,
   "enabledReplacedCreation": true,
   "readyVisible": true,
   "nativeBounds": {

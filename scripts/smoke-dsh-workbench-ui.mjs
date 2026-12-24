@@ -23,8 +23,11 @@ try {
   app = launched.app;
   const { page, pageErrors, consoleErrors } = launched;
   assert.equal(await page.locator(".workspace").count(), 1, "default path keeps existing creation workspace");
-  await page.evaluate(() => localStorage.setItem("mediadesk.workbench.enable", "1"));
-  await page.reload();
+  await page.locator('button[aria-label="设置"]').click();
+  await page.waitForSelector('[role="dialog"]');
+  const enableButton = page.locator("button", { hasText: "启用官方工作台" });
+  assert.equal(await enableButton.getAttribute("aria-pressed"), "false");
+  await enableButton.click();
   await page.waitForSelector('.md-workbench-live-stage[data-host-phase="ready"]', { timeout: 30_000 });
   await page.waitForSelector('.md-workbench-surface[data-phase="ready"]');
   assert.equal(await page.locator(".workspace").count(), 0, "enabled home replaces old creation surface");
@@ -65,8 +68,11 @@ try {
   await page.locator(".md-nav button", { hasText: "创作" }).click();
   await page.waitForSelector('.md-workbench-live-stage[data-host-phase="ready"]', { timeout: 30_000 });
   assert.equal(officialProcesses(), 1);
-  await page.evaluate(() => localStorage.removeItem("mediadesk.workbench.enable"));
-  await page.reload();
+  await page.locator('button[aria-label="设置"]').click();
+  await page.waitForSelector('[role="dialog"]');
+  const disableButton = page.locator("button", { hasText: "关闭官方工作台并返回旧创作区" });
+  assert.equal(await disableButton.getAttribute("aria-pressed"), "true");
+  await disableButton.click();
   await page.waitForSelector(".workspace");
   await waitUntil(() => officialProcesses() === 0, "reload cleanup before rollback");
   assert.equal(await page.locator(".md-workbench-live-stage").count(), 0);
@@ -77,7 +83,7 @@ try {
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(consoleErrors, []);
   const report = {
-    schema: "mediadesk-dsh-workbench-ui-smoke/v1", ok: true, defaultWorkspacePreserved: true,
+    schema: "mediadesk-dsh-workbench-ui-smoke/v1", ok: true, defaultWorkspacePreserved: true, settingsToggleEnabled: true, settingsToggleDisabled: true,
     enabledReplacedCreation: true, readyVisible: true, nativeBounds: rect, conversationPreserved: true,
     drawerHidView: true, closeRestoredView: true, dialogHidView: true, dialogCloseRestoredView: true,
     worksRouteMounted: true, tasksRouteMounted: true, sourcesRouteMounted: true,

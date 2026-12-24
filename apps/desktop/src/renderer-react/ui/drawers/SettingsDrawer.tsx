@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   ChevronRight,
   Clock,
@@ -29,6 +30,17 @@ export function SettingsDrawer() {
   const account = useAppStore((state) => state.account);
   const setDrawer = useAppStore((state) => state.setDrawer);
   const pushDrawer = useAppStore((state) => state.pushDrawer);
+  const [workbenchSupported] = useState(() => location.protocol === "file:");
+  const [workbenchEnabled] = useState(() => {
+    try { return location.protocol === "file:" && localStorage.getItem("mediadesk.workbench.enable") === "1"; } catch { return false; }
+  });
+  function toggleWorkbench() {
+    if (!workbenchSupported) return;
+    try {
+      localStorage.setItem("mediadesk.workbench.enable", workbenchEnabled ? "0" : "1");
+      location.reload();
+    } catch { /* unavailable local storage leaves the choice unchanged */ }
+  }
 
   return (
     <Dialog title="设置" side onClose={() => setDrawer(null)}>
@@ -50,6 +62,12 @@ export function SettingsDrawer() {
           <ChevronRight size={16} strokeWidth={1.7} aria-hidden="true" />
         </button>
       ))}
+      <p className="muted-note small">
+        官方创作工作台（可选）：{workbenchEnabled ? "已启用" : "未启用"} · 仅切换当前设备入口，作品与账号不迁移；启用后可随时关闭回旧创作区。
+      </p>
+      <button type="button" className="soft" disabled={!workbenchSupported} aria-pressed={workbenchEnabled} onClick={toggleWorkbench}>
+        {workbenchEnabled ? "关闭官方工作台并返回旧创作区" : "启用官方工作台"}
+      </button>
       <p className="muted-note small">切换创作身份请点右上角头像打开个人信息面板。</p>
       <button type="button" className="soft" onClick={() => setDrawer(null)}>
         返回工作台
