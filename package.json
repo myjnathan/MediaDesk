@@ -19,7 +19,7 @@
     "build:desktop": "electron-vite build",
     "build:electron-vite": "electron-vite build",
     "bundle:dsh": "node scripts/bundle-dsh-runtime.mjs",
-    "dist:dir": "npm run build && electron-builder --dir -c.mac.identity=null",
+    "dist:dir": "node scripts/clean-dist-dir.mjs && npm run build && electron-builder --dir -c.mac.identity=null",
     "dist:mac": "npm run build && electron-builder --mac",
     "dist:win": "npm run build && electron-builder --win"
   },
