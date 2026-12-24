@@ -1,0 +1,56 @@
+{
+  "schema": "mediadesk-ao-claude-readiness-probe/v1",
+  "observedOn": "2026-12-24",
+  "purpose": "Determine whether an authorized real Claude Code AO worker can be launched without changing user credentials or settings.",
+  "artifacts": {
+    "agentOrchestrator": "0.16.2",
+    "aoCommit": "d3eb90a81d179d9814e5ad280face59c8a16aed4",
+    "claudeCode": "2.1.152"
+  },
+  "checks": [
+    {
+      "method": "claude auth status --json (default user configuration)",
+      "exitCode": 0,
+      "safeFields": { "loggedIn": true, "authMethod": "oauth_token", "apiProvider": "firstParty" },
+      "limitation": "Presence metadata alone does not prove that the credential selected by an actual launch is accepted."
+    },
+    {
+      "method": "AO 0.16.2 /api/v1/agents/readiness in isolated data directory",
+      "effectiveReadiness": "not_ready",
+      "authenticationState": "unauthorized",
+      "diagnostics": [
+        { "method": "claude auth status", "code": "cli_signed_in", "exitCode": 0 },
+        { "method": "provider_validation", "code": "provider_rejected", "httpStatus": 401, "source": "ANTHROPIC_AUTH_TOKEN", "provider": "gateway" },
+        { "method": "selected_credential", "code": "credential_present", "source": "ANTHROPIC_AUTH_TOKEN" }
+      ],
+      "note": "The source is the env block in the user's Claude settings. No credential value was read into or printed by this evidence."
+    },
+    {
+      "method": "Native claude -p with default user settings and no tools",
+      "options": ["--max-turns", "1", "--output-format", "json"],
+      "outcome": "timeout",
+      "waitedSeconds": 95,
+      "stdoutBytes": 0,
+      "stderrBytes": 0,
+      "processCleanedUp": true
+    },
+    {
+      "method": "Native claude -p with user/project/local settings disabled",
+      "options": ["--setting-sources", "", "--max-turns", "1", "--output-format", "json"],
+      "exitCode": 1,
+      "parsedJson": true,
+      "isError": true,
+      "apiErrorStatus": null,
+      "stopReason": "stop_sequence",
+      "normalizedError": "Not logged in · Please run /login",
+      "note": "A fresh temporary CLAUDE_CONFIG_DIR also reported loggedIn:false, authMethod:none. Existing native OAuth is not usable in a settings-isolated noninteractive launch."
+    }
+  ],
+  "boundaries": {
+    "changedUserSettings": false,
+    "changedUserTokensOrAccounts": false,
+    "realModelReplyObtained": false,
+    "provesFailureCauseForAllFutureLaunches": false,
+    "currentConclusion": "Claude Code cannot currently serve as the real AO worker. A successful login or refreshed gateway credential and a new readiness/turn probe are required; agy was the only AO-listed authorized harness during the earlier pilot."
+  }
+}
