@@ -1,0 +1,34 @@
+{
+  "schema": "mediadesk-c4-modal-spike/v1",
+  "officialWebStarted": true,
+  "origin": "http://127.0.0.1:53181",
+  "parent": {
+    "loaded": true,
+    "cookieCount": 1
+  },
+  "childPageScope": "authenticated-official-app-shell-for-modal-host",
+  "settingsConnectorPluginRoutesExercised": false,
+  "first": {
+    "initialOrigin": "http://127.0.0.1:53181",
+    "initialPath": "/",
+    "queryCleared": true,
+    "dom": {
+      "ready": "complete",
+      "controls": 17
+    },
+    "modal": true,
+    "linkedParent": true,
+    "externalNavigationBlocked": true,
+    "closed": true
+  },
+  "twiceReusedSameSessionCookie": true,
+  "reopened": true,
+  "childAddressCarriesAuthQuery": false,
+  "shutdown": {
+    "exited": true,
+    "code": 0,
+    "forced": false,
+    "groupGone": true
+  },
+  "ok": true
+}
