@@ -29,10 +29,12 @@ export interface DshDraftInput {
 
 class DshStoryRunError extends Error {
   readonly code: "STORY_MODEL_FAILED" | "STORY_IDLE_TIMEOUT" | "STORY_CANDIDATE_INVALID" | "STORY_MODEL_ABSTAINED";
-  constructor(code: DshStoryRunError["code"], message: string) {
+  readonly usage?: { readonly inputTokens: number; readonly outputTokens: number; readonly totalTokens: number };
+  constructor(code: DshStoryRunError["code"], message: string, usage?: DshStoryRunError["usage"]) {
     super(message);
     this.name = "DshStoryRunError";
     this.code = code;
+    this.usage = usage;
   }
 }
 
@@ -107,7 +109,10 @@ export async function generateWithDsh(config: DshStoryConfig, input: DshDraftInp
       } catch (error) {
         if (input.signal.aborted || (error instanceof Error && error.message === "DELEGATE_CANCELLED")) throw error;
         console.warn("MediaDesk DSH draft failed", error instanceof Error ? error.name : "unknown");
-        throw new DshStoryRunError("STORY_MODEL_FAILED", "官方模型本轮未能完成候选生成，请稍后重试。");
+        // Keep only exact usage the bundled meter can still prove. An incomplete
+        // failed turn yields undefined instead of an estimate or partial sum.
+        const usage = await service.turnUsage().catch(() => undefined);
+        throw new DshStoryRunError("STORY_MODEL_FAILED", "官方模型本轮未能完成候选生成，请稍后重试。", usage);
       }
       input.signal.throwIfAborted();
       const replies = service.snapshot().messages.filter((message) => message.role === "assistant").map((message) => message.text.trim()).filter(Boolean);
@@ -122,13 +127,13 @@ export async function generateWithDsh(config: DshStoryConfig, input: DshDraftInp
       if (!generated.ok) {
         const problems = generated.issues.slice(0, 8).map(issue => `${issue.path}：${issue.message}`).join("；");
         if (attempt === maxAttempts) {
-          throw new DshStoryRunError("STORY_CANDIDATE_INVALID", `结构化生成连续三次未通过校验：${problems}`);
+          throw new DshStoryRunError("STORY_CANDIDATE_INVALID", `结构化生成连续三次未通过校验：${problems}`, usage);
         }
         prompt = `[MediaDesk DSH repair] 上次结果未通过宿主严格校验：${problems}。只返回一个符合判别契约的完整 JSON 对象（draft 或 abstain），不要说明、Markdown 或代码栅栏，不得省略或截断。`;
         continue;
       }
       if (generated.kind === "abstain") {
-        throw new DshStoryRunError("STORY_MODEL_ABSTAINED", `模型未生成候选：${generated.message}`);
+        throw new DshStoryRunError("STORY_MODEL_ABSTAINED", `模型未生成候选：${generated.message}`, usage);
       }
       const made = createCandidateEnvelope({
         raw: JSON.stringify(generated.payload), delegateId: input.delegateId, accountId: input.structured.accountId, createdAt,
@@ -139,7 +144,7 @@ export async function generateWithDsh(config: DshStoryConfig, input: DshDraftInp
         // Legacy readers keep a human-readable body projection; the full validated candidate lives in the envelope.
         return { candidateTitle: made.envelope.payload.title, candidateSummary: made.envelope.payload.body, structuredCandidate: made.envelope };
       }
-      throw new DshStoryRunError("STORY_CANDIDATE_INVALID", `结构化候选封装失败：${made.issues.map(issue => issue.message).join("；")}`);
+      throw new DshStoryRunError("STORY_CANDIDATE_INVALID", `结构化候选封装失败：${made.issues.map(issue => issue.message).join("；")}`, usage);
     }
     throw new DshStoryRunError("STORY_MODEL_FAILED", "官方模型未能返回候选。");
   } finally {

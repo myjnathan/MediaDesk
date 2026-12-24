@@ -128,11 +128,14 @@ test("合法 abstain 是未生成结果：不保存占位、不伪装 draft、�
   const paths = resolveDshRuntimePaths({ isPackaged: false, resourcesPath: "" });
   assert.ok(paths);
   const saved: unknown[] = [];
-  await assert.rejects(generateWithDsh(
+  const rejection = await generateWithDsh(
     { dataDir, paths, secret: "fixture-local-not-a-secret", provider: { model: "fixture-chat", apiFormat: "openai-completions", baseUrl: `http://127.0.0.1:${address.port}/v1` } },
     { delegateId: "research", draftId: "有来源约束的资料整理", platform: "xiaohongshu", context: "", sources: [], signal: AbortSignal.timeout(45_000),
       structured: { accountId: "account-A", persist: async envelope => { saved.push(envelope); } } },
-  ), /模型未生成候选：缺少可核对来源，未生成候选。|STORY_MODEL_ABSTAINED/);
+  ).then(() => null, (error: unknown) => error as Error & { usage?: unknown });
+  assert.ok(rejection instanceof Error && /模型未生成候选：缺少可核对来源，未生成候选。/.test(rejection.message));
+  assert.deepEqual(rejection.usage, { inputTokens: 2, outputTokens: 2, totalTokens: 4 },
+    "a real abstain keeps the official meter-reported usage without becoming a saved candidate");
   assert.equal(requests, 1, "a valid abstain is a final non-generation result, not malformed JSON to retry");
   assert.equal(saved.length, 0, "abstain never enters candidate persistence");
 });

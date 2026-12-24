@@ -104,6 +104,65 @@ test("坏结构、预期不符、超时与provider异常有分类，错误详情
   assert.equal(JSON.stringify(report).includes(secret), false);
 });
 
+test("超时与供应商失败分别归类，失败详情仍脱敏", async () => {
+  let call = 0;
+  const generate = (async () => {
+    call += 1;
+    if (call === 1) throw Object.assign(new Error("request timed out"), { code: "ETIMEDOUT" });
+    if (call === 2) throw Object.assign(new Error("delegate cancelled by timeout"), { code: "STORY_IDLE_TIMEOUT" });
+    throw Object.assign(new Error(`gateway rejected ${secret}`), { code: "STORY_MODEL_FAILED" });
+  }) as StructuredGenerator;
+  const loaded = readRealEvalConfig(env, true);
+  assert.equal(loaded.ok, true);
+  if (!loaded.ok) return;
+  const report = await runStructuredModelEval(loaded.config, { paths, generate, evidenceSource: "loopback-stub" });
+  assert.deepEqual(report.cases.map(row => row.failureKind), ["timeout", "timeout", "provider-error"]);
+  assert.ok(report.cases.every(row => row.passed === false && row.observed === "error"));
+  assert.equal(JSON.stringify(report).includes(secret), false);
+  assert.equal(report.cases[2]?.detail?.includes("STORY_MODEL_FAILED"), true);
+});
+
+test("失败尝试保留官方实际报告的用量并进入完整汇总；缺失或非法用量不估算", async () => {
+  let call = 0;
+  const generate = (async (_config, input) => {
+    call += 1;
+    if (call === 1) {
+      const candidate = envelope(input.delegateId, { inputTokens: 10, outputTokens: 2, totalTokens: 12 });
+      return { candidateTitle: candidate.payload.title, candidateSummary: candidate.payload.body, structuredCandidate: candidate };
+    }
+    if (call === 2) throw Object.assign(new Error("abstained with provider usage"), {
+      code: "STORY_MODEL_ABSTAINED", usage: { inputTokens: 3, outputTokens: 1, totalTokens: 4 },
+    });
+    throw Object.assign(new Error("repair attempts exhausted"), {
+      code: "STORY_CANDIDATE_INVALID", usage: { inputTokens: 5, outputTokens: 2, totalTokens: 7 },
+    });
+  }) as StructuredGenerator;
+  const loaded = readRealEvalConfig(env, true);
+  assert.equal(loaded.ok, true);
+  if (!loaded.ok) return;
+  const complete = await runStructuredModelEval(loaded.config, { paths, generate, evidenceSource: "loopback-stub" });
+  assert.deepEqual(complete.cases.map(row => row.usage), [
+    { inputTokens: 10, outputTokens: 2, totalTokens: 12 },
+    { inputTokens: 3, outputTokens: 1, totalTokens: 4 },
+    { inputTokens: 5, outputTokens: 2, totalTokens: 7 },
+  ]);
+  assert.deepEqual(complete.summary, { inputTokens: 18, outputTokens: 5, totalTokens: 23, allUsageReported: true });
+  call = 0;
+  const generatePartial = (async (_config, input) => {
+    call += 1;
+    if (call === 1) {
+      const candidate = envelope(input.delegateId, { inputTokens: 10, outputTokens: 2, totalTokens: 12 });
+      return { candidateTitle: candidate.payload.title, candidateSummary: candidate.payload.body, structuredCandidate: candidate };
+    }
+    if (call === 2) throw Object.assign(new Error("abstained without usage"), { code: "STORY_MODEL_ABSTAINED" });
+    throw Object.assign(new Error("repair usage malformed"), { code: "STORY_CANDIDATE_INVALID", usage: { inputTokens: -1, outputTokens: -2, totalTokens: -3 } });
+  }) as StructuredGenerator;
+  const partial = await runStructuredModelEval(loaded.config, { paths, generate: generatePartial, evidenceSource: "loopback-stub" });
+  assert.equal(partial.cases[1]?.usage, null);
+  assert.equal(partial.cases[2]?.usage, null, "negative token counts are discarded, not clamped or estimated");
+  assert.deepEqual(partial.summary, { inputTokens: null, outputTokens: null, totalTokens: null, allUsageReported: false });
+});
+
 test("无显式授权运行CLI返回not-run/退出码2且不输出密钥", () => {
   const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("MEDIADESK_EVAL_")));
   const run = spawnSync(process.execPath, ["scripts/dsh-model-eval.mjs"], { encoding: "utf8", env: cleanEnv });

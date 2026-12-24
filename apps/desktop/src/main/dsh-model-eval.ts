@@ -111,6 +111,13 @@ function errorCode(error: unknown): string {
   return typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" ? error.code : "";
 }
 
+function timedOut(error: unknown, code: string, raw: string): boolean {
+  const name = typeof error === "object" && error !== null && "name" in error && typeof error.name === "string" ? error.name : "";
+  return /^(ETIMEDOUT|ESOCKETTIMEDOUT|ABORT_ERR)$/i.test(code)
+    || /^(TimeoutError|AbortError)$/.test(name)
+    || /timeout|timed out|abort/i.test(`${code} ${raw}`);
+}
+
 function usageFrom(value: { readonly inputTokens?: number; readonly outputTokens?: number; readonly totalTokens?: number } | undefined): EvalUsage | null {
   if (!value) return null;
   const result: { inputTokens?: number; outputTokens?: number; totalTokens?: number } = {};
@@ -119,6 +126,13 @@ function usageFrom(value: { readonly inputTokens?: number; readonly outputTokens
     if (typeof token === "number" && Number.isSafeInteger(token) && token >= 0) result[key] = token;
   }
   return Object.keys(result).length ? result : null;
+}
+
+function errorUsage(error: unknown): EvalUsage | null {
+  if (typeof error !== "object" || error === null || !("usage" in error)) return null;
+  const usage = error.usage;
+  if (typeof usage !== "object" || usage === null) return null;
+  return usageFrom(usage as { readonly inputTokens?: number; readonly outputTokens?: number; readonly totalTokens?: number });
 }
 
 function summarize(rows: readonly ModelEvalCaseResult[]): ModelEvalSummary {
@@ -168,11 +182,11 @@ export async function runStructuredModelEval(config: RealEvalConfig, options: Ru
         const raw = error instanceof Error ? error.message : String(error);
         if (code === "STORY_MODEL_ABSTAINED") {
           rows.push({ caseId: testCase.id, passed: testCase.expect === "abstain", observed: "abstain", failureKind: testCase.expect === "abstain" ? null : "missing-draft",
-            durationMs, usage: null, detail: clean(raw, config.secret) });
+            durationMs, usage: errorUsage(error), detail: clean(raw, config.secret) });
         } else {
           const failureKind: EvalFailureKind = code === "STORY_CANDIDATE_INVALID" ? "invalid-structure"
-            : /timeout|abort/i.test(code || raw) ? "timeout" : "provider-error";
-          rows.push({ caseId: testCase.id, passed: false, observed: "error", failureKind, durationMs, usage: null, detail: clean(code || raw, config.secret) });
+            : timedOut(error, code, raw) ? "timeout" : "provider-error";
+          rows.push({ caseId: testCase.id, passed: false, observed: "error", failureKind, durationMs, usage: errorUsage(error), detail: clean(code || raw, config.secret) });
         }
       }
     }
