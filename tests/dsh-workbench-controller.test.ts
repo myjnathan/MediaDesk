@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { chmod, mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { DshWorkbenchController } from "../apps/desktop/src/main/dsh-workbench-controller.ts";
+import { DshWorkbenchController, defaultGroupAlive } from "../apps/desktop/src/main/dsh-workbench-controller.ts";
 import { PINNED_DSH_RUNTIME, type DshRuntimePaths } from "../apps/desktop/src/main/dsh-workbench-runtime.ts";
 
 const secret = "fixture-token-1234567890";
@@ -168,6 +169,25 @@ test("资源校验失败不启动子进程", async (t) => {
   if (!result.ok) assert.equal(result.error.code, "PATH_MISMATCH");
   assert.equal(spawns, 0);
   assert.deepEqual(await readdir(f.dataParent), []);
+});
+
+test("默认进程组探测使用绝对ps，空PATH下退出后仍能收敛", async (t) => {
+  if (process.platform === "win32") return;
+  const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], { detached: true, stdio: "ignore" });
+  t.after(() => { try { process.kill(-child.pid!, "SIGKILL"); } catch { /* already exited */ } });
+  await new Promise<void>((resolve, reject) => { child.once("spawn", resolve); child.once("error", reject); });
+  const oldPath = process.env.PATH;
+  try {
+    process.env.PATH = "";
+    assert.equal(defaultGroupAlive(child.pid!), true);
+    process.kill(-child.pid!, "SIGKILL");
+    await new Promise<void>(resolve => { child.once("exit", () => resolve()); });
+    const deadline = Date.now() + 2_000;
+    while (defaultGroupAlive(child.pid!) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(defaultGroupAlive(child.pid!), false);
+  } finally {
+    if (oldPath === undefined) delete process.env.PATH; else process.env.PATH = oldPath;
+  }
 });
 
 test("真实随包官方 Web 进程经控制器启动、健康检查与进程组优雅退出", {

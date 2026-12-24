@@ -84,7 +84,7 @@ function defaultKillGroup(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
 
 const PS_PATH = ["/bin/ps", "/usr/bin/ps"].find(candidate => existsSync(candidate)) ?? "ps";
 
-function defaultGroupAlive(pid: number): boolean {
+export function defaultGroupAlive(pid: number): boolean {
   if (process.platform === "win32") {
     try { process.kill(pid, 0); return true; } catch { return false; }
   }
