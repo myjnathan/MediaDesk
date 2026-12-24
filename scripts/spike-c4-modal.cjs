@@ -150,8 +150,9 @@ async function run() {
   const second = await modalChild(parentWindow, sess, origin, parentUrl, {
     role: "official-connectors-settings",
     // The preview dismissal is persisted in the profile by the first child.
-    steps: ["插件", "启用 连接器", "连接器"],
-    requiredTexts: ["官方连接器", "导入 MCP 服务器", "添加 MCP 服务器", "飞书", "企业微信", "钉钉", "腾讯会议", "Notion", "腾讯文档", "Linear"],
+    steps: ["插件", "启用 连接器", "连接器", "添加 MCP 服务器"],
+    requiredTexts: ["官方连接器", "导入 MCP 服务器", "添加 MCP 服务器", "飞书", "企业微信", "钉钉", "腾讯会议", "Notion", "腾讯文档", "Linear",
+      "名称", "连接方式", "本地命令", "URL", "认证", "Bearer 令牌", "OAuth", "请求头", "添加请求头", "保存"],
   });
   const third = await modalChild(parentWindow, sess, origin, parentUrl, {
     role: "official-general-and-model-settings",
@@ -166,7 +167,7 @@ async function run() {
     schema: "mediadesk-c4-modal-spike/v1", officialWebStarted: true, origin,
     parent: { loaded: parentReady, cookieCount: parentCookies.length },
     pagesExercised: ["official-plugins-settings", "official-connectors-settings", "official-general-and-model-settings"], generalAccountOrModelSettingsExercised: true,
-    boundary: "仅打开一次性官方环境页面；未输入凭据、未安装连接器/插件、未连接任何第三方；连接器实验开关只写临时 DSH_HOME 并随清理删除。",
+    boundary: "仅打开一次性官方环境页面；MCP 表单未填写或保存，未输入凭据、未安装连接器/插件、未连接任何第三方；连接器实验开关只写临时 DSH_HOME 并随清理删除。",
     first, second, third, twiceReusedSameSessionCookie: sameCookies && parentCookies.length > 0,
     reopened: second.initialOrigin === origin && second.queryCleared && second.closed,
     childAddressCarriesAuthQuery: false, shutdown,

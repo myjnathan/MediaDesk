@@ -24,7 +24,7 @@ Spec 先冻结可观察行为，再按依赖逐片红绿；未完成项不以文
 - [x] 2.1 Electron 隔离 `WebContentsView`：官方 Web profile 临时 HOME/随机端口，token 入口由视图交换并清除 query，不输出子进程日志；脱敏报告、same-origin 请求栅栏、截图与进程组清理通过（`scripts/run-spike-dsh-webview.mjs`，证据 `docs/factory/runs/c1-webview-spike-20261224.json`）。
 - [x] 2.2 官方 web profile + MediaDesk Cordis 业务插件/策略补丁同进程：隔离启动后公共工具注册表恰为22个自有工具、缺失0／额外0；无原生编码工具；main 内存桥令牌仅注入临时子环境，不写配置、报告或日志（`scripts/spike-c2-tools.mjs`）。
 - [x] 2.3 官方客户端槽位薄扩展：独立 `web-extension` 通过随包 loader 注册 `illustration_render` PNG 只读回执与候选审阅 actionCards 只读正文；隔离官方 Web 页面中两项注册均成功、控制台错误0，官方 frontend/action-cards 客户端 SHA-256 前后一致（证据 `docs/factory/runs/c3-slots-spike-20261224.json`；仅注册/呈现边界，未接真实会话工具渲染）。
-- [ ] 2.4 同一认证会话的受管子窗口：第三方设置/连接器/插件页面作为模态弹窗，origin、cookie、关闭/重开、父窗口阻塞、无 token 泄漏。（部分进展：受管模态子窗使用同会话 Cookie，关闭重开、父子关联、modal 属性、外域导航阻止和无 token 地址通过；三个子窗先后实际点开官方插件设置页、连接器页及通用设置/模型页，逐页核实内置配置、官方连接器/MCP 入口、模型提供方与未配置凭据状态。启用连接器只写临时 DSH_HOME，未输入凭据、未安装或连接第三方。`pagesExercised = official-plugins-settings / official-connectors-settings / official-general-and-model-settings` 记录于 `docs/factory/runs/c4-modal-spike-20261224.json`；真实父窗口输入阻塞、MCP 细节配置与异常恢复尚未验，不勾完成。）
+- [ ] 2.4 同一认证会话的受管子窗口：第三方设置/连接器/插件页面作为模态弹窗，origin、cookie、关闭/重开、父窗口阻塞、无 token 泄漏。（部分进展：受管模态子窗使用同会话 Cookie，关闭重开、父子关联、modal 属性、外域导航阻止和无 token 地址通过；三个子窗先后实际点开官方插件设置页、连接器页及通用设置/模型页，核实内置配置、官方连接器、模型提供方与未配置凭据状态；连接器子窗继续实际打开“添加 MCP 服务器”表单，确认名称、连接方式、本地命令、URL、认证（无/Bearer/OAuth）、请求头、保存控件。启用连接器只写临时 DSH_HOME，MCP 表单未填写或保存，未安装或连接第三方。`pagesExercised = official-plugins-settings / official-connectors-settings / official-general-and-model-settings` 记录于 `docs/factory/runs/c4-modal-spike-20261224.json`；真实父窗口输入阻塞、MCP 保存失败/恢复尚未验，不勾完成。）
 - [ ] 2.5 宿主业务确认链：工作台动作卡→窄 main 端点→账本签发/消费；无授权点击/过期/重放/切账号拒绝。
 - [ ] 2.6 记录尖刺结论与失败替代；任一安全边界不成立则不进入正式接线并回修规格。
 

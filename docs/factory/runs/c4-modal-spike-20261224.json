@@ -1,7 +1,7 @@
 {
   "schema": "mediadesk-c4-modal-spike/v1",
   "officialWebStarted": true,
-  "origin": "http://127.0.0.1:57427",
+  "origin": "http://127.0.0.1:58461",
   "parent": {
     "loaded": true,
     "cookieCount": 1
@@ -12,7 +12,7 @@
     "official-general-and-model-settings"
   ],
   "generalAccountOrModelSettingsExercised": true,
-  "boundary": "仅打开一次性官方环境页面；未输入凭据、未安装连接器/插件、未连接任何第三方；连接器实验开关只写临时 DSH_HOME 并随清理删除。",
+  "boundary": "仅打开一次性官方环境页面；MCP 表单未填写或保存，未输入凭据、未安装连接器/插件、未连接任何第三方；连接器实验开关只写临时 DSH_HOME 并随清理删除。",
   "first": {
     "role": "official-plugins-settings",
     "steps": [
@@ -33,7 +33,7 @@
       "连接器": true
     },
     "officialPageVerified": true,
-    "initialOrigin": "http://127.0.0.1:57427",
+    "initialOrigin": "http://127.0.0.1:58461",
     "initialPath": "/",
     "queryCleared": true,
     "dom": {
@@ -59,6 +59,10 @@
       {
         "label": "连接器",
         "didClick": true
+      },
+      {
+        "label": "添加 MCP 服务器",
+        "didClick": true
       }
     ],
     "requiredTextsFound": {
@@ -71,15 +75,25 @@
       "腾讯会议": true,
       "Notion": true,
       "腾讯文档": true,
-      "Linear": true
+      "Linear": true,
+      "名称": true,
+      "连接方式": true,
+      "本地命令": true,
+      "URL": true,
+      "认证": true,
+      "Bearer 令牌": true,
+      "OAuth": true,
+      "请求头": true,
+      "添加请求头": true,
+      "保存": true
     },
     "officialPageVerified": true,
-    "initialOrigin": "http://127.0.0.1:57427",
+    "initialOrigin": "http://127.0.0.1:58461",
     "initialPath": "/",
     "queryCleared": true,
     "dom": {
       "ready": "complete",
-      "controls": 43
+      "controls": 31
     },
     "modal": true,
     "linkedParent": true,
@@ -125,7 +139,7 @@
       "添加模型提供商": true
     },
     "officialPageVerified": true,
-    "initialOrigin": "http://127.0.0.1:57427",
+    "initialOrigin": "http://127.0.0.1:58461",
     "initialPath": "/",
     "queryCleared": true,
     "dom": {
