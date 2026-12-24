@@ -36,6 +36,7 @@ export function useDshWorkbench(bridge?: WorkbenchBridge): DshWorkbenchView {
       active = false;
       unsubscribe();
       if (client.current === current) client.current = null;
+      void serial(async () => { await current.setVisible(false); }).catch(() => undefined);
       if (pendingDisposal) clearTimeout(pendingDisposal);
       pendingDisposal = setTimeout(() => {
         pendingDisposal = undefined;
