@@ -9,18 +9,26 @@ export interface DshWorkbenchView {
   start(): Promise<void>;
   retry(): Promise<void>;
   layout(bounds: WorkbenchBounds): Promise<void>;
+  setVisible(visible: boolean): Promise<void>;
 }
 const IDLE: WorkbenchPresentation = Object.freeze({ phase: "idle", message: "", canRetry: false, visible: false });
+let lifecycle: Promise<void> = Promise.resolve();
+let pendingDisposal: ReturnType<typeof setTimeout> | undefined;
+function serial<T>(operation: () => Promise<T>): Promise<T> {
+  const pending = lifecycle.then(operation, operation);
+  lifecycle = pending.then(() => undefined, () => undefined);
+  return pending;
+}
 
 /** Subscribes once to host presentation; never talks to the official Web page directly. */
 export function useDshWorkbench(bridge?: WorkbenchBridge): DshWorkbenchView {
   const client = useRef<DshWorkbenchClient | null>(null);
   const [presentation, setPresentation] = useState<WorkbenchPresentation>(IDLE);
   const [error, setError] = useState("");
-  const busy = useRef(false);
   useEffect(() => {
     let active = true;
     const current = new DshWorkbenchClient(bridge ?? window.creatorhub);
+    if (pendingDisposal) { clearTimeout(pendingDisposal); pendingDisposal = undefined; }
     client.current = current;
     const unsubscribe = current.subscribe(value => { if (active) setPresentation(value); });
     void current.connect().catch(reason => { if (active) setError(errorText(reason)); });
@@ -28,19 +36,21 @@ export function useDshWorkbench(bridge?: WorkbenchBridge): DshWorkbenchView {
       active = false;
       unsubscribe();
       if (client.current === current) client.current = null;
-      void current.dispose().catch(() => undefined);
+      if (pendingDisposal) clearTimeout(pendingDisposal);
+      pendingDisposal = setTimeout(() => {
+        pendingDisposal = undefined;
+        void serial(() => current.dispose()).catch(() => undefined);
+      }, 120);
     };
   }, [bridge]);
   const run = useCallback(async (action: () => Promise<unknown>) => {
-    if (busy.current) return;
-    busy.current = true;
     setError("");
     try { await action(); }
     catch (reason) { setError(errorText(reason)); }
-    finally { busy.current = false; }
   }, []);
-  const start = useCallback(() => run(() => client.current?.start() ?? Promise.resolve()), [run]);
-  const retry = useCallback(() => run(() => client.current?.retry() ?? Promise.resolve()), [run]);
-  const layout = useCallback((bounds: WorkbenchBounds) => run(() => client.current?.layout(bounds) ?? Promise.resolve()), [run]);
-  return { presentation, error, start, retry, layout };
+  const start = useCallback(() => run(async () => { await serial(async () => { await client.current?.start(); }); }), [run]);
+  const retry = useCallback(() => run(async () => { await serial(async () => { await client.current?.retry(); }); }), [run]);
+  const layout = useCallback((bounds: WorkbenchBounds) => run(async () => { await serial(async () => { await client.current?.layout(bounds); }); }), [run]);
+  const setVisible = useCallback((visible: boolean) => run(async () => { await serial(async () => { await client.current?.setVisible(visible); }); }), [run]);
+  return { presentation, error, start, retry, layout, setVisible };
 }

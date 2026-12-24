@@ -1,0 +1,21 @@
+{
+  "schema": "mediadesk-dsh-workbench-ui-smoke/v1",
+  "ok": true,
+  "defaultWorkspacePreserved": true,
+  "enabledReplacedCreation": true,
+  "readyVisible": true,
+  "nativeBounds": {
+    "x": 410,
+    "y": 56,
+    "width": 869,
+    "height": 738
+  },
+  "conversationPreserved": true,
+  "drawerHidView": true,
+  "closeRestoredView": true,
+  "leavingHomeDisposed": true,
+  "returningHomeRestarted": true,
+  "officialProcessesAtEnd": 1,
+  "pageErrors": 0,
+  "consoleErrors": 0
+}

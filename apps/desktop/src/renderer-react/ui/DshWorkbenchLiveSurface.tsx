@@ -8,13 +8,15 @@ export interface DshWorkbenchLiveSurfaceProps {
   readonly bridge?: WorkbenchBridge;
   readonly autoStart?: boolean;
   readonly onReady?: () => void;
+  readonly covered?: boolean;
 }
 
 /** Renderer composition: explicit open/start, redacted host presentation, renderer bounds and user retry. */
-export function DshWorkbenchLiveSurface({ bridge, autoStart = true, onReady }: DshWorkbenchLiveSurfaceProps) {
-  const { presentation, error, start, retry, layout } = useDshWorkbench(bridge);
+export function DshWorkbenchLiveSurface({ bridge, autoStart = true, onReady, covered = false }: DshWorkbenchLiveSurfaceProps) {
+  const { presentation, error, start, retry, layout, setVisible } = useDshWorkbench(bridge);
   const stage = useRef<HTMLDivElement>(null);
   const started = useRef(false);
+  useEffect(() => { void setVisible(!covered); }, [covered, setVisible]);
   useEffect(() => {
     if (!autoStart || started.current) return;
     started.current = true;
@@ -29,7 +31,7 @@ export function DshWorkbenchLiveSurface({ bridge, autoStart = true, onReady }: D
     if (!element || typeof ResizeObserver !== "function") return;
     const report = () => {
       const box = element.getBoundingClientRect();
-      if (box.width > 0 && box.height > 0) void layout({ x: 0, y: 0, width: Math.floor(box.width), height: Math.floor(box.height) });
+      if (box.width > 0 && box.height > 0) void layout({ x: Math.floor(box.left), y: Math.floor(box.top), width: Math.floor(box.width), height: Math.floor(box.height) });
     };
     report();
     const observer = new ResizeObserver(report);

@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { rm, writeFile } from "node:fs/promises";
+import { createSmokeHome, invoke, launchSmoke } from "./smoke-app.mjs";
+
+const output = process.argv[2];
+if (!output) throw Error("missing report output path");
+const { home, data, user } = await createSmokeHome("md-workbench-ui-");
+const officialProcesses = () => execFileSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" })
+  .split("\n").filter(line => /dsh[/\\]lib[/\\]bin\.js.*--profile web/.test(line)).length;
+async function waitUntil(predicate, label, timeout = 8_000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  throw Error(`timeout: ${label}`);
+}
+let app;
+try {
+  const launched = await launchSmoke({ home, data, user });
+  app = launched.app;
+  const { page, pageErrors, consoleErrors } = launched;
+  assert.equal(await page.locator(".workspace").count(), 1, "default path keeps existing creation workspace");
+  await page.evaluate(() => localStorage.setItem("mediadesk.workbench.enable", "1"));
+  await page.reload();
+  await page.waitForSelector('.md-workbench-live-stage[data-host-phase="ready"]', { timeout: 30_000 });
+  await page.waitForSelector('.md-workbench-surface[data-phase="ready"]');
+  assert.equal(await page.locator(".workspace").count(), 0, "enabled home replaces old creation surface");
+  assert.equal(await page.locator('textarea[aria-label="对话输入"]').count(), 1, "MediaDesk navigation and conversation remain");
+  const ready = await invoke(page, "dsh:workbench", { op: "state" });
+  assert.equal(ready.ok, true);
+  assert.equal(ready.data.phase, "ready");
+  assert.equal(ready.data.visible, true);
+  const rect = await page.locator(".md-workbench-live-stage").evaluate(element => {
+    const box = element.getBoundingClientRect();
+    return { x: Math.floor(box.left), y: Math.floor(box.top), width: Math.floor(box.width), height: Math.floor(box.height) };
+  });
+  assert.equal(rect.x > 0 && rect.width > 0 && rect.height > 0, true);
+  assert.equal(officialProcesses(), 1);
+  await page.locator('button[aria-label="设置"]').click();
+  await page.waitForSelector('[role="dialog"]');
+  await page.waitForFunction(async () => ((await window.creatorhub.invoke("dsh:workbench", { op: "state" })).data.visible === false));
+  assert.equal(officialProcesses(), 1, "covered view hides rather than destroying its official process");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(async () => ((await window.creatorhub.invoke("dsh:workbench", { op: "state" })).data.visible === true));
+  await page.locator(".md-nav button", { hasText: "资料" }).click();
+  await page.waitForFunction(async () => ((await window.creatorhub.invoke("dsh:workbench", { op: "state" })).data.phase === "idle"));
+  assert.equal(await page.locator(".md-workbench-live-stage").count(), 0);
+  await waitUntil(() => officialProcesses() === 0, "official process exit after leaving home");
+  await page.locator(".md-nav button", { hasText: "创作" }).click();
+  await page.waitForSelector('.md-workbench-live-stage[data-host-phase="ready"]', { timeout: 30_000 });
+  assert.equal(officialProcesses(), 1);
+  assert.deepEqual(pageErrors, []);
+  assert.deepEqual(consoleErrors, []);
+  const report = {
+    schema: "mediadesk-dsh-workbench-ui-smoke/v1", ok: true, defaultWorkspacePreserved: true,
+    enabledReplacedCreation: true, readyVisible: true, nativeBounds: rect, conversationPreserved: true,
+    drawerHidView: true, closeRestoredView: true, leavingHomeDisposed: true, returningHomeRestarted: true,
+    officialProcessesAtEnd: officialProcesses(), pageErrors: pageErrors.length, consoleErrors: consoleErrors.length,
+  };
+  await writeFile(output, `${JSON.stringify(report, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  console.log(JSON.stringify(report, null, 2));
+} finally {
+  await app?.close().catch(() => undefined);
+  await rm(home, { recursive: true, force: true });
+}

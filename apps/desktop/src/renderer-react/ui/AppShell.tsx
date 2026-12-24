@@ -1,9 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { BookOpen, Globe, Library, ListChecks, PenLine, Settings as SettingsIcon } from "lucide-react";
 import { useAppStore } from "../state/app-store.ts";
 import { ConversationPane } from "./ConversationPane.tsx";
 import { CreationWorkspace } from "./CreationWorkspace.tsx";
+import { DshWorkbenchLiveSurface } from "./DshWorkbenchLiveSurface.tsx";
 import { HistoryDrawer } from "./HistoryDrawer.tsx";
 import { SourcesWorkspace } from "./SourcesWorkspace.tsx";
 import { WorksWorkspace } from "./WorksWorkspace.tsx";
@@ -49,10 +50,21 @@ export function AppShell() {
   const setDrawer = useAppStore((state) => state.setDrawer);
   const setConversationWidth = useAppStore((state) => state.setConversationWidth);
   const dragging = useRef(false);
+  const [workbenchEnabled] = useState(() => { try { return location.protocol === "file:" && localStorage.getItem("mediadesk.workbench.enable") === "1"; } catch { return false; } });
+  const [dialogOpen, setDialogOpen] = useState(false);
 
   useEffect(() => {
     void useAppStore.getState().bootstrap();
   }, []);
+
+  useEffect(() => {
+    if (!workbenchEnabled) return;
+    const update = () => setDialogOpen(Boolean(document.querySelector('[role="dialog"]')));
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["role", "aria-hidden"] });
+    return () => observer.disconnect();
+  }, [workbenchEnabled]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -209,7 +221,7 @@ export function AppShell() {
           onDoubleClick={() => setConversationWidth(32)}
         />
         <section className="md-section">
-          {area === "home" ? <CreationWorkspace /> : null}
+          {area === "home" ? (workbenchEnabled ? <DshWorkbenchLiveSurface covered={Boolean(drawer) || dialogOpen} /> : <CreationWorkspace />) : null}
           {area === "sources" ? <SourcesWorkspace /> : null}
           {area === "works" ? <WorksWorkspace /> : null}
           {area === "tasks" ? <TasksWorkspace /> : null}

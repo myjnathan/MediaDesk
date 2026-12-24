@@ -24,6 +24,7 @@ export class DshWorkbenchRuntime implements DshWorkbenchControlPort {
   #pendingBounds: { readonly region: WorkbenchRect; readonly viewport: WorkbenchSize } | null = null;
   #pendingVisible: boolean | null = null;
   #creating = false;
+  #queue: Promise<void> = Promise.resolve();
 
   constructor(options: DshWorkbenchRuntimeOptions) { this.#options = options; }
 
@@ -32,12 +33,16 @@ export class DshWorkbenchRuntime implements DshWorkbenchControlPort {
   }
 
   async start(): Promise<WorkbenchPresentation> {
+    return this.#enqueue(async () => this.#startNow());
+  }
+
+  async #startNow(): Promise<WorkbenchPresentation> {
     const assembly = this.#ensure();
     return assembly ? assembly.start() : this.#creatingFailure();
   }
 
   async retry(): Promise<WorkbenchPresentation> {
-    return this.#assembly ? this.#assembly.retry() : this.presentation();
+    return this.#enqueue(async () => this.#assembly ? this.#assembly.retry() : this.presentation());
   }
 
   setBounds(region: WorkbenchRect, viewport: WorkbenchSize): boolean {
@@ -51,11 +56,23 @@ export class DshWorkbenchRuntime implements DshWorkbenchControlPort {
   }
 
   async dispose(): Promise<WorkbenchPresentation> {
-    const assembly = this.#assembly;
-    if (assembly) return assembly.dispose();
-    this.#pendingBounds = null;
-    this.#pendingVisible = null;
-    return IDLE;
+    return this.#enqueue(async () => {
+      const assembly = this.#assembly;
+      if (assembly) {
+        const presentation = await assembly.dispose();
+        this.#assembly = null;
+        return presentation;
+      }
+      this.#pendingBounds = null;
+      this.#pendingVisible = null;
+      return IDLE;
+    });
+  }
+
+  #enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const pending = this.#queue.then(operation, operation);
+    this.#queue = pending.then(() => undefined, () => undefined);
+    return pending;
   }
 
   #ensure(): DshWorkbenchViewAssembly | null {

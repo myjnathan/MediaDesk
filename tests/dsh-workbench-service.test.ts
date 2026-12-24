@@ -94,4 +94,10 @@ test("就绪运行时应用启动前暂存bounds/显隐、显式重试复用装�
   assert.equal(f.calls.at(-1), "stop");
   await runtime.dispose();
   assert.equal(f.counts.stops, 1, "second dispose is idempotent at assembly level");
+  const restarted = await runtime.start();
+  assert.equal(restarted.phase, "ready", "a disposed assembly is replaced on the next explicit start");
+  assert.equal(created, 2, "restart constructs a fresh assembly/controller factory result");
+  assert.equal(f.counts.starts, 3);
+  await runtime.dispose();
+  assert.equal(f.counts.stops, 2);
 });
