@@ -112,6 +112,21 @@ test("host bridge exposes bounded work/candidate reads and maps known story fail
   });
   assert.equal(unknown.status, 500);
   assert.deepEqual(await unknown.json(), { error: "HOST_OPERATION_FAILED" });
+  const abstainBridge = new DshHostBridge({
+    recentWorks: async () => [],
+    generateStory: async () => {
+      const error = new Error("模型未生成候选：缺少可核对来源。");
+      Object.assign(error, { code: "STORY_MODEL_ABSTAINED" });
+      throw error;
+    },
+  });
+  await abstainBridge.ready();
+  t.after(() => abstainBridge.close());
+  const abstain = await fetch(`${abstainBridge.endpoint}/v1/story/generate`, {
+    method: "POST", headers: { authorization: `Bearer ${abstainBridge.token}` }, body: JSON.stringify({ goal: "机械臂" }),
+  });
+  assert.equal(abstain.status, 502);
+  assert.deepEqual(await abstain.json(), { error: "STORY_MODEL_ABSTAINED", message: "模型未生成候选：缺少可核对来源。" });
 });
 
 test("illustration host route validates drawing code bounds and delegates rasterization", async (t) => {

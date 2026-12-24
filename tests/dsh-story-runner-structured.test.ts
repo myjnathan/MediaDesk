@@ -22,7 +22,7 @@ const payload = {
 test("官方后台结构化输出严格校验并先持久化，坏输出或保存失败不返回成功", { skip: !officialNode || !officialEntry, timeout: 90_000 }, async (t) => {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), "md-dsh-structured-"));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
-  let reply = JSON.stringify(payload);
+  let reply = JSON.stringify({ status: "draft", ...payload });
   let prompts: string[] = [];
   const server = createServer((request, response) => {
     const chunks: Buffer[] = [];
@@ -54,10 +54,10 @@ test("官方后台结构化输出严格校验并先持久化，坏输出或保�
   assert.equal(result.structuredCandidate?.provenance.modelAlias, "fixture-chat");
   assert.deepEqual(result.structuredCandidate?.provenance.usage, { inputTokens: 2, outputTokens: 2, totalTokens: 4 }, "official token-meter must supply provider-reported exact usage");
   assert.ok(prompts.some(prompt => prompt.includes("schema") || prompt.includes("JSON")));
-  for (const [bad, mode] of [["```json\n" + JSON.stringify(payload) + "\n```", "invalid"], [JSON.stringify(payload), "persist"], ["", "empty"]] as const) {
+  for (const [bad, mode] of [["```json\n" + JSON.stringify({ status: "draft", ...payload }) + "\n```", "invalid"], [JSON.stringify({ status: "draft", ...payload }), "persist"], ["", "empty"]] as const) {
     reply = bad;
     sent.length = 0;
-    await assert.rejects(generateWithDsh(config, { ...input, structured: { accountId: "account-A", persist: async envelope => { sent.push(envelope); if (mode === "persist") throw new Error("disk-full"); } } }), mode === "invalid" ? /结构化候选/ : mode === "persist" ? /disk-full/ : /未返回/);
+    await assert.rejects(generateWithDsh(config, { ...input, structured: { accountId: "account-A", persist: async envelope => { sent.push(envelope); if (mode === "persist") throw new Error("disk-full"); } } }), mode === "invalid" ? /结构化(?:生成|候选)/ : mode === "persist" ? /disk-full/ : /未返回/);
     if (mode === "invalid") assert.equal(sent.length, 0);
   }
 });
@@ -73,7 +73,7 @@ test("结构化候选校验失败带具体问题重试，第二次成功且用�
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       requests.push(body);
       const attempt = requests.length;
-      const reply = attempt === 1 ? "```json\n" + JSON.stringify(payload) + "\n```" : JSON.stringify(payload);
+      const reply = attempt === 1 ? "```json\n" + JSON.stringify({ status: "draft", ...payload }) + "\n```" : JSON.stringify({ status: "draft", ...payload });
       const delta = (value: Record<string, unknown>, finish: string | null) => `data: ${JSON.stringify({ id: `retry-${attempt}`, object: "chat.completion.chunk", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`;
       response.writeHead(200, { "content-type": "text/event-stream" });
       response.end(delta({ role: "assistant", content: reply }, null) + delta({}, "stop") + `data: ${JSON.stringify({ id: `retry-${attempt}`, choices: [], usage: { prompt_tokens: 2, completion_tokens: 2, total_tokens: 4, prompt_tokens_details: { cached_tokens: 1 } } })}\n\ndata: [DONE]\n\n`);
@@ -104,4 +104,35 @@ test("结构化候选校验失败带具体问题重试，第二次成功且用�
   assert.ok(serialized.includes("MediaDesk DSH repair") && serialized.includes("代码栅栏"), "repair turn carries the concrete validation issue");
   assert.ok(!requests.some(body => Array.isArray(body.tools) && body.tools.some((tool: { function?: { name?: string } }) => tool.function?.name === "story_generate")),
     "structured auxiliary session cannot recursively call business tools");
+});
+
+test("合法 abstain 是未生成结果：不保存占位、不伪装 draft、不自动重试", { skip: !officialNode || !officialEntry, timeout: 60_000 }, async (t) => {
+  const dataDir = await mkdtemp(path.join(os.tmpdir(), "md-dsh-structured-abstain-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  let requests = 0;
+  const server = createServer((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", () => {
+      requests += 1;
+      const reply = JSON.stringify({ status: "abstain", reasonCode: "missing_authorized_sources", message: "缺少可核对来源，未生成候选。" });
+      const delta = (value: Record<string, unknown>, finish: string | null) => `data: ${JSON.stringify({ id: "a", object: "chat.completion.chunk", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`;
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.end(delta({ role: "assistant", content: reply }, null) + delta({}, "stop") + `data: ${JSON.stringify({ id: "a", choices: [], usage: { prompt_tokens: 2, completion_tokens: 2, total_tokens: 4 } })}\n\ndata: [DONE]\n\n`);
+    });
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const paths = resolveDshRuntimePaths({ isPackaged: false, resourcesPath: "" });
+  assert.ok(paths);
+  const saved: unknown[] = [];
+  await assert.rejects(generateWithDsh(
+    { dataDir, paths, secret: "fixture-local-not-a-secret", provider: { model: "fixture-chat", apiFormat: "openai-completions", baseUrl: `http://127.0.0.1:${address.port}/v1` } },
+    { delegateId: "research", draftId: "有来源约束的资料整理", platform: "xiaohongshu", context: "", sources: [], signal: AbortSignal.timeout(45_000),
+      structured: { accountId: "account-A", persist: async envelope => { saved.push(envelope); } } },
+  ), /模型未生成候选：缺少可核对来源，未生成候选。|STORY_MODEL_ABSTAINED/);
+  assert.equal(requests, 1, "a valid abstain is a final non-generation result, not malformed JSON to retry");
+  assert.equal(saved.length, 0, "abstain never enters candidate persistence");
 });

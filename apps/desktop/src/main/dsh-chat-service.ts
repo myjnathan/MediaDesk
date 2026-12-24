@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { DshChatArtifact } from "../shared/dsh-chat.ts";
+import { projectToolResult } from "./chat-tool-receipts.ts";
 import {
   DshRuntimeSupervisor,
   type DshRuntimeExit,
@@ -314,18 +315,11 @@ export class DshChatService {
           } catch { artifact = undefined; }
         }
       }
-      let savedReceipt = "";
-      if (!failed && previous?.name === "story_generate") {
-        try {
-          const result = JSON.parse(output) as Record<string, unknown>;
-          if (result.status === "candidate_saved" && typeof result.title === "string" && typeof result.candidateId === "string") {
-            savedReceipt = `已保存待审阅候选「${result.title}」。点击底部“审阅候选”查看全文，再由你决定是否新建未批准草稿。`;
-          }
-        } catch { savedReceipt = ""; }
-      }
-      const shownOutput = failed ? output.slice(0, 1200) || "工具执行失败" : artifact ? `已生成「${artifact.title}」` : previous?.name === "illustration_render" ? "图片未能显示，请重试。" : savedReceipt || "已完成";
-      const status = failed || (previous?.name === "illustration_render" && !artifact) ? "failed" : "completed";
-      const updated: DshChatMessage = { ...(previous ?? { id: `tool-${callId || randomUUID()}`, role: "tool", name: "tool" }), text: shownOutput, status, ...(artifact ? { artifact } : {}) };
+      const projected = projectToolResult(previous?.name, failed, output, artifact);
+      const updated: DshChatMessage = {
+        ...(previous ?? { id: `tool-${callId || randomUUID()}`, role: "tool", name: "tool" }),
+        text: projected.text, status: projected.status, ...(projected.artifact ? { artifact: projected.artifact } : {}),
+      };
       if (index === undefined) {
         this.#toolMessages.set(callId, this.#messages.push(updated) - 1);
       } else {

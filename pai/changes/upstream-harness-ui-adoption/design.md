@@ -1,5 +1,7 @@
 # Design — 已确认：LobsterAI 式引擎替换
 
+> **2026-12-24 边界更新**：负责人最新授权前端尽量整页移植官方 DSH／参考工作台，第三方功能以弹窗呈现。上述“不把 DSH 官方 UI 整包用于产品界面”的旧限制已被 `v03-official-workbench-parity` 取代；本变更已交付的固定运行时、业务内核与旧自研退役继续有效。见 [后继设计](../v03-official-workbench-parity/design.md)。
+
 ## 决策
 
 采用网易有道 LobsterAI 3.0 的公开路线：保留 MediaDesk 自己的 Electron、React 产品界面、账号隔离、作品/图文数据和业务；用随包捆绑的完整 DSH 引擎替换自研 Agent 内核。不是将 MediaDesk 改造成 DSH 的薄插件，也不是让用户单独运行 DSH，也不是继续摘取几个 UI 函数。

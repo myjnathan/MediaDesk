@@ -13,6 +13,7 @@ export async function startDshModelStub(workA, workB) {
   let heldSocketClosed = 0;
   let afterCancelSeen = false;
   const structuredDraft = (token, variant = 0) => JSON.stringify({
+    status: "draft",
     title: variant === 0 ? "后台候选" : "恢复候选", body: token,
     tags: variant === 0 ? ["后台", "样本"] : ["恢复", "重试"],
     cards: variant === 0 ? [

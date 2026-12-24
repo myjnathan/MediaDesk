@@ -6,6 +6,12 @@
 
 首版按 [#50](https://github.com/myjnathan/MediaDesk/issues/50) 和 [任务卡](docs/factory/tasks.md) 领取。先执行 [基线核对](docs/factory/wbs.md#接手检查)，再根据授权和证据决定能否执行。[旧阶段计划](docs/factory/phase-a.md)保留专项验收条件。
 
+## 当前规格与并行开发入口
+
+- 新需求和任务以 `openspec/changes/` 下的 OpenSpec 账本为权威；当前活动变更是 `v03-official-workbench-parity`。先读 OpenSpec apply 指令再领取任务。
+- 规格校验通过 PAI 固定的原版 CLI：`python3 /Users/beansmac/PAI/bin/pai-upstreams openspec validate <change> --strict`。`pai/changes/` 只保留历史追溯，不再新建或双写。
+- 集群执行由上游 Agent Orchestrator 承载，PAI 只提供工作单和独立验收约束；PR 合并、工程绿灯和 Agent 自报都不替代本文件门禁、完整验证及产品验收。
+
 ## 1. Repository Map (Progressive Disclosure)
 - **Required product contract**: read [docs/product.md](docs/product.md) before planning, coding or reviewing. Map each change to a user outcome, a failure case and observable evidence. Resolve conflicting legacy scope in planning before implementation. Preserve permission and release gates.
 - **Immutable North Star (Read-Only for Workers)**: `.ai/PROJECT.md` — thesis, non-goals, OS/UI boundaries, OSS benchmarks, `0.1.1xx -> v1.0.0` exit gates.
