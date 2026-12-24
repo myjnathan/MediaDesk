@@ -9,6 +9,8 @@ import { runBilingualStory } from "./story-runtime.ts";
 import { fail, ok } from "./ipc-result.ts";
 import type { DesktopIpcDependencies } from "./ipc-types.ts";
 import { readLlmSettings } from "./studio-support.ts";
+import { resolveDshRuntimePaths } from "./dsh-chat-runtime.ts";
+import { getProviderSecret, listLlmProviders } from "./llm-provider-store.ts";
 import {
   StoryCheckpointStore, createStoryPlan, planSnapshot, storyFingerprint,
   type CheckpointOperation, type StoryPlan,
@@ -112,6 +114,16 @@ export function storyTools(deps: DesktopIpcDependencies) {
       const saved = checkpoints.peek(key);
       if ((saved?.status === "unknown" || saved?.status === "pending") && input.confirmRetry !== true) {
         return fail("CONFIRM_RETRY_REQUIRED", "上次模型请求结果未知，可能已经计费。为避免重复扣费已停止自动重试，请核对模型用量后明确选择重试。");
+      }
+      if (!deps.officialStory) {
+        const { app } = await import("electron");
+        const paths = resolveDshRuntimePaths({ isPackaged: app.isPackaged, resourcesPath: process.resourcesPath });
+        const provider = listLlmProviders(deps.vault).providers.find(item => item.isActive);
+        const secret = provider ? getProviderSecret(deps.vault, provider.id) : "";
+        if (paths && provider && secret.trim()) deps.officialStory = { dataDir: deps.dataDir, paths, provider, secret };
+      }
+      if (!deps.officialStory) {
+        return fail("EDIT_FAILED", "官方DSH故事运行时尚未配置，请核对官方路径、激活模型与密钥；未回退旧模型。");
       }
       const outcome = await runBilingualStory({
         deps, goal, attachment: input.attachment, settings, checkpoints, key, accountId, signal, need, plan, confirmRetry: input.confirmRetry === true,

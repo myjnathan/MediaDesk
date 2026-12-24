@@ -44,5 +44,5 @@ test("official bundled DSH creates a background draft in an isolated session", {
   assert.equal(seen.length, 1);
   assert.match(seen[0].prompt, /\[MediaDesk DSH draft\]/);
   assert.match(seen[0].prompt, /已授权摘要FIXTURE/);
-  assert.equal(seen[0].tools, 9);
+  assert.equal(seen[0].tools, 22, "official background session exposes the current 22 MediaDesk tools, no native coding tools");
 });

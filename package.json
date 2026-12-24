@@ -1,6 +1,6 @@
 {
   "name": "creatorhub-desktop",
-  "version": "0.1.122",
+  "version": "0.1.130",
   "author": "Nathan",
   "license": "MIT",
   "private": true,
@@ -38,5 +38,9 @@
     "react-dom": "^19.3.1",
     "typescript": "^5.8.0",
     "zustand": "^5.1.0"
+  },
+  "dependencies": {
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   }
 }

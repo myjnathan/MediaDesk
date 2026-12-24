@@ -27,11 +27,6 @@ export default defineConfig({
         for (const name of fs.readdirSync(folder).filter(n => /\.(md|txt)$/.test(n))) {
           this.emitFile({ type: "asset", fileName: "creator-skills/" + name, source: fs.readFileSync(folder + "/" + name) });
         }
-        this.emitFile({
-          type: "asset",
-          fileName: "harness-production-worker.mjs",
-          source: fs.readFileSync(fromRoot("./apps/desktop/src/main/harness-production-worker.mjs"), "utf8"),
-        });
       },
     }],
     build: {

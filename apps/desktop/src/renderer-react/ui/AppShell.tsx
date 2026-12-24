@@ -19,6 +19,7 @@ import { DeliveryModal } from "./drawers/DeliveryModal.tsx";
 import { AvatarDrawer } from "./drawers/AvatarDrawer.tsx";
 import { FinderModal } from "./drawers/FinderModal.tsx";
 import { WebSidebarDrawer } from "./drawers/WebSidebarDrawer.tsx";
+import { StructuredCandidateReview } from "./StructuredCandidateReview.tsx";
 
 const AREAS = [
   { id: "home", label: "创作", Icon: PenLine },
@@ -217,6 +218,7 @@ export function AppShell() {
       <footer className="md-footer">
         <div className="md-foot-left">
           <small>MediaDesk · 本地优先</small>
+          <StructuredCandidateReview />
           <button
             type="button"
             className="md-foot-link"

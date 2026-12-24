@@ -6,11 +6,7 @@ import {
   type DelegateHarnessObservation,
   type CreateDelegateInput, type DelegateAlert, type DelegateRunner,
 } from "./background-delegate-types.ts";
-import { DelegateHarnessJournal } from "./background-delegate-session.ts";
-import {
-  runBackgroundDelegate, type DelegateAbortReason, type DelegateRunState,
-} from "./background-delegate-runtime.ts";
-
+import { observeOfficialDelegate, runOfficialBackgroundDelegate, type DelegateAbortReason, type DelegateRunState } from "./official-background-runtime.ts";
 export * from "./background-delegate-types.ts";
 
 interface RunEntry { controller: AbortController; state: DelegateRunState; promise: Promise<void>; }
@@ -23,11 +19,9 @@ export class BackgroundDelegateService {
   readonly #now: () => Date;
   readonly #idFactory: () => string;
   readonly #onError: (error: unknown) => void;
-  readonly #workerEntry: string | null;
-  readonly #journal: DelegateHarnessJournal;
   readonly #runs = new Map<string, RunEntry>();
   readonly #alertsInFlight = new Set<string>();
-  readonly #pausing = new Set<string>(); readonly #abortOnPause: boolean;
+  readonly #pausing = new Set<string>();
   readonly #lock = new SerialLock();
   #records: BackgroundDelegate[] | null = null;
   #stopping = false;
@@ -36,12 +30,10 @@ export class BackgroundDelegateService {
     this.#storage = options.storage;
     this.#checkpoints = options.checkpoints;
     this.#accountId = options.accountId ?? (async () => null);
-    this.#runner = options.runner; this.#abortOnPause = options.runner.abortOnPause === true;
+    this.#runner = options.runner;
     this.#notify = options.notify ?? (() => undefined);
     this.#now = options.now ?? (() => new Date());
-    this.#journal = new DelegateHarnessJournal(this.#storage, this.#now);
     this.#idFactory = options.idFactory ?? (() => crypto.randomUUID());
-    this.#workerEntry = options.workerEntry ?? null;
     this.#onError = options.onError ?? ((error) => {
       console.warn("Background delegate error:", error instanceof Error ? error.message : "unknown");
     });
@@ -55,7 +47,7 @@ export class BackgroundDelegateService {
   }
   async listObserved(): Promise<Array<BackgroundDelegate & { harness: DelegateHarnessObservation | null }>> {
     return Promise.all((await this.list()).map(async (record) => ({
-      ...record, harness: await this.#journal.observe(record),
+      ...record, harness: observeOfficialDelegate(record, this.#checkpoints),
     })));
   }
   async create(input: CreateDelegateInput): Promise<BackgroundDelegate> {
@@ -100,8 +92,7 @@ export class BackgroundDelegateService {
         return true;
       });
       if (updated?.status === "paused") {
-        if (this.#abortOnPause) this.#abort(id, "pause");
-        await this.#journal.pauseExisting(updated);
+        this.#abort(id, "pause");
       }
       return updated;
     } finally {
@@ -130,7 +121,6 @@ export class BackgroundDelegateService {
     });
     if (updated?.status === "revoked") {
       this.#abort(id, "revoke");
-      await this.#journal.cancelExisting(updated);
     }
     return updated;
   }
@@ -292,11 +282,10 @@ export class BackgroundDelegateService {
     state: DelegateRunState,
     explicitResume: boolean,
   ): Promise<void> {
-    await runBackgroundDelegate(delegateId, controller, state, {
+    await runOfficialBackgroundDelegate(delegateId, controller, state, {
       explicitResume,
       checkpoints: this.#checkpoints,
       runner: this.#runner,
-      journal: this.#journal,
       accountId: () => this.#accountId(),
       read: (id) => this.#read(id),
       update: (id, mutate) => this.#update(id, mutate),
@@ -304,7 +293,6 @@ export class BackgroundDelegateService {
       complete: (id) => this.#complete(id),
       isStopping: () => this.#stopping,
       onError: (error) => this.#onError(error),
-      workerEntry: this.#workerEntry,
     });
   }
   async #stop(delegateId: string, message: string): Promise<void> {

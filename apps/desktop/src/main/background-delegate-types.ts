@@ -79,7 +79,6 @@ export interface BackgroundDelegateServiceOptions {
   now?: () => Date;
   idFactory?: () => string;
   onError?: (error: unknown) => void;
-  workerEntry?: string | null;
 }
 
 export function delegateCheckpointKey(

@@ -10,6 +10,8 @@ import { StoryCheckpointStore } from "../apps/desktop/src/main/story-checkpoint.
 import { storyTools } from "../apps/desktop/src/main/story-tools.ts";
 import type { DesktopIpcDependencies } from "../apps/desktop/src/main/ipc-types.ts";
 import { BriefingUpstreamError } from "../apps/desktop/src/core/briefing-engine.ts";
+import { parseBilingualEdition } from "../apps/desktop/src/main/story-bilingual.ts";
+import { officialStoryFixture } from "./helpers/official-story-fixture.ts";
 
 const checkpointModule = new URL("../apps/desktop/src/main/story-checkpoint.ts", import.meta.url).href;
 const sqliteModule = new URL("../packages/core/src/storage/sqlite-storage-driver.ts", import.meta.url).href;
@@ -198,9 +200,14 @@ test("storyTools persists unknown across restart and blocks automatic re-executi
   const dataDir = await tempDir(t, "checkpoint-tools-");
   const settings = { disabled: [], custom: [], searchMode: "auto", searchProvider: "brave", memoryEnabled: false };
   let requests = 0;
-  let calls = 0;
   t.mock.method(globalThis, "fetch", async () => { requests++; return searchPayload(); });
+  const edition = parseBilingualEdition(bilingualResponse());
 
+  let firstCalls = 0;
+  const firstFixture = officialStoryFixture(edition, async () => {
+    firstCalls += 1;
+    throw new BriefingUpstreamError("timeout", 0, {});
+  });
   const firstStorage = openSqlite(t, dataDir);
   await firstStorage.writeJson("creator/extensions-v1.json", settings);
   const firstDeps = {
@@ -208,36 +215,44 @@ test("storyTools persists unknown across restart and blocks automatic re-executi
     storage: firstStorage,
     checkpoints: new StoryCheckpointStore(Date.now, firstStorage),
     vault: { getSecret: (key: string) => key === "llm:config" ? JSON.stringify({ model: "local" }) : secret },
-    llmClient: { complete: async () => { calls++; throw new BriefingUpstreamError("timeout", 0, {}); } },
+    officialStory: firstFixture.config,
   } as unknown as DesktopIpcDependencies;
   const firstRun = storyTools(firstDeps);
   const first = await firstRun({ op: "story-bilingual", goal });
   assert.equal(first.ok, false);
+  assert.equal(first.error.code, "CONFIRM_RETRY_REQUIRED");
   assert.equal(requests, 1);
-  assert.equal(calls, 1);
+  assert.equal(firstCalls, 1);
+  assert.deepEqual(firstFixture.counts(), { opened: 1, generated: 1, closed: 1 });
   firstStorage.close();
 
   let retryCalls = 0;
+  const secondFixture = officialStoryFixture(edition, async () => { retryCalls += 1; return edition; });
   const secondStorage = openSqlite(t, dataDir);
   const secondDeps = {
     dataDir,
     storage: secondStorage,
     checkpoints: new StoryCheckpointStore(Date.now, secondStorage),
     vault: { getSecret: (key: string) => key === "llm:config" ? JSON.stringify({ model: "local" }) : secret },
-    llmClient: { complete: async () => { retryCalls++; return bilingualResponse(); } },
+    officialStory: secondFixture.config,
   } as unknown as DesktopIpcDependencies;
   const secondRun = storyTools(secondDeps);
   const blocked = await secondRun({ op: "story-bilingual", goal });
   assert.equal(blocked.ok, false);
+  assert.equal(blocked.error.code, "CONFIRM_RETRY_REQUIRED");
   assert.match(JSON.stringify(blocked), /结果未知.*计费.*重试/);
   assert.equal(retryCalls, 0);
+  assert.deepEqual(secondFixture.counts(), { opened: 0, generated: 0, closed: 0 });
   assert.equal(requests, 1);
 
   const confirmed = await secondRun({ op: "story-bilingual", goal, confirmRetry: true });
   assert.ok(confirmed.ok, JSON.stringify(confirmed));
-  assert.equal(retryCalls, 2);
+  assert.equal(retryCalls, 1);
+  assert.deepEqual(secondFixture.counts(), { opened: 1, generated: 1, closed: 1 });
   assert.equal(requests, 2);
   assert.equal((await secondRun({ op: "story-bilingual", goal })).ok, true);
+  assert.equal(retryCalls, 2);
+  assert.deepEqual(secondFixture.counts(), { opened: 2, generated: 2, closed: 2 });
 });
 
 test("storyTools persists cancelled on stop and allows a fresh run after restart", async t => {
@@ -246,46 +261,49 @@ test("storyTools persists cancelled on stop and allows a fresh run after restart
   await storage.writeJson("creator/extensions-v1.json", {
     disabled: [], custom: [], searchMode: "auto", searchProvider: "brave", memoryEnabled: false,
   });
-  let release: (value: string) => void = () => undefined;
+  const edition = parseBilingualEdition(bilingualResponse());
   let calls = 0;
   let entered!: () => void;
   const enteredComplete = new Promise<void>(resolve => { entered = resolve; });
   t.mock.method(globalThis, "fetch", async () => searchPayload());
+  const fixture = officialStoryFixture(edition, async (_session, input) => {
+    calls += 1;
+    entered();
+    return await new Promise((_resolve, reject) => {
+      input.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+    });
+  });
   const deps = {
     dataDir,
     storage,
     checkpoints: new StoryCheckpointStore(Date.now, storage),
     vault: { getSecret: (key: string) => key === "llm:config" ? JSON.stringify({ model: "local" }) : secret },
-    llmClient: {
-      complete: () => {
-        calls++;
-        entered();
-        return new Promise<string>(resolve => { release = resolve; });
-      },
-    },
+    officialStory: fixture.config,
   } as unknown as DesktopIpcDependencies;
   const run = storyTools(deps);
   const pending = run({ op: "story-bilingual", goal });
   await enteredComplete;
   assert.equal(calls, 1);
   await run({ op: "story-stop" });
-  release(bilingualResponse());
   assert.equal((await pending).ok, false);
   assert.equal(calls, 1);
+  assert.deepEqual(fixture.counts(), { opened: 1, generated: 1, closed: 1 });
   const cancelled = [...deps.checkpoints.entries.values()].filter(entry => entry.status === "cancelled");
   assert.equal(cancelled.length, 1);
   storage.close();
 
   const reopened = openSqlite(t, dataDir);
+  const restartedFixture = officialStoryFixture(edition);
   const restartedRun = storyTools({
     dataDir,
     storage: reopened,
     checkpoints: new StoryCheckpointStore(Date.now, reopened),
     vault: deps.vault,
-    llmClient: { complete: async () => bilingualResponse() },
+    officialStory: restartedFixture.config,
   } as unknown as DesktopIpcDependencies);
   const retried = await restartedRun({ op: "story-bilingual", goal });
   assert.ok(retried.ok, JSON.stringify(retried));
+  assert.deepEqual(restartedFixture.counts(), { opened: 1, generated: 1, closed: 1 });
 });
 
 test("packages/core sources never import electron", async () => {

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MemoryStorageDriver } from "../packages/core/src/storage/storage-driver.ts";
-import { HarnessSession } from "../packages/core/src/harness/index.ts";
 import { StoryCheckpointStore, type CheckpointPayload } from "../apps/desktop/src/main/story-checkpoint.ts";
 import {
   BackgroundDelegateService,
@@ -9,147 +8,9 @@ import {
   delegateCheckpointKey,
   type BackgroundDelegate,
 } from "../apps/desktop/src/main/background-delegate.ts";
-import { delegateHarnessSessionId } from "../apps/desktop/src/main/background-delegate-session.ts";
 
 const ACCOUNT = "acct_h2_crash";
 const NOW = "2026-12-23T01:30:00.000Z";
-const sandbox = { mode: "read-only" as const, workspaceRoot: process.cwd() };
-
-async function rawDelegateSession(storage: MemoryStorageDriver, delegate: BackgroundDelegate) {
-  return HarnessSession.create(storage, {
-    id: delegateHarnessSessionId(delegate),
-    goal: `后台委托：${delegate.draftId}`,
-    accountId: delegate.accountId,
-    steps: [
-      { id: "research", title: "候选取材", action: "research" },
-      { id: "draft", title: "候选摘要", action: "draft" },
-    ],
-    sandbox,
-  }, new Date(NOW));
-}
-
-test("restart reuses a saved completed checkpoint when Harness was interrupted before its complete event", async () => {
-  const storage = new MemoryStorageDriver();
-  const checkpoints = new StoryCheckpointStore(Date.now);
-  const delegate = {
-    id: "crash-after-checkpoint", accountId: ACCOUNT, draftId: "恢复已完成研究", platform: "xiaohongshu",
-    status: "active", candidateAlerts: false, createdAt: NOW, updatedAt: NOW,
-  };
-  await storage.writeJson(DELEGATES_STORAGE_KEY, [delegate]);
-  const key = delegateCheckpointKey(delegate, "research");
-  const operation = checkpoints.beginOperation(key);
-  assert.equal(checkpoints.resolveOperation(key, operation, {
-    sources: [{ title: "已保存来源", snippet: "摘要", url: "https://example.org/source" }],
-    query: "留白", notice: "已核对", context: "旧上下文",
-  }), true);
-  const session = await HarnessSession.create(storage, {
-    id: delegateHarnessSessionId(delegate),
-    goal: "后台委托恢复",
-    accountId: ACCOUNT,
-    steps: [
-      { id: "research", title: "候选取材", action: "research" },
-      { id: "draft", title: "候选摘要", action: "draft" },
-    ],
-    sandbox,
-  }, new Date(NOW));
-  await session.append({ type: "step.started", stepId: "research", operationId: "interrupted-op" }, new Date(NOW));
-
-  const calls: string[] = [];
-  const service = new BackgroundDelegateService({
-    storage, checkpoints, accountId: async () => ACCOUNT,
-    runner: async ({ step, prior }) => {
-      calls.push(step);
-      assert.equal(step, "draft", "saved done research must not call the model/runner again");
-      assert.equal(prior?.context, "旧上下文", "reused checkpoint must supply saved prior context");
-      return { candidateTitle: "恢复候选", candidateSummary: "恢复摘要" };
-    },
-  });
-  await service.resumeOnLaunch();
-  await service.waitForIdle();
-  assert.deepEqual(calls, ["draft"]);
-  const list = await service.list();
-  assert.equal(list[0]?.status, "completed", `restart should finish using saved checkpoint: ${list[0]?.lastError ?? ""}`);
-  const after = await HarnessSession.load(storage, delegateHarnessSessionId(delegate));
-  assert.equal(after.snapshot().status, "completed");
-  assert.deepEqual(after.snapshot().steps.map((step) => step.status), ["completed", "completed"]);
-  assert.deepEqual(after.snapshot().steps[0]?.result, { reusedFromCheckpoint: true });
-});
-
-test("restart backfills candidate title and summary when Harness draft completed before delegate projection", async () => {
-  const storage = new MemoryStorageDriver();
-  const checkpoints = new StoryCheckpointStore(Date.now);
-  const delegate: BackgroundDelegate = {
-    id: "crash-after-draft-complete", accountId: ACCOUNT, draftId: "退回主题名", platform: "xiaohongshu",
-    status: "active", candidateAlerts: true, createdAt: NOW, updatedAt: NOW,
-  };
-  await storage.writeJson(DELEGATES_STORAGE_KEY, [delegate]);
-  const session = await rawDelegateSession(storage, delegate);
-  await session.append({ type: "step.started", stepId: "research", operationId: "op-research" }, new Date(NOW));
-  await session.append({ type: "step.completed", stepId: "research", operationId: "op-research",
-    data: { result: { sources: [{ title: "来源", snippet: "摘要", url: "https://example.org/source" }], query: "留白" } } }, new Date(NOW));
-  await session.append({ type: "step.started", stepId: "draft", operationId: "op-draft" }, new Date(NOW));
-  await session.append({ type: "step.completed", stepId: "draft", operationId: "op-draft",
-    data: { result: { candidateTitle: "已生成候选标题", candidateSummary: "已生成候选摘要" } } }, new Date(NOW));
-  assert.equal(session.snapshot().status, "completed");
-
-  let calls = 0;
-  const service = new BackgroundDelegateService({
-    storage, checkpoints, accountId: async () => ACCOUNT,
-    runner: async () => { calls += 1; return { candidateTitle: "不应重跑", candidateSummary: "不应重跑" }; },
-  });
-  await service.resumeOnLaunch();
-  await service.waitForIdle();
-  const done = (await service.list())[0]!;
-  assert.equal(calls, 0, "completed Harness draft must not call runner again");
-  assert.equal(done.status, "completed");
-  assert.equal(done.candidateTitle, "已生成候选标题");
-  assert.equal(done.candidateSummary, "已生成候选摘要");
-});
-
-test("restart backfills candidate projection when a done draft checkpoint is reused from a blocked Harness", async () => {
-  const storage = new MemoryStorageDriver();
-  const checkpoints = new StoryCheckpointStore(Date.now);
-  const delegate: BackgroundDelegate = {
-    id: "crash-during-draft-reuse", accountId: ACCOUNT, draftId: "复用主题", platform: "xiaohongshu",
-    status: "active", candidateAlerts: true, createdAt: NOW, updatedAt: NOW,
-  };
-  await storage.writeJson(DELEGATES_STORAGE_KEY, [delegate]);
-  const payloads: Array<["research" | "draft", CheckpointPayload]> = [
-    ["research", {
-      sources: [{ title: "来源", snippet: "摘要", url: "https://example.org/source" }], query: "留白",
-    }],
-    ["draft", { notice: "检查点里的候选摘要", context: "检查点里的候选标题" }],
-  ];
-  for (const [step, payload] of payloads) {
-    const key = delegateCheckpointKey(delegate, step);
-    const op = checkpoints.beginOperation(key);
-    assert.equal(checkpoints.resolveOperation(key, op, payload), true);
-  }
-  const session = await rawDelegateSession(storage, delegate);
-  await session.append({ type: "step.started", stepId: "research", operationId: "op-research-reused" }, new Date(NOW));
-  await session.append({ type: "step.completed", stepId: "research", operationId: "op-research-reused",
-    data: { result: { reusedFromCheckpoint: true } } }, new Date(NOW));
-  await session.append({ type: "step.started", stepId: "draft", operationId: "op-draft" }, new Date(NOW));
-  await session.append({
-    type: "step.unknown", stepId: "draft", operationId: "op-draft",
-    data: { error: { code: "HARNESS_INTERRUPTED", message: "中断", unknown: true } },
-  });
-  assert.equal(session.snapshot().status, "blocked");
-
-  let calls = 0;
-  const service = new BackgroundDelegateService({
-    storage, checkpoints, accountId: async () => ACCOUNT,
-    runner: async () => { calls += 1; return { candidateTitle: "不应重跑", candidateSummary: "不应重跑" }; },
-  });
-  await service.resumeOnLaunch();
-  await service.waitForIdle();
-  const done = (await service.list())[0]!;
-  assert.equal(calls, 0, "done draft checkpoint reuse must not call runner");
-  assert.equal(done.status, "completed");
-  assert.equal(done.candidateTitle, "检查点里的候选标题");
-  assert.equal(done.candidateSummary, "检查点里的候选摘要");
-});
-
 test("a failed candidate notification stays pending and is delivered once without a completion rerun", async () => {
   const storage = new MemoryStorageDriver();
   const checkpoints = new StoryCheckpointStore(Date.now);

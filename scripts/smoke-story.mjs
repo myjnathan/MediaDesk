@@ -27,6 +27,20 @@ const llmServer = createServer((request, response) => {
     const messages = Array.isArray(parsed.messages) ? parsed.messages : [];
     const hasTools = Array.isArray(parsed.tools) && parsed.tools.length > 0;
     const hasToolResult = messages.some((message) => message.role === "tool");
+    const storyInstructions = messages
+      .filter((message) => message.role === "user")
+      .map((message) => typeof message.content === "string" ? message.content : Array.isArray(message.content) ? message.content.map((part) => part?.text ?? "").join("") : "")
+      .filter((text) => text.includes("官方结构化故事助手") || text.includes("英文X版本助手") || text.includes("上次输出未通过结构校验"));
+    const latestStory = storyInstructions.at(-1) ?? "";
+    if (latestStory) {
+      const english = latestStory.includes("英文X版本助手") || latestStory.includes("英文XJSON");
+      const content = english ? JSON.stringify({ text: X_TEXT, posts: [X_TEXT] }) : JSON.stringify(XHS);
+      const delta = (value, finish) => `data: ${JSON.stringify({ id: "story-strict", object: "chat.completion.chunk", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`;
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.end(delta({ role: "assistant", content }, null) + delta({}, "stop")
+        + `data: ${JSON.stringify({ id: "story-strict", choices: [], usage: { prompt_tokens: 5, completion_tokens: 6, total_tokens: 11 } })}\n\ndata: [DONE]\n\n`);
+      return;
+    }
     const agent = hasTools && parsed.tools.some((tool) => tool?.function?.name === "story_generate");
     response.writeHead(200, { "content-type": "application/json" });
     if (agent) {

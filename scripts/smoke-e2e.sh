@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export MEDIADESK_DSH_OFFICIAL_NODE="$PWD/apps/desktop/resources/dsh/runtime/node/node_modules/node/bin/node"
+export MEDIADESK_DSH_OFFICIAL_ENTRY="$PWD/apps/desktop/resources/dsh/runtime/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js"
 
 if [ ! -f "dist/electron-vite/main/index.mjs" ]; then
   echo "ERROR: electron-vite bundle missing; run npm run build before the E2E smoke gate." >&2
@@ -24,3 +26,7 @@ echo "Search relevance: loopback wiki HTTP injection verifies relevant sources a
 node scripts/smoke-search-relevance.mjs
 echo "Model hydration: loading, ready and avatar status stay truthful before/after config return"
 node scripts/smoke-model-hydration.mjs
+echo "Official DSH business flow: candidate field adoption, create r1 draft, confirmation shape and audit"
+node scripts/smoke-dsh-chat.mjs
+echo "Official DSH visual chat: semantic drawing fields become displayed PNG covers; Markdown/GFM/code render; unsafe HTML is blocked; tool errors stay readable"
+node scripts/smoke-dsh-visual-chat.mjs

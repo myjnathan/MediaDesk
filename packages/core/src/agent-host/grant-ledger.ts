@@ -11,6 +11,8 @@ const HOST_MUTATING_ACTIONS = [
   "work.reorder",
   "work.approve",
   "work.edit",
+  "work.adopt_candidate",
+  "work.create_from_candidate",
 ] as const;
 
 export type HostMutatingAction = (typeof HOST_MUTATING_ACTIONS)[number];

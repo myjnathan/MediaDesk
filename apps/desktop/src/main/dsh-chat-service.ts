@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import type { DshChatArtifact } from "../shared/dsh-chat.ts";
 import {
   DshRuntimeSupervisor,
   type DshRuntimeExit,
@@ -9,8 +12,11 @@ export type DshChatPhase = "stopped" | "starting" | "ready" | "running" | "faile
 
 export interface DshChatMessage {
   readonly id: string;
-  readonly role: "user" | "assistant";
+  readonly role: "user" | "assistant" | "tool";
   readonly text: string;
+  readonly name?: string;
+  readonly status?: "running" | "completed" | "failed";
+  readonly artifact?: DshChatArtifact;
 }
 
 export interface DshChatSnapshot {
@@ -34,6 +40,7 @@ interface DshChatServiceOptions {
   readonly runtime: Omit<DshRuntimeLaunchOptions, "onNotification">;
   readonly onSnapshot?: (snapshot: DshChatSnapshot) => void;
   readonly onShutdown?: () => Promise<void> | void;
+  readonly resolveArtifact?: (id: string) => DshChatArtifact | null;
 }
 
 interface IdleWaiter {
@@ -62,8 +69,12 @@ export class DshChatService {
   readonly #runtime: Omit<DshRuntimeLaunchOptions, "onNotification">;
   readonly #onSnapshot: ((snapshot: DshChatSnapshot) => void) | undefined;
   readonly #onShutdown: (() => Promise<void> | void) | undefined;
+  readonly #resolveArtifact: ((id: string) => DshChatArtifact | null) | undefined;
   #sessionId = `session-${randomUUID()}`;
   readonly #messages: DshChatMessage[] = [];
+  readonly #turnEvents: unknown[] = [];
+  readonly #usageEvents: unknown[] = [];
+  readonly #toolMessages = new Map<string, number>();
   readonly #waiters = new Set<IdleWaiter>();
   #supervisor: DshRuntimeSupervisor | null = null;
   #startPromise: Promise<void> | null = null;
@@ -78,6 +89,7 @@ export class DshChatService {
     this.#runtime = options.runtime;
     this.#onSnapshot = options.onSnapshot;
     this.#onShutdown = options.onShutdown;
+    this.#resolveArtifact = options.resolveArtifact;
   }
 
   snapshot(): DshChatSnapshot {
@@ -89,6 +101,41 @@ export class DshChatService {
       activity: this.#activity,
       confirmation: this.#confirmation,
     };
+  }
+
+  /** Exact provider-reported usage folded by the bundled official token-meter, or undefined when unprovable. */
+  async turnUsage(): Promise<{ readonly inputTokens: number; readonly outputTokens: number; readonly totalTokens: number } | undefined> {
+    const all = this.#usageEvents as Array<{ type?: unknown; data?: unknown }>;
+    const turns: unknown[][] = [];
+    for (let start = 0; start < all.length; start += 1) {
+      if (all[start]?.type !== "turn/start") continue;
+      const end = all.findIndex((event, index) => index > start && event.type === "turn/end");
+      if (end < 0) return undefined;
+      turns.push(all.slice(start, end + 1));
+      start = end;
+    }
+    if (turns.length === 0) return undefined;
+    const clientPath = path.resolve(path.dirname(this.#runtime.entryPath), "../../dsh-token-meter/lib/types/client.js");
+    try {
+      const meter = await import(pathToFileURL(clientPath).href) as {
+        deriveTurnTokenUsage?: (input: readonly unknown[]) => { uncachedInputTokens: number; outputTokens: number; totalTokens: number } | undefined;
+      };
+      let outputTokens = 0;
+      let totalTokens = 0;
+      for (const events of turns) {
+        const exact = meter.deriveTurnTokenUsage?.(events);
+        if (!exact || !Number.isSafeInteger(exact.totalTokens) || !Number.isSafeInteger(exact.outputTokens) || exact.totalTokens < exact.outputTokens) return undefined;
+        // Official meter already validates cached/cache-write buckets. The public
+        // input total includes all prompt tokens, while uncached is only one bucket.
+        if (!Number.isSafeInteger(totalTokens + exact.totalTokens)) return undefined;
+        outputTokens += exact.outputTokens;
+        totalTokens += exact.totalTokens;
+      }
+      return Object.freeze({ inputTokens: totalTokens - outputTokens, outputTokens, totalTokens });
+    } catch {
+      // A missing bundled meter or unsupported event shape is an explicit unknown, never estimated.
+      return undefined;
+    }
   }
 
   /** Trusted main-process projection of a host-created pending confirmation. */
@@ -105,6 +152,7 @@ export class DshChatService {
     if (this.#phase === "running") throw new DshChatFailure("DSH_CHAT_BUSY", "an answer is already in progress");
     const optimistic: DshChatMessage = { id: `local-${randomUUID()}`, role: "user", text };
     this.#messages.push(optimistic);
+    this.#turnEvents.length = 0;
     this.#phase = "running";
     this.#error = null;
     this.#activity = null;
@@ -225,6 +273,8 @@ export class DshChatService {
     }
     if (method !== "session.event" || !isRecord(params.event)) return;
     const event = params.event;
+    this.#turnEvents.push(event);
+    this.#usageEvents.push(event);
     const data = isRecord(event.data) ? event.data : null;
     if (!data) return;
     if (event.type === "assistant/message" && isRecord(data.message) && Array.isArray(data.message.content)) {
@@ -240,10 +290,57 @@ export class DshChatService {
       }
     } else if (event.type === "tool/call" && typeof data.name === "string") {
       this.#activity = `正在处理：${data.name.slice(0, 80)}`;
+      const callId = typeof data.callId === "string" ? data.callId : `anonymous-${String(event.seq ?? randomUUID())}`;
+      const index = this.#messages.push({ id: `tool-${callId}`, role: "tool", name: data.name.slice(0, 80), text: "正在执行…", status: "running" }) - 1;
+      this.#toolMessages.set(callId, index);
       this.#emit();
-    } else if (event.type === "turn/end" && isRecord(data.reason) && data.reason.kind === "error") {
-      this.#error = "本轮处理未完成，请检查模型配置后重试。";
+    } else if (event.type === "tool/result" && isRecord(data.message)) {
+      const source = isRecord(data.message.source) ? data.message.source : null;
+      const callId = typeof source?.callId === "string" ? source.callId : typeof data.message.toolCallId === "string" ? data.message.toolCallId : "";
+      const output = Array.isArray(data.message.content)
+        ? data.message.content.filter(isRecord).filter(block => block.type === "text" && typeof block.text === "string").map(block => block.text as string).join("")
+        : "";
+      const failed = data.message.isError === true;
+      const index = this.#toolMessages.get(callId);
+      const previous = index === undefined ? null : this.#messages[index] ?? null;
+      let artifact: DshChatArtifact | undefined;
+      if (!failed && previous && (previous.name === "illustration_render" || previous.name === "image_draw")) {
+        const shown = /^已渲染并在左侧对话展示图片「[^」]+」\(artifact ([a-f0-9-]{36})\)/.exec(output);
+        if (shown) artifact = this.#resolveArtifact?.(shown[1]) ?? undefined;
+        else {
+          try {
+            const result = JSON.parse(output) as Record<string, unknown>;
+            if (result.status === "rendered" && typeof result.artifactId === "string") artifact = this.#resolveArtifact?.(result.artifactId) ?? undefined;
+          } catch { artifact = undefined; }
+        }
+      }
+      let savedReceipt = "";
+      if (!failed && previous?.name === "story_generate") {
+        try {
+          const result = JSON.parse(output) as Record<string, unknown>;
+          if (result.status === "candidate_saved" && typeof result.title === "string" && typeof result.candidateId === "string") {
+            savedReceipt = `已保存待审阅候选「${result.title}」。点击底部“审阅候选”查看全文，再由你决定是否新建未批准草稿。`;
+          }
+        } catch { savedReceipt = ""; }
+      }
+      const shownOutput = failed ? output.slice(0, 1200) || "工具执行失败" : artifact ? `已生成「${artifact.title}」` : previous?.name === "illustration_render" ? "图片未能显示，请重试。" : savedReceipt || "已完成";
+      const status = failed || (previous?.name === "illustration_render" && !artifact) ? "failed" : "completed";
+      const updated: DshChatMessage = { ...(previous ?? { id: `tool-${callId || randomUUID()}`, role: "tool", name: "tool" }), text: shownOutput, status, ...(artifact ? { artifact } : {}) };
+      if (index === undefined) {
+        this.#toolMessages.set(callId, this.#messages.push(updated) - 1);
+      } else {
+        this.#messages[index] = updated;
+      }
+      this.#activity = `已处理：${previous?.name?.slice(0, 80) ?? "工具"}`;
       this.#emit();
+    } else if (event.type === "turn/end" && isRecord(data.reason)) {
+      if (data.reason.kind === "error") {
+        this.#error = "本轮处理未完成，请检查模型配置后重试。";
+        this.#emit();
+      } else if (data.reason.kind === "max-tokens") {
+        this.#error = "本轮达到模型输出上限，任务尚未完成。请重试，或把请求拆成更小的步骤。";
+        this.#emit();
+      }
     }
   }
 

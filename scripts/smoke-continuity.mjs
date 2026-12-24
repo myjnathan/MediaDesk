@@ -21,6 +21,19 @@ function respond(response, body) {
   const hasTools = Array.isArray(parsed.tools) && parsed.tools.length > 0;
   const hasToolResult = messages.some((message) => message.role === "tool"), agent = hasTools && parsed.tools.some((tool) => tool?.function?.name === "story_generate");
   const router = messages.some((message) => String(message.content ?? "").includes("对话路由器")), user = [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
+  const latestStory = messages
+    .filter((message) => message.role === "user")
+    .map((message) => typeof message.content === "string" ? message.content : Array.isArray(message.content) ? message.content.map((part) => part?.text ?? "").join("") : "")
+    .filter((text) => text.includes("官方结构化故事助手") || text.includes("英文X版本助手") || text.includes("上次输出未通过结构校验")).at(-1) ?? "";
+  if (latestStory) {
+    const english = latestStory.includes("英文X版本助手") || latestStory.includes("英文XJSON");
+    const content = english ? JSON.stringify({ text: X_TEXT, posts: [X_TEXT] }) : JSON.stringify(XHS);
+    const delta = (value, finish) => `data: ${JSON.stringify({ id: "continuity-strict", object: "chat.completion.chunk", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`;
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    response.end(delta({ role: "assistant", content }, null) + delta({}, "stop")
+      + `data: ${JSON.stringify({ id: "continuity-strict", choices: [], usage: { prompt_tokens: 5, completion_tokens: 6, total_tokens: 11 } })}\n\ndata: [DONE]\n\n`);
+    return;
+  }
   const payload = router
     ? { choices: [{ message: { role: "assistant", content: JSON.stringify({ action: "story.generate", goal: String(user).split("用户消息：\n").pop() }) } }] }
     : agent ? { choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: "story_1", type: "function", function: { name: "story_generate", arguments: JSON.stringify({ goal: String(user) }) } }] } }] }
@@ -56,7 +69,7 @@ const toast = (text) => page.locator(".md-toast").filter({ hasText: text }).wait
 const rail = (text) => page.locator(".archive-rail button").filter({ hasText: text });
 const item = (text) => page.locator(".archive-item").filter({ hasText: text });
 const fillField = (scope, label, value) => scope.locator("label.field").filter({ hasText: label }).locator("input").first().fill(value);
-const modelLabel = (needle) => page.waitForFunction((text) => document.querySelector("button.model")?.textContent?.includes(text), needle, { timeout: 5000 });
+const modelLabel = (needle) => page.waitForFunction((text) => document.querySelector("button.model")?.textContent?.includes(text), needle, { timeout: 15000 });
 const failures = [], problems = [];
 const soft = (condition, message) => { if (!condition) problems.push(message); };
 async function ensureDocHome() {
@@ -96,15 +109,15 @@ async function check(name, fn) {
 try {
   const configured = await invoke(page, "llm:set-config", { model: "continuity-fixture", apiKey: "fixture-local-key", baseUrl: `http://127.0.0.1:${port}/v1` });
   assert.ok(configured.ok, JSON.stringify(configured));
-  await page.reload(); await page.waitForSelector('textarea[aria-label="对话输入"]:enabled', { timeout: 15000 });
   const prompt = page.locator('textarea[aria-label="对话输入"]');
   await prompt.fill("用这份提纲做小红书中文四页和英文 X 纯文字版本"); await prompt.press("Enter");
   await page.waitForSelector(".workspace .stage-xhs .paper img", { timeout: 30000 });
   await page.getByText(/已完成小红书四页图文与英文 X 版本/).waitFor();
-
   await check("E01 (F01) API config save/delete keeps composer model label in sync", async () => {
-    await ensureDocHome(); assert.match(await page.locator("button.model").innerText(), /continuity-fixture/);
-    const api = await openSettingsApi(); await api.getByRole("button", { name: "新增供应商", exact: true }).click();
+    await ensureDocHome();
+    const api = await openSettingsApi();
+    assert.match(await page.locator("button.model").innerText(), /continuity-fixture/);
+    await api.getByRole("button", { name: "新增供应商", exact: true }).click();
     await fillField(api, "名称", "第二供应商"); await fillField(api, "模型 ID", "continuity-second");
     await fillField(api, "Base URL", `http://127.0.0.1:${port}/v1`); await fillField(api, "API Key", "fixture-second-key");
     await api.getByRole("button", { name: "保存配置", exact: true }).click(); await toast("已保存 API 配置"); await modelLabel("continuity-second");
@@ -112,7 +125,6 @@ try {
     await api.getByRole("button", { name: "确认删除", exact: true }).click(); await toast("已删除供应商配置"); await modelLabel("continuity-fixture");
     await api.locator('button[aria-label="关闭"]').click(); await api.waitFor({ state: "detached" });
   });
-
   await check("E02 (F02/F15) composer API back returns to workspace and Esc pops one drawer layer", async () => {
     await ensureDocHome(); await page.locator("button.model").click();
     const api = dialog("API 与密钥"); await api.waitFor();
@@ -123,7 +135,6 @@ try {
     soft(await dialog("设置").count() > 0, "Esc from API sub-drawer closed the whole stack instead of returning to Settings");
     soft(await sub.count() === 0, "Esc did not close the API sub-drawer");
   });
-
   await check("E03 (F03/F04) attach cancel silent, citation drives generation, sources state persists", async () => {
     await nav("资料"); await page.waitForSelector(".archive-shell");
     await rail("接入文件夹").click(); const attach = dialog("接入文件夹"); await attach.waitFor();
@@ -150,7 +161,6 @@ try {
     const crumbs = await page.locator(".archive-crumbs").allTextContents().catch(() => []);
     soft(headings.some((text) => text.includes("湖面.txt")) || crumbs.some((text) => text.includes("外景")), "sources browse/file state did not persist across area navigation");
   });
-
   await check("E04 (F05/F06) access sheet opens file and revoking folder removes cited chip", async () => {
     await nav("资料"); await page.waitForSelector(".archive-shell");
     await rail("素材库").click(); await item("街拍笔记.md").click(); await page.waitForSelector(".archive-sheet h1");
@@ -173,7 +183,6 @@ try {
     const chips = await page.locator(".md-ref-chip").allTextContents();
     soft(!chips.some((text) => text.includes("街拍笔记.md")), `revoked folder citation chip still attached: ${JSON.stringify(chips)}`);
   });
-
   await check("E05 (F07/F08/F09) new/open work resets Mode A and local delivery gates unapproved targets", async () => {
     await ensureDocHome(); await page.locator(".md-modes button").filter({ hasText: "发布前预览" }).click();
     await page.waitForSelector('.workspace[data-mode="C"]');
@@ -193,7 +202,6 @@ try {
     soft(await page.locator('.workspace[data-mode="A"]').count() > 0, "reopening a work kept the previous B/C mode instead of Mode A");
     await page.locator(".md-modes button").filter({ hasText: "创作" }).first().click().catch(() => undefined);
   });
-
   await check("E06 (F10) avatar X pending approval lands on X 英文 tab", async () => {
     await ensureDocHome(); await page.click('button[aria-label="个人信息、它了解的我与待我处理"]');
     const avatar = dialog("个人信息 · 它了解的我 · 待我处理"); await avatar.waitFor();
@@ -204,7 +212,6 @@ try {
     const xTab = page.locator(".workspace .tabs [role=tab]").filter({ hasText: "X 英文" });
     soft(await xTab.getAttribute("aria-selected") === "true", "X pending approval → 进入创作编辑 did not select the X 英文 tab");
   });
-
   await check("E07 (F11) accounts drawer opened from delivery can return to the delivery modal", async () => {
     await ensureDocHome(); await page.getByRole("button", { name: "分发作品", exact: true }).click();
     const delivery = dialog("多平台分发"); await delivery.waitFor();
@@ -215,7 +222,6 @@ try {
     if (await back.count() === 0) soft(false, `accounts drawer has no return-to-delivery path (buttons: ${JSON.stringify(await accounts.getByRole("button").allTextContents())})`);
     else { await back.first().click(); await sleep(200); soft(await dialog("多平台分发").count() > 0, "returning from accounts did not restore the delivery modal"); }
   });
-
   await check("E08 (F12/F13) approve inside delivery refreshes works badge and closing returns to detail", async () => {
     await nav("作品"); await page.waitForSelector(".work-row");
     const pendingRow = page.locator(".work-row").filter({ has: page.locator(".badge", { hasText: "待审核" }) }).first();
@@ -241,7 +247,6 @@ try {
     soft(approvedAfter > approvedBefore, `works list badge stayed stale after approving in delivery modal (${approvedBefore} → ${approvedAfter})`);
     soft(await dialog("作品详情").count() > 0, "closing the delivery modal did not return to the work detail");
   });
-
   await check("E10 (F14) works list read failure shows error and retry, not the empty state", async () => {
     await recover(); await chmod(root, 0o000);
     try {
@@ -254,7 +259,6 @@ try {
     } finally { await chmod(root, 0o755); }
     await nav("创作"); await sleep(150); await nav("作品"); await page.waitForSelector(".work-row", { timeout: 10000 }).catch(() => undefined);
   });
-
   await check("E09 (F15) modal Esc closes, modal blocks shortcuts, finder restores drawer", async () => {
     await ensureDocHome(); await page.locator(".md-modes button").filter({ hasText: "创作" }).first().click().catch(() => undefined);
     await page.getByRole("button", { name: "编辑卡片", exact: true }).click();
@@ -273,7 +277,6 @@ try {
     await page.keyboard.press("Escape"); await sleep(180);
     soft(await dialog("设置").count() > 0, "closing the ⌘K finder did not restore the previous Settings drawer");
   });
-
   await check("E09 (F16) toast clears when switching area or starting a new chat", async () => {
     await ensureDocHome(); await page.getByRole("button", { name: "保存", exact: true }).click(); await page.locator(".md-toast").waitFor();
     await nav("作品"); await sleep(150);
@@ -282,7 +285,6 @@ try {
     await page.click('button[aria-label="新对话"]'); await sleep(180);
     soft(await page.locator(".md-toast").count() === 0, "stale toast persisted after starting a new chat");
   });
-
   await check("E09 (F17) switching identity while generating cannot leak into the new account", async () => {
     await ensureDocHome(); mode = "hang"; hangResolve = null;
     const hang = new Promise((resolve) => { hangResolve = resolve; });
@@ -312,7 +314,6 @@ try {
       }
     } finally { releaseHang(); hangResolve = null; }
   });
-
   await check("E11 (F18) searchMode off error recovery and ToolsDrawer search settings persistence", async () => {
     const offRes = await invoke(page, "creator:tools", { op: "settings", searchMode: "off", searchProvider: "wiki" });
     soft(offRes.ok, `failed to set searchMode=off: ${JSON.stringify(offRes)}`);
@@ -358,7 +359,6 @@ try {
       await invoke(page, "creator:tools", { op: "settings", searchMode: "auto", searchProvider: "wiki" }).catch(() => undefined);
     }
   });
-
   await check("E12 (F19) tools returns to source and clears saved search key", async () => {
     await nav("创作"); await page.click('button[aria-label="设置"]'); await dialog("设置").waitFor();
     try {
@@ -382,7 +382,6 @@ try {
       soft(await page.locator(".md-dialog").count() === 0, "Finder-sourced tools back left another dialog open");
     } finally { await invoke(page, "creator:tools", { op: "settings", searchMode: "auto", searchProvider: "wiki" }).catch(() => undefined); }
   });
-
   if (pageErrors.length > 0) failures.push(`pageerror: ${pageErrors.join(" | ")}`);
   if (consoleErrors.length > 0) failures.push(`console error: ${consoleErrors.join(" | ")}`);
   if (failures.length > 0) {

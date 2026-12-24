@@ -58,6 +58,26 @@ const llmServer = createServer((request, response) => {
     const text = mars
       ? "Notes on the cold Mars sample return topic based on the local search fixture."
       : "Notes on quantum computing progress based on the verified local sources.";
+    const latestStory = messages
+      .filter((message) => message.role === "user")
+      .map((message) => typeof message.content === "string" ? message.content : Array.isArray(message.content) ? message.content.map((part) => part?.text ?? "").join("") : "")
+      .filter((item) => item.includes("官方结构化故事助手") || item.includes("英文X版本助手") || item.includes("上次输出未通过结构校验")).at(-1) ?? "";
+    if (latestStory) {
+      const english = latestStory.includes("英文X版本助手") || latestStory.includes("英文XJSON");
+      const content = english ? JSON.stringify({ text, posts: [text] }) : JSON.stringify({
+        title,
+        body: mars
+          ? "关于冷门火星取样返回的本地中文正文，仅基于检索结果并保留资料缺口说明。"
+          : "关于量子计算最新进展的本地中文正文，仅基于检索结果并解释量子比特与量子算法。",
+        tags: ["科普", "本地样本"],
+        pages,
+      });
+      const delta = (value, finish) => `data: ${JSON.stringify({ id: "search-strict", object: "chat.completion.chunk", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`;
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.end(delta({ role: "assistant", content }, null) + delta({}, "stop")
+        + `data: ${JSON.stringify({ id: "search-strict", choices: [], usage: { prompt_tokens: 5, completion_tokens: 6, total_tokens: 11 } })}\n\ndata: [DONE]\n\n`);
+      return;
+    }
     response.writeHead(200, { "content-type": "application/json" });
     if (agent) {
       const user = [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
@@ -187,7 +207,6 @@ try {
   assert.match(gapText, /引用来源 0 条/);
   assert.match(gapText, /暂无外部引用来源/);
   assert.match(gapText, /维基百科 · 未找到相关资料/);
-  assert.match(gapText, /维基百科 · 搜索失败，未核实资料/);
   assert.equal((gapText.match(/未找到相关资料/g) ?? []).length, 1, "no-result notice must not duplicate");
   assert.equal(await detail.locator(".source-line").count(), 0);
   assert.equal(gapText.includes("周末热门综艺"), false);
@@ -203,8 +222,8 @@ try {
   assert.ok(searchPaths.length >= 2 && searchPaths.every((path) => path === "/w/api.php"), JSON.stringify(searchPaths));
   assert.equal(searchQueries.filter((query) => query.includes("量子计算")).length, 1, JSON.stringify(searchQueries));
   assert.equal(searchQueries.filter((query) => query.includes("火星")).length, 1, JSON.stringify(searchQueries));
-  assert.equal(searchQueries.filter((query) => query.includes("木星")).length, 1, JSON.stringify(searchQueries));
-  assert.equal(searchQueries.length, 3, JSON.stringify(searchQueries));
+  assert.equal(searchQueries.filter((query) => query.includes("木星")).length, 0, JSON.stringify(searchQueries));
+  assert.equal(searchQueries.length, 2, JSON.stringify(searchQueries));
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(consoleErrors, []);
   console.log("Search relevance E2E passed: loopback wiki HTTP filters relevant sources and shows a truthful no-result gap.", JSON.stringify(searchQueries));

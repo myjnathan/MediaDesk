@@ -18,6 +18,7 @@ import {
   xContent,
   xhsContent,
 } from "./bilingual-store.ts";
+import { appendCandidateAdoptionAudit, type CandidateAdoptionPlan } from "./structured-candidate-adoption.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -349,4 +350,51 @@ export function approveEdition(
   const at = now.toISOString();
   if (edition === "xhs") return { ...doc, updatedAt: at, xhs: { ...doc.xhs, approval: "approved" } };
   return { ...doc, updatedAt: at, x: { ...doc.x, approval: "approved" } };
+}
+
+/** Applies one frozen server-planned candidate diff to an xhs work, or rejects before returning a new document. */
+export function applyCandidateAdoptionPlan(doc: BilingualDocument, plan: CandidateAdoptionPlan, now = new Date()): BilingualDocument {
+  if (plan.workId !== doc.id) throw Error("采纳计划的目标作品与当前作品不一致。");
+  if (plan.expectedRevision !== doc.xhs.revision) throw Error("采纳计划的修订已过期，请重新审阅当前作品。");
+  if (plan.nextRevision !== plan.expectedRevision + 1 || plan.approvalAfter !== "unapproved") throw Error("采纳计划的下一修订或批准状态不合法。");
+  const content = xhsContent(doc.xhs);
+  const seen = new Set<string>();
+  let changed = false;
+  for (const change of plan.changes) {
+    if (seen.has(change.field)) throw Error("采纳计划包含重复字段。");
+    seen.add(change.field);
+    if (change.field === "title") {
+      if (content.title !== change.before) throw Error("标题旧值与计划不一致。");
+      if (typeof change.after !== "string" || change.after !== change.after.trim()) throw Error("标题新值未按原文规范化。");
+      content.title = change.after; changed = true;
+    } else if (change.field === "body") {
+      if (content.body !== change.before) throw Error("正文旧值与计划不一致。");
+      if (typeof change.after !== "string" || change.after !== change.after.trim()) throw Error("正文新值未按原文规范化。");
+      content.body = change.after; changed = true;
+    } else if (change.field === "tags") {
+      if (JSON.stringify(content.tags) !== JSON.stringify(change.before)) throw Error("话题标签旧值与计划不一致。");
+      if (!Array.isArray(change.after) || JSON.stringify(normalizeTags(change.after)) !== JSON.stringify(change.after)) throw Error("话题标签新值未规范化。");
+      content.tags = [...change.after]; changed = true;
+    } else {
+      const before = content.cards.map(card => ({ id: card.id, title: card.title, caption: card.caption }));
+      if (JSON.stringify(before) !== JSON.stringify(change.before) || !Array.isArray(change.after) || change.after.length !== content.cards.length) {
+        throw Error("卡片旧值与计划不一致。");
+      }
+      change.after.forEach((proposed, index) => {
+        const card = content.cards[index]!;
+        if (proposed.id !== card.id || typeof proposed.title !== "string" || typeof proposed.caption !== "string") throw Error("卡片身份或新值与计划不一致。");
+        if (card.title === proposed.title && card.caption === proposed.caption) return;
+        if (card.locked) throw Error("锁定卡片不能被采纳计划覆盖。");
+        card.title = proposed.title; card.caption = proposed.caption; changed = true;
+      });
+    }
+  }
+  if (!changed || !plan.changes.length) throw Error("采纳计划没有可应用的字段变化。");
+  const title = content.title.trim();
+  const body = content.body.trim();
+  if (!title || title.length > 40) throw Error("发布标题需为 1 至 40 字。");
+  if (!body || Array.from(body.replace(/\s/g, "")).length > 180) throw Error("正文不能为空且不超过 180 字。");
+  if (JSON.stringify(normalizeTags(content.tags)) !== JSON.stringify(content.tags)) throw Error("话题标签不符合约束。");
+  const next = nextXhs(doc, content, now);
+  return { ...next, notice: appendCandidateAdoptionAudit(doc.notice, plan) };
 }

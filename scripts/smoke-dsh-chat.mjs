@@ -5,6 +5,8 @@ import { runAgentCreateFlow } from "./smoke-dsh-create-flow.mjs";
 import { runCancelTurnFlow } from "./smoke-dsh-cancel-flow.mjs";
 import { runApproveFlow } from "./smoke-dsh-approve-flow.mjs";
 import { runEditFlow } from "./smoke-dsh-edit-flow.mjs"; import { runTitleFlow } from "./smoke-dsh-title-flow.mjs"; import { runTagsFlow } from "./smoke-dsh-tags-flow.mjs"; import { runImportFlow } from "./smoke-dsh-import-flow.mjs"; import { runCaptionFlow } from "./smoke-dsh-caption-flow.mjs"; import { runCardTitleFlow } from "./smoke-dsh-card-title-flow.mjs";
+import { runCandidateReviewFlow } from "./smoke-dsh-candidate-review-flow.mjs";
+import { runStoryGenerateFlow } from "./smoke-dsh-story-tool-flow.mjs";
 import { createSmokeHome, invoke, launchSmoke } from "./smoke-app.mjs";
 import { startDshModelStub } from "./smoke-dsh-model.mjs";
 const packaged = Boolean(process.env.MEDIADESK_PACKAGED_BIN);
@@ -90,7 +92,7 @@ try {
   assert.equal(second.pageErrors.length, 0, second.pageErrors.join("\n"));
   assert.equal(second.consoleErrors.length, 0, second.consoleErrors.join("\n"));
   assert.equal(requests.length, 2);
-  assert.deepEqual([...requests[0].tools].sort(), ["delegate_create_request", "delegate_pause_request", "delegate_resume_request", "delegate_revoke_request", "delegates_list", "schedule_list", "task_cancel_request", "work_approve_request", "work_cards_list", "work_edit_body_request", "work_edit_card_caption_request", "work_edit_card_title_request", "work_edit_tags_request", "work_edit_title_request", "work_import_delegate_request", "work_reorder_request", "works_list_recent"]);
+  assert.deepEqual([...requests[0].tools].sort(), ["candidates_get", "candidates_list", "delegate_create_request", "delegate_pause_request", "delegate_resume_request", "delegate_revoke_request", "delegates_list", "illustration_render", "schedule_list", "story_generate", "task_cancel_request", "work_approve_request", "work_cards_list", "work_edit_body_request", "work_edit_card_caption_request", "work_edit_card_title_request", "work_edit_tags_request", "work_edit_title_request", "work_import_delegate_request", "work_reorder_request", "works_get", "works_list_recent"]);
   assert.equal(requests[0].bearer, "Bearer fixture-local-key");
   assert.ok(requests[0].roles.includes("system"));
   assert.ok(requests[0].roles.includes("user"));
@@ -109,7 +111,7 @@ try {
   assert.equal(second.pageErrors.length, 0, second.pageErrors.join("\n"));
   assert.equal(second.consoleErrors.length, 0, second.consoleErrors.join("\n"));
   assert.equal(requests.length, 4);
-  assert.deepEqual([...requests[2].tools].sort(), ["delegate_create_request", "delegate_pause_request", "delegate_resume_request", "delegate_revoke_request", "delegates_list", "schedule_list", "task_cancel_request", "work_approve_request", "work_cards_list", "work_edit_body_request", "work_edit_card_caption_request", "work_edit_card_title_request", "work_edit_tags_request", "work_edit_title_request", "work_import_delegate_request", "work_reorder_request", "works_list_recent"]);
+  assert.deepEqual([...requests[2].tools].sort(), ["candidates_get", "candidates_list", "delegate_create_request", "delegate_pause_request", "delegate_resume_request", "delegate_revoke_request", "delegates_list", "illustration_render", "schedule_list", "story_generate", "task_cancel_request", "work_approve_request", "work_cards_list", "work_edit_body_request", "work_edit_card_caption_request", "work_edit_card_title_request", "work_edit_tags_request", "work_edit_title_request", "work_import_delegate_request", "work_reorder_request", "works_get", "works_list_recent"]);
   assert.ok(requests[2].roles.includes("tool"));
   assert.ok(requests[2].roles.includes("user"));
   assert.match(requests[2].toolText, /"works":\[/);
@@ -194,7 +196,7 @@ try {
   assert.equal(requests.length, 11);
   assert.match(requests[10].latestToolText, /"status":"paused"/);
   assert.match(requests[10].latestToolText, /隔离委托甲-R30/);
-  assert.deepEqual([...requests[10].tools].sort(), ["delegate_create_request", "delegate_pause_request", "delegate_resume_request", "delegate_revoke_request", "delegates_list", "schedule_list", "task_cancel_request", "work_approve_request", "work_cards_list", "work_edit_body_request", "work_edit_card_caption_request", "work_edit_card_title_request", "work_edit_tags_request", "work_edit_title_request", "work_import_delegate_request", "work_reorder_request", "works_list_recent"]);
+  assert.deepEqual([...requests[10].tools].sort(), ["candidates_get", "candidates_list", "delegate_create_request", "delegate_pause_request", "delegate_resume_request", "delegate_revoke_request", "delegates_list", "illustration_render", "schedule_list", "story_generate", "task_cancel_request", "work_approve_request", "work_cards_list", "work_edit_body_request", "work_edit_card_caption_request", "work_edit_card_title_request", "work_edit_tags_request", "work_edit_title_request", "work_import_delegate_request", "work_reorder_request", "works_get", "works_list_recent"]);
   await input.fill("暂停已生效，现在请撤销这个委托。REVOKE_R31");
   await second.page.locator('button[aria-label="发送"]').click();
   await pane.locator(".reply p", { hasText: "ELECTRON-R31-REVOKE-PENDING" }).waitFor({ timeout: 20000 });
@@ -228,7 +230,7 @@ try {
   assert.equal(second.consoleErrors.length, 0, second.consoleErrors.join("\n"));
   assert.equal(requests.length, 16);
   assert.match(requests[15].latestToolText, /"status":"revoked"/);
-  assert.deepEqual([...requests[15].tools].sort(), ["delegate_create_request", "delegate_pause_request", "delegate_resume_request", "delegate_revoke_request", "delegates_list", "schedule_list", "task_cancel_request", "work_approve_request", "work_cards_list", "work_edit_body_request", "work_edit_card_caption_request", "work_edit_card_title_request", "work_edit_tags_request", "work_edit_title_request", "work_import_delegate_request", "work_reorder_request", "works_list_recent"]);
+  assert.deepEqual([...requests[15].tools].sort(), ["candidates_get", "candidates_list", "delegate_create_request", "delegate_pause_request", "delegate_resume_request", "delegate_revoke_request", "delegates_list", "illustration_render", "schedule_list", "story_generate", "task_cancel_request", "work_approve_request", "work_cards_list", "work_edit_body_request", "work_edit_card_caption_request", "work_edit_card_title_request", "work_edit_tags_request", "work_edit_title_request", "work_import_delegate_request", "work_reorder_request", "works_get", "works_list_recent"]);
   const scheduleBefore = await invoke(second.page, "schedule:local", { op: "list" });
   const planned = scheduleBefore.data.find((row) => row.draftId === "隔离排期甲-R32");
   assert.ok(planned && planned.status !== "completed", JSON.stringify(scheduleBefore));
@@ -263,7 +265,7 @@ try {
   assert.equal(second.consoleErrors.length, 0, second.consoleErrors.join("\n"));
   assert.equal(requests.length, 21);
   assert.match(requests[20].latestToolText, /"schedule":\[\]/);
-  assert.deepEqual([...requests[20].tools].sort(), ["delegate_create_request", "delegate_pause_request", "delegate_resume_request", "delegate_revoke_request", "delegates_list", "schedule_list", "task_cancel_request", "work_approve_request", "work_cards_list", "work_edit_body_request", "work_edit_card_caption_request", "work_edit_card_title_request", "work_edit_tags_request", "work_edit_title_request", "work_import_delegate_request", "work_reorder_request", "works_list_recent"]);
+  assert.deepEqual([...requests[20].tools].sort(), ["candidates_get", "candidates_list", "delegate_create_request", "delegate_pause_request", "delegate_resume_request", "delegate_revoke_request", "delegates_list", "illustration_render", "schedule_list", "story_generate", "task_cancel_request", "work_approve_request", "work_cards_list", "work_edit_body_request", "work_edit_card_caption_request", "work_edit_card_title_request", "work_edit_tags_request", "work_edit_title_request", "work_import_delegate_request", "work_reorder_request", "works_get", "works_list_recent"]);
   const workBefore = await invoke(second.page, "studio:works", { op: "bilingual-load", id: savedA.data.id });
   assert.ok(workBefore.ok, JSON.stringify(workBefore));
   assert.deepEqual(workBefore.data.xhs.cards.slice(0, 2).map((card) => card.title), ["留白构图入门", "压低地平线"]);
@@ -366,6 +368,8 @@ try {
   await runImportFlow({ page: second.page, invoke, input, pane, receipt, confirmationCard, requests, pageErrors: second.pageErrors, consoleErrors: second.consoleErrors, workId: savedA.data.id });
   await runCaptionFlow({ page: second.page, invoke, input, pane, receipt, confirmationCard, requests, pageErrors: second.pageErrors, consoleErrors: second.consoleErrors, workId: savedA.data.id });
   await runCardTitleFlow({ page: second.page, invoke, input, pane, receipt, confirmationCard, requests, pageErrors: second.pageErrors, consoleErrors: second.consoleErrors, workId: savedA.data.id });
+  await runCandidateReviewFlow({ page: second.page, invoke, accountId: accountA.id, workId: savedA.data.id, dataDir: data });
+  await runStoryGenerateFlow({ page: second.page, invoke, input, pane, requests });
   const patch = await readFile(`${data}/agent-runtime/provider.patch.yml`, "utf8");
   assert.match(patch, /model: "fixture-chat"/);
   assert.ok(!patch.includes("fixture-local-key"));

@@ -5,7 +5,10 @@ import { pathToFileURL } from "node:url";
 import type { DshChatSnapshot } from "../shared/dsh-chat.ts";
 import { DshChatService } from "./dsh-chat-service.ts";
 import { DshHostBridge } from "./dsh-host-bridge.ts";
-import { listBilingualDocuments } from "./bilingual-store.ts";
+import { listBilingualDocuments, loadBilingualDocument } from "./bilingual-store.ts";
+import { currentCreatorScopeId } from "./creator-account.ts";
+import { StructuredCandidateStore } from "./structured-candidate-store.ts";
+import { resolveDshModelLimits } from "./dsh-model-limits.ts";
 
 export interface DshRuntimePaths {
   readonly nodePath: string;
@@ -18,6 +21,7 @@ export type ProviderRoute = Pick<LlmProviderView, "model" | "apiFormat" | "baseU
 
 /** Official SDK routing patch. The secret is supplied only through the child environment. */
 export function buildDshProviderPatch(provider: ProviderRoute): string {
+  const limits = resolveDshModelLimits(provider.model);
   return [
     "# Generated in MediaDesk's private runtime directory. No credential belongs in this file.",
     "- id: llm-pi-ai",
@@ -31,8 +35,8 @@ export function buildDshProviderPatch(provider: ProviderRoute): string {
     "        models:",
     `          - id: ${JSON.stringify(provider.model)}`,
     "            name: MediaDesk current model",
-    "            contextWindow: 128000",
-    "            maxTokens: 4096",
+    `            contextWindow: ${limits.contextWindow}`,
+    `            maxTokens: ${limits.maxTokens}`,
     "- id: agent-default-model",
     "  config:",
     "    provider: mediadesk",
@@ -90,6 +94,12 @@ export async function createConfiguredDshChat(options: {
   readonly proposeWorkReorder?: (input: unknown) => Promise<Record<string, unknown>>;
   readonly proposeWorkApprove?: (input: unknown) => Promise<Record<string, unknown>>;
   readonly proposeWorkEdit?: (input: unknown) => Promise<Record<string, unknown>>;
+  readonly generateStory?: (input: unknown) => Promise<Record<string, unknown>>;
+  /** Auxiliary structured generation uses a strict no-business-tool session. */
+  readonly businessTools?: boolean;
+  readonly resolveArtifact?: (id: string) => import("../shared/dsh-chat.ts").DshChatArtifact | null;
+  readonly renderIllustration?: (input: { title: string; html?: string; subtitle?: string; badge?: string; theme?: string; width?: number; height?: number }) => Promise<Record<string, unknown>>;
+  readonly storage?: import("../../../../packages/core/src/storage/storage-driver.ts").StorageDriver;
 }): Promise<DshChatService | null> {
   if (!options.secret.trim() || !options.provider.model.trim() || !options.provider.baseUrl.trim()) return null;
   if (options.runtimeKey && !/^[A-Za-z0-9._:-]{1,96}$/.test(options.runtimeKey)) return null;
@@ -104,9 +114,10 @@ export async function createConfiguredDshChat(options: {
   writeFileSync(providerPatch, buildDshProviderPatch(options.provider), { encoding: "utf8", mode: 0o600 });
   chmodSync(providerPatch, 0o600);
   const toolsPath = path.resolve(path.dirname(options.paths.entryPath), "..", "..", "dsh-tools", "lib", "index.js");
-  if (!existsSync(options.paths.pluginPath) || !existsSync(toolsPath)) return null;
+  const businessTools = options.businessTools !== false;
+  if (businessTools && (!existsSync(options.paths.pluginPath) || !existsSync(toolsPath))) return null;
   const pluginPatch = path.join(root, "plugin.patch.yml");
-  writeFileSync(pluginPatch, [
+  if (businessTools) writeFileSync(pluginPatch, [
     "# MediaDesk-owned business tool plugin loaded into the official Cordis runtime.",
     "- insert:",
     "    - id: mediadesk-business",
@@ -114,7 +125,7 @@ export async function createConfiguredDshChat(options: {
     "      config: {}",
     "",
   ].join("\n"), { encoding: "utf8", mode: 0o600 });
-  const bridge = new DshHostBridge({
+  const bridge = businessTools ? new DshHostBridge({
     recentWorks: async (limit) => {
       const rows = await listBilingualDocuments(options.dataDir);
       return rows.slice(0, limit).map((work) => ({
@@ -134,26 +145,64 @@ export async function createConfiguredDshChat(options: {
     ...(options.proposeWorkReorder ? { proposeWorkReorder: options.proposeWorkReorder } : {}),
     ...(options.proposeWorkApprove ? { proposeWorkApprove: options.proposeWorkApprove } : {}),
     ...(options.proposeWorkEdit ? { proposeWorkEdit: options.proposeWorkEdit } : {}),
-  });
-  await bridge.ready();
+    ...(options.generateStory ? { generateStory: options.generateStory } : {}),
+    ...(options.renderIllustration ? { renderIllustration: options.renderIllustration } : {}),
+    readWork: async (workId) => {
+      const accountId = await currentCreatorScopeId(options.dataDir);
+      const doc = await loadBilingualDocument(options.dataDir, workId, accountId);
+      if (!doc) return null;
+      return {
+        id: doc.id, goal: doc.goal, createdAt: doc.createdAt, updatedAt: doc.updatedAt, notice: doc.notice,
+        sources: doc.sources ?? [],
+        xhs: {
+          title: doc.xhs.title, body: doc.xhs.body, tags: [...doc.xhs.tags], revision: doc.xhs.revision, approval: doc.xhs.approval,
+          cards: doc.xhs.cards.map(card => ({ title: card.title, caption: card.caption, locked: card.locked === true })),
+        },
+        x: { text: doc.x.text, posts: [...doc.x.posts], includeCards: doc.x.includeCards, revision: doc.x.revision, approval: doc.x.approval },
+      };
+    },
+    ...(options.storage ? {
+      listCandidates: async (limit) => {
+        const store = new StructuredCandidateStore(options.storage!);
+        const accountId = await currentCreatorScopeId(options.dataDir);
+        const rows = await store.list(accountId);
+        return rows.slice(-limit).reverse().map(candidate => ({
+          candidateId: candidate.candidateId, createdAt: candidate.createdAt, sourceDigest: candidate.sourceDigest,
+          payload: candidate.payload, provenance: candidate.provenance,
+        }));
+      },
+      readCandidate: async (candidateId) => {
+        const accountId = await currentCreatorScopeId(options.dataDir);
+        const candidate = await new StructuredCandidateStore(options.storage!).get(accountId, candidateId);
+        return candidate ? {
+          candidateId: candidate.candidateId, createdAt: candidate.createdAt, sourceDigest: candidate.sourceDigest,
+          payload: candidate.payload, provenance: candidate.provenance,
+        } : null;
+      },
+    } : {}),
+  }) : null;
+  await bridge?.ready();
   return new DshChatService({
     runtime: {
       nodePath: options.paths.nodePath,
       entryPath: options.paths.entryPath,
       runtimeHome,
       cwd,
-      patchFiles: [options.paths.policyPath, pluginPatch, providerPatch],
-      initialize: { cwd, provider: "mediadesk", model: options.provider.model, maxTokens: 4096 },
+      patchFiles: [options.paths.policyPath, ...(businessTools ? [pluginPatch] : []), providerPatch],
+      initialize: { cwd, provider: "mediadesk", model: options.provider.model, maxTokens: resolveDshModelLimits(options.provider.model).maxTokens },
       explicitEnv: {
         MEDIADESK_DSH_PROVIDER_KEY: options.secret,
-        MEDIADESK_DSH_TOOLS_PATH: toolsPath,
-        MEDIADESK_HOST_BRIDGE_URL: bridge.endpoint,
-        MEDIADESK_HOST_BRIDGE_TOKEN: bridge.token,
+        ...(bridge ? {
+          MEDIADESK_DSH_TOOLS_PATH: toolsPath,
+          MEDIADESK_HOST_BRIDGE_URL: bridge.endpoint,
+          MEDIADESK_HOST_BRIDGE_TOKEN: bridge.token,
+        } : {}),
       },
       requestTimeoutMs: 30_000,
       shutdownTimeoutMs: 5_000,
     },
     onSnapshot: options.onSnapshot,
-    onShutdown: () => bridge.close(),
+    onShutdown: () => bridge?.close(),
+    ...(options.resolveArtifact ? { resolveArtifact: options.resolveArtifact } : {}),
   });
 }

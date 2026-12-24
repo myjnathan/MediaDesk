@@ -48,3 +48,90 @@ test("closed host bridge rejects requests and cannot be reused", async () => {
   await bridge.close();
   await assert.rejects(() => fetch(`${endpoint}/v1/works/recent`, { method: "POST", body: "{}" }));
 });
+
+test("story_generate 仅接受受信桥上有界的创作目标并返回持久候选引用", async (t) => {
+  const goals: string[] = [];
+  const bridge = new DshHostBridge({
+    recentWorks: async () => [],
+    generateStory: async (input) => {
+      const goal = (input as { goal: string }).goal;
+      goals.push(goal);
+      return { status: "candidate_saved", candidateId: "a".repeat(64), title: "原生故事候选", reviewRequired: true };
+    },
+  });
+  await bridge.ready();
+  t.after(() => bridge.close());
+  const post = (body: unknown) => fetch(`${bridge.endpoint}/v1/story/generate`, {
+    method: "POST", headers: { authorization: `Bearer ${bridge.token}` }, body: JSON.stringify(body),
+  });
+  const response = await post({ goal: "  雨夜摄影的三步练习  " });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: "candidate_saved", candidateId: "a".repeat(64), title: "原生故事候选", reviewRequired: true });
+  assert.deepEqual(goals, ["雨夜摄影的三步练习"]);
+  for (const goal of ["", "   ", "x".repeat(501), 7, null]) {
+    assert.equal((await post({ goal })).status, 400);
+  }
+  assert.equal(goals.length, 1);
+});
+
+test("host bridge exposes bounded work/candidate reads and maps known story failures without leaking unknown errors", async (t) => {
+  let candidateReads = 0;
+  const bridge = new DshHostBridge({
+    recentWorks: async () => [],
+    readWork: async (id) => id === "work-full" ? { id, xhs: { title: "全文标题", body: "完整正文" } } : null,
+    listCandidates: async (limit) => Array.from({ length: limit }, (_, i) => ({ candidateId: `candidate-${i}` })),
+    readCandidate: async (id) => { candidateReads += 1; return id === "candidate-1" ? { candidateId: id, payload: { title: "待审阅" } } : null; },
+    generateStory: async () => { const error = new Error("候选中 title 字段缺失"); Object.assign(error, { code: "STORY_CANDIDATE_INVALID" }); throw error; },
+  });
+  await bridge.ready();
+  t.after(() => bridge.close());
+  const post = (route: string, body: unknown) => fetch(`${bridge.endpoint}${route}`, {
+    method: "POST", headers: { authorization: `Bearer ${bridge.token}` }, body: JSON.stringify(body),
+  });
+  const work = await post("/v1/works/get", { workId: "work-full" });
+  assert.equal(work.status, 200);
+  assert.equal(((await work.json()) as { work: { xhs: { body: string } } }).work.xhs.body, "完整正文");
+  assert.equal((await post("/v1/works/get", { workId: "../escape" })).status, 400);
+  assert.equal((await post("/v1/works/get", { workId: "missing" })).status, 404);
+  const candidates = await post("/v1/candidates/list", { limit: 2 });
+  assert.equal(candidates.status, 200);
+  assert.equal(((await candidates.json()) as { candidates: unknown[] }).candidates.length, 2);
+  assert.equal((await post("/v1/candidates/get", { candidateId: "candidate-1" })).status, 200);
+  assert.equal((await post("/v1/candidates/get", { candidateId: "candidate-missing" })).status, 404);
+  assert.equal(candidateReads, 2);
+  const invalid = await post("/v1/story/generate", { goal: "机械臂发展故事" });
+  assert.equal(invalid.status, 422);
+  assert.deepEqual(await invalid.json(), { error: "STORY_CANDIDATE_INVALID", message: "候选中 title 字段缺失" });
+  const unknownBridge = new DshHostBridge({
+    recentWorks: async () => [], generateStory: async () => { throw new Error("provider secret-ish internals"); },
+  });
+  await unknownBridge.ready();
+  t.after(() => unknownBridge.close());
+  const unknown = await fetch(`${unknownBridge.endpoint}/v1/story/generate`, {
+    method: "POST", headers: { authorization: `Bearer ${unknownBridge.token}` }, body: JSON.stringify({ goal: "机械臂" }),
+  });
+  assert.equal(unknown.status, 500);
+  assert.deepEqual(await unknown.json(), { error: "HOST_OPERATION_FAILED" });
+});
+
+test("illustration host route validates drawing code bounds and delegates rasterization", async (t) => {
+  let received: Record<string, unknown> | null = null;
+  const bridge = new DshHostBridge({
+    recentWorks: async () => [],
+    renderIllustration: async input => { received = input as unknown as Record<string, unknown>; return { status: "rendered", artifactId: "artifact-id", title: input.title, width: input.width, height: input.height, mimeType: "image/png" }; },
+  });
+  await bridge.ready();
+  t.after(() => bridge.close());
+  const post = (body: unknown) => fetch(`${bridge.endpoint}/v1/illustration/render`, {
+    method: "POST", headers: { authorization: `Bearer ${bridge.token}` }, body: JSON.stringify(body),
+  });
+  const html = "<canvas id='c'></canvas><script>document.title='ok'</script>";
+  assert.equal((await post({ title: " 机械臂示意 ", html, width: 640, height: 480 })).status, 200);
+  assert.deepEqual(received, { title: "机械臂示意", html, width: 640, height: 480 });
+  assert.equal((await post({ title: "模板封面", subtitle: "从产线到身边", badge: "1961 → 2026", theme: "dark-tech", width: 960, height: 576 })).status, 200);
+  assert.deepEqual(received, { title: "模板封面", subtitle: "从产线到身边", badge: "1961 → 2026", theme: "dark-tech", width: 960, height: 576 });
+  for (const body of [{ title: "", html }, { title: "图", html: "" }, { title: "图", html, width: 8 }, { title: "图", html, height: 1601 }, { title: "图", html: "x".repeat(120_001) }]) {
+    assert.equal((await post(body)).status, 400);
+  }
+  assert.equal((received as Record<string, unknown> | null)?.title, "模板封面");
+});

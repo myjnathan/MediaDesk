@@ -25,6 +25,8 @@ export async function launchSmoke({ home, data, user, extraEnv = {}, timeout = 1
     MEDIADESK_E2E: "1",
     MEDIADESK_COMPANION_PORT: "0",
     CREATORHUB_VAULT_PASSPHRASE: "temporary-smoke-fixture",
+    ...(process.env.MEDIADESK_DSH_OFFICIAL_NODE ? { MEDIADESK_DSH_OFFICIAL_NODE: process.env.MEDIADESK_DSH_OFFICIAL_NODE } : {}),
+    ...(process.env.MEDIADESK_DSH_OFFICIAL_ENTRY ? { MEDIADESK_DSH_OFFICIAL_ENTRY: process.env.MEDIADESK_DSH_OFFICIAL_ENTRY } : {}),
     ...extraEnv,
   };
   const app = await electron.launch({
@@ -70,4 +72,3 @@ export async function assertNoOverflow(page, label) {
     throw new Error(`${label} overflow ${JSON.stringify(dims)}`);
   }
 }
-

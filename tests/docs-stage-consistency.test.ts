@@ -7,16 +7,17 @@ function read(relativePath: string): string {
   return readFileSync(resolve(relativePath), "utf8");
 }
 
-test("active phase copy follows the concise PROJECT_STATE Build baseline and current agent-host migration", () => {
+test("active phase copy follows the concise PROJECT_STATE Build baseline and active v0.2 design goal", () => {
   const state = read("PROJECT_STATE.md");
   assert.match(state, /^phase: build$/m);
   assert.match(state, /^acceptance_level: local_artifact$/m);
-  assert.match(state, /用户已确认的 \*\*LobsterAI 式 Agent 架构迁移\*\*/);
+  assert.match(state, /goal-2c769767-ac12-4d5c-b8b7-07d9d9e05e2e/);
+  assert.match(state, /MediaDesk v0\.2/);
   assert.match(state, /唯一当前事实入口/);
   assert.match(state, /历史证据见\[2026-12-23 归档\]\(docs\/factory\/runs\/project-state-evidence-archive-20261223\.md\)/);
   assert.match(state, /## 已确认证据[\s\S]*HostGrantLedger[\s\S]*## 未验证与缺口/);
   assert.match(state, /外部验证\*\*：真实供应商质量/);
-  assert.match(state, /## 下一步[\s\S]*(?:官方 SDK|官方内核)[\s\S]*(?:Electron|打包)/);
+  assert.match(state, /## 下一步[\s\S]*v02-candidate-completion[\s\S]*(?:结构化候选|结构化输出)/);
   assert.ok(state.split("\n").length < 140, "state stays concise; history belongs in the linked archive");
   assert.doesNotMatch(state, /README 与 `docs\/factory\/README\.md` 中“Validate”仍是未同步/);
   assert.doesNotMatch(state, /文档处的 `Validate` 旧文案/);

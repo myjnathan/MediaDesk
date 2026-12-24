@@ -1,9 +1,23 @@
 export type DshChatPhase = "stopped" | "starting" | "ready" | "running" | "failed" | "exited";
 
+export interface DshChatArtifact {
+  readonly id: string;
+  readonly kind: "image";
+  readonly title: string;
+  readonly mimeType: "image/png";
+  readonly width: number;
+  readonly height: number;
+  /** Bounded in-memory projection for the current chat; bytes live under the account data dir. */
+  readonly dataUrl: string;
+}
+
 export interface DshChatMessage {
   readonly id: string;
-  readonly role: "user" | "assistant";
+  readonly role: "user" | "assistant" | "tool";
   readonly text: string;
+  readonly name?: string;
+  readonly status?: "running" | "completed" | "failed";
+  readonly artifact?: DshChatArtifact;
 }
 
 export type DshDelegateActionKind = "delegate.pause" | "delegate.resume" | "delegate.revoke";

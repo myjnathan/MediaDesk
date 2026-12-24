@@ -5,6 +5,7 @@ import path from "node:path";
 import { readTextStore } from "./creator-fs-guard.ts";
 import {
   CREATOR_ACCOUNT_ID_PATTERN,
+  CREATOR_BUILTIN_ACCOUNT_SCOPE,
   CREATOR_ACCOUNT_NAME_MAX,
   CREATOR_DEFAULT_ACCOUNT_NAME,
   type CreatorAccountState,
@@ -196,6 +197,14 @@ export async function currentCreatorAccountId(dataDir: string): Promise<string |
   const root = resolveRoot(dataDir);
   await assertNoSymlinks(root);
   return (await loadRegistry(root)).currentId;
+}
+
+/**
+ * String scope used by candidate stores, audit and grants. Document stores accept
+ * this same sentinel and map it back to the built-in account (null id).
+ */
+export async function currentCreatorScopeId(dataDir: string): Promise<string> {
+  return (await currentCreatorAccountId(dataDir)) ?? CREATOR_BUILTIN_ACCOUNT_SCOPE;
 }
 
 export async function createCreatorAccount(

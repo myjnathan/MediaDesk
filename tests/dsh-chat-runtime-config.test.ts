@@ -8,6 +8,7 @@ import {
   createConfiguredDshChat,
   resolveDshRuntimePaths,
 } from "../apps/desktop/src/main/dsh-chat-runtime.ts";
+import { DSH_DEEPSEEK_DEFAULT_MAX_TOKENS, resolveDshModelLimits } from "../apps/desktop/src/main/dsh-model-limits.ts";
 
 test("provider patch selects the active BYOK route without embedding its secret", () => {
   const patch = buildDshProviderPatch({
@@ -17,7 +18,22 @@ test("provider patch selects the active BYOK route without embedding its secret"
   assert.match(patch, /api: "openai-completions"/);
   assert.match(patch, /baseURL: "http:\/\/127\.0\.0\.1:4321\/v1"/);
   assert.match(patch, /model: "fixture-chat"/);
+  assert.match(patch, /contextWindow: 1000000/);
+  assert.match(patch, /maxTokens: 128000/);
   assert.doesNotMatch(patch, /sk-real|fixture-secret/);
+});
+
+test("provider patch and session budget follow DSH/LobsterAI model capacity instead of a low hard-coded cap", () => {
+  const models = ["deepseek-flash", "deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"];
+  for (const model of models) {
+    const limits = resolveDshModelLimits(model);
+    assert.deepEqual(limits, { contextWindow: 1_048_576, maxTokens: DSH_DEEPSEEK_DEFAULT_MAX_TOKENS, source: "official-deepseek-catalog" });
+    const patch = buildDshProviderPatch({ model, apiFormat: "openai-completions", baseUrl: "https://fixture.invalid/v1" });
+    assert.match(patch, /contextWindow: 1048576/);
+    assert.match(patch, /maxTokens: 256000/);
+  }
+  assert.equal(DSH_DEEPSEEK_DEFAULT_MAX_TOKENS, 256_000);
+  assert.deepEqual(resolveDshModelLimits("fixture-chat"), { contextWindow: 1_000_000, maxTokens: 128_000, source: "dsh-pi-ai-default" });
 });
 
 test("packaged runtime requires all bundled files and development override is explicit", () => {

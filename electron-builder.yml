@@ -12,8 +12,6 @@ files:
   - package.json
 
 extraResources:
-  - from: dist/electron-vite/main/harness-production-worker.mjs
-    to: harness-production-worker.mjs
   - from: apps/desktop/resources/dsh/mediadesk-policy.patch.yml
     to: dsh/mediadesk-policy.patch.yml
   - from: apps/desktop/resources/dsh/plugins

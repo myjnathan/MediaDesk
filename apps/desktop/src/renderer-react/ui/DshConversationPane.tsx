@@ -3,6 +3,8 @@ import { ArrowUp, ChevronDown, Search, Square } from "lucide-react";
 import { useAppStore } from "../state/app-store.ts";
 import { modelStatusText } from "../domain/model-status.ts";
 import type { DshChatView } from "../use-dsh-chat.ts";
+import { MarkdownMessage } from "./MarkdownMessage.tsx";
+import "./dsh-message.css";
 
 const CONFIRM_LABELS = {
   "delegate.pause": ["确认暂停后台委托", "确认暂停"],
@@ -65,9 +67,19 @@ export function DshConversationPane({ chat }: { chat: DshChatView }) {
             <small>普通对话由 DeepSeek Harness 直接回答。</small>
           </div>
         ) : null}
-        {messages.map((message) => (
+        {messages.map((message) => message.role === "tool" ? (
+          <div key={message.id} className="dsh-tool-row" data-status={message.status ?? "completed"} data-tool={message.name}>
+            <div className="dsh-tool-head"><span>工具 · {message.name}</span><small>{message.status === "running" ? "执行中…" : message.status === "failed" ? "未完成" : "已完成"}</small></div>
+            {message.status === "failed" ? <p role="alert">{message.text}</p> : null}
+            {message.status === "completed" && message.text !== "已完成" ? <p className="dsh-tool-summary">{message.text}</p> : null}
+            {message.artifact ? <figure className="dsh-artifact">
+              <figcaption><span>{message.artifact.title}</span><small>本机代码绘图 · {message.artifact.width}×{message.artifact.height} PNG</small></figcaption>
+              <img src={message.artifact.dataUrl} alt={message.artifact.title} />
+            </figure> : null}
+          </div>
+        ) : (
           <div key={message.id} className={message.role === "user" ? "user" : "reply"}>
-            {message.role === "assistant" ? <p>{message.text}</p> : message.text}
+            {message.role === "assistant" ? <MarkdownMessage text={message.text} /> : message.text}
           </div>
         ))}
         {running ? (

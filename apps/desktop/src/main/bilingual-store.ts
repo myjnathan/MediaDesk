@@ -16,6 +16,7 @@ import {
   type BilingualXEdition,
 } from "../shared/bilingual.ts";
 import { currentCreatorAccountId } from "./creator-account.ts";
+import { CREATOR_BUILTIN_ACCOUNT_SCOPE } from "../shared/creator-account.ts";
 
 const ID_PATTERN = /^\d{13}-[a-f0-9]{6}$/;
 const NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
@@ -220,7 +221,8 @@ async function safeJoin(root: string, parts: string[]): Promise<string> {
 
 async function bilingualRoot(dataDir: string, accountId: string | null): Promise<string> {
   if (accountId !== null && !CREATOR_ACCOUNT_ID_PATTERN.test(accountId)) throw Error("账号标识无效，已只读拒绝。");
-  const parts = accountId === null ? ["双语作品"] : ["creator", "accounts", accountId, "双语作品"];
+  const builtin = accountId === null || accountId === CREATOR_BUILTIN_ACCOUNT_SCOPE;
+  const parts = builtin ? ["双语作品"] : ["creator", "accounts", accountId, "双语作品"];
   return safeJoin(path.resolve(dataDir), parts);
 }
 

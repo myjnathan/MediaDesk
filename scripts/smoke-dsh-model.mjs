@@ -12,6 +12,21 @@ export async function startDshModelStub(workA, workB) {
   let r35DraftAttempts = 0;
   let heldSocketClosed = 0;
   let afterCancelSeen = false;
+  const structuredDraft = (token, variant = 0) => JSON.stringify({
+    title: variant === 0 ? "后台候选" : "恢复候选", body: token,
+    tags: variant === 0 ? ["后台", "样本"] : ["恢复", "重试"],
+    cards: variant === 0 ? [
+      { title: "第一张卡", caption: "这是第一张卡片的审阅文案。" },
+      { title: "第二张卡", caption: "这是第二张卡片的审阅文案。" },
+      { title: "第三张卡", caption: "这是第三张卡片的审阅文案。" },
+      { title: "第四张卡", caption: "这是第四张卡片的审阅文案。" },
+    ] : [
+      { title: "恢复起笔", caption: "恢复时先核对上一张卡片的真实文案。" },
+      { title: "确认前停", caption: "确认之前保留原稿，不把准备当成保存。" },
+      { title: "修订已变", caption: "发现修订变化后重新生成预览再确认。" },
+      { title: "未知不猜", caption: "遇到未知结果不编造成功，等待核对。" },
+    ],
+  });
   const classify = (text) => {
     const a = text.includes(workA) || text.includes("隔离委托甲-R28");
     const b = text.includes(workB) || text.includes("隔离委托乙-R28");
@@ -22,21 +37,29 @@ export async function startDshModelStub(workA, workB) {
     request.on("data", (chunk) => chunks.push(chunk));
     request.on("end", () => {
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-      const isOfficialDsh = Array.isArray(body.tools) && body.tools.some((tool) => tool.function?.name === "delegates_list");
+      const draftPrompt = Array.isArray(body.messages) && body.messages.some((message) => JSON.stringify(message.content).includes("[MediaDesk DSH draft]"));
+      const isOfficialDsh = draftPrompt || (Array.isArray(body.tools) && body.tools.some((tool) => tool.function?.name === "delegates_list"));
       if (!isOfficialDsh) {
         legacyRuntimeRequests += 1;
         // Keep the legacy runner waiting without granting a model completion; it
         // remains outside the official request count and releases on app close.
         return;
       }
-      const draftPrompt = body.messages.some((message) => JSON.stringify(message.content).includes("[MediaDesk DSH draft]"));
       if (JSON.stringify(body.messages).includes("AFTER_CANCEL_R39")) afterCancelSeen = true;
       if (draftPrompt) {
         backgroundDshRequests += 1;
+        const storyMessages = JSON.stringify(body.messages);
+        if (storyMessages.includes("STORY_GENERATE_R132") || storyMessages.includes("雨夜摄影的三步练习")) {
+          const delta = (value, finish) => `data: ${JSON.stringify({ id: "electron-story", object: "chat.completion.chunk", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`;
+          response.writeHead(200, { "content-type": "text/event-stream" });
+          response.end(delta({ role: "assistant", content: structuredDraft("STORY_GENERATE_R132") }, null) + delta({}, "stop")
+            + `data: ${JSON.stringify({ id: "electron-story", choices: [], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } })}\n\ndata: [DONE]\n\n`);
+          return;
+        }
         if (JSON.stringify(body.messages).includes("隔离委托甲-R38")) {
           const delta = (value, finish) => `data: ${JSON.stringify({ id: "electron-bg", object: "chat.completion.chunk", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`;
           response.writeHead(200, { "content-type": "text/event-stream" });
-          response.end(delta({ role: "assistant", content: "DSH-AGENT-CREATED-R38" }, null) + delta({}, "stop")
+          response.end(delta({ role: "assistant", content: structuredDraft("DSH-AGENT-CREATED-R38") }, null) + delta({}, "stop")
             + `data: ${JSON.stringify({ id: "electron-bg", choices: [], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } })}\n\ndata: [DONE]\n\n`);
           return;
         }
@@ -45,7 +68,7 @@ export async function startDshModelStub(workA, workB) {
           if (r35DraftAttempts >= 2) {
             const delta = (value, finish) => `data: ${JSON.stringify({ id: "electron-bg", object: "chat.completion.chunk", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`;
             response.writeHead(200, { "content-type": "text/event-stream" });
-            response.end(delta({ role: "assistant", content: "DSH-RESUMED-R35" }, null) + delta({}, "stop")
+            response.end(delta({ role: "assistant", content: structuredDraft("DSH-RESUMED-R35", 1) }, null) + delta({}, "stop")
               + `data: ${JSON.stringify({ id: "electron-bg", choices: [], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } })}\n\ndata: [DONE]\n\n`);
             return;
           }
@@ -53,7 +76,7 @@ export async function startDshModelStub(workA, workB) {
         if (draftPrompt && JSON.stringify(body.messages).includes("隔离委托甲-R34")) {
           const delta = (value, finish) => `data: ${JSON.stringify({ id: "electron-bg", object: "chat.completion.chunk", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`;
           response.writeHead(200, { "content-type": "text/event-stream" });
-          response.end(delta({ role: "assistant", content: "DSH-ELECTRON-DRAFT-R34" }, null) + delta({}, "stop")
+          response.end(delta({ role: "assistant", content: structuredDraft("DSH-ELECTRON-DRAFT-R34") }, null) + delta({}, "stop")
             + `data: ${JSON.stringify({ id: "electron-bg", choices: [], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } })}\n\ndata: [DONE]\n\n`);
           return;
         }
@@ -101,7 +124,16 @@ export async function startDshModelStub(workA, workB) {
       const observeCaptionTurn = latestUserText.includes("CAPTION_OBSERVE_R45");
       const cardTitleTurn = latestUserText.includes("CARD_TITLE_R48") && !latestUserText.includes("CARD_TITLE_OBSERVE_R48");
       const observeCardTitleTurn = latestUserText.includes("CARD_TITLE_OBSERVE_R48");
-      if (cardTitleTurn || observeCardTitleTurn) {
+      if (latestUserText.includes("STORY_GENERATE_R132")) {
+        if (lastRole !== "tool") call = toolCall("call_story_generate", "story_generate", { goal: "雨夜摄影的三步练习" });
+        else {
+          let result = null;
+          try { result = JSON.parse(latestToolText); } catch { result = null; }
+          finalText = result?.status === "candidate_saved" && result.reviewRequired === true && typeof result.candidateId === "string"
+            ? `ELECTRON-R132-STORY=${result.title}:${result.candidateId}:${result.reviewRequired}:${result.status}`
+            : "ELECTRON-R132-INVALID-TOOL-RESULT";
+        }
+      } else if (cardTitleTurn || observeCardTitleTurn) {
         if (lastRole !== "tool") call = toolCall("call_card_title_cards", "work_cards_list", { workId: approveWorkId });
         else {
           let result = null;

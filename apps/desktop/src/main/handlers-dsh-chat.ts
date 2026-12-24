@@ -1,5 +1,6 @@
 import type { DshChatSnapshot } from "../shared/dsh-chat.ts";
 import type { IpcHandlers } from "./ipc-types.ts";
+export { createStructuredCandidateHandlers } from "./handlers-structured-candidate.ts";
 import { fail, isRecord, ok } from "./ipc-result.ts";
 
 export interface DshChatController {

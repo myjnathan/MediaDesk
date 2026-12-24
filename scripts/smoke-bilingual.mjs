@@ -15,6 +15,8 @@ const XHS = {
 };
 const X_TEXT = "Three framing habits for rain photos: find side light, lower the camera, and wipe the lens before you shoot.";
 const chatPaths = [];
+let officialStoryPrompts = 0;
+const requestKinds = [];
 const llmServer = createServer((request, response) => {
   let body = "";
   request.on("data", (chunk) => { body += chunk; });
@@ -23,6 +25,21 @@ const llmServer = createServer((request, response) => {
     let parsed = {};
     try { parsed = JSON.parse(body); } catch { parsed = {}; }
     const messages = Array.isArray(parsed.messages) ? parsed.messages : [];
+    const transcript = JSON.stringify(messages);
+    const storyInstructions = messages
+      .filter((message) => message.role === "user")
+      .map((message) => typeof message.content === "string" ? message.content : Array.isArray(message.content) ? message.content.map((part) => part?.text ?? "").join("") : "")
+      .filter((text) => text.includes("官方结构化故事助手") || text.includes("英文X版本助手") || text.includes("上次输出未通过结构校验"));
+    const latestStory = storyInstructions.at(-1) ?? "";
+    requestKinds.push(latestStory ? "official-story" : transcript.includes("对话路由器") ? "router" : Array.isArray(parsed.tools) ? "tools" : "plain");
+    if (latestStory) {
+      officialStoryPrompts += 1;
+      const reply = latestStory.includes("英文X版本助手") || latestStory.includes("英文XJSON") ? JSON.stringify({ text: X_TEXT, posts: [X_TEXT] }) : JSON.stringify(XHS);
+      const delta = (value, finish) => `data: ${JSON.stringify({ id: "bilingual-official", object: "chat.completion.chunk", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`;
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.end(delta({ role: "assistant", content: reply }, null) + delta({}, "stop") + `data: ${JSON.stringify({ id: "bilingual-official", choices: [], usage: { prompt_tokens: 2, completion_tokens: 2, total_tokens: 4 } })}\n\ndata: [DONE]\n\n`);
+      return;
+    }
     const hasTools = Array.isArray(parsed.tools) && parsed.tools.length > 0;
     const hasToolResult = messages.some((message) => message.role === "tool");
     const agent = hasTools && parsed.tools.some((tool) => tool?.function?.name === "story_generate");
@@ -45,7 +62,12 @@ const llmServer = createServer((request, response) => {
 await new Promise((done) => llmServer.listen(0, "127.0.0.1", done));
 const llmPort = llmServer.address().port;
 
-const { app, page, pageErrors, consoleErrors } = await launchSmoke({ home, data, user });
+const officialEnv = {
+  MEDIADESK_DSH_OFFICIAL_NODE: process.env.MEDIADESK_DSH_OFFICIAL_NODE,
+  MEDIADESK_DSH_OFFICIAL_ENTRY: process.env.MEDIADESK_DSH_OFFICIAL_ENTRY,
+};
+const { app, page, pageErrors, consoleErrors } = await launchSmoke({ home, data, user, extraEnv: officialEnv });
+const dshStatus = await invoke(page, "dsh:chat", { op: "status" });
 const dialog = (title) => page.locator(`.md-dialog[aria-label="${title}"]`);
 const button = (name) => page.getByRole("button", { name, exact: true });
 const works = (payload) => invoke(page, "studio:works", payload);
@@ -65,6 +87,7 @@ try {
   await prompt.press("Enter");
   await page.waitForSelector(".workspace .stage-xhs .paper img", { timeout: 30000 });
   await page.getByText(/已完成小红书四页图文与英文 X 版本/).waitFor();
+  assert.equal(officialStoryPrompts, 2, "Electron story must use both official strict prompts");
   assert.equal(await page.locator(".stage-xhs .thumbs button").count(), 4);
   assert.equal(await page.locator(".conversation .result, .chat .result").count(), 1);
   const list = await works({ op: "bilingual-list" });
@@ -270,6 +293,7 @@ try {
   await page.screenshot({ path: `${home}/bilingual.png` });
   console.log("Bilingual clean-slate E2E passed: CN/X preview, edit isolation, lock, reorder, restore, 3:4 video mask/mute, local handoff and login gating.");
 } finally {
+  console.error("officialStoryDiagnostic", JSON.stringify({ officialStoryPrompts, chatCalls: chatPaths.length, requestKinds, dshAvailable: dshStatus?.data?.available, dshError: dshStatus?.data?.error, pageErrors, consoleErrors }));
   if (!page.isClosed()) await page.screenshot({ path: `${home}/end.png` }).catch(() => undefined);
   await app.close().catch(() => undefined);
   llmServer.close();

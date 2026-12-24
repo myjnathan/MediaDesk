@@ -1,4 +1,6 @@
 import { pathToFileURL } from "node:url";
+import { registerIllustrationTool } from "./mediadesk-illustration-tool.mjs";
+import { registerReadTools } from "./mediadesk-read-tools.mjs";
 
 // The reviewer-owned plugin has no npm install of its own. Resolve the official
 // tool helper inside the exact DSH installation that loaded this file.
@@ -9,7 +11,7 @@ const { defineTool } = await import(pathToFileURL(toolsModulePath).href);
 export const name = "mediadesk-business";
 export const inject = ["tools"];
 
-async function callHost(route, body) {
+async function callHost(route, body, timeoutMs = 10_000) {
   const endpoint = process.env.MEDIADESK_HOST_BRIDGE_URL;
   const token = process.env.MEDIADESK_HOST_BRIDGE_TOKEN;
   if (!endpoint || !token) throw new Error("MediaDesk host bridge is not configured");
@@ -17,9 +19,17 @@ async function callHost(route, body) {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!response.ok) throw new Error(`MediaDesk host rejected read-only request (${response.status})`);
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const payload = await response.json();
+      if (payload && typeof payload === "object" && typeof payload.message === "string") detail = payload.message.slice(0, 560);
+      else if (payload && typeof payload === "object" && typeof payload.error === "string") detail = payload.error.slice(0, 80);
+    } catch { detail = ""; }
+    throw new Error(`MediaDesk host error ${response.status}${detail ? `: ${detail}` : ""}`);
+  }
   return response.json();
 }
 const WORK_PROJECTION = {
@@ -336,4 +346,35 @@ export function apply(ctx) {
     output: { schema: { type: "object", additionalProperties: true }, render: (_args, value) => [{ type: "text", text: JSON.stringify(value) }] },
     async execute(args) { return await callHost("/v1/works/edit-card-title", args); },
   }));
+  ctx.tools.register(defineTool({
+    name: "story_generate",
+    host: "independent",
+    description: "Generate a complete structured Xiaohongshu + English X story draft candidate from the user's creative goal using MediaDesk's official background writer. Primary tool for writing a story, creating a complete draft, or generating 图文. It saves one reviewable candidate (not an approved work, never publishes) with title, body, tags and exactly four card title/captions. On success report the saved candidate title and tell the user to open 审阅候选 to create an unapproved draft. On failure report the actual returned reason; never fabricate a saved result or retry the identical call more than once.",
+    guidance: {
+      order: "MCP_SERVERS",
+      text: "你是 MediaDesk 创作助手，不是泛用代码助手。用户要完整故事/图文草稿时，直接把目标整理成完整、自洽的创作需求（主题、角度、目标读者、风格；保留用户明确要求），调用一次 story_generate，随后根据真实工具结果回复。candidate_saved 表示已保存待审阅候选，不是已创建或已批准作品；引导点击界面底部“审阅候选”。若工具返回具体错误，可向用户说明真实原因，不要连续原样重试，不要谎称接口恢复或把手工 Markdown 说成已保存。要配图/绘图/代码画图时调用 illustration_render，让工具真正渲染并显示图片。",
+    },
+    parameters: {
+      goal: { type: "string", required: true, description: "The user's creative goal or topic, from 1 to 500 characters. Include authorized context directly here when useful." },
+    },
+    output: {
+      schema: {
+        type: "object", additionalProperties: false,
+        properties: {
+          status: { type: "string", required: true },
+          candidateId: { type: "string", required: true },
+          title: { type: "string", required: true },
+          reviewRequired: { type: "boolean", required: true },
+        },
+      },
+      render: (_args, value) => [{ type: "text", text: JSON.stringify(value) }],
+    },
+    async execute(args) {
+      const goal = typeof args.goal === "string" ? args.goal.trim() : "";
+      if (goal.length < 1 || goal.length > 500) throw new Error("goal must be 1 to 500 characters");
+      return await callHost("/v1/story/generate", { goal }, 150_000);
+    },
+  }));
+  registerIllustrationTool(ctx, defineTool, callHost);
+  registerReadTools(ctx, defineTool, callHost);
 }

@@ -20,15 +20,15 @@ import {ok,fail,isRecord} from "./ipc-result.ts";
 import {DesktopLifecycle} from "./lifecycle-policy.ts";
 import {BackgroundDelegateService} from "./background-delegate.ts";
 import {createBackgroundDelegateRunner} from "./background-delegate-runner.ts";
-import {resolveProductionWorkerEntry} from "./background-delegate-worker.ts";
 import {StoryCheckpointStore} from "./story-checkpoint.ts";
 import {currentCreatorAccountId} from "./creator-account.ts";
 import {createDesktopNotifier} from "./desktop-notification.ts";
 import {isDraftTarget} from "../../../../packages/core/src/studio/draft-first.ts";
 import type {DesktopIpcDependencies,IpcHandlers} from "./ipc-types.ts";
 import {HostGrantLedger} from "../../../../packages/core/src/agent-host/grant-ledger.ts";
-import {dshChatHandlers} from "./handlers-dsh-chat.ts";
-import {createConfiguredDshChat,resolveDshRuntimePaths} from "./dsh-chat-runtime.ts";
+import {dshChatHandlers,createStructuredCandidateHandlers} from "./handlers-dsh-chat.ts";
+import {createConfiguredDshChat,resolveDshRuntimePaths} from "./dsh-chat-runtime.ts"; import {createDshStoryTool} from "./dsh-story-tool.ts";
+import {readChatArtifact} from "./chat-artifacts.ts"; import {renderIllustrationToArtifact} from "./illustration-render.ts";
 import {getProviderSecret,listLlmProviders} from "./llm-provider-store.ts";
 import {DshActionCoordinator} from "./dsh-action-coordinator.ts";
 import {loadBilingualDocument,saveBilingualDocument,withBilingualDocLock} from "./bilingual-store.ts";
@@ -95,8 +95,7 @@ function createTray(onShow:()=>void,onQuit:()=>void):Tray|null{
     tray.on("click",onShow);
     return tray;
   }catch(error){
-    console.warn("Tray unavailable:",error instanceof Error?error.name:"unknown");
-    return null;
+    console.warn("Tray unavailable:",error instanceof Error?error.name:"unknown"); return null;
   }
 }
 export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
@@ -121,8 +120,7 @@ export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
     supported:()=>Notification.isSupported(),
     show:(title,body)=>{new Notification({title,body}).show();},
   });
-  const hostGrants=new HostGrantLedger();
-  const scheduler=new ScheduleScheduler({store:deps.schedule,notify:({title,body})=>notifyDesktop(title,body),accountId:()=>currentCreatorAccountId(dataDir)});
+  const hostGrants=new HostGrantLedger(); const scheduler=new ScheduleScheduler({store:deps.schedule,notify:({title,body})=>notifyDesktop(title,body),accountId:()=>currentCreatorAccountId(dataDir)});
   scheduler.start();
   powerMonitor.on("resume",()=>void scheduler.tick().catch(console.error));
   const win=new BrowserWindow({
@@ -140,7 +138,6 @@ export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
     checkpoints:deps.checkpoints??new StoryCheckpointStore(Date.now,deps.storage),
     accountId:()=>currentCreatorAccountId(dataDir),
     runner:createBackgroundDelegateRunner(deps,officialDraft),
-    workerEntry:resolveProductionWorkerEntry(),
     notify:(alert)=>notifyDesktop(alert.title,alert.body,alert.id),
   });
   const delegateView=(delegate:{id:string;draftId:string;platform:string;status:string})=>({id:delegate.id,draftId:delegate.draftId,platform:delegate.platform,status:delegate.status});
@@ -249,11 +246,14 @@ export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
     },
   }):null;
   const dshChat=dshPaths&&activeLlm?await createConfiguredDshChat({
-    dataDir,
+    dataDir, storage:deps.storage,
     provider:activeLlm,
     secret:getProviderSecret(deps.vault,activeLlm.id),
     paths:dshPaths,
     onSnapshot:(snapshot)=>{if(!win.isDestroyed())win.webContents.send("dsh-chat:snapshot",snapshot)},
+    generateStory:createDshStoryTool({dataDir,paths:dshPaths,provider:activeLlm,secret:getProviderSecret(deps.vault,activeLlm.id),storage:deps.storage}),
+    resolveArtifact:(id)=>readChatArtifact(dataDir,id),
+    renderIllustration:(input)=>renderIllustrationToArtifact(dataDir,input),
     listDelegates:async(limit)=>(await delegates.list()).slice(0,limit).map(delegate=>({
       ...delegateView(delegate),updatedAt:delegate.updatedAt,
       ...(delegate.candidateTitle?{candidateTitle:delegate.candidateTitle}:{}),
@@ -320,7 +320,7 @@ export async function launchDesktopApp({rendererPath}:{rendererPath:string}){
   attachWebContentsSecurityGuards(win.webContents as unknown as Parameters<typeof attachWebContentsSecurityGuards>[0]);
   const handlers:Partial<IpcHandlers>={
     "web:side":sidePage(win),
-    ...workHandlers(deps,focusToken),...creatorHandlers(deps),...creatorAccountHandlers(deps,()=>{hostGrants.revokeAll();dshAction?.revokeAll()}),...libraryHandlers(deps),...createLlmHandlers(deps),...createMcpHandlers(deps),...dshChatHandlers(dshChat,dshAction??undefined),
+    ...workHandlers(deps,focusToken),...creatorHandlers(deps),...creatorAccountHandlers(deps,()=>{hostGrants.revokeAll();dshAction?.revokeAll()}),...libraryHandlers(deps),...createLlmHandlers(deps),...createMcpHandlers(deps),...dshChatHandlers(dshChat,dshAction??undefined),...createStructuredCandidateHandlers({dataDir,storage:deps.storage,ledger:hostGrants}),
     "account:session":async input=>{
       if(!sessions||!isRecord(input))return fail("INVALID_PAYLOAD");
       const platform=SUPPORTED_PLATFORMS.find(x=>x.id===input.platform)?.id;

@@ -147,7 +147,7 @@ test("E2E close proceeds straight to teardown and stops background services", as
   assert.deepEqual(calls, ["bounds", "scheduler", "delegates", "services", "exit"]);
 });
 
-test("pause aborts in-flight delegated calls and resume skips done checkpoints", async () => {
+test("pause aborts in-flight delegated calls, discards the late draft result, and resume skips only completed research", async () => {
   const storage = new MemoryStorageDriver();
   const checkpoints = new StoryCheckpointStore(() => Date.now());
   const calls: string[] = [];
@@ -185,12 +185,12 @@ test("pause aborts in-flight delegated calls and resume skips done checkpoints",
   await service.waitForIdle();
   assert.deepEqual(calls, ["research", "draft"]);
   assert.equal(checkpoints.peek(delegateCheckpointKey(created, "research"))?.status, "done");
-  assert.equal(checkpoints.peek(delegateCheckpointKey(created, "draft"))?.status, "done");
+  assert.equal(checkpoints.peek(delegateCheckpointKey(created, "draft"))?.status, "cancelled");
   assert.equal(alerts.length, 0);
 
   await service.resume(created.id);
   await service.waitForIdle();
-  assert.deepEqual(calls, ["research", "draft"]);
+  assert.deepEqual(calls, ["research", "draft", "draft"]);
   const done = (await service.list())[0]!;
   assert.equal(done.status, "completed");
   assert.equal(done.candidateTitle, "候选标题");
