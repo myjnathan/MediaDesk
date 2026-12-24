@@ -23,3 +23,12 @@ test("即使提供正式凭据占位，尚未实现的正式签名执行仍明�
   assert.match(result.stderr, /no signing or notarization attempted/);
   assert.equal(/Developer ID Application:/.test(result.stdout + result.stderr), false);
 });
+
+test("签名脚本对未知模式或非app目标在调用codesign前返回用法错误", () => {
+  for (const args of [["unknown-mode", "/nonexistent/MediaDesk.app"], ["local-adhoc", "/nonexistent/not-an-app"]]) {
+    const result = spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+    assert.equal(result.status, 64);
+    assert.match(result.stderr, /^usage: sign-macos-artifact\.mjs local-adhoc/);
+    assert.doesNotMatch(result.stderr, /LOCAL_ADHOC_SIGN_FAILED/);
+  }
+});
