@@ -8,7 +8,7 @@
   "description": "MediaDesk desktop creator workspace",
   "main": "dist/electron-vite/main/index.mjs",
   "scripts": {
-    "test": "node --test tests/*.test.ts",
+    "test": "node --test tests/*.test.ts tests/*.test.mjs",
     "lint": "node scripts/check-erasable.mjs && npm run lint:arch",
     "lint:arch": "oxlint --deny-warnings apps packages scripts tests",
     "lint:dead": "knip",
