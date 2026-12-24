@@ -27,6 +27,13 @@ test("验收候选隔离要求完全相同确认ID并重算树哈希，幂等且
     const second = run("--id", id, "--confirm", id);
     assert.equal(second.status, 0, second.stderr);
     assert.equal(JSON.parse(second.stdout).idempotent, true);
+    const quarantinedFile = path.join(root, saved.quarantinePath, "Contents/file.txt");
+    await writeFile(quarantinedFile, "tampered after isolation");
+    const tampered = run("--id", id, "--confirm", id, "--purge", "--confirm-purge", id);
+    assert.equal(tampered.status, 3);
+    assert.match(tampered.stderr, /QUARANTINED_CANDIDATE_CHANGED/);
+    assert.equal(await readFile(quarantinedFile, "utf8"), "tampered after isolation");
+    await writeFile(quarantinedFile, "fixture");
     assert.equal(run("--id", id, "--confirm", id, "--purge", "--confirm-purge", "wrong").status, 2);
     const tombstonePath = path.join(root, "release/.acceptance-quarantine", `${id.split(":")[1]}.purged.json`);
     const purged = run("--id", id, "--confirm", id, "--purge", "--confirm-purge", id);
