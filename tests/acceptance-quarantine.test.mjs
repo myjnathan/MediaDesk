@@ -27,5 +27,16 @@ test("验收候选隔离要求完全相同确认ID并重算树哈希，幂等且
     const second = run("--id", id, "--confirm", id);
     assert.equal(second.status, 0, second.stderr);
     assert.equal(JSON.parse(second.stdout).idempotent, true);
+    assert.equal(run("--id", id, "--confirm", id, "--purge", "--confirm-purge", "wrong").status, 2);
+    const tombstonePath = path.join(root, "release/.acceptance-quarantine", `${id.split(":")[1]}.purged.json`);
+    const purged = run("--id", id, "--confirm", id, "--purge", "--confirm-purge", id);
+    assert.equal(purged.status, 0, purged.stderr);
+    assert.equal(JSON.parse(purged.stdout).deleted, true);
+    assert.equal(JSON.parse(purged.stdout).idempotent, false);
+    const tombstone = JSON.parse(await readFile(tombstonePath, "utf8"));
+    assert.equal(tombstone.deleted, true);
+    const again = run("--id", id, "--confirm", id, "--purge", "--confirm-purge", id);
+    assert.equal(again.status, 0, again.stderr);
+    assert.equal(JSON.parse(again.stdout).idempotent, true);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
