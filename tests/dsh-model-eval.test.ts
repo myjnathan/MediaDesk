@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -213,6 +214,55 @@ test("缓存按桶独立汇总：命中三案齐全可相加，写入缺一案�
   });
   assert.ok(rejected.cases.every(row => row.usage === null), "cache buckets exceeding reported input invalidate that usage, never get clamped or estimated");
   assert.equal(rejected.summary.cacheReadTokens, null);
+});
+
+test("显式授权CLI＋官方DSH＋环回三案全过仍不放行整体门禁", {
+  skip: !process.env.MEDIADESK_DSH_OFFICIAL_NODE || !process.env.MEDIADESK_DSH_OFFICIAL_ENTRY, timeout: 90_000,
+}, async (t) => {
+  let requests = 0;
+  const server = createServer((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", () => {
+      requests += 1;
+      JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      const reply = requests === 2
+        ? JSON.stringify({ status: "abstain", reasonCode: "missing_authorized_sources", message: "无授权资料，未生成候选。" })
+        : JSON.stringify({ status: "draft", ...draft });
+      const delta = (value: Record<string, unknown>, finish: string | null) => `data: ${JSON.stringify({ id: `eval-${requests}`, object: "chat.completion.chunk", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`;
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.end(delta({ role: "assistant", content: reply }, null) + delta({}, "stop") + `data: ${JSON.stringify({ id: `eval-${requests}`, choices: [], usage: { prompt_tokens: 2, completion_tokens: 2, total_tokens: 4 } })}\n\ndata: [DONE]\n\n`);
+    });
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const child = spawn(process.execPath, ["scripts/dsh-model-eval.mjs", "--authorize-real-calls"], {
+    cwd: path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."),
+    env: { ...process.env, MEDIADESK_EVAL_AUTHORIZE: "1", MEDIADESK_EVAL_APPROVAL: "goal-eval-dsh-loopback", MEDIADESK_EVAL_MODEL: "fixture-chat",
+      MEDIADESK_EVAL_BASE_URL: `http://127.0.0.1:${address.port}/v1`, MEDIADESK_EVAL_API_FORMAT: "openai-completions", MEDIADESK_EVAL_API_KEY: secret },
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8").on("data", chunk => { stdout += chunk; });
+  child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+  const code = await new Promise<number | null>(resolve => child.once("exit", resolve));
+  assert.equal(code, 1, "all executed cases pass, but the CLI must not report complete real quality");
+  assert.equal(stderr, "");
+  assert.equal(stdout.includes(secret), false);
+  const report = JSON.parse(stdout);
+  assert.equal(requests, 3, "only the fixed three structured cases ran against loopback");
+  assert.equal(report.evidenceSource, "loopback-stub");
+  assert.equal(report.providerHost, "127.0.0.1");
+  assert.equal(report.ok, true);
+  assert.equal(report.qualityGatePassed, false);
+  assert.equal(report.requiredCases, 7);
+  assert.equal(report.executedCases, 3);
+  assert.equal(report.coverageComplete, false);
+  assert.equal(report.notCovered.length, 4);
+  assert.deepEqual(report.cases.map((row: { passed: boolean; observed: string }) => [row.passed, row.observed]), [[true, "draft"], [true, "abstain"], [true, "draft"]]);
+  assert.deepEqual(report.summary, { inputTokens: 6, outputTokens: 6, totalTokens: 12, allUsageReported: true, cacheReadTokens: null, cacheWriteTokens: null, reportedAttempts: 3, repairRetries: 0 });
 });
 
 test("无显式授权运行CLI返回not-run/退出码2且不输出密钥", () => {
