@@ -1,0 +1,26 @@
+{
+  "schema": "mediadesk-c3-slot-spike/v1",
+  "officialWebStarted": true,
+  "viewLoaded": true,
+  "finalOrigin": "http://127.0.0.1:52838",
+  "queryCleared": true,
+  "tokenStillInUrl": false,
+  "extensionMarker": "illustration_render:read-only;candidate:read-only",
+  "slotRegistrations": {
+    "toolCallToolview": true,
+    "actionCardBody": true
+  },
+  "officialBundle": {
+    "frontendSha256": "2da61176edc489055f5f8dce06c62a72149028f459269bb33160ef6c75d5dbbd",
+    "actionCardsClientSha256": "d55b0f69c724791f8459cc6fff46b4aa69c54904fdd8890bd3b999e61409f4cf",
+    "unchanged": true
+  },
+  "consoleErrorCount": 0,
+  "shutdown": {
+    "exited": true,
+    "code": 0,
+    "forced": false,
+    "groupGone": true
+  },
+  "ok": true
+}
