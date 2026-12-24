@@ -1,4 +1,5 @@
 import { execFileSync, spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -81,12 +82,14 @@ function defaultKillGroup(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") { /* wait/group probe reports the outcome */ } }
 }
 
+const PS_PATH = ["/bin/ps", "/usr/bin/ps"].find(candidate => existsSync(candidate)) ?? "ps";
+
 function defaultGroupAlive(pid: number): boolean {
   if (process.platform === "win32") {
     try { process.kill(pid, 0); return true; } catch { return false; }
   }
   try {
-    const table = execFileSync("ps", ["-axo", "pid=,pgid=,stat="], { encoding: "utf8", timeout: 2_000 });
+    const table = execFileSync(PS_PATH, ["-axo", "pid=,pgid=,stat="], { encoding: "utf8", timeout: 2_000 });
     return table.split("\n").some(line => {
       const match = /^\s*(\d+)\s+(\d+)\s+(\S+)/.exec(line);
       return match !== null && Number(match[2]) === pid && !match[3].startsWith("Z");
