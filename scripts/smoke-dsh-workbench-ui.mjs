@@ -8,7 +8,7 @@ if (!output) throw Error("missing report output path");
 const { home, data, user } = await createSmokeHome("md-workbench-ui-");
 const officialProcesses = () => execFileSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" })
   .split("\n").filter(line => /dsh[/\\]lib[/\\]bin\.js.*--profile web/.test(line)).length;
-async function waitForState(page, predicate, label) { const deadline = Date.now() + 8000; while (Date.now() < deadline) { const result = await invoke(page, "dsh:workbench", { op: "state" }); if (result.ok === true && predicate(result.data)) return; await new Promise(resolve => setTimeout(resolve, 50)); } throw Error(`state timeout: ${label}`); }
+async function waitForState(page, predicate, label) { const deadline = Date.now() + 8000; let last; while (Date.now() < deadline) { const result = await invoke(page, "dsh:workbench", { op: "state" }); last = result; if (result.ok === true && predicate(result.data)) return; await new Promise(resolve => setTimeout(resolve, 50)); } throw Error(`state timeout: ${label}: ${JSON.stringify(last)}`); }
 async function waitUntil(predicate, label, timeout = 8_000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {

@@ -49,7 +49,7 @@ Spec 先冻结可观察行为，再按依赖逐片红绿；未完成项不以文
 ## F. 验证、独立验收与交付
 
 - [ ] 5.1 受影响单测先红后绿；`./scripts/verify.sh` 全量 8/8，类型/Lint/knip/构建/既有业务回归保持。
-- [ ] 5.2 开发及真实打包 Electron 冒烟：官方整页流式回复、PNG、候选、集成弹窗、失败恢复与退出无残留。
+- [ ] 5.2 开发及真实打包 Electron 冒烟：官方整页流式回复、PNG、候选、集成弹窗、失败恢复与退出无残留。（部分进展：真实本地 arm64 `electron-builder --dir -c.mac.identity=null` 未签名应用包成功；包内 `dsh/web-extension`、runtime、policy、plugins 均存在，打包与源扩展 client SHA-256 一致。使用 `MEDIADESK_PACKAGED_BIN` 运行真实 UI 冒烟可启用开关并进入官方工作台 ready，但切到作品路由后状态停在 `ready, visible=false`，8 秒未清理到 idle；尝试移除 120ms 宽限定时器仍复现，已回退该未验证改动。真实打包态卸载/dispose 竞态未解决，不通过，不自动发布。）
 - [ ] 5.3 原生 Computer Use 从安装入口验证关键路径和弹窗层级，保存版本化证据；检查无正式凭据泄漏。
 - [ ] 5.4 独立只读验收回执（G4）；工程/规格/产品轴分开，产品与发布未验不写 PASS。
 - [ ] 5.5 更新 `PROJECT_STATE.md`、迁移/回退文档；用户授权范围内提交、推送与安装，不自动发布或连接真实第三方。
