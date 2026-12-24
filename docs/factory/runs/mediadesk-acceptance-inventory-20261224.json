@@ -6,10 +6,15 @@
   "publishable": false,
   "candidates": [
     {
-      "id": "local-app-sha256:d21eb62549a29ac40329cb9358a41606ff87a308d116e486b073bc244450283b",
+      "id": "local-app-tree-sha256:da35f8ef4f335c296667566a12091854d68a0683f32f07c40a41edb11f13ad88",
       "kind": "packaged-app-directory",
       "sourcePath": "release/mac-arm64/MediaDesk.app",
-      "directoryStat": "not-content-addressed",
+      "directoryStat": {
+        "schema": "mediadesk-directory-tree/v1",
+        "sha256": "da35f8ef4f335c296667566a12091854d68a0683f32f07c40a41edb11f13ad88",
+        "files": 46417,
+        "bytes": 1244143132
+      },
       "asar": {
         "bytes": 4997001,
         "sha256": "d21eb62549a29ac40329cb9358a41606ff87a308d116e486b073bc244450283b"
@@ -32,7 +37,7 @@
         },
         {
           "path": "tests/macos-local-signing-gate.test.mjs",
-          "sha256": "24b3a4c12ba49d81ee4e49db357a13f60c577509c402b6f960c736590f604b7c",
+          "sha256": "06e582d6966953230889cb0c3f700f5b4294924da683deda72aefe883087cbb5",
           "availability": "present-and-hashed"
         }
       ]
@@ -58,5 +63,5 @@
       "source": "checked-in-run-evidence"
     }
   ],
-  "warning": "清单仅枚举指定路径与哈希；目录其他文件未被递归承诺，不代表正式发布候选。默认不提供或执行任何删除。"
+  "warning": "树哈希覆盖路径、条目类型、符号链接目标及普通文件内容；不记录权限位/xattr/ACL，不代表平台签名认证或正式发布候选。默认不提供或执行任何删除。"
 }

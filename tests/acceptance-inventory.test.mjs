@@ -26,10 +26,12 @@ test("验收候选清单只读、拒绝工作区外路径，并绑定真实asar�
     const candidate = report.candidates[0];
     const asar = await readFile(path.join(app, "Contents/Resources/app.asar"));
     const hash = createHash("sha256").update(asar).digest("hex");
-    assert.equal(candidate.id, `local-app-sha256:${hash}`);
+    assert.equal(candidate.id, `local-app-tree-sha256:${candidate.directoryStat.sha256}`);
+    assert.match(candidate.directoryStat.sha256, /^[a-f0-9]{64}$/);
+    assert.equal(candidate.directoryStat.schema, "mediadesk-directory-tree/v1");
+    assert.equal(candidate.directoryStat.files > 0 && candidate.directoryStat.bytes > 0, true);
     assert.equal(candidate.asar.sha256, hash);
     assert.equal(candidate.asar.bytes, asar.byteLength);
-    assert.equal(candidate.directoryStat, "not-content-addressed");
     assert.equal(candidate.testOwnership.length, 4);
     for (const row of candidate.testOwnership) {
       assert.equal(row.availability, "present-and-hashed");
