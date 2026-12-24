@@ -1,20 +1,84 @@
 {
   "schema": "mediadesk-c4-modal-spike/v1",
   "officialWebStarted": true,
-  "origin": "http://127.0.0.1:53181",
+  "origin": "http://127.0.0.1:56788",
   "parent": {
     "loaded": true,
     "cookieCount": 1
   },
-  "childPageScope": "authenticated-official-app-shell-for-modal-host",
-  "settingsConnectorPluginRoutesExercised": false,
+  "pagesExercised": [
+    "official-plugins-settings",
+    "official-connectors-settings"
+  ],
+  "generalAccountOrModelSettingsExercised": false,
+  "boundary": "仅打开一次性官方环境页面；未输入凭据、未安装连接器/插件、未连接任何第三方；连接器实验开关只写临时 DSH_HOME 并随清理删除。",
   "first": {
-    "initialOrigin": "http://127.0.0.1:53181",
+    "role": "official-plugins-settings",
+    "steps": [
+      {
+        "label": "继续",
+        "didClick": true
+      },
+      {
+        "label": "插件",
+        "didClick": true
+      }
+    ],
+    "requiredTextsFound": {
+      "安装、启用和配置插件": true,
+      "子智能体": true,
+      "网页搜索与获取": true,
+      "自动电脑操作": true,
+      "连接器": true
+    },
+    "officialPageVerified": true,
+    "initialOrigin": "http://127.0.0.1:56788",
     "initialPath": "/",
     "queryCleared": true,
     "dom": {
       "ready": "complete",
-      "controls": 17
+      "controls": 45
+    },
+    "modal": true,
+    "linkedParent": true,
+    "externalNavigationBlocked": true,
+    "closed": true
+  },
+  "second": {
+    "role": "official-connectors-settings",
+    "steps": [
+      {
+        "label": "插件",
+        "didClick": true
+      },
+      {
+        "label": "启用 连接器",
+        "didClick": true
+      },
+      {
+        "label": "连接器",
+        "didClick": true
+      }
+    ],
+    "requiredTextsFound": {
+      "官方连接器": true,
+      "导入 MCP 服务器": true,
+      "添加 MCP 服务器": true,
+      "飞书": true,
+      "企业微信": true,
+      "钉钉": true,
+      "腾讯会议": true,
+      "Notion": true,
+      "腾讯文档": true,
+      "Linear": true
+    },
+    "officialPageVerified": true,
+    "initialOrigin": "http://127.0.0.1:56788",
+    "initialPath": "/",
+    "queryCleared": true,
+    "dom": {
+      "ready": "complete",
+      "controls": 44
     },
     "modal": true,
     "linkedParent": true,

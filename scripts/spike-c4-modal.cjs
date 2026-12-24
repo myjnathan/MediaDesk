@@ -71,7 +71,7 @@ async function boot(env) {
   throw Object.assign(new Error(), { code: "WEB_START_FAILED" });
 }
 
-async function modalChild(parent, sess, origin, targetUrl) {
+async function modalChild(parent, sess, origin, targetUrl, { role, steps = [], requiredTexts = [] }) {
   const child = new BrowserWindow({
     parent, modal: true, show: false, width: 640, height: 560,
     webPreferences: { session: sess, sandbox: true, contextIsolation: true, nodeIntegration: false },
@@ -84,6 +84,17 @@ async function modalChild(parent, sess, origin, targetUrl) {
     } catch { event.preventDefault(); blockedExternal += 1; }
   });
   await Promise.race([child.loadURL(targetUrl), delay(15_000).then(() => { throw Object.assign(new Error(), { code: "CHILD_LOAD_TIMEOUT" }); })]);
+  if (steps.length) await delay(700);
+  const clicked = [];
+  for (const label of steps) {
+    const didClick = await child.webContents.executeJavaScript(
+      "(() => { const label = " + JSON.stringify(label) + "; const item = Array.from(document.querySelectorAll('button,[role=button],a')).find(element => (element.innerText || element.getAttribute('aria-label') || '').trim() === label); if (!item) return false; item.click(); return true; })()"
+    );
+    clicked.push({ label, didClick });
+    await delay(label === "启用 连接器" ? 1400 : label === "继续" ? 500 : 900);
+  }
+  const observedText = steps.length ? await child.webContents.executeJavaScript("(document.body.innerText || '').slice(0, 12000)") : "";
+  const requiredTextsFound = Object.fromEntries(requiredTexts.map(text => [text, observedText.includes(text)]));
   const finalUrl = child.webContents.getURL();
   const parsed = new URL(finalUrl);
   const dom = await child.webContents.executeJavaScript("({ ready: document.readyState, controls: document.querySelectorAll('button,input,a').length })");
@@ -97,6 +108,7 @@ async function modalChild(parent, sess, origin, targetUrl) {
   child.close();
   await closed;
   return {
+    role, steps: clicked, requiredTextsFound, officialPageVerified: clicked.every(step => step.didClick) && requiredTexts.every(text => requiredTextsFound[text]),
     initialOrigin: parsed.origin, initialPath: parsed.pathname.slice(0, 60), queryCleared: parsed.search === "" && parsed.hash === "",
     dom, modal, linkedParent, externalNavigationBlocked: blockedExternal >= 1 && stillOrigin,
     closed: child.isDestroyed(),
@@ -119,8 +131,17 @@ async function run() {
   await delay(500);
   const parentUrl = view.webContents.getURL();
   const parentCookies = (await sess.cookies.get({ url: origin })).map(cookie => cookie.name).sort();
-  const first = await modalChild(parentWindow, sess, origin, parentUrl);
-  const second = await modalChild(parentWindow, sess, origin, parentUrl);
+  const first = await modalChild(parentWindow, sess, origin, parentUrl, {
+    role: "official-plugins-settings",
+    steps: ["继续", "插件"],
+    requiredTexts: ["安装、启用和配置插件", "子智能体", "网页搜索与获取", "自动电脑操作", "连接器"],
+  });
+  const second = await modalChild(parentWindow, sess, origin, parentUrl, {
+    role: "official-connectors-settings",
+    // The preview dismissal is persisted in the profile by the first child.
+    steps: ["插件", "启用 连接器", "连接器"],
+    requiredTexts: ["官方连接器", "导入 MCP 服务器", "添加 MCP 服务器", "飞书", "企业微信", "钉钉", "腾讯会议", "Notion", "腾讯文档", "Linear"],
+  });
   const finalCookies = (await sess.cookies.get({ url: origin })).map(cookie => cookie.name).sort();
   const sameCookies = JSON.stringify(parentCookies) === JSON.stringify(finalCookies);
   const parentReady = !parentWindow.isDestroyed() && new URL(parentUrl).origin === origin && view.webContents.getURL() === parentUrl;
@@ -128,8 +149,9 @@ async function run() {
   const report = {
     schema: "mediadesk-c4-modal-spike/v1", officialWebStarted: true, origin,
     parent: { loaded: parentReady, cookieCount: parentCookies.length },
-    childPageScope: "authenticated-official-app-shell-for-modal-host", settingsConnectorPluginRoutesExercised: false,
-    first, twiceReusedSameSessionCookie: sameCookies && parentCookies.length > 0,
+    pagesExercised: ["official-plugins-settings", "official-connectors-settings"], generalAccountOrModelSettingsExercised: false,
+    boundary: "仅打开一次性官方环境页面；未输入凭据、未安装连接器/插件、未连接任何第三方；连接器实验开关只写临时 DSH_HOME 并随清理删除。",
+    first, second, twiceReusedSameSessionCookie: sameCookies && parentCookies.length > 0,
     reopened: second.initialOrigin === origin && second.queryCleared && second.closed,
     childAddressCarriesAuthQuery: false, shutdown,
   };
@@ -137,6 +159,7 @@ async function run() {
   report.ok = report.parent.loaded && report.twiceReusedSameSessionCookie && report.reopened
     && first.modal && second.modal && first.linkedParent && second.linkedParent
     && first.externalNavigationBlocked && second.externalNavigationBlocked
+    && first.officialPageVerified && second.officialPageVerified
     && !report.childAddressCarriesAuthQuery && shutdown.exited && shutdown.groupGone && !shutdown.forced;
   return report;
 }
