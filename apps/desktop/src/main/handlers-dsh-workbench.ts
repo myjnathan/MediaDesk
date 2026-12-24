@@ -34,7 +34,8 @@ export function createDshWorkbenchHandlers(service: DshWorkbenchControlPort | nu
     "dsh:workbench": async (payload) => {
       if (!isRecord(payload) || typeof payload.op !== "string") return fail("INVALID_PAYLOAD");
       if (payload.op === "state") {
-        if (!exactKeys(payload, ["op"]) || !service) return fail("DSH_UNAVAILABLE", "官方工作台尚未配置。");
+        if (!exactKeys(payload, ["op"])) return fail("INVALID_PAYLOAD");
+        if (!service) return fail("DSH_UNAVAILABLE", "官方工作台尚未配置。");
         return ok(service.presentation());
       }
       if (!service) return fail("DSH_UNAVAILABLE", "官方工作台尚未配置。");

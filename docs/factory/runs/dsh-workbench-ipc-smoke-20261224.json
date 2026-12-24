@@ -1,0 +1,15 @@
+{
+  "schema": "mediadesk-dsh-workbench-ipc-smoke/v1",
+  "ok": true,
+  "existingWorkspaceMounted": true,
+  "initialState": "idle",
+  "extraFieldRejected": "INVALID_PAYLOAD",
+  "malformedBoundsRejected": "INVALID_PAYLOAD",
+  "pendingLayoutAccepted": false,
+  "explicitRetryLaunched": false,
+  "disposedState": "idle",
+  "unknownChannelRejected": "UNKNOWN_CHANNEL",
+  "officialWebProcesses": 0,
+  "pageErrors": 0,
+  "consoleErrors": 0
+}

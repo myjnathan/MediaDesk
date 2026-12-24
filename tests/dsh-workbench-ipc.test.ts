@@ -50,7 +50,7 @@ test("工作台IPC仅转发固定操作，viewport来自主进程，bounds非法
   assert.equal(published.length, 5, "only state-changing operations publish the redacted presentation");
   assert.equal(JSON.stringify(published).includes("token"), false);
   for (const invalid of [
-    null, { op: "rpc" }, { op: "retry", extra: true }, { op: "start", origin: "https://evil.test" },
+    null, { op: "rpc" }, { op: "state", extra: true }, { op: "retry", extra: true }, { op: "start", origin: "https://evil.test" },
     { op: "visible", visible: "false" }, { op: "visible", visible: true, extra: 1 },
     { op: "layout", bounds: { x: 0, y: 0, width: "1", height: 1 } },
     { op: "layout", bounds: { x: 0, y: 0, width: Number.POSITIVE_INFINITY, height: 1 } },
