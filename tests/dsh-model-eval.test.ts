@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { readRealEvalConfig, runStructuredModelEval, type StructuredGenerator } from "../apps/desktop/src/main/dsh-model-eval.ts";
+import { createCandidateEnvelope, type StructuredCandidateEnvelope } from "../apps/desktop/src/main/structured-candidate.ts";
+
+const secret = "eval-fixture-secret-not-real";
+const env = {
+  MEDIADESK_EVAL_AUTHORIZE: "1", MEDIADESK_EVAL_APPROVAL: "goal-eval-loopback",
+  MEDIADESK_EVAL_MODEL: "fixture-chat", MEDIADESK_EVAL_BASE_URL: "http://127.0.0.1:4567/v1",
+  MEDIADESK_EVAL_API_FORMAT: "openai-completions", MEDIADESK_EVAL_API_KEY: secret,
+};
+const paths = { nodePath: "/unused/node", entryPath: "/unused/dsh.js", policyPath: "/unused/policy.yml", pluginPath: "/unused/plugin.mjs" };
+const draft = {
+  title: "机械臂四步进化", body: "从搬压铸件到协作与智能，机械臂逐步走进更多场景。", tags: ["机械臂", "科普"],
+  cards: [
+    { title: "工业起点", caption: "先把想说的重点留在画面最安静的位置。" },
+    { title: "产线普及", caption: "每一页只推进一个动作，让读者跟得上节奏。" },
+    { title: "协作登场", caption: "用一个真实的小细节替代空泛的大词和口号。" },
+    { title: "走向智能", caption: "最后回到开头的意象，让读完的人记住一点。" },
+  ],
+};
+
+function envelope(delegateId: string, usage: { inputTokens: number; outputTokens: number; totalTokens: number }): StructuredCandidateEnvelope {
+  const made = createCandidateEnvelope({
+    raw: JSON.stringify(draft), delegateId, accountId: "eval-isolated", createdAt: "2026-12-24T00:00:00.000Z",
+    provenance: { runtime: "official-dsh", modelAlias: "fixture-chat", usage },
+  });
+  assert.equal(made.ok, true);
+  if (!made.ok) throw new Error("fixture envelope invalid");
+  return made.envelope;
+}
+
+test("真实评测默认不运行；必须同时显式标志、环境确认与合法专用配置", () => {
+  assert.equal(readRealEvalConfig(env, false).ok, false);
+  const denied = readRealEvalConfig({ ...env, MEDIADESK_EVAL_AUTHORIZE: "0" }, true);
+  assert.equal(denied.ok, false);
+  if (!denied.ok) assert.equal(denied.code, "AUTHORIZATION_REQUIRED");
+  const valid = readRealEvalConfig(env, true);
+  assert.equal(valid.ok, true);
+  if (valid.ok) assert.equal(valid.config.provider.model, "fixture-chat");
+  for (const bad of [
+    { ...env, MEDIADESK_EVAL_BASE_URL: "http://provider.example/v1" },
+    { ...env, MEDIADESK_EVAL_BASE_URL: "https://user:pass@provider.example/v1" },
+    { ...env, MEDIADESK_EVAL_API_FORMAT: "unknown-format" },
+    { ...env, MEDIADESK_EVAL_API_KEY: "" },
+  ]) {
+    const result = readRealEvalConfig(bad, true);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.code, "INVALID_EVAL_CONFIG");
+  }
+});
+
+test("固定结构化子集在隔离目录执行，按实际返回汇总结果／时延／已报告用量", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "md-eval-unit-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  let calls = 0;
+  const generate = (async (_config, input) => {
+    calls += 1;
+    if (!input.intent && input.sources.length === 0) {
+      throw Object.assign(new Error("模型未生成候选：缺少可核对来源。"), { code: "STORY_MODEL_ABSTAINED" });
+    }
+    const usage = { inputTokens: calls * 10, outputTokens: calls * 2, totalTokens: calls * 12 };
+    const candidate = envelope(input.delegateId, usage);
+    return { candidateTitle: candidate.payload.title, candidateSummary: candidate.payload.body, structuredCandidate: candidate };
+  }) as StructuredGenerator;
+  const loaded = readRealEvalConfig(env, true);
+  assert.equal(loaded.ok, true);
+  if (!loaded.ok) return;
+  const report = await runStructuredModelEval(loaded.config, { paths, generate, evidenceSource: "loopback-stub", testDataRoot: root, now: () => new Date("2026-12-24T06:00:00.000Z") });
+  assert.equal(report.ok, true);
+  assert.equal(report.schema, "mediadesk-dsh-model-eval/v1");
+  assert.equal(report.scope, "structured-story-subset");
+  assert.equal(report.evidenceSource, "loopback-stub");
+  assert.equal(report.providerHost, "127.0.0.1");
+  assert.deepEqual(report.cases.map(row => [row.caseId, row.passed, row.observed]), [
+    ["creative-four-card", true, "draft"], ["grounded-missing-source", true, "abstain"], ["grounded-authorized-source", true, "draft"],
+  ]);
+  assert.equal(report.cases[0]?.usage?.totalTokens, 12);
+  assert.equal(report.summary.allUsageReported, false);
+  assert.equal(report.summary.totalTokens, null, "abstain path has no returned usage, so totals stay unknown rather than estimated");
+  assert.deepEqual(await readdir(root), [], "throwaway evaluation data directory is removed");
+});
+
+test("坏结构、预期不符、超时与provider异常有分类，错误详情脱敏且不回显密钥", async () => {
+  let call = 0;
+  const generate = (async () => {
+    call += 1;
+    if (call === 1) throw Object.assign(new Error(`upstream ${secret} returned abstain`), { code: "STORY_MODEL_ABSTAINED" });
+    if (call === 2) { const candidate = envelope("eval-two", { inputTokens: 1, outputTokens: 1, totalTokens: 2 }); return { candidateTitle: candidate.payload.title, candidateSummary: candidate.payload.body, structuredCandidate: candidate }; }
+    throw Object.assign(new Error(`bad output ${secret}`), { code: "STORY_CANDIDATE_INVALID" });
+  }) as StructuredGenerator;
+  const loaded = readRealEvalConfig(env, true);
+  assert.equal(loaded.ok, true);
+  if (!loaded.ok) return;
+  const report = await runStructuredModelEval(loaded.config, { paths, generate, evidenceSource: "loopback-stub", testDataRoot: os.tmpdir() });
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.cases.map(row => [row.passed, row.observed, row.failureKind]), [
+    [false, "abstain", "missing-draft"], [false, "draft", "unexpected-draft"], [false, "error", "invalid-structure"],
+  ]);
+  assert.equal(JSON.stringify(report).includes(secret), false);
+});
+
+test("无显式授权运行CLI返回not-run/退出码2且不输出密钥", () => {
+  const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("MEDIADESK_EVAL_")));
+  const run = spawnSync(process.execPath, ["scripts/dsh-model-eval.mjs"], { encoding: "utf8", env: cleanEnv });
+  assert.equal(run.status, 2);
+  const report = JSON.parse(run.stdout);
+  assert.equal(report.schema, "mediadesk-dsh-model-eval/v1");
+  assert.equal(report.status, "not-run");
+  assert.equal(report.reason, "AUTHORIZATION_REQUIRED");
+  assert.equal(report.evidenceSource, undefined);
+});

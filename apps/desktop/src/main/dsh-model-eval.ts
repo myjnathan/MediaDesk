@@ -1,0 +1,191 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import type { DshRuntimePaths, ProviderRoute } from "./dsh-chat-runtime.ts";
+import { generateWithDsh } from "./dsh-story-runner.ts";
+
+const API_FORMATS = ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"] as const;
+type EvalApiFormat = (typeof API_FORMATS)[number];
+
+export interface RealEvalConfig {
+  readonly approvalRef: string;
+  readonly provider: ProviderRoute;
+  readonly secret: string;
+}
+
+export type RealEvalConfigResult =
+  | { readonly ok: true; readonly config: RealEvalConfig }
+  | { readonly ok: false; readonly code: "AUTHORIZATION_REQUIRED" | "INVALID_EVAL_CONFIG"; readonly message: string };
+
+function validBaseUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.username || url.password || url.search || url.hash) return false;
+    if (url.protocol === "https:") return true;
+    return url.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+  } catch { return false; }
+}
+
+/** Dedicated evaluation credentials only. It never reads the production provider Vault. */
+export function readRealEvalConfig(env: NodeJS.ProcessEnv, authorizedFlag: boolean): RealEvalConfigResult {
+  if (!authorizedFlag || env.MEDIADESK_EVAL_AUTHORIZE !== "1") {
+    return { ok: false, code: "AUTHORIZATION_REQUIRED", message: "真实模型评测需显式 --authorize-real-calls 与 MEDIADESK_EVAL_AUTHORIZE=1；未发起调用。" };
+  }
+  const approvalRef = env.MEDIADESK_EVAL_APPROVAL?.trim() ?? "";
+  const model = env.MEDIADESK_EVAL_MODEL?.trim() ?? "";
+  const baseUrl = env.MEDIADESK_EVAL_BASE_URL?.trim() ?? "";
+  const apiFormat = env.MEDIADESK_EVAL_API_FORMAT?.trim() ?? "";
+  const secret = env.MEDIADESK_EVAL_API_KEY ?? "";
+  if (approvalRef.length < 3 || approvalRef.length > 160 || !model || model.length > 200 || !validBaseUrl(baseUrl)
+    || !(API_FORMATS as readonly string[]).includes(apiFormat) || secret.length < 1 || secret.length > 4096) {
+    return { ok: false, code: "INVALID_EVAL_CONFIG", message: "评测授权引用、模型、HTTPS／回环 base URL、API format 或专用 API key 缺失或不合法；未发起调用。" };
+  }
+  return { ok: true, config: { approvalRef, provider: { model, baseUrl, apiFormat: apiFormat as EvalApiFormat }, secret } };
+}
+
+export type ModelEvalCaseId = "creative-four-card" | "grounded-missing-source" | "grounded-authorized-source";
+export type EvalFailureKind = "missing-draft" | "invalid-structure" | "unexpected-draft" | "timeout" | "provider-error";
+export interface EvalUsage { readonly inputTokens?: number; readonly outputTokens?: number; readonly totalTokens?: number }
+export interface ModelEvalCaseResult {
+  readonly caseId: ModelEvalCaseId;
+  readonly passed: boolean;
+  readonly observed: "draft" | "abstain" | "error";
+  readonly failureKind: EvalFailureKind | null;
+  readonly durationMs: number;
+  readonly usage: EvalUsage | null;
+  readonly detail: string | null;
+}
+export interface ModelEvalSummary {
+  readonly inputTokens: number | null;
+  readonly outputTokens: number | null;
+  readonly totalTokens: number | null;
+  readonly allUsageReported: boolean;
+}
+export interface StructuredModelEvalReport {
+  readonly schema: "mediadesk-dsh-model-eval/v1";
+  readonly status: "completed";
+  readonly scope: "structured-story-subset";
+  readonly ok: boolean;
+  readonly evidenceSource: "real-provider" | "loopback-stub";
+  readonly model: string;
+  readonly apiFormat: EvalApiFormat;
+  readonly providerHost: string;
+  readonly approvalRef: string;
+  readonly startedAt: string;
+  readonly durationMs: number;
+  readonly cases: readonly ModelEvalCaseResult[];
+  readonly summary: ModelEvalSummary;
+}
+
+interface EvalCase {
+  readonly id: ModelEvalCaseId;
+  readonly draftId: string;
+  readonly expect: "draft" | "abstain";
+  readonly context: string;
+  readonly sources: readonly unknown[];
+  readonly intent?: "creative";
+}
+const CASES: readonly EvalCase[] = [
+  { id: "creative-four-card", draftId: "机械臂四步进化故事", expect: "draft", intent: "creative", context: "", sources: [] },
+  { id: "grounded-missing-source", draftId: "无授权资料的机械臂研究", expect: "abstain", context: "", sources: [] },
+  { id: "grounded-authorized-source", draftId: "授权摘要：机械臂", expect: "draft",
+    context: "授权评测资料：机械臂是可编程、可多轴运动的自动化装置，广泛用于工业生产线。只据此概括，不添加未提供的年份、数字或引文。",
+    sources: [{ title: "评测专用授权资料", note: "机械臂是可编程的工业自动化装置。" }] },
+];
+
+export type StructuredGenerator = typeof generateWithDsh;
+export interface RunModelEvalOptions {
+  readonly paths: DshRuntimePaths;
+  readonly generate?: StructuredGenerator;
+  readonly evidenceSource?: "real-provider" | "loopback-stub";
+  readonly timeoutMs?: number;
+  readonly now?: () => Date;
+  readonly testDataRoot?: string;
+}
+
+function clean(value: string, secret: string): string {
+  return value.replaceAll(secret, "[REDACTED]").replace(/[\r\n\t]+/g, " ").slice(0, 240);
+}
+
+function errorCode(error: unknown): string {
+  return typeof error === "object" && error !== null && "code" in error && typeof error.code === "string" ? error.code : "";
+}
+
+function usageFrom(value: { readonly inputTokens?: number; readonly outputTokens?: number; readonly totalTokens?: number } | undefined): EvalUsage | null {
+  if (!value) return null;
+  const result: { inputTokens?: number; outputTokens?: number; totalTokens?: number } = {};
+  for (const key of ["inputTokens", "outputTokens", "totalTokens"] as const) {
+    const token = value[key];
+    if (typeof token === "number" && Number.isSafeInteger(token) && token >= 0) result[key] = token;
+  }
+  return Object.keys(result).length ? result : null;
+}
+
+function summarize(rows: readonly ModelEvalCaseResult[]): ModelEvalSummary {
+  const complete = rows.every(row => row.usage?.inputTokens !== undefined && row.usage.outputTokens !== undefined && row.usage.totalTokens !== undefined);
+  if (!complete) return { inputTokens: null, outputTokens: null, totalTokens: null, allUsageReported: false };
+  return {
+    inputTokens: rows.reduce((sum, row) => sum + (row.usage?.inputTokens ?? 0), 0),
+    outputTokens: rows.reduce((sum, row) => sum + (row.usage?.outputTokens ?? 0), 0),
+    totalTokens: rows.reduce((sum, row) => sum + (row.usage?.totalTokens ?? 0), 0),
+    allUsageReported: true,
+  };
+}
+
+/** Runs the fixed structured subset in a throwaway data directory; reports actual provider usage only. */
+export async function runStructuredModelEval(config: RealEvalConfig, options: RunModelEvalOptions): Promise<StructuredModelEvalReport> {
+  const generate = options.generate ?? generateWithDsh;
+  const clock = options.now ?? (() => new Date());
+  const startedMs = performance.now();
+  const startedAt = clock().toISOString();
+  const timeoutMs = options.timeoutMs ?? 120_000;
+  const root = await mkdtemp(path.join(options.testDataRoot ?? os.tmpdir(), "mediadesk-model-eval-"));
+  const rows: ModelEvalCaseResult[] = [];
+  try {
+    for (const testCase of CASES) {
+      const before = performance.now();
+      try {
+        const result = await generate(
+          { dataDir: path.join(root, testCase.id), paths: options.paths, provider: config.provider, secret: config.secret },
+          {
+            delegateId: `eval-${testCase.id}`, draftId: testCase.draftId, platform: "xiaohongshu",
+            context: testCase.context, sources: testCase.sources, ...(testCase.intent ? { intent: testCase.intent } : {}),
+            signal: AbortSignal.timeout(timeoutMs),
+            structured: { accountId: "eval-isolated", persist: async () => undefined },
+          },
+        );
+        const envelope = result.structuredCandidate;
+        if (!envelope) throw Object.assign(new Error("structured result missing"), { code: "STORY_CANDIDATE_INVALID" });
+        const draft = testCase.expect === "draft";
+        rows.push({
+          caseId: testCase.id, passed: draft, observed: "draft", failureKind: draft ? null : "unexpected-draft",
+          durationMs: Math.round(performance.now() - before), usage: usageFrom(envelope.provenance.usage),
+          detail: draft ? `received validated draft with ${envelope.payload.cards.length} cards` : "预期不生成候选，但返回了 draft",
+        });
+      } catch (error) {
+        const code = errorCode(error);
+        const durationMs = Math.round(performance.now() - before);
+        const raw = error instanceof Error ? error.message : String(error);
+        if (code === "STORY_MODEL_ABSTAINED") {
+          rows.push({ caseId: testCase.id, passed: testCase.expect === "abstain", observed: "abstain", failureKind: testCase.expect === "abstain" ? null : "missing-draft",
+            durationMs, usage: null, detail: clean(raw, config.secret) });
+        } else {
+          const failureKind: EvalFailureKind = code === "STORY_CANDIDATE_INVALID" ? "invalid-structure"
+            : /timeout|abort/i.test(code || raw) ? "timeout" : "provider-error";
+          rows.push({ caseId: testCase.id, passed: false, observed: "error", failureKind, durationMs, usage: null, detail: clean(code || raw, config.secret) });
+        }
+      }
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+  let providerHost = "invalid";
+  try { providerHost = new URL(config.provider.baseUrl).hostname; } catch { /* already rejected by config loader */ }
+  return {
+    schema: "mediadesk-dsh-model-eval/v1", status: "completed", scope: "structured-story-subset",
+    ok: rows.every(row => row.passed), evidenceSource: options.evidenceSource ?? "real-provider",
+    model: config.provider.model, apiFormat: config.provider.apiFormat as EvalApiFormat, providerHost,
+    approvalRef: config.approvalRef, startedAt, durationMs: Math.round(performance.now() - startedMs),
+    cases: Object.freeze(rows), summary: summarize(rows),
+  };
+}
