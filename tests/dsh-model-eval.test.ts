@@ -168,6 +168,34 @@ test("失败尝试保留官方实际报告的用量并进入完整汇总；缺�
   assert.deepEqual(partial.summary, { inputTokens: null, outputTokens: null, totalTokens: null, allUsageReported: false, cacheReadTokens: null, cacheWriteTokens: null, reportedAttempts: null, repairRetries: null });
 });
 
+test("缓存按桶独立汇总：命中三案齐全可相加，写入缺一案保持未知；缓存超过输入拒绝", async () => {
+  let call = 0;
+  const generate = (async (_config, input) => {
+    call += 1;
+    const usage = call === 1 ? { inputTokens: 10, outputTokens: 2, totalTokens: 12, cacheReadTokens: 6 }
+      : call === 2 ? { inputTokens: 10, outputTokens: 2, totalTokens: 12, cacheReadTokens: 1, cacheWriteTokens: 0 }
+        : { inputTokens: 10, outputTokens: 2, totalTokens: 12, cacheReadTokens: 2, cacheWriteTokens: 1 };
+    const candidate = envelope(input.delegateId, usage);
+    return { candidateTitle: candidate.payload.title, candidateSummary: candidate.payload.body, structuredCandidate: candidate, structuredAttempts: 1 };
+  }) as StructuredGenerator;
+  const loaded = readRealEvalConfig(env, true);
+  assert.equal(loaded.ok, true);
+  if (!loaded.ok) return;
+  const report = await runStructuredModelEval(loaded.config, { paths, generate, evidenceSource: "loopback-stub" });
+  assert.equal(report.summary.allUsageReported, true);
+  assert.equal(report.summary.cacheReadTokens, 9, "all three attempts reported cache hits");
+  assert.equal(report.summary.cacheWriteTokens, null, "one attempt omitted cache writes; do not sum only the other two buckets");
+  assert.equal(report.summary.inputTokens, 30);
+  const error = Object.assign(new Error("invalid cache accounting"), {
+    code: "STORY_MODEL_FAILED", usage: { inputTokens: 10, outputTokens: 2, totalTokens: 12, cacheReadTokens: 9, cacheWriteTokens: 2 },
+  });
+  const rejected = await runStructuredModelEval(loaded.config, {
+    paths, evidenceSource: "loopback-stub", generate: (async () => { throw error; }) as StructuredGenerator,
+  });
+  assert.ok(rejected.cases.every(row => row.usage === null), "cache buckets exceeding reported input invalidate that usage, never get clamped or estimated");
+  assert.equal(rejected.summary.cacheReadTokens, null);
+});
+
 test("无显式授权运行CLI返回not-run/退出码2且不输出密钥", () => {
   const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("MEDIADESK_EVAL_")));
   const run = spawnSync(process.execPath, ["scripts/dsh-model-eval.mjs"], { encoding: "utf8", env: cleanEnv });

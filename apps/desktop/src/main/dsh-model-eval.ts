@@ -132,6 +132,7 @@ function usageFrom(value: { readonly inputTokens?: number; readonly outputTokens
     const token = value[key];
     if (typeof token === "number" && Number.isSafeInteger(token) && token >= 0) result[key] = token;
   }
+  if (result.inputTokens !== undefined && (result.cacheReadTokens ?? 0) + (result.cacheWriteTokens ?? 0) > result.inputTokens) return null;
   return Object.keys(result).length ? result : null;
 }
 

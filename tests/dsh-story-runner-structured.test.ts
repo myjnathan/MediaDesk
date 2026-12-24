@@ -67,6 +67,7 @@ test("结构化候选校验失败带具体问题重试，第二次成功且用�
   const dataDir = await mkdtemp(path.join(os.tmpdir(), "md-dsh-structured-retry-"));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
   const requests: Array<{ messages: Array<{ role: string; content: unknown }>; tools?: unknown }> = [];
+  let mixedCacheBuckets = false;
   const server = createServer((request, response) => {
     const chunks: Buffer[] = [];
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -76,8 +77,9 @@ test("结构化候选校验失败带具体问题重试，第二次成功且用�
       const attempt = requests.length;
       const reply = attempt === 1 ? "```json\n" + JSON.stringify({ status: "draft", ...payload }) + "\n```" : JSON.stringify({ status: "draft", ...payload });
       const delta = (value: Record<string, unknown>, finish: string | null) => `data: ${JSON.stringify({ id: `retry-${attempt}`, object: "chat.completion.chunk", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`;
+      const cache = mixedCacheBuckets && attempt === 2 ? {} : { prompt_tokens_details: { cached_tokens: 1 } };
       response.writeHead(200, { "content-type": "text/event-stream" });
-      response.end(delta({ role: "assistant", content: reply }, null) + delta({}, "stop") + `data: ${JSON.stringify({ id: `retry-${attempt}`, choices: [], usage: { prompt_tokens: 2, completion_tokens: 2, total_tokens: 4, prompt_tokens_details: { cached_tokens: 1 } } })}\n\ndata: [DONE]\n\n`);
+      response.end(delta({ role: "assistant", content: reply }, null) + delta({}, "stop") + `data: ${JSON.stringify({ id: `retry-${attempt}`, choices: [], usage: { prompt_tokens: 2, completion_tokens: 2, total_tokens: 4, ...cache } })}\n\ndata: [DONE]\n\n`);
     });
   });
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -107,6 +109,18 @@ test("结构化候选校验失败带具体问题重试，第二次成功且用�
   assert.ok(serialized.includes("MediaDesk DSH repair") && serialized.includes("代码栅栏"), "repair turn carries the concrete validation issue");
   assert.ok(!requests.some(body => Array.isArray(body.tools) && body.tools.some((tool: { function?: { name?: string } }) => tool.function?.name === "story_generate")),
     "structured auxiliary session cannot recursively call business tools");
+  mixedCacheBuckets = true;
+  requests.length = 0;
+  saved.length = 0;
+  const mixed = await generateWithDsh(
+    { dataDir, paths, secret: "fixture-local-not-a-secret", provider: { model: "fixture-chat", apiFormat: "openai-completions", baseUrl: `http://127.0.0.1:${address.port}/v1` } },
+    { delegateId: "delegate-retry-mixed", draftId: "缓存分桶缺失", platform: "xiaohongshu", context: "", sources: [], intent: "creative", signal: AbortSignal.timeout(60_000),
+      structured: { accountId: "account-A", persist: async envelope => { saved.push(envelope); } } },
+  );
+  assert.equal(requests.length, 2);
+  assert.equal(mixed.structuredAttempts, 2);
+  assert.deepEqual(mixed.structuredCandidate?.provenance.usage, { inputTokens: 4, outputTokens: 4, totalTokens: 8 },
+    "one cached turn and one turn without that bucket cannot prove aggregate cache hits; omit rather than report 1");
 });
 
 test("合法 abstain 是未生成结果：不保存占位、不伪装 draft、不自动重试", { skip: !officialNode || !officialEntry, timeout: 60_000 }, async (t) => {
