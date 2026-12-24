@@ -23,6 +23,9 @@ test("随包工作台扩展只声明官方客户端只读槽位，host面无RPC�
   assert.match(client, /name: "tool\.call\.toolview",\s*key: "illustration_render"/);
   assert.match(client, /action: "mediadesk_candidate_review"/);
   assert.match(client, /"data-mediadesk": "illustration-toolview", "data-readonly": "true"/);
+  assert.match(client, /block\.isError === true/);
+  assert.equal(client.includes('block.error.code.replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 64)'), true);
+  assert.match(client, /工具未成功；仅只读告知，不代表图片已生成、批准或发布/);
   assert.match(client, /"data-mediadesk": "candidate-action-card", "data-readonly": "true"/);
   assert.match(client, /"illustration_render:read-only;candidate:read-only"/);
   const builder = await readFile(path.join(root, "electron-builder.yml"), "utf8");

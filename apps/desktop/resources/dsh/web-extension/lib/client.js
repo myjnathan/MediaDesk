@@ -7,7 +7,15 @@ window.__ModuleLoader__.load({
 
     function IllustrationReceipt(props) {
       const phase = typeof props.phase === "string" ? props.phase : "unknown";
-      const receipt = phase === "result" ? "已收到官方工具结果；仅只读展示，不代表图片已批准或发布。" : "工具执行中；宿主尚未返回 PNG 结果。";
+      const block = phase === "result" && props.block && typeof props.block === "object" ? props.block : null;
+      const failed = Boolean(block && block.isError === true);
+      const errorCode = failed && block.error && typeof block.error.code === "string"
+        ? block.error.code.replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 64) : "";
+      const receipt = phase === "preparing" ? "工具准备中；尚未收到 PNG 结果。"
+        : phase === "result" ? (failed
+          ? "工具未成功；仅只读告知，不代表图片已生成、批准或发布。" + (errorCode ? " 错误码：" + errorCode : "")
+          : "已收到官方工具结果；仅只读展示，不代表图片已批准或发布。")
+        : phase === "start" ? "工具执行中；宿主尚未返回 PNG 结果。" : "工具状态未知；仅只读展示，不推断图片结果。";
       return React.createElement(
         "div",
         { "data-mediadesk": "illustration-toolview", "data-readonly": "true", role: "status" },
