@@ -12,7 +12,7 @@ const payload = {
     { title: "收束呼应", caption: "最后回到开头的意象，让读完的人记住一点。" },
   ],
 };
-const made = createCandidateEnvelope({ raw: JSON.stringify(payload), delegateId: "delegate-R38", accountId: "account-A", createdAt: "2026-12-23T18:00:00.000Z", provenance: { runtime: "official-dsh", modelAlias: "fixture-chat", usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 } } });
+const made = createCandidateEnvelope({ raw: JSON.stringify(payload), delegateId: "delegate-R38", accountId: "account-A", createdAt: "2026-12-23T18:00:00.000Z", provenance: { runtime: "official-dsh", modelAlias: "fixture-chat", usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15, cacheReadTokens: 6, cacheWriteTokens: 1 } } });
 if (!made.ok) throw new Error("fixture invalid");
 
 test("候选新建为真实未批准 r1 草稿，精确保留四字段并明确标注占位版式与来源", () => {
@@ -29,7 +29,7 @@ test("候选新建为真实未批准 r1 草稿，精确保留四字段并明确�
   assert.match(doc.notice, new RegExp(made.envelope.candidateId));
   assert.match(doc.notice, /fixture-chat/);
   assert.match(doc.notice, /草稿版式/);
-  assert.match(doc.notice, /精确用量 输入 10／输出 5／总量 15/);
+  assert.match(doc.notice, /精确用量 输入 10（缓存命中 6／缓存写入 1）／输出 5／总量 15/);
   assert.match(doc.notice, /账号 account-A/);
   assert.doesNotMatch(doc.x.text, /[\u3400-\u9fff]/, "X placeholder is English only");
   const signatures = doc.xhs.cards.map(card => JSON.stringify(card.layers));

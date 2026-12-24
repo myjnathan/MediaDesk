@@ -45,7 +45,7 @@ export function readRealEvalConfig(env: NodeJS.ProcessEnv, authorizedFlag: boole
 
 export type ModelEvalCaseId = "creative-four-card" | "grounded-missing-source" | "grounded-authorized-source";
 export type EvalFailureKind = "missing-draft" | "invalid-structure" | "unexpected-draft" | "timeout" | "provider-error";
-export interface EvalUsage { readonly inputTokens?: number; readonly outputTokens?: number; readonly totalTokens?: number }
+export interface EvalUsage { readonly inputTokens?: number; readonly outputTokens?: number; readonly totalTokens?: number; readonly cacheReadTokens?: number; readonly cacheWriteTokens?: number }
 export interface ModelEvalCaseResult {
   readonly caseId: ModelEvalCaseId;
   readonly passed: boolean;
@@ -62,6 +62,8 @@ export interface ModelEvalSummary {
   readonly outputTokens: number | null;
   readonly totalTokens: number | null;
   readonly allUsageReported: boolean;
+  readonly cacheReadTokens: number | null;
+  readonly cacheWriteTokens: number | null;
   readonly reportedAttempts: number | null;
   /** Extra model turns spent on rejected structures or repair; first attempt is not a retry. */
   readonly repairRetries: number | null;
@@ -123,10 +125,10 @@ function timedOut(error: unknown, code: string, raw: string): boolean {
     || /timeout|timed out|abort/i.test(`${code} ${raw}`);
 }
 
-function usageFrom(value: { readonly inputTokens?: number; readonly outputTokens?: number; readonly totalTokens?: number } | undefined): EvalUsage | null {
+function usageFrom(value: { readonly inputTokens?: number; readonly outputTokens?: number; readonly totalTokens?: number; readonly cacheReadTokens?: number; readonly cacheWriteTokens?: number } | undefined): EvalUsage | null {
   if (!value) return null;
-  const result: { inputTokens?: number; outputTokens?: number; totalTokens?: number } = {};
-  for (const key of ["inputTokens", "outputTokens", "totalTokens"] as const) {
+  const result: { inputTokens?: number; outputTokens?: number; totalTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number } = {};
+  for (const key of ["inputTokens", "outputTokens", "totalTokens", "cacheReadTokens", "cacheWriteTokens"] as const) {
     const token = value[key];
     if (typeof token === "number" && Number.isSafeInteger(token) && token >= 0) result[key] = token;
   }
@@ -137,7 +139,7 @@ function errorUsage(error: unknown): EvalUsage | null {
   if (typeof error !== "object" || error === null || !("usage" in error)) return null;
   const usage = error.usage;
   if (typeof usage !== "object" || usage === null) return null;
-  return usageFrom(usage as { readonly inputTokens?: number; readonly outputTokens?: number; readonly totalTokens?: number });
+  return usageFrom(usage as EvalUsage);
 }
 
 function reportedAttempts(value: unknown): number | null {
@@ -152,14 +154,15 @@ function summarize(rows: readonly ModelEvalCaseResult[]): ModelEvalSummary {
   const complete = rows.every(row => row.usage?.inputTokens !== undefined && row.usage.outputTokens !== undefined && row.usage.totalTokens !== undefined);
   const countsKnown = rows.length > 0 && rows.every(row => row.attempts !== null);
   const attempts = countsKnown ? rows.reduce((sum, row) => sum + (row.attempts ?? 0), 0) : null;
-  const usage = complete ? {
-    inputTokens: rows.reduce((sum, row) => sum + (row.usage?.inputTokens ?? 0), 0),
-    outputTokens: rows.reduce((sum, row) => sum + (row.usage?.outputTokens ?? 0), 0),
-    totalTokens: rows.reduce((sum, row) => sum + (row.usage?.totalTokens ?? 0), 0),
-    allUsageReported: true,
-  } : { inputTokens: null, outputTokens: null, totalTokens: null, allUsageReported: false };
+  const cache = (key: "cacheReadTokens" | "cacheWriteTokens") => rows.length > 0 && rows.every(row => row.usage?.[key] !== undefined)
+    ? rows.reduce((sum, row) => sum + (row.usage?.[key] ?? 0), 0) : null;
   return {
-    ...usage,
+    inputTokens: complete ? rows.reduce((sum, row) => sum + (row.usage?.inputTokens ?? 0), 0) : null,
+    outputTokens: complete ? rows.reduce((sum, row) => sum + (row.usage?.outputTokens ?? 0), 0) : null,
+    totalTokens: complete ? rows.reduce((sum, row) => sum + (row.usage?.totalTokens ?? 0), 0) : null,
+    allUsageReported: complete,
+    cacheReadTokens: complete ? cache("cacheReadTokens") : null,
+    cacheWriteTokens: complete ? cache("cacheWriteTokens") : null,
     reportedAttempts: attempts,
     repairRetries: attempts === null ? null : attempts - rows.length,
   };

@@ -74,7 +74,7 @@ export function appendCandidateAdoptionAudit(notice: string, plan: CandidateAdop
     || candidateAdoptionPlanDigest(plan) !== plan.planDigest) throw Error("采纳计划来源或摘要校验失败。");
   const usage = plan.provenance.usage;
   const usageText = usage
-    ? `精确用量 输入 ${usage.inputTokens ?? "未报告"}／输出 ${usage.outputTokens ?? "未报告"}／总量 ${usage.totalTokens ?? "未报告"}`
+    ? `精确用量 输入 ${usage.inputTokens ?? "未报告"}（缓存命中 ${usage.cacheReadTokens ?? "未报告"}／缓存写入 ${usage.cacheWriteTokens ?? "未报告"}）／输出 ${usage.outputTokens ?? "未报告"}／总量 ${usage.totalTokens ?? "未报告"}`
     : "精确用量未报告（不估算）";
   const audit = `候选采纳 ${plan.candidateId}；账号 ${plan.accountId}；来源 official-dsh；模型 ${plan.provenance.modelAlias}；${usageText}；计划摘要 ${plan.planDigest}；原 r${plan.expectedRevision} → 新 r${plan.nextRevision}；未自动批准或发布。`;
   const next = notice ? `${notice}\n${audit}` : audit;

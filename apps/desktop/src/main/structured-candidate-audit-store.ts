@@ -9,7 +9,7 @@ export interface CandidateAuditInput {
   readonly toRevision: number;
   readonly runtime: "official-dsh";
   readonly modelAlias: string;
-  readonly usage?: { readonly inputTokens?: number; readonly outputTokens?: number; readonly totalTokens?: number };
+  readonly usage?: { readonly inputTokens?: number; readonly outputTokens?: number; readonly totalTokens?: number; readonly cacheReadTokens?: number; readonly cacheWriteTokens?: number };
   readonly planDigest?: string;
   readonly at: string;
 }
@@ -17,7 +17,7 @@ type StoredAudit = CandidateAuditInput;
 const HASH = /^[a-f0-9]{64}$/;
 const WORK_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const KEYS = new Set(["action", "candidateId", "workId", "fromRevision", "toRevision", "runtime", "modelAlias", "usage", "planDigest", "at"]);
-const USAGE = ["inputTokens", "outputTokens", "totalTokens"] as const;
+const USAGE = ["inputTokens", "outputTokens", "totalTokens", "cacheReadTokens", "cacheWriteTokens"] as const;
 
 function clean(input: unknown): StoredAudit {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw Error("审计事件无效。");
@@ -37,6 +37,10 @@ function clean(input: unknown): StoredAudit {
     const values = row.usage as Record<string, unknown>;
     if (Object.keys(values).some(key => !(USAGE as readonly string[]).includes(key))
       || Object.values(values).some(value => !Number.isSafeInteger(value) || (value as number) < 0)) throw Error("审计用量无效。");
+    const cacheRead = values.cacheReadTokens as number | undefined;
+    const cacheWrite = values.cacheWriteTokens as number | undefined;
+    const input = values.inputTokens as number | undefined;
+    if ((cacheRead ?? 0) + (cacheWrite ?? 0) > (input ?? Infinity)) throw Error("审计用量缓存分桶超过输入总量。");
     usage = Object.freeze(Object.fromEntries(USAGE.filter(key => values[key] !== undefined).map(key => [key, values[key]]))) as StoredAudit["usage"];
   }
   return Object.freeze({ ...row as unknown as StoredAudit, ...(usage ? { usage } : {}) });
@@ -44,7 +48,7 @@ function clean(input: unknown): StoredAudit {
 
 function canonical(row: StoredAudit): string {
   return JSON.stringify([row.action, row.candidateId, row.workId, row.fromRevision, row.toRevision, row.runtime, row.modelAlias,
-    row.usage ? [row.usage.inputTokens ?? null, row.usage.outputTokens ?? null, row.usage.totalTokens ?? null] : null, row.planDigest ?? null, row.at]);
+    row.usage ? USAGE.map(key => row.usage?.[key] ?? null) : null, row.planDigest ?? null, row.at]);
 }
 
 /** Account-isolated append-only audit index. It supplements, never replaces, the document's own provenance receipt. */

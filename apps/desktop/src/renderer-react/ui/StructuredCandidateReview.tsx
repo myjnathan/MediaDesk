@@ -4,11 +4,11 @@ import type { BilingualSummary } from "../../shared/bilingual.ts";
 
 type Field = "title" | "body" | "tags" | "cards";
 type Card = { title: string; caption: string };
-type AuditEvent = { action: "adopted" | "created"; candidateId: string; workId: string; fromRevision: number; toRevision: number; modelAlias: string; usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number }; planDigest?: string; at: string };
+type AuditEvent = { action: "adopted" | "created"; candidateId: string; workId: string; fromRevision: number; toRevision: number; modelAlias: string; usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number }; planDigest?: string; at: string };
 type Candidate = {
   candidateId: string; createdAt: string; sourceDigest: string;
   payload: { title: string; body: string; tags: string[]; cards: Card[] };
-  provenance: { runtime: "official-dsh"; modelAlias: string; usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number } };
+  provenance: { runtime: "official-dsh"; modelAlias: string; usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number } };
 };
 type Change =
   | { field: "title" | "body"; before: string; after: string }
@@ -61,7 +61,7 @@ export function StructuredCandidateReview() {
   const work = works.find(row => row.id === workId);
   const usage = candidate?.provenance.usage;
   const usageText = usage
-    ? `token 用量：输入 ${usage.inputTokens ?? "未报告"}／输出 ${usage.outputTokens ?? "未报告"}／总量 ${usage.totalTokens ?? "未报告"}`
+    ? `token 用量：输入 ${usage.inputTokens ?? "未报告"}（缓存命中 ${usage.cacheReadTokens ?? "未报告"}／缓存写入 ${usage.cacheWriteTokens ?? "未报告"}）／输出 ${usage.outputTokens ?? "未报告"}／总量 ${usage.totalTokens ?? "未报告"}`
     : "token 用量未报告（不从文本长度估算）";
   async function prepare() {
     if (!candidate || !work) return;
@@ -163,7 +163,7 @@ export function StructuredCandidateReview() {
             {repairArmed ? <div><p>将原样备份损坏索引，再建立当前账号空索引；旧审计仅在备份中，不自动恢复。</p><button type="button" disabled={busy} onClick={() => void repairAudit()}>确认备份并重建空索引</button></div>
               : <button type="button" disabled={busy} onClick={() => setRepairArmed(true)}>备份并重建审计索引</button>}</>
             : auditEvents.length ? <ol>{auditEvents.map(event => <li key={`${event.action}-${event.workId}-${event.toRevision}`}>
-              {event.action === "adopted" ? "采纳" : "新建"} · 候选 {event.candidateId.slice(0, 12)}… · 作品 {event.workId} · r{event.fromRevision} → r{event.toRevision} · 模型 {event.modelAlias} · {event.usage ? `精确用量 输入 ${event.usage.inputTokens ?? "未报告"}／输出 ${event.usage.outputTokens ?? "未报告"}／总量 ${event.usage.totalTokens ?? "未报告"}` : "精确用量未报告"} · {event.at}
+              {event.action === "adopted" ? "采纳" : "新建"} · 候选 {event.candidateId.slice(0, 12)}… · 作品 {event.workId} · r{event.fromRevision} → r{event.toRevision} · 模型 {event.modelAlias} · {event.usage ? `精确用量 输入 ${event.usage.inputTokens ?? "未报告"}（缓存命中 ${event.usage.cacheReadTokens ?? "未报告"}／缓存写入 ${event.usage.cacheWriteTokens ?? "未报告"}）／输出 ${event.usage.outputTokens ?? "未报告"}／总量 ${event.usage.totalTokens ?? "未报告"}` : "精确用量未报告"} · {event.at}
             </li>)}</ol> : <p>当前账号尚无采纳或新建审计记录。</p>}
         </section>
       </section>

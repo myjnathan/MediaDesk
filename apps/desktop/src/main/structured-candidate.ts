@@ -36,6 +36,8 @@ export interface CandidateUsage {
   readonly inputTokens?: number;
   readonly outputTokens?: number;
   readonly totalTokens?: number;
+  readonly cacheReadTokens?: number;
+  readonly cacheWriteTokens?: number;
 }
 
 export interface CandidateProvenance {
@@ -196,14 +198,15 @@ function cleanIdentifier(value: unknown, max: number): value is string {
 
 function cleanUsage(value: unknown): CandidateUsage | null {
   if (!record(value)) return null;
-  if (Object.keys(value).some(key => !["inputTokens", "outputTokens", "totalTokens"].includes(key))) return null;
-  const clean: { inputTokens?: number; outputTokens?: number; totalTokens?: number } = {};
-  for (const key of ["inputTokens", "outputTokens", "totalTokens"] as const) {
+  if (Object.keys(value).some(key => !["inputTokens", "outputTokens", "totalTokens", "cacheReadTokens", "cacheWriteTokens"].includes(key))) return null;
+  const clean: { inputTokens?: number; outputTokens?: number; totalTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number } = {};
+  for (const key of ["inputTokens", "outputTokens", "totalTokens", "cacheReadTokens", "cacheWriteTokens"] as const) {
     if (!(key in value)) continue;
     const count = value[key];
     if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) return null;
     clean[key] = count;
   }
+  if (clean.inputTokens !== undefined && (clean.cacheReadTokens ?? 0) + (clean.cacheWriteTokens ?? 0) > clean.inputTokens) return null;
   return clean;
 }
 
@@ -236,7 +239,7 @@ export function createCandidateEnvelope(input: CandidateEnvelopeInput): Candidat
     let cleanCounts: CandidateUsage | undefined;
     if ("usage" in provenance && provenance.usage !== undefined) {
       const result = cleanUsage(provenance.usage);
-      if (!result) issues.push(issue("provenance.usage", "invalid_usage", "用量只能是 inputTokens/outputTokens/totalTokens 的非负安全整数。"));
+        if (!result) issues.push(issue("provenance.usage", "invalid_usage", "用量只能是官方报告的非负安全整数；缓存命中/写入不能超过输入总量。"));
       else cleanCounts = result;
     }
     if (issues.length === 0) {

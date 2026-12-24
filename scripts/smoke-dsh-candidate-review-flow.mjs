@@ -16,7 +16,7 @@ export async function runCandidateReviewFlow({ page, invoke, accountId, workId, 
   await dialog.locator("select[aria-label='选择后台候选']").selectOption(candidate.candidateId);
   const reviewed = await dialog.innerText();
   assert.ok(reviewed.includes(candidate.payload.body));
-  assert.match(reviewed, /token 用量：输入 3／输出 4／总量 7/);
+  assert.match(reviewed, /token 用量：输入 3（缓存命中 未报告／缓存写入 未报告）／输出 4／总量 7/);
   assert.deepEqual(listed.data.candidates[0].provenance.usage, { inputTokens: 3, outputTokens: 4, totalTokens: 7 });
   for (const card of candidate.payload.cards) assert.ok(reviewed.includes(card.caption));
   await dialog.locator("select[aria-label='选择采纳目标作品']").selectOption(workId);
@@ -34,7 +34,7 @@ export async function runCandidateReviewFlow({ page, invoke, accountId, workId, 
   await dialog.getByText(/已采纳到作品草稿，当前修订 r\d+/).waitFor({ timeout: 15000 });
   const after = (await invoke(page, "studio:works", { op: "bilingual-load", id: workId })).data;
   const auditAfterAdopt = await dialog.locator(".candidate-audit").innerText();
-  assert.match(auditAfterAdopt, /采纳 · 候选 [a-f0-9]{12}… · 作品 .* · r\d+ → r\d+ · 模型 fixture-chat · 精确用量 输入 3／输出 4／总量 7/);
+  assert.match(auditAfterAdopt, /采纳 · 候选 [a-f0-9]{12}… · 作品 .* · r\d+ → r\d+ · 模型 fixture-chat · 精确用量 输入 3（缓存命中 未报告／缓存写入 未报告）／输出 4／总量 7/);
   assert.equal(after.xhs.revision, before.xhs.revision + 1);
   assert.equal(after.xhs.approval, "unapproved");
   assert.equal(after.xhs.body, candidate.payload.body);
@@ -44,7 +44,7 @@ export async function runCandidateReviewFlow({ page, invoke, accountId, workId, 
   assert.equal(after.xhs.history.length, before.xhs.history.length + 1);
   assert.match(after.notice, new RegExp(`候选采纳 ${candidate.candidateId}`));
   assert.match(after.notice, /模型 fixture-chat/);
-  assert.match(after.notice, /精确用量 输入 3／输出 4／总量 7/);
+  assert.match(after.notice, /精确用量 输入 3（缓存命中 未报告／缓存写入 未报告）／输出 4／总量 7/);
   const worksBefore = (await invoke(page, "studio:works", { op: "bilingual-list" })).data;
   await dialog.getByRole("button", { name: "从候选新建未批准草稿" }).click();
   await dialog.getByRole("button", { name: "确认新建作品草稿" }).waitFor({ timeout: 15000 });
@@ -53,7 +53,7 @@ export async function runCandidateReviewFlow({ page, invoke, accountId, workId, 
   await dialog.getByText(/已新建未批准草稿，当前修订 r1/).waitFor({ timeout: 15000 });
   const worksAfter = (await invoke(page, "studio:works", { op: "bilingual-list" })).data;
   await dialog.locator(".candidate-audit").getByText(/新建 · 候选/).waitFor({ timeout: 15000 });
-  assert.match(await dialog.locator(".candidate-audit").innerText(), /新建 · 候选 [a-f0-9]{12}… · 作品 \d{13}-[a-f0-9]{6} · r0 → r1 · 模型 fixture-chat · 精确用量 输入 3／输出 4／总量 7/);
+  assert.match(await dialog.locator(".candidate-audit").innerText(), /新建 · 候选 [a-f0-9]{12}… · 作品 \d{13}-[a-f0-9]{6} · r0 → r1 · 模型 fixture-chat · 精确用量 输入 3（缓存命中 未报告／缓存写入 未报告）／输出 4／总量 7/);
   assert.equal(worksAfter.length, worksBefore.length + 1);
   const created = worksAfter.find(row => !worksBefore.some(old => old.id === row.id));
   assert.ok(created && created.id !== workId);
@@ -64,7 +64,7 @@ export async function runCandidateReviewFlow({ page, invoke, accountId, workId, 
   assert.deepEqual(fresh.xhs.cards.map(card => ({ title: card.title, caption: card.caption })), candidate.payload.cards);
   assert.match(fresh.notice, /草稿版式/); assert.match(fresh.notice, new RegExp(candidate.candidateId));
   assert.match(fresh.notice, /账号 [^；]+；模型 fixture-chat/);
-  assert.match(fresh.notice, /精确用量 输入 3／输出 4／总量 7/);
+  assert.match(fresh.notice, /精确用量 输入 3（缓存命中 未报告／缓存写入 未报告）／输出 4／总量 7/);
   const different = listed.data.candidates.find(row => row.payload.title !== candidate.payload.title);
   assert.ok(different, "a second candidate with distinct title/tags/cards must exist for multi-field review");
   await dialog.locator("select[aria-label='选择后台候选']").selectOption(different.candidateId);
@@ -102,7 +102,7 @@ export async function runCandidateReviewFlow({ page, invoke, accountId, workId, 
   const degraded = await dialog.innerText();
   assert.match(degraded, /审计记录读取失败：.*候选审阅仍可使用/);
   assert.ok(degraded.includes(different.payload.body), `audit failure must not hide candidates; dialog=${degraded}; expected=${different.payload.body}`);
-  assert.match(degraded, /token 用量：输入 3／输出 4／总量 7/);
+  assert.match(degraded, /token 用量：输入 3（缓存命中 未报告／缓存写入 未报告）／输出 4／总量 7/);
   assert.doesNotMatch(degraded, /当前账号尚无采纳或新建审计记录/, "corrupt audit is not an empty history");
   await dialog.getByRole("button", { name: "备份并重建审计索引" }).click();
   await dialog.getByRole("button", { name: "确认备份并重建空索引" }).waitFor();

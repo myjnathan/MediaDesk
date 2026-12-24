@@ -29,7 +29,7 @@ export interface DshDraftInput {
 
 class DshStoryRunError extends Error {
   readonly code: "STORY_MODEL_FAILED" | "STORY_IDLE_TIMEOUT" | "STORY_CANDIDATE_INVALID" | "STORY_MODEL_ABSTAINED";
-  readonly usage?: { readonly inputTokens: number; readonly outputTokens: number; readonly totalTokens: number };
+  readonly usage?: { readonly inputTokens: number; readonly outputTokens: number; readonly totalTokens: number; readonly cacheReadTokens?: number; readonly cacheWriteTokens?: number };
   readonly attempts?: number;
   constructor(code: DshStoryRunError["code"], message: string, usage?: DshStoryRunError["usage"], attempts?: number) {
     super(message);

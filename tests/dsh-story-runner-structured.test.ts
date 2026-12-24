@@ -101,7 +101,8 @@ test("结构化候选校验失败带具体问题重试，第二次成功且用�
   assert.equal(saved.length, 1, "only the validated second reply is persisted");
   assert.equal(result.structuredCandidate?.payload.title, payload.title);
   assert.equal(result.structuredAttempts, 2, "the successful repaired candidate reports both actual model turns");
-  assert.deepEqual(result.structuredCandidate?.provenance.usage, { inputTokens: 4, outputTokens: 4, totalTokens: 8 }, "usage includes both real model turns");
+  assert.deepEqual(result.structuredCandidate?.provenance.usage, { inputTokens: 4, outputTokens: 4, totalTokens: 8, cacheReadTokens: 2 },
+    "usage includes both real model turns; the existing two provider cache-hit buckets are now retained rather than dropped");
   const serialized = JSON.stringify(requests[1]?.messages ?? []);
   assert.ok(serialized.includes("MediaDesk DSH repair") && serialized.includes("代码栅栏"), "repair turn carries the concrete validation issue");
   assert.ok(!requests.some(body => Array.isArray(body.tools) && body.tools.some((tool: { function?: { name?: string } }) => tool.function?.name === "story_generate")),

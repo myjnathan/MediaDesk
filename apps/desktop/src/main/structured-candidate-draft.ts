@@ -21,7 +21,7 @@ export function createDraftDocumentFromCandidate(envelope: StructuredCandidateEn
   }));
   const notice = [
     "由后台候选新建的可编辑草稿；图卡使用明确标注的草稿版式，尚未配图，不代表可发布成品。",
-    `候选 ${envelope.candidateId}；账号 ${envelope.accountId}；模型 ${envelope.provenance.modelAlias}；来源 ${envelope.sourceDigest}；${envelope.provenance.usage ? `精确用量 输入 ${envelope.provenance.usage.inputTokens ?? "未报告"}／输出 ${envelope.provenance.usage.outputTokens ?? "未报告"}／总量 ${envelope.provenance.usage.totalTokens ?? "未报告"}` : "精确用量未报告（不估算）"}。`,
+    `候选 ${envelope.candidateId}；账号 ${envelope.accountId}；模型 ${envelope.provenance.modelAlias}；来源 ${envelope.sourceDigest}；${envelope.provenance.usage ? `精确用量 输入 ${envelope.provenance.usage.inputTokens ?? "未报告"}（缓存命中 ${envelope.provenance.usage.cacheReadTokens ?? "未报告"}／缓存写入 ${envelope.provenance.usage.cacheWriteTokens ?? "未报告"}）／输出 ${envelope.provenance.usage.outputTokens ?? "未报告"}／总量 ${envelope.provenance.usage.totalTokens ?? "未报告"}` : "精确用量未报告（不估算）"}。`,
     "请先审阅并替换图卡、校对文案，再批准；不自动发布。",
   ].join("\n");
   return createBilingualDocument({

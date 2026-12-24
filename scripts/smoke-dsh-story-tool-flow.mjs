@@ -46,7 +46,7 @@ export async function runStoryGenerateFlow({ page, invoke, input, pane, requests
   await dialog.locator("select[aria-label='选择后台候选']").selectOption(candidateId);
   await dialog.getByText("STORY_GENERATE_R132", { exact: true }).waitFor({ timeout: 10000 });
   const reviewed = await dialog.innerText();
-  assert.match(reviewed, /来源：official-dsh · 模型 fixture-chat · token 用量：输入 3／输出 4／总量 7/);
+  assert.match(reviewed, /来源：official-dsh · 模型 fixture-chat · token 用量：输入 3（缓存命中 未报告／缓存写入 未报告）／输出 4／总量 7/);
   assert.ok(reviewed.includes("这是第一张卡片的审阅文案。"));
   await page.getByRole("button", { name: "关闭候选审阅" }).click();
 }

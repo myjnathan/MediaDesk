@@ -105,7 +105,7 @@ export class DshChatService {
   }
 
   /** Exact provider-reported usage folded by the bundled official token-meter, or undefined when unprovable. */
-  async turnUsage(): Promise<{ readonly inputTokens: number; readonly outputTokens: number; readonly totalTokens: number } | undefined> {
+  async turnUsage(): Promise<{ readonly inputTokens: number; readonly outputTokens: number; readonly totalTokens: number; readonly cacheReadTokens?: number; readonly cacheWriteTokens?: number } | undefined> {
     const all = this.#usageEvents as Array<{ type?: unknown; data?: unknown }>;
     const turns: unknown[][] = [];
     for (let start = 0; start < all.length; start += 1) {
@@ -119,10 +119,14 @@ export class DshChatService {
     const clientPath = path.resolve(path.dirname(this.#runtime.entryPath), "../../dsh-token-meter/lib/types/client.js");
     try {
       const meter = await import(pathToFileURL(clientPath).href) as {
-        deriveTurnTokenUsage?: (input: readonly unknown[]) => { uncachedInputTokens: number; outputTokens: number; totalTokens: number } | undefined;
+        deriveTurnTokenUsage?: (input: readonly unknown[]) => { uncachedInputTokens: number; outputTokens: number; totalTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number } | undefined;
       };
       let outputTokens = 0;
       let totalTokens = 0;
+      let cacheReadTokens = 0;
+      let cacheWriteTokens = 0;
+      let cacheReadsComplete = true;
+      let cacheWritesComplete = true;
       for (const events of turns) {
         const exact = meter.deriveTurnTokenUsage?.(events);
         if (!exact || !Number.isSafeInteger(exact.totalTokens) || !Number.isSafeInteger(exact.outputTokens) || exact.totalTokens < exact.outputTokens) return undefined;
@@ -131,8 +135,21 @@ export class DshChatService {
         if (!Number.isSafeInteger(totalTokens + exact.totalTokens)) return undefined;
         outputTokens += exact.outputTokens;
         totalTokens += exact.totalTokens;
+        // Optional cache buckets come from the same official turn aggregate.
+        // Across turns, report a bucket only when every turn proved it; never
+        // turn a missing bucket into zero.
+        if (exact.cacheReadTokens === undefined || !Number.isSafeInteger(exact.cacheReadTokens) || exact.cacheReadTokens < 0 || !Number.isSafeInteger(cacheReadTokens + exact.cacheReadTokens)) cacheReadsComplete = false;
+        else cacheReadTokens += exact.cacheReadTokens;
+        if (exact.cacheWriteTokens === undefined || !Number.isSafeInteger(exact.cacheWriteTokens) || exact.cacheWriteTokens < 0 || !Number.isSafeInteger(cacheWriteTokens + exact.cacheWriteTokens)) cacheWritesComplete = false;
+        else cacheWriteTokens += exact.cacheWriteTokens;
       }
-      return Object.freeze({ inputTokens: totalTokens - outputTokens, outputTokens, totalTokens });
+      const inputTokens = totalTokens - outputTokens;
+      if (cacheReadsComplete && cacheWritesComplete && cacheReadTokens + cacheWriteTokens > inputTokens) return undefined;
+      return Object.freeze({
+        inputTokens, outputTokens, totalTokens,
+        ...(cacheReadsComplete ? { cacheReadTokens } : {}),
+        ...(cacheWritesComplete ? { cacheWriteTokens } : {}),
+      });
     } catch {
       // A missing bundled meter or unsupported event shape is an explicit unknown, never estimated.
       return undefined;

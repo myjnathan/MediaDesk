@@ -98,7 +98,7 @@ test("超过原始文本上限立即拒绝，不解析也不截断", () => {
 const envelopeInput = {
   raw: raw(payload), delegateId: "delegate-R38", accountId: "account-A",
   createdAt: "2026-12-23T12:30:00.000Z",
-  provenance: { runtime: "official-dsh" as const, modelAlias: "fixture-chat", usage: { inputTokens: 21, outputTokens: 34, totalTokens: 55 } },
+  provenance: { runtime: "official-dsh" as const, modelAlias: "fixture-chat", usage: { inputTokens: 21, outputTokens: 34, totalTokens: 55, cacheReadTokens: 13, cacheWriteTokens: 2 } },
 };
 
 test("就绪信封绑定来源与账号并派生稳定候选ID，不随创建时间或展示别名漂移", () => {
@@ -110,7 +110,7 @@ test("就绪信封绑定来源与账号并派生稳定候选ID，不随创建时
   assert.equal(first.envelope.delegateId, "delegate-R38");
   assert.equal(first.envelope.accountId, "account-A");
   assert.equal(first.envelope.provenance.modelAlias, "fixture-chat");
-  assert.deepEqual(first.envelope.provenance.usage, { inputTokens: 21, outputTokens: 34, totalTokens: 55 });
+  assert.deepEqual(first.envelope.provenance.usage, { inputTokens: 21, outputTokens: 34, totalTokens: 55, cacheReadTokens: 13, cacheWriteTokens: 2 });
   assert.match(first.envelope.candidateId, /^[a-f0-9]{64}$/);
   const renamed = createCandidateEnvelope({ ...envelopeInput, createdAt: "2026-12-24T00:00:00.000Z", provenance: { ...envelopeInput.provenance, modelAlias: "alias-renamed" } });
   assert.equal(renamed.ok, true);
@@ -147,6 +147,8 @@ test("非法原文不产生信封，非法来源或用量给出定位问题", ()
     { ...envelopeInput, provenance: { ...envelopeInput.provenance, modelAlias: "fixture\nchat" } },
     { ...envelopeInput, provenance: { ...envelopeInput.provenance, usage: { inputTokens: -1 } } },
     { ...envelopeInput, provenance: { ...envelopeInput.provenance, usage: { inputTokens: 1.5 } } },
+    { ...envelopeInput, provenance: { ...envelopeInput.provenance, usage: { inputTokens: 21, cacheReadTokens: 20, cacheWriteTokens: 2 } } },
+    { ...envelopeInput, provenance: { ...envelopeInput.provenance, usage: { cacheReadTokens: -1 } } },
     { ...envelopeInput, provenance: { ...envelopeInput.provenance, usage: { secretKey: "not-allowed" } } },
   ]) {
     const invalid = createCandidateEnvelope(candidate as typeof envelopeInput);
