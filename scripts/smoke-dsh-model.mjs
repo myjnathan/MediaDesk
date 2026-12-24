@@ -61,7 +61,7 @@ export async function startDshModelStub(workA, workB) {
           const delta = (value, finish) => `data: ${JSON.stringify({ id: "electron-bg", object: "chat.completion.chunk", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`;
           response.writeHead(200, { "content-type": "text/event-stream" });
           response.end(delta({ role: "assistant", content: structuredDraft("DSH-AGENT-CREATED-R38") }, null) + delta({}, "stop")
-            + `data: ${JSON.stringify({ id: "electron-bg", choices: [], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } })}\n\ndata: [DONE]\n\n`);
+            + `data: ${JSON.stringify({ id: "electron-bg", choices: [], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7, prompt_tokens_details: { cached_tokens: 2 } } })}\n\ndata: [DONE]\n\n`);
           return;
         }
         if (JSON.stringify(body.messages).includes("隔离委托甲-R35")) {
@@ -70,7 +70,7 @@ export async function startDshModelStub(workA, workB) {
             const delta = (value, finish) => `data: ${JSON.stringify({ id: "electron-bg", object: "chat.completion.chunk", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`;
             response.writeHead(200, { "content-type": "text/event-stream" });
             response.end(delta({ role: "assistant", content: structuredDraft("DSH-RESUMED-R35", 1) }, null) + delta({}, "stop")
-              + `data: ${JSON.stringify({ id: "electron-bg", choices: [], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } })}\n\ndata: [DONE]\n\n`);
+              + `data: ${JSON.stringify({ id: "electron-bg", choices: [], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7, prompt_tokens_details: { cached_tokens: 2 } } })}\n\ndata: [DONE]\n\n`);
             return;
           }
         }
@@ -78,7 +78,7 @@ export async function startDshModelStub(workA, workB) {
           const delta = (value, finish) => `data: ${JSON.stringify({ id: "electron-bg", object: "chat.completion.chunk", choices: [{ index: 0, delta: value, finish_reason: finish }] })}\n\n`;
           response.writeHead(200, { "content-type": "text/event-stream" });
           response.end(delta({ role: "assistant", content: structuredDraft("DSH-ELECTRON-DRAFT-R34") }, null) + delta({}, "stop")
-            + `data: ${JSON.stringify({ id: "electron-bg", choices: [], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } })}\n\ndata: [DONE]\n\n`);
+            + `data: ${JSON.stringify({ id: "electron-bg", choices: [], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7, prompt_tokens_details: { cached_tokens: 2 } } })}\n\ndata: [DONE]\n\n`);
           return;
         }
         // Keep the official background session open without a completion; this
