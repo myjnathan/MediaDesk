@@ -1,0 +1,18 @@
+#lookup{width:100%;padding:14px 16px;background:var(--warm);border:1px solid var(--line);border-radius:14px;font-size:16px}
+#hits h3,.pageBody h3{font-size:13px;color:var(--muted);margin:26px 0 6px;font-weight:500}
+#hits .row,.topic .row{min-width:0;overflow-wrap:anywhere}
+#hits .row small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.topic{display:flex;align-items:center;border-bottom:1px solid var(--line);gap:6px}
+.topic .row{border:none;flex:1}
+.saved svg{fill:currentColor}
+#reason{color:var(--ink);font-weight:600}
+#works .topic .row img{border-radius:6px}
+.focusTools [data-do=protect]{border-left:1px solid var(--line);border-radius:0}
+@media(max-width:740px){.focusTools button{padding-inline:6px}.focusTools [data-do=protect] svg{display:none}}
+@media(max-width:740px){
+ body[data-mode=B]:not(.fullscreen) #stage{flex:1;min-height:180px}
+ body[data-mode=B]:not(.fullscreen) .gallery{height:100%;gap:5px;padding-block:8px 50px}
+ body[data-mode=B]:not(.fullscreen) .thumbs img{height:32px}
+ body[data-mode=B]:not(.fullscreen) .frame{height:auto}
+ body[data-mode=B]:not(.fullscreen) .focusTools{width:max-content}
+}

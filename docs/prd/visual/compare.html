@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MediaDesk · 视觉方案对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f7f5;color:#212428;font:15px -apple-system,"PingFang SC",sans-serif;padding:0 4vw 4vw}
+header,section,nav{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{height:82px;border-bottom:1px solid #dedfdd}strong{font-size:23px;letter-spacing:-.9px}small{color:#72777c;font-size:13px}
+section{margin:clamp(32px,7vh,90px) 0 32px;align-items:flex-end}h1{font-size:clamp(30px,3.3vw,64px);margin:0 0 13px;letter-spacing:-1px}
+p{margin:0;line-height:1.8;color:#686e73}nav{border-radius:13px;padding:4px;background:#eaeaE7;gap:0}
+button{border:none;background:none;border-radius:10px;color:#666;padding:8px 14px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}button.on{background:white;color:#121416;box-shadow:0 1px 4px #0001}
+main{display:flex;gap:1.65vw}a{text-decoration:none;color:inherit;min-width:0;flex:1;display:block}a[hidden]{display:none}
+figure{aspect-ratio:1440/873;position:relative;border:1px solid #dcdfde;border-radius:14px;margin:0 0 22px;box-shadow:0 6px 22px #192c3910;overflow:hidden;transition:transform .2s;background:white}
+iframe{width:1440px;height:925px;transform-origin:top left;border:none;pointer-events:none}a:hover figure{transform:translateY(-4px);border-color:#869eb5}
+h2{font-size:20px;margin:0 0 9px}h2 span{font:500 15px Georgia;color:#51799b;margin-right:12px}em{font-style:normal;float:right;font-weight:400}
+footer{border-top:1px solid #dddfde;margin-top:6vh;padding-top:19px;line-height:1.8;color:#767c80;font-size:13px}
+@media(max-width:880px){section,main{display:block}nav{margin-top:18px;width:fit-content}a{margin-bottom:30px}figure{margin-bottom:13px}header{height:66px}}
+</style></head><body>
+<header><strong>MediaDesk</strong><small>P5.3　 /　 视觉设计评审</small></header>
+<section><div><h1>同一份作品，三种看稿方式</h1><p>用《山水之间，留白的艺术》比较版面。点击任一方案，进入可操作的工作区。</p></div>
+<nav><button class="on">全部</button><button>A + B</button><button>A + C</button><button>B + C</button></nav></section>
+<main></main>
+<footer>离线设计原型　·　可翻页、改稿、审核并在当前浏览器保存。所有资料均为演示内容，不调用模型或发布。进入工作区后按 1、2、3 可快速对照。</footer>
+<script>
+const layout=['并排审阅','沉浸看稿','读者视角'],notes=['同时核对卡片与文案。适合日常共创、逐页修改和定稿。','放大主画面，把页序移到侧边。适合检查构图、文字层次和整组节奏。','把工具收起来，按读者看到图文的顺序复核。适合发布前最后一遍通读。']
+document.querySelector('main').innerHTML=layout.map((t,i)=>{let m='ABC'[i],u='index.html#'+m;return '<a href="'+u+'"><figure><iframe tabindex="-1" title="'+t+'" src="'+u+'"></iframe></figure><h2><span>'+m+'</span>'+t+'<em>↗</em></h2><p>'+notes[i]+'</p></a>'}).join('')
+const ro=new ResizeObserver(es=>es.forEach(e=>e.target.firstElementChild.style.transform='scale('+e.contentRect.width/1440+')'))
+document.querySelectorAll('figure').forEach(f=>ro.observe(f))
+document.querySelectorAll('button').forEach((b,j)=>b.onclick=()=>{document.querySelector('.on').className='';b.className='on';document.querySelectorAll('a').forEach((a,i)=>a.hidden=j>0&&!b.textContent.includes('ABC'[i]))})
+</script></body></html>
