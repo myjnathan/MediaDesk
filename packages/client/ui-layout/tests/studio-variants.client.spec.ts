@@ -8,7 +8,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-it('leaves v1 intact while adding all four manual destinations and reuses only siblings', () => {
+it('leaves v1 intact while adding all seven manual destinations and reuses only siblings', () => {
   const initial = examples()
   let current = persist(initial, initial)
   const source = current.works[0]!
@@ -22,7 +22,7 @@ it('leaves v1 intact while adding all four manual destinations and reuses only s
     expect(variant(readShelf(), work, source.channel)?.id).toBe(source.id)
     expect(variant(readShelf(), { ...source, id: 'unrelated' }, channel)).toBeUndefined()
   }
-  expect(readShelf().works).toHaveLength(7)
+  expect(readShelf().works).toHaveLength(10)
 })
 
 it('does not silently fall back to an older generation on malformed newer data', () => {

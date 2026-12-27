@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { constants } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
-import { BrowserWindow, session, type Session } from 'electron'
+import { BrowserWindow, session, shell, type Session } from 'electron'
+import { queryStation, type StationResult } from './studio-platform-cli.ts'
 import { mediaPath } from './studio-media.ts'
 import { allowedPage, destination, eligibleEditor, fillScript, parseHandoff, sites,
   type Attachment, type Draft, type Handoff, type Platform, type Progress, type Step } from './studio-platforms.ts'
@@ -147,7 +148,7 @@ export class StudioPlatforms {
   /** @param owner - Verified primary product window. @param payload - Untrusted renderer payload.
    * @returns A bounded progress report. Never reports successful publication.
    */
-  async handle(owner: BrowserWindow, payload: unknown): Promise<Feedback> {
+  async handle(owner: BrowserWindow, payload: unknown): Promise<Feedback | StationResult> {
     let req: Handoff
     try { req = parseHandoff(payload) }
     catch (error) { return feedback('error', error instanceof Error ? error.message : '请检查交接内容。') }
@@ -155,10 +156,24 @@ export class StudioPlatforms {
     if (this.busy.has(platform)) return manual('正在准备该平台，请等待本次结果。')
     this.busy.add(platform)
     try {
+      if (owner.isDestroyed()) return unavailable()
+      if (op === 'station-check' || op === 'station-list') {
+        const controller = new AbortController()
+        const cancel = () => { controller.abort() }
+        owner.once('closed', cancel)
+        owner.once('hide', cancel)
+        try { return await queryStation(op, controller.signal) }
+        finally { owner.off('closed', cancel); owner.off('hide', cancel) }
+      }
+      if (op === 'browser') {
+        await shell.openExternal(destination(req))
+        return feedback('opened', '已请求系统浏览器打开官网，请在浏览器中核对账号。')
+      }
       const form = platform + '/compose'
       const dashboard = platform + '/dashboard'
+      const guide = platform + '/guide'
       if (op === 'clear') {
-        if (this.windows.has(form) || this.windows.has(dashboard)) return manual('请先保存官网草稿并关闭该平台窗口，再清除登录。')
+        if (this.windows.has(form) || this.windows.has(dashboard) || this.windows.has(guide)) return manual('请先保存官网草稿并关闭该平台窗口，再清除登录。')
         const profile = this.profile(platform)
         await profile.clearStorageData()
         await profile.clearCache()
@@ -170,7 +185,9 @@ export class StudioPlatforms {
         existing.win.show()
         return feedback('opened', '请在官网检查目标账号与稿件。')
       }
-      const key = op === 'compose' ? form : dashboard
+      let key = dashboard
+      if (op === 'compose') key = form
+      if (op === 'station-guide') key = guide
       const old = this.windows.get(key)
       if (old && old.fingerprint !== JSON.stringify(req)) {
         old.win.show()
@@ -186,6 +203,7 @@ export class StudioPlatforms {
       entry.win.show()
       if (!old) await entry.win.loadURL(destination(req))
       if (req.op === 'compose') return await fill(entry, req, copies)
+      if (op === 'station-guide') return feedback('opened', '已打开小站官方指引。请按需自行安装和授权。')
       return feedback('opened', '已打开独立后台，登录和账号状态以官网为准。')
     } catch { return manual('未能确认官网状态。请核对网络和页面，不会自动重试。') }
     finally { this.busy.delete(platform) }

@@ -1,0 +1,42 @@
+/** Labels for the Chinese creator workspace, distinct from status keys on the desktop bridge. */
+export const socialLabels = {
+  station: '抖音小站',
+  interactive: 'H5 互动作品',
+  scope: '检测会通过本机官方 CLI 联网核对授权。各项目共用该工具的当前账号，可能与网页账号不同。',
+  check: '检测小站连接',
+  guide: '查看官方指引',
+  read: '读取近期作品',
+  hide: '清除本次结果',
+  checking: '正在核对工具和授权…',
+  reading: '正在读取小站作品…',
+  opening: '正在打开官方指引…',
+  ready: '小站已开通，可读取最近 10 个云端作品。结果只在当前页面显示',
+  empty: '小站当前没有已上传的互动作品',
+  results: '近期云端作品',
+  desktop: '请在桌面客户端中检测小站连接',
+  browser: '用浏览器打开',
+  browserInfo: '若官网要求跨站登录，可用系统浏览器打开。浏览器使用自己的账号。',
+  clearing: '只清除 MediaDesk 内的网页登录数据，浏览器和小站 CLI 授权不受影响。请先保存官网草稿。',
+  video: '可填视频稿，图文由你在官网添加',
+  album: '请按以下顺序在官网添加图片。点按图片或编号可在访达定位副本。',
+  locate: (n: number) => '定位第 ' + String(n) + ' 张配图',
+  manual: '只打开官网。请复制文案并在官网添加素材，核对账号和内容后由你发布。',
+  unreviewed: '请先审阅当前版本。',
+  sourceChanged: '作品已更新，请重新打开最新版本。',
+  verifyFailed: '无法确认本机版本，已停止交接。',
+  refresh: '重新核对附件',
+  rechecking: '正在核对图片是否齐全…',
+  missing: '副本不可用，请恢复文件或重新导出。',
+  unavailable: '未能确认小站状态。请检查网络或官方 CLI 后重试',
+  tooLarge: '部分大图只显示编号，仍可点按定位',
+} as const
+
+/** Recovery instructions for the finite set of failures emitted by the main process. */
+export const stationIssues = {
+  missing: '未找到抖音小站 CLI。请按官方指引安装和授权，再回来检测',
+  blocked: '无法安全运行小站 CLI。请核对官方安装路径和文件权限',
+  incompatible: '需要正式版小站 CLI，请按官方指引检查版本',
+  unavailable: socialLabels.unavailable,
+  'signed-out': '小站尚未授权或授权已过期。请按官方指引完成登录授权，再回来检测',
+  denied: '抖音小站尚未开通。请按官方指引申请资格，收到开通通知后重试',
+} as const

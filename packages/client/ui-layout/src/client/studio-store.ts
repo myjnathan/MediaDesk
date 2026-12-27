@@ -1,8 +1,9 @@
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 /** Local, profile-scoped works. A platform revision is immutable once committed. */
 export const mainChannels = ['小红书', 'X 英文', '抖音'] as const
+const overseas = ['TikTok', 'Instagram', 'YouTube'] as const
 /** Additional publishing destinations with a manual handoff. */
-export const moreChannels = ['哔哩哔哩', '快手', '视频号', '公众号'] as const
+export const moreChannels = ['哔哩哔哩', '快手', '视频号', '公众号', ...overseas] as const
 /** Destinations supported by the local work library. */
 export const platforms = [...mainChannels, ...moreChannels] as const
 /** Destination of a single independent draft history. */
@@ -24,6 +25,8 @@ export type Shelf = { removed?: Work[]; works: Work[]; current: string; stamp: s
 export const shelfKey = 'mediadesk.shelf.v1'
 const extendedShelfKey = 'mediadesk.shelf.v2'
 const artShelfKey = 'mediadesk.shelf.v3'
+// Older clients reject the entire shelf when one work has an unknown destination.
+const globalShelfKey = 'mediadesk.shelf.v4'
 const owned = /^MediaDesk-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.(txt|md|docx|pptx|xlsx|pdf|png|mp4)$/
 const samplePage = /^Sample-(?:zh-[0-4]|en-[0-3])\.jpg$/
 /** Exact page and version from which the single-image editor was opened. */
@@ -116,7 +119,8 @@ export function examples(): Shelf {
  * @returns A validated snapshot. Unreadable data must not be overwritten by samples.
  */
 export function readShelf(): Shelf {
-  const raw = localStorage.getItem(artShelfKey) ?? localStorage.getItem(extendedShelfKey) ?? localStorage.getItem(shelfKey)
+  const raw = localStorage.getItem(globalShelfKey) ?? localStorage.getItem(artShelfKey)
+    ?? localStorage.getItem(extendedShelfKey) ?? localStorage.getItem(shelfKey)
   if (raw === null) return examples()
   const shelf = JSON.parse(raw) as Shelf
   const records = [...shelf.works, ...shelf.removed ?? []]
@@ -144,7 +148,13 @@ export function persist(base: Shelf, next: Shelf): Shelf {
     || w.revisions.some(r => r.media?.some(file => /\.(pptx|xlsx|pdf)$/.test(file))))
   const art = localStorage.getItem(artShelfKey) !== null
     || next.works.some(work => work.revisions.some(r => r.media?.some(file => samplePage.test(file))))
-  localStorage.setItem(art ? artShelfKey : extended ? extendedShelfKey : shelfKey, JSON.stringify(value))
+  const globalShelf = localStorage.getItem(globalShelfKey) !== null
+    || [...next.works, ...next.removed ?? []].some(work => overseas.some(channel => work.channel === channel))
+  let key = shelfKey
+  if (extended) key = extendedShelfKey
+  if (art) key = artShelfKey
+  if (globalShelf) key = globalShelfKey
+  localStorage.setItem(key, JSON.stringify(value))
   return value
 }
 

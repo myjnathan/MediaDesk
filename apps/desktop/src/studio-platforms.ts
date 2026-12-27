@@ -5,6 +5,9 @@ export const sites = {
   kuaishou: manual('快手', 'https://cp.kuaishou.com/'),
   channels: manual('视频号', 'https://channels.weixin.qq.com/platform/'),
   wechat: manual('公众号', 'https://mp.weixin.qq.com/'),
+  tiktok: manual('TikTok', 'https://www.tiktok.com/tiktokstudio'),
+  instagram: manual('Instagram', 'https://www.instagram.com/'),
+  youtube: manual('YouTube', 'https://studio.youtube.com/'),
   red: { name: '小红书', home: 'https://creator.xiaohongshu.com/', editor: 'https://creator.xiaohongshu.com/publish/publish', routes: ['/publish/publish'] },
   douyin: { name: '抖音', home: 'https://creator.douyin.com/', editor: 'https://creator.douyin.com/creator-micro/content/upload', routes: ['/creator-micro/content/upload', '/creator-micro/content/post/video', '/creator-micro/content/post'] },
   x: { name: 'X', home: 'https://x.com/home', editor: 'https://x.com/intent/tweet', routes: ['/intent/tweet', '/intent/post', '/compose/post', '/compose/tweet'] },
@@ -20,6 +23,8 @@ export type Draft = {
   files: string[]
 }
 export type Handoff = Draft | { op: 'dashboard' | 'clear' | 'focus'; platform: Platform }
+  | { op: 'browser'; platform: 'tiktok' | 'instagram' | 'youtube' }
+  | { op: 'station-check' | 'station-list' | 'station-guide'; platform: 'douyin' }
 export type Step = 'check' | 'select' | 'write' | 'verify'
 export type Attachment = { mime: 'image/png' | 'video/mp4'; bytes: string }
 export type Progress = 'wait' | 'occupied' | 'ready' | 'selected' | 'written' | 'matched' | 'unavailable'
@@ -30,10 +35,20 @@ function insist(ok: unknown, message: string): asserts ok {
 
 /** @param payload - Only explicit author-selected fields. @returns Validated request with no arbitrary destinations. */
 export function parseHandoff(payload: unknown): Handoff {
-  insist(payload && typeof payload === 'object', '请选择目标平台。')
+  insist(payload && typeof payload === 'object' && !Array.isArray(payload), '请选择目标平台。')
   const { platform, op, workId, version, title, body, files, reviewed } = payload as Record<string, unknown>
   insist(platform === 'red' || platform === 'x' || platform === 'douyin' || platform === 'bilibili'
-    || platform === 'kuaishou' || platform === 'channels' || platform === 'wechat', '平台不可用。')
+    || platform === 'kuaishou' || platform === 'channels' || platform === 'wechat'
+    || platform === 'tiktok' || platform === 'instagram' || platform === 'youtube', '平台不可用。')
+  if (op === 'browser' || op === 'station-check' || op === 'station-list' || op === 'station-guide') {
+    insist(Object.keys(payload).length === 2 && Object.hasOwn(payload, 'op') && Object.hasOwn(payload, 'platform'), '请仅选择平台操作。')
+    if (op === 'browser') {
+      insist(platform === 'tiktok' || platform === 'instagram' || platform === 'youtube', '请从桌面后台进入该平台。')
+      return { op, platform }
+    }
+    insist(platform === 'douyin', '请选择抖音小站。')
+    return { op, platform }
+  }
   if (op === 'dashboard' || op === 'clear' || op === 'focus') return { op, platform }
   insist(sites[platform].routes.length, '此平台仅支持在官网手动发布。')
   insist(op === 'compose' && typeof workId === 'string' && /^[\w-]{1,80}$/.test(workId)
@@ -52,6 +67,8 @@ export function parseHandoff(payload: unknown): Handoff {
 
 /** @param req - Validated handoff. @returns Canonical creator URL. */
 export function destination(req: Handoff) {
+  if (req.op === 'station-guide') return 'https://creator.douyin.com/doubridge/portal/guide'
+  insist(req.op !== 'station-check' && req.op !== 'station-list', '小站检测不需要打开网页。')
   const site = sites[req.platform]
   if (req.op !== 'compose') return site.home
   const url = new URL(site.editor)

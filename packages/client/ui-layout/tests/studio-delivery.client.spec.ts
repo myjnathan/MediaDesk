@@ -17,3 +17,14 @@ it('blocks stale, duplicate and faulty selections', () => {
   }
   expect(preflight(['b', 'b'], files).ready).toBe(false)
 })
+
+it('accepts large albums for manual handoff while still refusing missing, invalid or duplicate copies', () => {
+  const album = ['a', 'b']
+  expect(preflight(album, files, 'manual').ready).toBe(true)
+  expect(preflight(album, files).ready).toBe(false)
+  expect(preflight(['a', 'b', 'c'], files, 'manual').message).toContain('第 3 张')
+  expect(preflight(['a', 'b', 'b'], files, 'manual').ready).toBe(false)
+  for (const size of [0, Number.NaN, 129 * 1024 * 1024]) {
+    expect(preflight(['a'], [{ file: 'a', size, modified: 1 }], 'manual').ready).toBe(false)
+  }
+})

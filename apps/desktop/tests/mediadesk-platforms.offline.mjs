@@ -38,7 +38,7 @@ function fixture(platform, url) {
 
 async function run() {
   const engine = new StudioPlatforms(root)
-  for (const platform of ['red', 'x', 'douyin', 'bilibili', 'kuaishou', 'channels', 'wechat']) {
+  for (const platform of ['red', 'x', 'douyin', 'bilibili', 'kuaishou', 'channels', 'wechat', 'tiktok', 'instagram', 'youtube']) {
     const profile = session.fromPartition('persist:mediadesk-creator-' + platform)
     profile.protocol.handle('https', request => new Response(fixture(platform, request.url), { headers: { 'Content-Type': 'text/html; charset=utf-8' } }))
     assert(profile.protocol.isProtocolHandled('https'))
@@ -132,7 +132,7 @@ async function run() {
   assert.equal(retry.posted, 0)
   current().destroy()
   console.log('PASS no writes after an ambiguous upload')
-  for (const platform of ['bilibili', 'kuaishou', 'channels', 'wechat']) {
+  for (const platform of ['bilibili', 'kuaishou', 'channels', 'wechat', 'tiktok', 'instagram', 'youtube']) {
     const request = { ...sample, platform, files: [png] }
     assert.equal((await handle(request)).kind, 'error')
     assert.equal((await handle({ ...request, op: 'dashboard' })).kind, 'opened')
@@ -144,7 +144,13 @@ async function run() {
     current().destroy()
     assert.equal((await handle({ op: 'clear', platform })).kind, 'cleared')
   }
-  console.log('PASS four isolated dashboard-only platforms')
+  console.log('PASS seven isolated dashboard-only platforms')
+  assert.equal((await handle({ op: 'station-guide', platform: 'douyin' })).kind, 'opened')
+  assert.equal(current().webContents.getURL(), 'https://creator.douyin.com/doubridge/portal/guide')
+  assert.equal((await handle({ op: 'clear', platform: 'douyin' })).kind, 'manual')
+  assert.equal((await inspect()).posted, 0)
+  assert.equal((await inspect()).uploads, 0)
+  current().destroy()
   const dashboard={op:'dashboard',platform:'red'}
   const home=join(root,'projects','test-project')
   const named=new StudioPlatforms(join(home,'Studio','Exports'),'test-project')
