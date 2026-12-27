@@ -1,0 +1,200 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "mediadesk-s19",
+  "title": "从文档到新稿。导入 Markdown、纯文本或 Office 正文，排版预览、查找修改并选择文字新建平台草稿，历史稿和原文档保持不变，不自动加载网络图片或发送内容。",
+  "version": 1,
+  "status": "approved",
+  "approved_by": "Nathan (active Goal 2026-12-26, S19)",
+  "approved_at": "2026-12-26",
+  "protected_paths": [
+    "apps/desktop/tests/**",
+    "apps/web/tests/**",
+    "scripts/**",
+    "package.json",
+    "pai/**"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-19",
+      "title": "从文档到新稿",
+      "kind": "user_visible",
+      "user_action": "导入 Markdown、纯文本或 Office 正文，排版预览、查找修改并选择文字新建平台草稿，历史稿和原文档保持不变，不自动加载网络图片或发送内容",
+      "outcome": "从文档到新稿。导入 Markdown、纯文本或 Office 正文，排版预览、查找修改并选择文字新建平台草稿，历史稿和原文档保持不变，不自动加载网络图片或发送内容。",
+      "preconditions": [
+        "MediaDesk Preview，本机隔离档案，见 design.md S19"
+      ],
+      "forbidden": [
+        "不得误触发送、覆盖原件或跨会话写入",
+        "权限不明不得继续"
+      ],
+      "recovery": "保留原稿、原输入和当前任务，按 design.md 重新检查依赖后再继续",
+      "ui_refs": [
+        "SCREEN-MAIN"
+      ],
+      "backend_refs": [
+        "OP-MAIN"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-MAIN",
+          "purpose": "从文档到新稿。导入 Markdown、纯文本或 Office 正文，排版预览、查找修改并选择文字新建平台草稿，历史稿和原文档保持不变，不自动加载网络图片或发送内容。",
+          "states": [
+            "ready",
+            "disabled",
+            "unavailable",
+            "pending",
+            "error"
+          ],
+          "accessibility": [
+            "键盘可完成主路径",
+            "焦点可见"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-MAIN",
+          "kind": "adapter",
+          "input": "见 design.md S19",
+          "output": "从文档到新稿。导入 Markdown、纯文本或 Office 正文，排版预览、查找修改并选择文字新建平台草稿，历史稿和原文档保持不变，不自动加载网络图片或发送内容。",
+          "errors": [
+            "未挂载或无权限",
+            "目标变化"
+          ],
+          "invariants": [
+            "保留原稿、无自动外发",
+            "会话与目标版本一致"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-PROTOTYPE",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-19"
+      ],
+      "checks": [
+        {
+          "id": "CHK-PROTOTYPE",
+          "command": [
+            "env",
+            "F=~/Documents/Codemylife/mediadesk-delivery/2026-12-26/design/muse.html",
+            "R=~/Documents/Codemylife/mediadesk-dsh-desktop/../creatorhub-desktop",
+            "node",
+            "~/Documents/Codemylife/mediadesk-delivery/2026-12-26/repro/tools.cjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 300,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-BACKEND",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-19"
+      ],
+      "checks": [
+        {
+          "id": "CHK-BACKEND",
+          "command": [
+            "pnpm",
+            "exec",
+            "vitest",
+            "run",
+            "packages/client/ui-layout/tests",
+            "packages/client/ui-primitives/tests/markdown-file-links.client.spec.tsx"
+          ],
+          "cwd": ".",
+          "timeout_sec": 600,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-FRONTEND",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-19"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FRONTEND",
+          "command": [
+            "node",
+            "apps/web/tests/mediadesk-preview.smoke.mjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 900,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-UI-SCREENS",
+      "title": "体验设计样本 · 从文档到新稿",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "docs/plans/evidence/s19/**"
+      ],
+      "requirement_ids": [
+        "REQ-19"
+      ],
+      "acceptance_ids": [
+        "ACC-PROTOTYPE"
+      ]
+    },
+    {
+      "id": "T-BACKEND",
+      "title": "后端边界和状态 · 从文档到新稿",
+      "role": "backend",
+      "depends_on": [],
+      "write_scope": [
+        "packages/client/ui-layout/src/client/**",
+        "packages/client/ui-sidebar-documentpreview/src/client/**",
+        "packages/client/ui-sidebar-documentpreview/tests/apply.client.spec.ts",
+        "packages/client/ui-primitives/src/client/markdown/render.tsx",
+        "packages/client/ui-primitives/tests/markdown-file-links.client.spec.tsx"
+      ],
+      "requirement_ids": [
+        "REQ-19"
+      ],
+      "acceptance_ids": [
+        "ACC-BACKEND"
+      ]
+    },
+    {
+      "id": "T-FRONTEND-INTEGRATION",
+      "title": "真实桌面联调 · 从文档到新稿",
+      "role": "integration",
+      "depends_on": [
+        "T-UI-SCREENS",
+        "T-BACKEND"
+      ],
+      "write_scope": [
+        "packages/client/ui-layout/src/client/**"
+      ],
+      "requirement_ids": [
+        "REQ-19"
+      ],
+      "acceptance_ids": [
+        "ACC-FRONTEND"
+      ]
+    }
+  ]
+}

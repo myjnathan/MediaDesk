@@ -1,0 +1,194 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "mediadesk-s1r2",
+  "title": "S1 无密钥直接开始创作",
+  "version": 1,
+  "status": "approved",
+  "approved_by": "Nathan (Goal 2026-12-26, S1 direct launch)",
+  "approved_at": "2026-12-27",
+  "protected_paths": [
+    "apps/desktop/tests/**",
+    "apps/web/tests/**",
+    "scripts/**",
+    "package.json",
+    "pai/**"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "S1 无密钥直接开始创作",
+      "kind": "user_visible",
+      "user_action": "新档冷启动或重新打开",
+      "outcome": "直接进入创作区，设置可达",
+      "preconditions": [
+        "MediaDesk Preview mac arm64 无凭据"
+      ],
+      "forbidden": [
+        "引导页拦截",
+        "虚构登录",
+        "改动上游启动策略"
+      ],
+      "recovery": "未提供模型时保持工作区可用，可在设置内配置",
+      "ui_refs": [
+        "SCREEN-MAIN"
+      ],
+      "backend_refs": [
+        "OP-MAIN"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-MAIN",
+          "purpose": "创作入口与设置",
+          "states": [
+            "empty",
+            "ready",
+            "offline",
+            "error"
+          ],
+          "accessibility": [
+            "键盘可完成主路径",
+            "焦点可见"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-MAIN",
+          "kind": "adapter",
+          "input": "产品类型、登录和密钥状态",
+          "output": "是否展示欢迎窗口",
+          "errors": [
+            "缺凭据"
+          ],
+          "invariants": [
+            "不写入凭据或更改用户数据"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-PROTOTYPE",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-PROTOTYPE",
+          "command": [
+            "env",
+            "F=~/Documents/Codemylife/mediadesk-delivery/2026-12-26/design/muse.html",
+            "R=~/Documents/Codemylife/mediadesk-dsh-desktop/../creatorhub-desktop",
+            "node",
+            "/tmp/mediadesk-pair/web/tools.cjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 300,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-BACKEND",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-BACKEND",
+          "command": [
+            "pnpm",
+            "exec",
+            "vitest",
+            "run",
+            "packages/client/locale/tests"
+          ],
+          "cwd": ".",
+          "timeout_sec": 600,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-FRONTEND",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FRONTEND",
+          "command": [
+            "node",
+            "apps/web/tests/mediadesk-preview.smoke.mjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 900,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-UI-SCREENS",
+      "title": "对照 Muse 原型的创作入口",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "docs/plans/evidence/s1/**"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-PROTOTYPE"
+      ]
+    },
+    {
+      "id": "T-BACKEND",
+      "title": "验证启动与本地品牌策略",
+      "role": "backend",
+      "depends_on": [],
+      "write_scope": [
+        "packages/client/locale/src/**",
+        "packages/client/ui-settings-general/tests/**"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-BACKEND"
+      ]
+    },
+    {
+      "id": "T-FRONTEND-INTEGRATION",
+      "title": "启动隔离桌面包并重开",
+      "role": "integration",
+      "depends_on": [
+        "T-UI-SCREENS",
+        "T-BACKEND"
+      ],
+      "write_scope": [
+        "apps/desktop/src/main.ts"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-FRONTEND"
+      ]
+    }
+  ]
+}

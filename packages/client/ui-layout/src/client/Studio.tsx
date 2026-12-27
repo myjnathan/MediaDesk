@@ -1,0 +1,511 @@
+/** Local studio. The conversation is a sibling, so browsing never moves its editor. */
+import { emptyJournal, readJournal, writeJournal, type Note, type Snapshot } from './draft-journal.ts'
+import { collectStyle } from './style-notebook.ts'
+import { WorkLibrary, PendingWorks } from './WorkLibrary.tsx'
+import { useStudioEvent } from './useStudioEvent.ts'
+import { latest } from './studio-store.ts'
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
+import { CreatorSites, Publish } from './Publish.tsx'
+import { StudioIcon } from './StudioIcon.tsx'
+import { RemovedTasks } from './ProjectNotes.tsx'
+import { planStudio } from './studio-actions.ts'
+import { StudioRequests } from './StudioRequests.tsx'
+import { Agenda } from './CreatorAgenda.tsx'
+import { MediaEditor, type MediaControl } from './MediaEditor.tsx'
+import { MediaPreview } from './MediaPreview.tsx'
+import { CreatorContext, type ToolRun } from './StudioCompanion.tsx'
+import { usePreferences, resolveTool } from './creator-tools.ts'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
+import type { AppFrameProps } from './AppFrame.tsx'
+import { replaceAt, workTarget, matchesTarget, type WorkTarget, derivative, moveMedia, variant, examples, persist, platforms, mainChannels, moreChannels, readShelf, reviseWork, selectWork, type Channel, type Copy, type Work } from './studio-store.ts'
+import { galleryFor, sample } from './studio-gallery.ts'
+import { Reader } from './Reader.tsx'
+import css from './MediaDesk.module.css'
+import ui from './Studio.module.css'
+
+function Gallery({ index, pick, large, enlarge, sample, edit }: {
+  edit: (() => void) | undefined
+  sample: ReturnType<typeof galleryFor>
+  index: number
+  pick: (n: number) => void
+  large: boolean
+  enlarge: (value: boolean) => void
+}) {
+  const current = sample[index] ?? sample[0]
+  return <div className={css.gallery}>
+    <div className={css.canvas}>
+      <button type="button" aria-label="上一页" onClick={() => { pick((index + sample.length - 1) % sample.length) }}>‹</button>
+      <button type="button" className={css.poster} aria-label={large ? '显示配文' : '放大看图'}
+        onClick={() => { enlarge(!large) }}><img src={current[0]} alt={current[1]} /></button>
+      <button type="button" aria-label="下一页" onClick={() => { pick((index + 1) % sample.length) }}>›</button>
+    </div>
+    <div className={css.strip}>{sample.map(([src, title], n) => <button type="button" key={src}
+      aria-pressed={index === n} aria-label={'第 ' + String(n + 1) + ' 页'} title={title} onClick={() => { pick(n) }}>
+      <img src={src} alt="" /></button>)}</div>
+    <div className={css.count}>{index + 1} / {sample.length}　·　{current[1]}
+      {edit && <button type="button" onClick={edit}><StudioIcon name="edit" />编辑此页</button>}</div>
+  </div>
+}
+
+type Props = {
+  page: string
+  back: () => void
+  agenda: () => void
+  materials: () => void
+  layout: AppFrameProps
+  running: number
+  children: (workspace: ReactNode) => ReactNode
+}
+type Edit = { work: Work; text: Copy & { media?: string[] } }
+function openJournal() {
+  try {
+    const snapshot = readJournal(localStorage)
+    if ([...snapshot.entries, ...snapshot.removed].some(item => !platforms.includes(item.channel))) throw Error()
+    return { snapshot, error: '' }
+  } catch {
+    return { snapshot: emptyJournal(), error: '无法读取临时稿，原数据已保留。请先备份本机资料。' }
+  }
+}
+
+function resume(note: Note, base: Work): Edit {
+  const { title, body, tags } = note
+  const text = { title, body, tags }
+  if (note.kind === 'fresh' || base.id !== note.base || latest(base).version !== note.version) {
+    return { work: { id: note.kind === 'fresh' ? note.id : randomUUID(), channel: note.channel, revisions: [] }, text }
+  }
+  if (note.kind === 'current') return { work: base, text }
+  const derived = derivative(base, note.channel)
+  return { work: { ...derived.work, id: note.id }, text: { ...derived.text, ...text } }
+}
+function load() {
+  try { return { shelf: readShelf(), error: '' } }
+  catch { return { shelf: examples(), error: '无法读取本地作品。原数据已保留，请检查存储权限。' } }
+}
+
+/**
+ * @param props - Current destination and shell integration.
+ * @returns Creator documents, version history, and a local review step.
+ */
+export function Studio({ page, back, running, layout, materials, agenda, children }: Props) {
+  const mediaControl = useRef<MediaControl>(null)
+  const platformList = useRef<HTMLDivElement>(null)
+  const revealSites = () => {
+    const list = platformList.current
+    const section = list?.querySelector('[data-creator-sites]')
+    if (list && section) list.scrollTop += section.getBoundingClientRect().top - list.getBoundingClientRect().top - 12
+  }
+  const [handoff, transfer] = useState<{ file: string }>()
+  const [initial] = useState(load)
+  const [run, execute] = useState<ToolRun>()
+  const [proposal, preview] = useState<{ scope: string; id: string; copy: Copy }>()
+  const [undo, retain] = useState<{ id: string; version: number }>()
+  const { state: tools } = usePreferences()
+  const [shelf, setShelf] = useState(initial.shelf)
+  const [error, fail] = useState(initial.error)
+  const [notice, report] = useState('')
+  const [recovery] = useState(openJournal)
+  const cache = useRef<Snapshot>(recovery.snapshot)
+  const [storageError, warnStorage] = useState(recovery.error)
+  const [consent, allowLearning] = useState(false)
+  const [draft, setDraft] = useState<Edit | undefined>(() => {
+    const { entries, active } = recovery.snapshot
+    const note = entries.find(d => d.id === active)
+    const base = initial.shelf.works.find(w => w.id === initial.shelf.current)
+    if (!note || !base || initial.error) return
+    return resume(note, base)
+  })
+  const [resumed, markResumed] = useState(!!draft)
+  const [mode, select] = useState<'view' | 'history' | 'review' | 'check' | 'publish' | 'reader'>('view')
+  const [positions, remember] = useState<Record<string, number>>(recovery.snapshot.positions)
+  const [large, enlarge] = useState(false)
+  const work = shelf.works.find(w => w.id === shelf.current)
+  if (!work) throw Error('无法找到当前作品，请检查本机数据。')
+  const current = latest(work)
+  const scope = work.id + '/' + work.channel + '/' + String(current.version) + '/' + shelf.stamp
+  const pending = proposal?.scope === scope && resolveTool(tools, proposal.id) ? proposal.copy : undefined
+  const blocked = !!(recovery.error || initial.error || storageError)
+  const prepare = (args: unknown) => planStudio(args, {
+    shelf, journal: cache.current,
+    changed: (next, journal) => {
+      setShelf(next)
+      if (journal) {
+        cache.current = journal
+        const active = journal.entries.find(d => d.id === journal.active)
+        const base = next.works.find(w => w.id === next.current)
+        setDraft(active && base ? resume(active,base) : undefined)
+        markResumed(false)
+        allowLearning(false)
+      }
+      preview(undefined); execute(undefined); retain(undefined); select('view'); enlarge(false)
+      fail(''); report(journal ? '临时稿已更新' : '作品库已更新')
+    },
+  })
+  const recover = (id: string, area: 'creation' | 'works') => {
+    if (blocked) return
+    try {
+      const list = prepare({area,action:'list'})
+      if (!('data' in list) || !Array.isArray(list.data)) throw Error()
+      const old = list.data.find(row => row.id === id && row.removed)
+      if (!old) throw Error()
+      const plan = prepare({area,action:'restore',id,revision:old.revision})
+      const result = 'commit' in plan ? plan.commit() : plan
+      if (result.ok) report(result.message)
+      else fail(result.message)
+    } catch { fail('未能恢复，请重新核对当前版本。') }
+  }
+  const track = (entries: Note[], active: string | null, pages = cache.current.positions) => {
+    if (recovery.error || initial.error) return false
+    try {
+      // A new edit of a saved work can reuse its id. Keep its older removed copy restorable as a separate draft.
+      const removed = cache.current.removed.map(d => entries.some(e => e.id === d.id)
+        ? { ...d, id: randomUUID(), kind: 'fresh' as const } : d)
+      cache.current = writeJournal(localStorage, cache.current, entries, active, pages, removed)
+      warnStorage('')
+      return true
+    } catch {
+      warnStorage('暂存失败，可能有其他窗口修改或空间不足。请先复制文字或保存版本。')
+      return false
+    }
+  }
+  const record = (editor: Edit, base: Work) => {
+    const { title, body, tags } = editor.text
+    const note: Note = {
+      id: editor.work.id, base: base.id, version: latest(base).version, channel: editor.work.channel, title, body, tags,
+      kind: editor.work.revisions.length ? 'current' : 'fresh',
+    }
+    if (editor.work.origin && !editor.work.revisions.length) note.kind = 'derived'
+    const keep = cache.current.entries.filter(d => d.id !== note.id && d.id !== cache.current.active)
+    return track([...keep, note], note.id)
+  }
+  const edit = (editor?: Edit) => {
+    if (editor) record(editor, work)
+    else {
+      const { entries, active } = cache.current
+      if (!track(entries.filter(d => d.id !== active), null) && !recovery.error) return
+      allowLearning(false)
+    }
+    markResumed(false)
+    setDraft(editor)
+  }
+  const pick = (n: number, id = work.id) => {
+    const next = { ...positions, [id]: n }
+    remember(next)
+    track(cache.current.entries, cache.current.active, next)
+  }
+  const isSample = work.id.startsWith('sample-')
+  const files = (draft ? draft.text.media ?? draft.work.revisions[0]?.media : current.media) ?? []
+  const artwork = galleryFor(draft?.work ?? work)
+  const gallery = !files.length && (draft ? draft.work.id.startsWith('sample-') : isSample)
+  const total = gallery ? artwork.length : files.length
+  const index = Math.min(positions[work.id] ?? 0, Math.max(0, total - 1))
+  const hasPreview = !!files.length || gallery
+  const message = (reason: unknown) => {
+    fail(reason instanceof Error && !(reason instanceof DOMException) ? reason.message : '未能写入本机，请保留编辑内容并检查可用空间。')
+  }
+  const save = (next: Work, text: string) => {
+    try {
+      const result = persist(shelf, selectWork(shelf, next))
+      setShelf(result)
+      execute(undefined)
+      preview(undefined)
+      retain(undefined)
+      if (draft) {
+        if (consent && draft.work.id === work.id && current.version !== latest(next).version) {
+          try { collectStyle(work.id, work.channel, current.body, latest(next).body) }
+          catch { text += '。风格线索未能保存。' }
+        }
+        const { entries, active } = cache.current
+        track(entries.filter(d => d.id !== active), null)
+        setDraft(undefined); markResumed(false); allowLearning(false)
+      }
+      report(text)
+      select('view')
+      fail('')
+      enlarge(false)
+      back()
+      return true
+    } catch (reason) { message(reason); return false }
+  }
+  const familyOf = (item: Work) => item.origin?.family ?? (item.id.startsWith('sample-') ? 'sample' : item.id)
+  const browse = (base: Work, target: Channel) => {
+    if (draft && !record(draft, work)) return
+    const entries = cache.current.entries
+    const prior = entries.find(d => {
+      if (d.channel !== target) return false
+      if (d.kind === 'current') return d.id === base.id
+      if (d.kind === 'fresh') return d.base === base.id
+      const source = shelf.works.find(x => x.id === d.base)
+      return !!source && familyOf(source) === familyOf(base)
+    })
+    const source = prior ? shelf.works.find(x => x.id === prior.base) ?? base : base
+    let next: Edit | undefined
+    if (prior) next = resume(prior, source)
+    else if (target !== base.channel) next = derivative(base, target)
+    try {
+      if (source.id !== shelf.current) setShelf(persist(shelf, selectWork(shelf, source)))
+    } catch (reason) { message(reason); return }
+    if (prior) track(entries, prior.id)
+    else if (next) {
+      if (track(entries, null)) record(next, source)
+    } else track(entries, null)
+    setDraft(next); markResumed(!!prior); allowLearning(false)
+    execute(undefined); preview(undefined); retain(undefined); enlarge(false); select('view'); fail('')
+    report(draft ? '离开前已在本机暂存，返回可继续。' : '')
+    back()
+  }
+  const choose = (next: Work) => { browse(next, next.channel) }
+  const reopen = (note: Note) => {
+    const base = shelf.works.find(w => w.id === note.base)
+    if (!base) { fail('原作品已移除，请先恢复作品。'); return }
+    if (draft && !record(draft,work)) return
+    try {
+      if (shelf.current !== base.id) setShelf(persist(shelf,selectWork(shelf,base)))
+      if (!track(cache.current.entries,note.id)) return
+      setDraft(resume(note,base)); markResumed(true); allowLearning(false)
+      execute(undefined); preview(undefined); select('view'); enlarge(false); fail(''); report(''); back()
+    } catch (reason) { message(reason) }
+  }
+  const create = (channel: Channel, text: Copy = { title: '', body: '', tags: '' }) => {
+    if (draft) { back(); fail('请先处理当前草稿。'); return }
+    edit({ work: { channel, id: randomUUID(), revisions: [] }, text })
+    back(); enlarge(false); fail(''); report('')
+  }
+  const switchTo = (channel: Channel) => {
+    if (channel === (draft?.work.channel ?? work.channel)) return
+    if (draft && !draft.work.revisions.length && !draft.work.origin) {
+      // Keep related unsaved, text-only variants independent without dropping or silently saving the source.
+      if (!record(draft,work)) return
+      const saved = cache.current.entries
+      const prior = saved.find(d => d.kind === 'fresh' && d.base === work.id && d.channel === channel)
+      const next = prior ?? { id:randomUUID(), base:work.id, version:current.version, channel, kind:'fresh' as const,
+        title:draft.text.title, body:draft.text.body, tags:draft.text.tags }
+      if (track(prior ? saved : [...saved,next],next.id)) {
+        setDraft(resume(next, work)); markResumed(!!prior); allowLearning(false); fail('')
+        report(prior ? '已找回这个平台的临时稿。' : '已带入文字。各平台分别暂存。')
+      }
+      return
+    }
+    browse(variant(shelf, work, channel) ?? work, channel)
+  }
+  const end = () => { execute(undefined); preview(undefined) }
+  const startEdit = () => {
+    end()
+    edit({ work, text: { title: current.title, body: current.body, tags: current.tags } })
+    report(''); fail(''); select('view')
+  }
+  const change = (patch: Partial<Copy>) => {
+    if (draft) edit({ ...draft, text: { ...draft.text, ...patch } })
+    fail('')
+  }
+  const publishText = [work.channel === 'X 英文' ? '' : current.title, current.body, current.tags].filter(Boolean).join('\n\n')
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(publishText); report('已复制到剪贴板') }
+    catch { fail('剪贴板不可用，请选中正文手动复制。') }
+  }
+  const note = error ? <p role="alert" className={ui.error}>{error}</p>
+    : notice && <p role="status" className={ui.note}>{notice}</p>
+  const add = (file: string) => {
+    if (draft) return
+    if (files.includes(file)) { back(); report('这份素材已在作品中。'); return }
+    if (files.length >= 12) { back(); fail('单个版本最多保留 12 份素材。'); return }
+    save(reviseWork(work, { ...current, media: [...files, file] }), '副本已加入新版本')
+  }
+  const pages = gallery ? artwork.map(pair => pair[1]) : files.map(file => '导出副本 · ' + (file.split('.').pop()?.toUpperCase() ?? '素材'))
+  const invoke = (id: string) => {
+    back()
+    if (draft) { fail('请先保存或取消正在编辑的内容。'); return }
+    preview(undefined); execute({ id, scope }); enlarge(false); select('view'); report(''); fail('')
+  }
+  const editPage = () => {
+    const target = workTarget(shelf, index)
+    if (!target || draft || !mediaControl.current) return
+    end(); materials()
+    mediaControl.current.edit(target)
+  }
+  const matches = useCallback((target: WorkTarget) => !draft && matchesTarget(shelf, target), [draft, shelf])
+  const substitute = (target: WorkTarget, file: string) => {
+    const next = replaceAt(shelf, target, file)
+    if (draft || !next) { back(); fail('作品已有变化。新副本仍在资料中，请重新选择。'); return false }
+    const saved = save(next, '已替换第 ' + String(target.position + 1) + ' 页 · 请重新审阅')
+    if (saved) pick(target.position)
+    else back()
+    return saved
+  }
+  const selectPage = useStudioEvent(pick)
+  const replacePage = useStudioEvent(substitute)
+  const attachCopy = useStudioEvent(add)
+  const selectTarget = useStudioEvent(choose)
+  const createHere = useStudioEvent(() => { create(work.channel) })
+  const fromText = useStudioEvent((text: Copy) => { end(); select('view'); create(work.channel, text) })
+  const useInEditor = useCallback((file: string) => { transfer({ file }) }, [])
+  const exitPanel = useCallback(() => { enlarge(false); select('view') }, [])
+  const reviewWork = useCallback(() => { select('review') }, [])
+  const visual = (reading: boolean) => <>
+    {!!files.length && <MediaPreview layout={layout} files={files} index={index} pick={selectPage} {...(draft || reading ? {} : {
+      edit: editPage,
+      remove: (file: string) => {
+        if (save(reviseWork(work, { ...current, media: files.filter(item => item !== file) }), '已从新版本移除，副本仍在资料中')) {
+          pick(Math.max(0, Math.min(index, files.length - 2)))
+        }
+      },
+      move: (delta: -1 | 1) => {
+        if (save(moveMedia(work, index, delta), '已调整素材顺序，另存为新版本')) pick(index + delta)
+      },
+    })} />}
+    {gallery && <Gallery edit={draft || reading ? undefined : editPage} sample={artwork} index={index}
+      pick={selectPage} large={large} enlarge={enlarge} />}
+  </>
+  const active = draft?.work.channel ?? work.channel
+  const extra = moreChannels.find(channel => channel === active)
+  const workspace = () => {
+    const editor = <MediaEditor startDraft={fromText} control={mediaControl} matches={matches} substitute={replacePage} layout={layout} visible={page === '资料'} onBack={back} attach={attachCopy} handoff={useInEditor} current={draft ? '' : current.title}
+      samples={<><h3>示例作品 · 山水摄影</h3>
+        <div className={ui.thumbs}>{sample.map(([src, title], n) => <button key={src} type="button"
+          aria-label={title} onClick={() => {
+            const target = shelf.works.find(w => w.id === 'sample-0')
+            if (target && !draft) { choose(target); pick(n, target.id) } else back()
+          }}><img alt="" src={src} /></button>)}</div>
+      </>} />
+    if (page === '资料') return <>{editor}</>
+    if (page !== '创作') {
+      return <>
+        {editor}
+        <div className={css.row}><strong>{page}</strong>
+          {page === '任务' && <div className={ui.actions}>
+            <button type="button" onClick={revealSites}>平台管理</button>
+          </div>}
+          <button type="button" onClick={back}>返回创作</button></div>
+        <div ref={platformList} className={ui.list}>
+          {page === '作品' && cache.current.entries.length > 0 && <details className={ui.removed} open>
+            <summary>临时稿 · {cache.current.entries.length}</summary>
+            {cache.current.entries.map(d => <p key={d.id}>{d.channel} · {d.title || '未命名'}
+              <button type="button" disabled={blocked} onClick={() => { reopen(d) }}>继续编辑</button></p>)}
+          </details>}
+          {page === '任务' && <Agenda work={work} works={shelf.works} choose={selectTarget} />}
+          {page === '任务' ? <PendingWorks works={shelf.works} current={work.id} choose={selectTarget} running={running} />
+            : <WorkLibrary works={shelf.works} current={work.id} choose={selectTarget} create={createHere} />}
+          {page === '任务' && <RemovedTasks />}
+          {page === '作品' && (!!shelf.removed?.length || !!cache.current.removed.length) &&
+            <details className={ui.removed}><summary>已移除 · 可恢复</summary>
+              {shelf.removed?.map(w => <p key={w.id}>作品 · {w.channel} · {latest(w).title}
+                <button type="button" disabled={blocked} onClick={() => { recover(w.id,'works') }}>恢复作品</button></p>)}
+              {cache.current.removed.map(d => <p key={'draft-' + d.id}>临时稿 · {d.channel} · {d.title || '未命名'}
+                <button type="button" disabled={blocked} onClick={() => { recover(d.id,'creation') }}>恢复临时稿</button></p>)}
+            </details>}
+          {page === '任务' && <CreatorSites works={shelf.works} />}
+          {note}
+        </div>
+      </>
+    }
+    if (mode === 'reader' && !draft) return <>{editor}
+      <Reader work={work} hasPreview={hasPreview} exit={exitPanel}
+        large={large} sample={gallery || files.some(file => file.startsWith('Sample-'))}>{visual(true)}</Reader>
+    </>
+    return <>
+      {editor}
+      {storageError && <div role="alert" className={ui.error}>{storageError}</div>}
+      <div className={ui.bar}>
+        <div className={ui.switcher}>
+          {mainChannels.map(ch => <button type="button" key={ch}
+            aria-pressed={active === ch} onClick={() => { switchTo(ch) }}>
+            <i className={ui.platform} aria-hidden="true" data-name={ch}>{ch === '小红书' ? '红' : ch === 'X 英文' ? '𝕏' : '♪'}</i>{ch}</button>)}
+          <select aria-label="更多平台" value={extra ?? ''} data-current={!!extra || undefined}
+            onChange={(e) => {
+              const next = moreChannels.find(ch => ch === e.target.value)
+              if (next) switchTo(next)
+            }}>
+            <option value="" disabled>更多</option>
+            {moreChannels.map(ch => <option key={ch}>{ch}</option>)}
+          </select>
+        </div>
+        <div className={ui.line}>
+          {!draft && <button type="button" onClick={() => { end(); enlarge(false); select('reader') }}><StudioIcon name="eye" />读者预览</button>}
+          <button type="button" aria-label="导入素材" title="导入素材" onClick={materials}><StudioIcon name="folder" /></button>
+          <button type="button" aria-label="＋ 新建" title="新建作品" disabled={!!draft} onClick={() => { create(work.channel) }}><StudioIcon name="plus" /></button></div>
+      </div>
+      <div className={css.creation} data-large={large || !hasPreview || undefined}>
+        {visual(false)}
+        {!large && <aside className={[css.copy, ui.panel].join(' ')} data-text={!hasPreview || undefined}>
+          {pending ? <>
+            <strong>修改预览 · 版本 {current.version}</strong>
+            <h2>{pending.title === current.title ? current.title : '换个标题'}</h2>
+            <del className={ui.previous}>{pending.title === current.title ? current.body : current.title}</del>
+            <ins className={ui.next}>{pending.title === current.title ? pending.body : pending.title}</ins>
+            <div className={ui.line}><button type="button" onClick={() => { preview(undefined) }}>保留原稿</button>
+              <button type="button" className={ui.primary} onClick={() => {
+                const next = reviseWork(work, pending)
+                if (save(next, '已另存一个版本')) retain({ id: work.id, version: latest(next).version })
+              }}>采纳修改</button>
+            </div>
+          </> : draft ? <form onSubmit={(e) => {
+            e.preventDefault()
+            try { save(reviseWork(draft.work, draft.text), '已保存到本机') }
+            catch (reason) { message(reason) }
+          }}>
+            <strong>{draft.work.channel} · {draft.work.revisions.length ? '编辑文案' : '新建作品'}</strong>
+            <p className={ui.resume} role="status">{storageError || (resumed ? '已恢复上次暂存的修改' : '已在本机暂存')}</p>
+            {draft.work.origin && !draft.work.revisions.length && <div className={ui.check}>
+              来自{work.channel} · 版本 {current.version}。已带入原文和素材，保存后两端独立修改。
+              {draft.work.channel === 'X 英文' && <p>尚未翻译。可自行调整，或请 Muse 准备英文稿。</p>}
+              {layout.renderSlot('shell.prompt', { label: '请 Muse 改写', prompt: '请将下方内容改写为适合' + draft.work.channel
+                + '的文案，保留事实与语气，只返回建议，不发布。\n' + [draft.text.title, draft.text.body, draft.text.tags].join('\n'),
+              completed: (ok) => { report(ok ? '已加入对话草稿，尚未发送。' : '暂时无法写入对话。') } })}
+            </div>}
+            <label>标题<input maxLength={120} value={draft.text.title} onChange={(e) => { change({ title: e.target.value }) }} /></label>
+            <label>正文<textarea rows={hasPreview || draft.work.origin ? 7 : 12} maxLength={50000}
+              value={draft.text.body} onChange={(e) => { change({ body: e.target.value }) }} /></label>
+            <label>话题<input maxLength={240} value={draft.text.tags} onChange={(e) => { change({ tags: e.target.value }) }} /></label>
+            {!!draft.work.revisions.length && <label className={ui.learn}><input type="checkbox" checked={consent}
+              onChange={e => { allowLearning(e.target.checked) }} />允许分身从这次改稿学习</label>}
+            <div className={ui.line}><button type="button" onClick={() => { edit(undefined); fail(''); select('view') }}>取消</button>
+              <button type="submit" className={ui.primary}>保存版本</button></div>
+          </form> : mode === 'publish' ? <Publish key={work.id + '-' + String(current.version)} work={work} stamp={shelf.stamp}
+            exit={exitPanel} materials={materials} review={reviewWork} />
+            : mode === 'history' ? <>
+              <div className={ui.line}><strong>版本记录</strong><button type="button" onClick={() => { select('view') }}>返回文案</button></div>
+              <p>当前版本 {current.version}。恢复旧稿会另存一个版本。</p>
+              {work.revisions.slice(1).map(r => <div key={r.version} className={ui.entry}>
+                <b>{r.title}</b><p>{r.body.slice(0, 76)}</p>
+                <button type="button" onClick={() => save(reviseWork(work, r), '已恢复到选定内容')}>恢复版本 {r.version}</button></div>)}
+              {current.version === 1 && <p>暂时没有历史版本。</p>}
+            </> : <>
+              <div className={ui.line}><strong>{mode === 'review' ? '审阅成品' : isSample ? '示例作品 · 配文' : '发布文案'}</strong>
+                <button type="button" aria-label="复制" title="复制" onClick={() => { void copy() }}><StudioIcon name="copy" /></button></div>
+              <h2>{current.title}</h2>
+              <p className={ui.prose}>{current.body}</p><span>{current.tags}</span>
+              {mode === 'review' ? <>
+                <p>仅记录当前版本的审阅状态，不会发布。</p>
+                <div className={ui.line}><button type="button" onClick={() => { select('view') }}>返回文案</button>
+                  <button type="button" className={ui.primary} onClick={() => save({ ...work,
+                    revisions: [{ ...current, reviewed: true }, ...work.revisions.slice(1)] }, '已审阅 · 未发布')}>标为已审阅</button></div>
+              </> : <>
+                <div className={ui.actions}><button type="button" onClick={startEdit}><StudioIcon name="edit" />编辑文案</button>
+                  <button type="button" aria-pressed={mode === 'check'} onClick={() => { select(mode === 'check' ? 'view' : 'check') } } aria-label="发布前检查"><StudioIcon name="check" />检查</button>
+                  <button type="button" onClick={() => { select('publish'); report('') }} aria-label="发布准备" title="发布准备"><StudioIcon name="export" />发布准备</button>
+                </div>
+                {mode === 'check' && <div className={ui.check}>
+                  <b>正文 {Array.from(current.body).length} 字符 · {gallery ? String(artwork.length) + ' 张示例图' : String(files.length) + ' 份素材'} · {current.tags.match(/#[^\s#]+/g)?.length ?? 0} 个话题</b>
+                  <p>{files.length ? '请核对导出副本和排列顺序。' : gallery ? '翻到最后一张，确认图文顺序和结尾。' : '目前是纯文字稿，检查目标平台是否需要配图或视频。'}</p>
+                  {layout.renderSlot('shell.prompt', { label: '请 Muse 审稿', prompt: '请审阅以下' + work.channel + '草稿，只提建议，不发布。\n' + publishText,
+                    completed: (ok) => { report(ok ? '已加入对话，尚未发送' : '当前会话不可写') } })}
+                </div>}
+                <div className={ui.line}><button type="button" onClick={() => { select('history'); report('') }}><StudioIcon name="history" />版本 {current.version}</button>
+                  <button type="button" className={ui.primary} onClick={() => { select('review') }}><StudioIcon name="next" />{current.reviewed ? '已审阅' : '审阅成品'}</button></div>
+              </>}
+            </>}
+          {undo?.id === work.id && undo.version === current.version && !draft && work.revisions[1] &&
+            <button type="button" onClick={() => { const prev = work.revisions[1]; if (prev) save(reviseWork(work, prev), '已恢复修改前的内容') }}>撤销修改</button>}
+          {note}
+        </aside>}
+      </div>
+    </>
+  }
+  return <CreatorContext.Provider value={{ agenda, handoff, work, scope, run, invoke, end, layout, pages, index, draft: !!draft, unsaved: !!storageError,
+    editing: draft ? {channel: draft.work.channel, title: draft.text.title} : undefined,
+    showPage: (n) => { back(); enlarge(false); select('view'); pick(n) }, materials, create: () => { create(work.channel) }, open: back,
+    propose: (copy) => {
+      if (!run || run.scope !== scope || draft || !resolveTool(tools, run.id)) return
+      back(); enlarge(false); preview({ scope, id: run.id, copy })
+    },
+  }}>{children(workspace())}<StudioRequests layout={layout} prepare={prepare} blocked={blocked} /></CreatorContext.Provider>
+}

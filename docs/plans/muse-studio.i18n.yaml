@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for muse-studio.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/plans/muse-studio.md
+/mediadesk-preview-local-studio:
+  en: 2a28da3eaee4dae2
+  zh: cac549dc7138d7bd
+/mediadesk-preview-local-studio/open-a-work:
+  en: ddb38e000b1fb2c6
+  zh: f0c8dd596162d70e
+/mediadesk-preview-local-studio/edit-copies:
+  en: c685c35456407852
+  zh: 9c486513f096edf5
+/mediadesk-preview-local-studio/hand-off-carefully:
+  en: e5168487b2128d37
+  zh: 3c4526984b0b4b14
+/mediadesk-preview-local-studio/reproduce-the-preview:
+  en: e7a1143386ef13f5
+  zh: af09b3e454448292

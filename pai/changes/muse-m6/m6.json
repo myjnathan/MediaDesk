@@ -1,0 +1,190 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "muse-m6",
+  "title": "MediaDesk 独立插件与本地创作记忆",
+  "version": 1,
+  "status": "approved",
+  "approved_by": "Nathan",
+  "approved_at": "2026-12-27",
+  "protected_paths": [
+    "tests/**",
+    "contracts/**",
+    "vendor/**"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "MediaDesk 独立插件与本地创作记忆",
+      "kind": "user_visible",
+      "user_action": "从 DSH 安装打开，保存两篇改稿并采纳风格",
+      "outcome": "独立安装，重启保留作品和作者认可的风格",
+      "preconditions": [
+        "隔离 DSH 和本机 HOME"
+      ],
+      "forbidden": [
+        "未确认就使用偏好、越界读写、误清用户数据"
+      ],
+      "recovery": "拒绝后回到原稿",
+      "ui_refs": [
+        "SCREEN-MAIN"
+      ],
+      "backend_refs": [
+        "OP-MAIN"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-MAIN",
+          "purpose": "独立插件内私有创作",
+          "states": [
+            "灵感",
+            "草稿",
+            "风格建议",
+            "已暂停",
+            "不可用"
+          ],
+          "accessibility": [
+            "键盘可完成主路径",
+            "焦点可见"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-MAIN",
+          "kind": "ipc",
+          "input": "工作室协议 v1",
+          "output": "项目快照或明确错误",
+          "errors": [
+            "无权限",
+            "无效声明"
+          ],
+          "invariants": [
+            "目录互相独立，不操作真实账号"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-PROTOTYPE",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-PROTOTYPE",
+          "command": [
+            "node",
+            "tests/design.mjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 300,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-BACKEND",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-BACKEND",
+          "command": [
+            "node",
+            "--test",
+            "tests/service.test.mjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 600,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-FRONTEND",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FRONTEND",
+          "command": [
+            "node",
+            "tests/host.mjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 900,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-UI-SCREENS",
+      "title": "先完成前端画面与状态",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "design/**"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-PROTOTYPE"
+      ]
+    },
+    {
+      "id": "T-BACKEND",
+      "title": "按契约实现并自测后端",
+      "role": "backend",
+      "depends_on": [
+        "T-UI-SCREENS"
+      ],
+      "write_scope": [
+        "domain/**",
+        "adapter/**"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-BACKEND"
+      ]
+    },
+    {
+      "id": "T-FRONTEND-INTEGRATION",
+      "title": "接真实后端并完成前端联调",
+      "role": "integration",
+      "depends_on": [
+        "T-UI-SCREENS",
+        "T-BACKEND"
+      ],
+      "write_scope": [
+        "app/**",
+        "scripts/**"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-FRONTEND"
+      ]
+    }
+  ]
+}

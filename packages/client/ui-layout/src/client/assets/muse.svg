@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="70" height="70" aria-hidden="true">
+<defs>
+<radialGradient id="fur" cx=".42" cy=".23" r=".8"><stop stop-color="#ffbd71"/><stop offset=".6" stop-color="#eb7c38"/><stop offset="1" stop-color="#96371d"/></radialGradient>
+<radialGradient id="milk" cx=".35" cy=".24" r=".8"><stop stop-color="#fff"/><stop offset=".7" stop-color="#fff1d5"/><stop offset="1" stop-color="#deb292"/></radialGradient>
+<radialGradient id="paw" cx=".35" cy=".25" r=".8"><stop stop-color="#754437"/><stop offset="1" stop-color="#2b191b"/></radialGradient>
+<g id="ear"><path fill="url(#milk)" d="M14 51Q2 20 13 10Q25 5 47 30Z"/><path fill="url(#paw)" d="M18 43Q8 7 35 32Z"/></g>
+<g id="cheek"><path fill="url(#milk)" d="M14 48Q31 56 45 64L55 75 49 89Q1 87 14 48"/><path fill="#923b1d" d="M22 82Q37 71 30 57Q39 45 49 64L42 87Z"/><ellipse fill="url(#milk)" rx="10" ry="5.5" transform="translate(36 43) rotate(-26)"/><ellipse cx="40" cy="58" rx="6.3" ry="7.8" fill="url(#paw)"/><circle cx="38" cy="55" r="2.4" fill="white"/><ellipse cx="25" cy="66" rx="7" ry="3" fill="#f4a88b"/></g>
+</defs>
+<ellipse cx="60" cy="100" rx="34" ry="21" fill="url(#paw)"/>
+<use href="#ear"/><use href="#ear" transform="translate(120) scale(-1 1)"/>
+<path fill="url(#fur)" d="M10 61Q11 20 60 18Q109 20 110 61Q113 90 60 94Q7 90 10 61"/>
+<use href="#cheek"/><use href="#cheek" transform="translate(120) scale(-1 1)"/>
+<ellipse cx="60" cy="74" rx="21" ry="15" fill="url(#milk)"/><path fill="url(#paw)" d="M53 67Q60 63 67 67Q67 73 60 74Q53 73 53 67"/><path d="M54 77Q57 80 60 76Q63 80 66 77" stroke="#5a2717" stroke-width="1.8" fill="none"/>
+<g transform="rotate(-7 60 102)"><rect x="34" y="92" width="52" height="29" rx="6" fill="#285878"/><rect x="35" y="91" width="51" height="14" rx="4" fill="#8eb9ce"/><rect x="39" y="87" width="11" height="4" rx="2" fill="#486179"/><circle cx="60" cy="105" r="13" fill="#203344" stroke="white" stroke-width="3"/><circle cx="57" cy="101" r="4" fill="#8bbbd1"/></g>
+<ellipse cx="32" cy="104" rx="10" ry="11" fill="url(#paw)"/><ellipse cx="88" cy="104" rx="10" ry="11" fill="url(#paw)"/>
+</svg>

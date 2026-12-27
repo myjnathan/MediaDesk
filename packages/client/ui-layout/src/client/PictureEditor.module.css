@@ -1,0 +1,36 @@
+.editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(246px, 36%); gap: 16px; align-items: start; }
+.left { min-width: 0; display: grid; gap: 10px; }
+.stage {
+  height: clamp(230px, 45dvh, 480px);
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  background: color-mix(in srgb, var(--desk-ink) 6%, transparent);
+  overflow: hidden;
+  border-radius: var(--dsw-radius-lg);
+}
+.stage canvas, .stage img { display: block; max-width: 100%; max-height: 100%; height: auto; width: auto; }
+.stage canvas[hidden] { display: none; }
+.stage canvas[data-pan] { touch-action: none; cursor: grab; }
+.stage canvas[data-pan]:active { cursor: grabbing; }
+.row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
+.editor .row button, .editor .row select { font-size: 12px; padding: 5px 9px; }
+.row b { margin-right: auto; }
+.tools { min-width: 0; min-inline-size: 0; display: grid; gap: 8px; border: none; padding: 0; margin: 0; }
+.tools > b { margin-top: 4px; }
+.tools label { font-size: 12px; min-width: 0; }
+.tools input[type=range] { flex: 1; min-width: 0; width: 0; }
+.tools output { font-variant-numeric: tabular-nums; width: 34px; text-align: right; }
+.tools input[type=text], .tools select {
+  font: inherit;
+  color: inherit;
+  background: var(--desk-paper);
+  border: 1px solid color-mix(in srgb, var(--desk-ink) 8%, transparent);
+  border-radius: var(--dsw-radius-sm);
+  padding: 8px;
+  min-width: 0;
+}
+@media (min-width: 851px) and (max-width: 1040px), (max-width: 640px) {
+  .editor { grid-template-columns: minmax(0, 1fr); }
+  .stage { height: 28dvh; }
+}

@@ -1,0 +1,200 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "mediadesk-s25",
+  "title": "Computer Use 定位和逐帧复核。已核对剪辑副本并请求定位或前后帧时，仅在授权、暂停、窗口和时间码均可确认时最多执行一次目标操作，随后复读结果，失败返回接管，不跨窗口或改写项目。",
+  "version": 1,
+  "status": "approved",
+  "approved_by": "Nathan (active Goal 2026-12-26, S25)",
+  "approved_at": "2026-12-26",
+  "protected_paths": [
+    "apps/desktop/tests/**",
+    "apps/web/tests/**",
+    "scripts/**",
+    "package.json",
+    "pai/**"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-25",
+      "title": "Computer Use 定位和逐帧复核",
+      "kind": "user_visible",
+      "user_action": "已核对剪辑副本并请求定位或前后帧时，仅在授权、暂停、窗口和时间码均可确认时最多执行一次目标操作，随后复读结果，失败返回接管，不跨窗口或改写项目",
+      "outcome": "Computer Use 定位和逐帧复核。已核对剪辑副本并请求定位或前后帧时，仅在授权、暂停、窗口和时间码均可确认时最多执行一次目标操作，随后复读结果，失败返回接管，不跨窗口或改写项目。",
+      "preconditions": [
+        "MediaDesk Preview，本机隔离档案，见 design.md S25"
+      ],
+      "forbidden": [
+        "不得误触发送、覆盖原件或跨会话写入",
+        "权限不明不得继续"
+      ],
+      "recovery": "保留原稿、原输入和当前任务，按 design.md 重新检查依赖后再继续",
+      "ui_refs": [
+        "SCREEN-MAIN"
+      ],
+      "backend_refs": [
+        "OP-MAIN"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-MAIN",
+          "purpose": "Computer Use 定位和逐帧复核。已核对剪辑副本并请求定位或前后帧时，仅在授权、暂停、窗口和时间码均可确认时最多执行一次目标操作，随后复读结果，失败返回接管，不跨窗口或改写项目。",
+          "states": [
+            "ready",
+            "disabled",
+            "unavailable",
+            "pending",
+            "error"
+          ],
+          "accessibility": [
+            "键盘可完成主路径",
+            "焦点可见"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-MAIN",
+          "kind": "adapter",
+          "input": "见 design.md S25",
+          "output": "Computer Use 定位和逐帧复核。已核对剪辑副本并请求定位或前后帧时，仅在授权、暂停、窗口和时间码均可确认时最多执行一次目标操作，随后复读结果，失败返回接管，不跨窗口或改写项目。",
+          "errors": [
+            "未挂载或无权限",
+            "目标变化"
+          ],
+          "invariants": [
+            "保留原稿、无自动外发",
+            "会话与目标版本一致"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-PROTOTYPE",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-25"
+      ],
+      "checks": [
+        {
+          "id": "CHK-PROTOTYPE",
+          "command": [
+            "env",
+            "F=~/Documents/Codemylife/mediadesk-delivery/2026-12-26/design/muse.html",
+            "R=~/Documents/Codemylife/mediadesk-dsh-desktop/../creatorhub-desktop",
+            "node",
+            "~/Documents/Codemylife/mediadesk-delivery/2026-12-26/repro/tools.cjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 300,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-BACKEND",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-25"
+      ],
+      "checks": [
+        {
+          "id": "CHK-BACKEND",
+          "command": [
+            "pnpm",
+            "exec",
+            "vitest",
+            "run",
+            "packages/computer-use/cua/tests/media-desk.spec.ts",
+            "packages/client/ui-layout/tests/studio-playback.client.spec.ts"
+          ],
+          "cwd": ".",
+          "timeout_sec": 600,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-FRONTEND",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-25"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FRONTEND",
+          "command": [
+            "node",
+            "apps/web/tests/mediadesk-preview.smoke.mjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 900,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-UI-SCREENS",
+      "title": "体验设计样本 · Computer Use 定位和逐帧复核",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "docs/plans/evidence/s25/**"
+      ],
+      "requirement_ids": [
+        "REQ-25"
+      ],
+      "acceptance_ids": [
+        "ACC-PROTOTYPE"
+      ]
+    },
+    {
+      "id": "T-BACKEND",
+      "title": "后端边界和状态 · Computer Use 定位和逐帧复核",
+      "role": "backend",
+      "depends_on": [],
+      "write_scope": [
+        "packages/computer-use/cua/src/**",
+        "packages/computer-use/cua/tests/**",
+        "packages/computer-use/cua-macos/tests/persistent-bridge.built.e2e.ts",
+        "packages/client/ui-layout/src/client/**",
+        "packages/client/ui-layout/tests/**"
+      ],
+      "requirement_ids": [
+        "REQ-25"
+      ],
+      "acceptance_ids": [
+        "ACC-BACKEND"
+      ]
+    },
+    {
+      "id": "T-FRONTEND-INTEGRATION",
+      "title": "真实桌面联调 · Computer Use 定位和逐帧复核",
+      "role": "integration",
+      "depends_on": [
+        "T-UI-SCREENS",
+        "T-BACKEND"
+      ],
+      "write_scope": [
+        "packages/client/ui-layout/src/client/**"
+      ],
+      "requirement_ids": [
+        "REQ-25"
+      ],
+      "acceptance_ids": [
+        "ACC-FRONTEND"
+      ]
+    }
+  ]
+}

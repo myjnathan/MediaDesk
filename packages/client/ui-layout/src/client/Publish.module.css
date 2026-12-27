@@ -1,0 +1,31 @@
+.sites { margin: 28px 0 16px; }
+.sites p, .prepare p, .sites small, .sites details { font-size: 13px; line-height: 1.6; color: var(--desk-muted); }
+.site { margin-top: 8px; padding: 13px; border-radius: var(--dsw-radius-lg); background: var(--desk-glass); }
+.row { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex-wrap: wrap; }
+.row label, .row strong { margin-right: auto; }
+.prepare .row label { display: flex; align-items: center; margin-top: 0; }
+.row input { accent-color: var(--desk-tint); }
+.mark { display: grid; place-items: center; width: 36px; height: 36px; font-weight: 600; font-size: 17px; color: var(--dsw-alias-studio-light); background: var(--dsw-alias-studio-platform-dark); border-radius: var(--dsw-radius-md); }
+.mark[data-brand=red] { background: var(--dsw-alias-studio-red); }
+.mark[data-brand=douyin] { text-shadow: -1px -1px var(--dsw-alias-studio-douyin-cyan), 1px 1px var(--dsw-alias-studio-douyin-rose); }
+.identity { display: grid; margin-right: auto; overflow-wrap: anywhere; }
+.sites details { margin-top: 15px; }
+.sites summary { cursor: pointer; }
+.prepare p.post { white-space: pre-wrap; user-select: text; color: var(--desk-ink); font-size: 14px; line-height: 1.75; }
+.prepare .row { margin-top: 8px; }
+.prepare .row:first-child { margin: 0; }
+.prepare .row button { padding: 6px 9px; font-size: 12px; }
+.handoff { margin-top: 14px; padding: 13px; border-radius: var(--dsw-radius-lg); background: var(--desk-glass); font-size: 13px; }
+.handoff button.go { display: block; width: 100%; background: var(--desk-tint); color: var(--desk-paper); font-weight: 600; }
+@media (hover: hover) {
+  .handoff button.go:enabled:hover { background: var(--desk-tint); filter: brightness(.95); }
+}
+.prepare button:disabled, .site button:disabled { cursor: default; opacity: .5; }
+.prepare p[role=alert], .site p[role=alert] { color: var(--dsw-alias-state-error-primary); }
+
+.mark[data-brand=bilibili] { background: var(--dsw-alias-studio-bilibili); }
+.mark[data-brand=kuaishou], .mark[data-brand=channels] { background: var(--dsw-alias-studio-channels); }
+.mark[data-brand=wechat] { background: var(--dsw-alias-studio-wechat); }
+.identity b small { font-weight: 450; }
+
+.prepare .row :is(label, span) { min-width: 0; overflow-wrap: anywhere; }

@@ -1,0 +1,83 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BootPage } from '../src/boot-page.ts'
+
+afterEach(() => { document.body.innerHTML = '' })
+
+function mount() {
+  const el = document.createElement('div')
+  document.body.append(el)
+  return { el, page: new BootPage(el) }
+}
+
+describe('BootPage', () => {
+  it('draws the loading skeleton before any plugin state arrives', () => {
+    const { el } = mount()
+    expect(el.firstElementChild?.getAttribute('data-dsh-boot')).toBe('')
+    expect(el.textContent).toContain('HARNESS')
+    expect(el.textContent).toContain('Loading plugins…')
+  })
+
+  it('M5.2 shows the creator identity immediately in MediaDesk Preview, retaining progress and failure details', () => {
+    const original = document.title
+    vi.stubGlobal('mediaDeskPreview', true)
+    try {
+      const { el, page } = mount()
+      expect(document.title).toBe('MediaDesk Preview')
+      expect(el.textContent).toContain('MediaDesk')
+      expect(el.textContent).toContain('正在打开工作室')
+      expect(el.textContent).not.toMatch(/HARNESS|Loading plugins/)
+      const spinner = el.querySelector('[data-dsh-boot-spinner]')
+      page.setTotal(3)
+      page.setState('composer', 'active')
+      expect(el.querySelector('[data-dsh-boot-spinner]')).toBe(spinner)
+      page.fail('missing chat service')
+      expect(el.textContent).toContain('工作室未能启动')
+      expect(el.textContent).toContain('missing chat service')
+      expect(el.textContent).not.toContain('正在打开工作室')
+      page.dispose()
+      expect(el.childNodes).toHaveLength(0)
+    } finally { document.title = original; vi.unstubAllGlobals() }
+  })
+
+  it('keeps loading while entries are active or loading', () => {
+    const { el, page } = mount()
+    page.setTotal(2)
+    const spinner = el.querySelector<HTMLElement>('[data-dsh-boot-spinner]')
+    expect(spinner?.style.getPropertyValue('--dsh-boot-arc')).toBe('72deg')
+    page.setState('a', 'active')
+    expect(spinner?.style.getPropertyValue('--dsh-boot-arc')).toBe('180deg')
+    page.setState('b', 'loading')
+    expect(el.querySelector('[data-dsh-boot-spinner]')).toBe(spinner)
+    page.setState('b', 'active')
+    expect(spinner?.style.getPropertyValue('--dsh-boot-arc')).toBe('288deg')
+    expect(el.textContent).toContain('Loading plugins…')
+    expect(el.textContent).not.toContain('Failed to load plugins')
+  })
+
+  it('lists failed entries', () => {
+    const { el, page } = mount()
+    page.setState('@deepseek-ai/dsh-client-ui-layout', 'failed')
+    page.setState('ok', 'active')
+    page.setState('@deepseek-ai/dsh-client-ui-tool', 'failed')
+    expect(el.textContent).toContain('@deepseek-ai/dsh-client-ui-layout')
+    expect(el.textContent).toContain('@deepseek-ai/dsh-client-ui-tool')
+    expect(el.textContent).not.toContain('ok')
+    expect(el.textContent).not.toContain('Loading plugins…')
+  })
+
+  it('shows the complete sweep report', () => {
+    const { el, page } = mount()
+    const report = 'web boot: 1 entry did not activate\nx: pending (waiting for service: y)'
+    page.fail(report)
+    page.setState('a', 'active')
+    expect(el.textContent).toContain(report)
+    expect(el.textContent).not.toContain('Loading plugins…')
+  })
+
+  it('detaches on disposal', () => {
+    const { el, page } = mount()
+    page.dispose()
+    expect(el.childNodes).toHaveLength(0)
+  })
+})

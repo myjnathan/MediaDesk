@@ -1,0 +1,35 @@
+.agenda { margin-bottom: 30px; }
+.agenda article, .agenda form { border-radius: var(--dsw-radius-xl); padding: 16px 18px; margin-bottom: 10px; background: var(--desk-glass); overflow-wrap: anywhere; }
+.agenda h3 { font-size: 15px; margin: 20px 0 10px; }
+.agenda p, .identity p { font-size: 13px; color: var(--desk-muted); line-height: 1.65; margin: 6px 0 14px; overflow-wrap: anywhere; }
+.agenda time, .identity dt { color: var(--desk-muted); font-size: 12px; }
+.agenda [data-due] { color: var(--desk-tint); }
+.agenda strong { font-size: 16px; }
+.actions, .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.line { justify-content: space-between; }
+.agenda .actions button, .identity .line button { font-size: 13px; padding: 6px 10px; background: var(--desk-glass); }
+.agenda button.primary, .identity .line button.primary { background: var(--desk-tint); color: var(--desk-paper); }
+.agenda button:disabled { opacity: .45; cursor: default; }
+.identity { width: min(324px, calc(100vw - 76px)); max-height: calc(100dvh - 130px); overflow: auto; padding: 4px; }
+.identity dl > div { display: grid; grid-template-columns: 75px 1fr; gap: 8px; margin: 10px 0; }
+.identity dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
+.agenda label, .identity label { display: grid; gap: 5px; font-size: 13px; margin: 12px 0; }
+.agenda input, .identity input {
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--desk-ink) 12%, transparent);
+  border-radius: var(--dsw-radius-md);
+  background: var(--desk-glass);
+  font: inherit;
+  color: inherit;
+  padding: 9px;
+}
+
+.identity { padding:14px; width:min(408px,calc(100vw - 72px)) }
+.identity section { border-top:1px solid color-mix(in srgb,var(--desk-muted) 18%,transparent); padding-top:15px; margin-top:18px }
+.identity form button,.identity button { font:inherit; font-size:13px; padding:7px 12px; border-radius:13px; color:var(--desk-tint); border:none; background:var(--desk-glass); cursor:pointer }
+.identity button:hover { background:var(--desk-blue) }
+.identity article { border-radius:14px; padding:11px; margin-top:10px; background:color-mix(in srgb,var(--desk-blue) 42%,transparent); overflow-wrap:anywhere }
+.identity summary { cursor:pointer; margin-bottom:7px }
+.identity form button[type=submit] { color:var(--desk-paper); background:var(--desk-tint) }
+.identity form button:disabled { opacity:.55; cursor:default }
+

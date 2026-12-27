@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for m3-creation.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/plans/m3-creation.md
+/m3-from-one-request-to-a-recoverable-work:
+  en: e1aa304d128b211c
+  zh: d2781c4f1f4ee319
+/m3-from-one-request-to-a-recoverable-work/validation-goal:
+  en: 3871ea1bbf7faff8
+  zh: 7d5d75cad34b3989
+/m3-from-one-request-to-a-recoverable-work/observable-journey:
+  en: a0735af0213bed39
+  zh: 1afb78a1900582b0
+/m3-from-one-request-to-a-recoverable-work/first-task:
+  en: 8b52e7aebba2d452
+  zh: 76e4eed9adffb0da
+/m3-from-one-request-to-a-recoverable-work/decision-rules:
+  en: d609cc12770362be
+  zh: 96a48fc43e94042f

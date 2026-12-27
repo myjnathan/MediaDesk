@@ -1,0 +1,26 @@
+.root { display: grid; gap: 10px; min-width: 0; }
+.bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.root .bar input, .bar select {
+  background: var(--desk-paper); border-radius: var(--dsw-radius-md); padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--desk-ink) 12%, transparent);
+  color: inherit; font: inherit; min-width: 0; max-width: 100%;
+}
+.bar input { flex: 1; }
+.root > .bar small:last-child { margin-left: auto; }
+.sheet {
+  min-width: 0; overflow: auto; max-height: clamp(220px, 43vh, 590px);
+  background: var(--desk-paper); border-radius: var(--dsw-radius-lg); padding: 4px 18px;
+}
+.item { padding: 11px 0; }
+.item + .item { border-top: 1px solid color-mix(in srgb, var(--desk-ink) 7%, transparent); }
+.item .bar { min-height: 26px; justify-content: space-between; margin-bottom: 4px; }
+.item .bar button { font-size: 12px; padding: 3px 9px; color: var(--desk-tint); }
+.root .item textarea, .item .read {
+  padding: 6px 10px; border-radius: var(--dsw-radius-sm); height: auto; line-height: 1.7;
+  font-size: 16px; overflow-wrap: anywhere; white-space: pre-wrap;
+  background: color-mix(in srgb,var(--desk-ink) 3%,transparent);
+}
+.item[data-edited] textarea, .root .item textarea:focus { background: color-mix(in srgb,var(--desk-tint) 8%,transparent); }
+.item[data-edited] .bar small { color: var(--desk-tint); }
+.was { color: var(--desk-muted); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; padding: 8px 10px 0; }
+

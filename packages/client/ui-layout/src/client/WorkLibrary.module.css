@@ -1,0 +1,48 @@
+.library { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); container-type: inline-size; }
+.library h2 { margin-bottom: 0; }
+.library small { color: var(--desk-muted); font-size: 12px; font-weight: 400; }
+.library h2 small { font-size: 15px; margin-left: 4px; }
+.actions { display: flex; gap: 5px; align-items: center; }
+.actions button.create { color: var(--desk-paper); background: var(--desk-tint); }
+.filters { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+.filters input, .filters select {
+  color: var(--desk-ink);
+  border: 1px solid var(--desk-glass);
+  border-radius: var(--dsw-radius-md);
+  background: var(--desk-glass);
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 14px;
+  min-width: 0;
+}
+.filters input:focus, .filters select:focus { outline: solid 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); }
+.library article {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--dsw-radius-xl);
+  background: var(--desk-glass);
+  padding-right: 12px;
+}
+.library article > button:first-child {
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  border: 0;
+  margin: 0;
+}
+.library article > button:first-child b { font-size: 14px; }
+.library article > button:first-child strong { white-space: nowrap; }
+.library article .actions button { background: none; border-color: transparent; color: var(--desk-muted); padding: 7px 9px; }
+.library article .actions button[aria-pressed=true] { color: var(--desk-tint); background: var(--desk-blue); }
+@media (hover: hover) {
+  .library article:hover { background: var(--desk-paper); }
+  .library article .actions button:hover { background: var(--desk-blue); color: var(--desk-tint); }
+  .actions button.create:hover { color: var(--desk-paper); background: var(--desk-tint); filter: brightness(.95); }
+}
+@container (max-width: 480px) {
+  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filters input { grid-column: 1 / -1; }
+  .library article { display: block; padding: 0; }
+  .library article .actions { justify-content: flex-end; padding: 0 10px 8px; }
+}

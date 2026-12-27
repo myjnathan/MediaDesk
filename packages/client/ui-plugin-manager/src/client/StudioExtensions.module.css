@@ -1,0 +1,11 @@
+.inventory { margin: 14px 0; }
+.inventory > div, .inventory li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inventory ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 6px 24px;
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.inventory li { justify-content: space-between; padding: 4px 0; font-size: 13px; }

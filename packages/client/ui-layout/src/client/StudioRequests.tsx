@@ -1,0 +1,75 @@
+/** Reply only to the live desktop Host and its single foreground conversation. */
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { StudioChange, StudioResult } from './studio-contract.ts'
+import type { AppFrameProps } from './AppFrame.tsx'
+import css from './Studio.module.css'
+
+type Request = { requestId: string; sessionId: string; args: unknown; expiresAt: number }
+type Bridge = {
+  subscribe: (handle: (r: Request) => void) => () => void
+  reply: (id: string, result: StudioResult) => void
+  onCancel: (handle: (id: string) => void) => () => void
+}
+type Review = { request: Request; plan: StudioChange; finish: (allow: boolean, reason?: string) => void }
+const failure = (message: string): StudioResult => ({ ok:false, code:'declined', message })
+
+/** A model cannot approve its own request by filling an argument. */
+export function StudioRequests({ layout, prepare, blocked }: {
+  layout: Pick<AppFrameProps,'useSessions'>
+  prepare: (args: unknown) => StudioChange | StudioResult
+  blocked: boolean
+}) {
+  const current = layout.useSessions(list => {
+    const owners = Object.values(list.byId).filter(s => (s.retainedBy.mainView ?? 0) > 0)
+    return owners.length === 1 ? owners[0]?.id : undefined
+  })
+  const latest = useRef({prepare,blocked})
+  useLayoutEffect(() => { latest.current = {prepare,blocked} })
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [review, display] = useState<Review>()
+  useLayoutEffect(() => {
+    const bridge = (window as Window & {mediaDeskStudio?: Bridge}).mediaDeskStudio
+    if (!bridge || !current) return
+    let active: Review | undefined
+    const cancel = bridge.onCancel(id => { if (active?.request.requestId === id) active.finish(false,'请求已撤回。') })
+    const unsubscribe = bridge.subscribe(request => {
+      const respond = (value: StudioResult) => { bridge.reply(request.requestId,value) }
+      const valid = () => current === request.sessionId && request.expiresAt > Date.now() && !latest.current.blocked
+      if (!valid() || active) { respond(failure('当前会话不可写、请求过期或上个操作仍在等待确认。')); return }
+      try {
+        const plan = latest.current.prepare(request.args)
+        if (!('commit' in plan)) { respond(plan); return }
+        const timer = window.setTimeout(() => { finish(false,'确认已超时。') }, request.expiresAt - Date.now())
+        function finish(allow: boolean, reason = '作者取消了操作。') {
+          if (active?.request !== request || !('commit' in plan)) return
+          window.clearTimeout(timer)
+          active = undefined
+          display(undefined)
+          if (!allow || !valid()) { respond(failure(allow ? '请求已失效。' : reason)); return }
+          try { respond(plan.commit()) }
+          catch { respond(failure('记录已变化或保存失败，请重新读取后核对。')) }
+        }
+        active = {request,plan,finish}
+        display(active)
+      } catch { respond(failure('无法核对项目内容，操作已停止。')) }
+    })
+    return () => { unsubscribe(); cancel(); active?.finish(false,'已离开原会话。') }
+  }, [current])
+  useLayoutEffect(() => {
+    const node = dialog.current
+    if (!node || !review) return
+    node.showModal()
+    return () => { node.close() }
+  }, [review])
+  if (!review) return null
+  const removing = review.plan.title.startsWith('移除')
+  return <dialog className={css.approval} ref={dialog} aria-label="确认工作室操作"
+    onCancel={e => { e.preventDefault(); review.finish(false) }}>
+    <small>我的分身 · 本次操作需要你确认</small>
+    <h2>{review.plan.title}</h2>
+    <pre>{review.plan.detail}</pre>
+    <footer><button type="button" onClick={() => { review.finish(false) }}>取消</button>
+      <button type="button" className={css.primary} data-remove={removing || undefined}
+        onClick={() => { review.finish(true) }}>{removing ? '确认移除' : '确认' + review.plan.title.slice(0,2)}</button></footer>
+  </dialog>
+}

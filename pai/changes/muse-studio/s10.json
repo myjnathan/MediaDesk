@@ -1,0 +1,195 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "mediadesk-s10",
+  "title": "平台管理与交接保护。进入七个独立创作者后台，新增四端分稿和手动交接，原三端出现上传不明结果时不得重复填写或显示误导状态。",
+  "version": 1,
+  "status": "approved",
+  "approved_by": "Nathan (active Goal 2026-12-26, S10)",
+  "approved_at": "2026-12-26",
+  "protected_paths": [
+    "apps/desktop/tests/**",
+    "apps/web/tests/**",
+    "scripts/**",
+    "package.json",
+    "pai/**"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-10",
+      "title": "平台管理与交接保护",
+      "kind": "user_visible",
+      "user_action": "进入七个独立创作者后台，新增四端分稿和手动交接，原三端出现上传不明结果时不得重复填写或显示误导状态",
+      "outcome": "平台管理与交接保护。进入七个独立创作者后台，新增四端分稿和手动交接，原三端出现上传不明结果时不得重复填写或显示误导状态。",
+      "preconditions": [
+        "MediaDesk Preview，本机隔离档案，见 design.md S10"
+      ],
+      "forbidden": [
+        "不得误触发送、覆盖原件或跨会话写入",
+        "权限不明不得继续"
+      ],
+      "recovery": "保留原稿、原输入和当前任务，按 design.md 重新检查依赖后再继续",
+      "ui_refs": [
+        "SCREEN-MAIN"
+      ],
+      "backend_refs": [
+        "OP-MAIN"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-MAIN",
+          "purpose": "平台管理与交接保护。进入七个独立创作者后台，新增四端分稿和手动交接，原三端出现上传不明结果时不得重复填写或显示误导状态。",
+          "states": [
+            "ready",
+            "disabled",
+            "unavailable",
+            "pending",
+            "error"
+          ],
+          "accessibility": [
+            "键盘可完成主路径",
+            "焦点可见"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-MAIN",
+          "kind": "adapter",
+          "input": "见 design.md S10",
+          "output": "平台管理与交接保护。进入七个独立创作者后台，新增四端分稿和手动交接，原三端出现上传不明结果时不得重复填写或显示误导状态。",
+          "errors": [
+            "未挂载或无权限",
+            "目标变化"
+          ],
+          "invariants": [
+            "保留原稿、无自动外发",
+            "会话与目标版本一致"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-PROTOTYPE",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-10"
+      ],
+      "checks": [
+        {
+          "id": "CHK-PROTOTYPE",
+          "command": [
+            "env",
+            "F=~/Documents/Codemylife/mediadesk-delivery/2026-12-26/design/muse.html",
+            "R=~/Documents/Codemylife/mediadesk-dsh-desktop/../creatorhub-desktop",
+            "node",
+            "~/Documents/Codemylife/mediadesk-delivery/2026-12-26/repro/tools.cjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 300,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-BACKEND",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-10"
+      ],
+      "checks": [
+        {
+          "id": "CHK-BACKEND",
+          "command": [
+            "node",
+            "--experimental-strip-types",
+            "--test",
+            "apps/desktop/tests/studio-platforms.test.mjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 600,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-FRONTEND",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-10"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FRONTEND",
+          "command": [
+            "node",
+            "apps/web/tests/mediadesk-preview.smoke.mjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 900,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-UI-SCREENS",
+      "title": "体验设计样本 · 平台管理与交接保护",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "docs/plans/evidence/s10/**"
+      ],
+      "requirement_ids": [
+        "REQ-10"
+      ],
+      "acceptance_ids": [
+        "ACC-PROTOTYPE"
+      ]
+    },
+    {
+      "id": "T-BACKEND",
+      "title": "后端边界和状态 · 平台管理与交接保护",
+      "role": "backend",
+      "depends_on": [],
+      "write_scope": [
+        "apps/desktop/src/studio-platforms.ts",
+        "apps/desktop/src/studio-platform-windows.ts"
+      ],
+      "requirement_ids": [
+        "REQ-10"
+      ],
+      "acceptance_ids": [
+        "ACC-BACKEND"
+      ]
+    },
+    {
+      "id": "T-FRONTEND-INTEGRATION",
+      "title": "真实桌面联调 · 平台管理与交接保护",
+      "role": "integration",
+      "depends_on": [
+        "T-UI-SCREENS",
+        "T-BACKEND"
+      ],
+      "write_scope": [
+        "packages/client/ui-layout/src/client/**"
+      ],
+      "requirement_ids": [
+        "REQ-10"
+      ],
+      "acceptance_ids": [
+        "ACC-FRONTEND"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+.history {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  max-width: 690px;
+  height: 100%;
+  margin-inline: auto;
+  padding: 12px 14px;
+  color: var(--desk-ink);
+  background: var(--desk-glass);
+  border-radius: var(--dsw-radius-xl);
+  font-size: 13px;
+}
+.heading, .filters, .line, .info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.heading h2 { font-size: 16px; margin: 0; font-weight: 500; }
+.history input, .history button {
+  font: inherit;
+  border: none;
+  color: inherit;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  min-height: 32px;
+  padding-inline: 10px;
+  cursor: pointer;
+}
+.history button[data-context-menu-trigger] {
+  width: 32px;
+  margin: 0;
+  padding: 0;
+}
+.history input { flex: none; min-height: 38px; background: var(--desk-paper); cursor: text; }
+.history button:focus-visible, .history input:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: -2px;
+}
+.scope { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.scope small { flex: 1 0 160px; }
+.scope button { background: var(--desk-paper); }
+.history { overflow: auto; }
+.history .list { min-height: 100px; }
+.filters button { flex: 1 0 auto; }
+.history button[aria-pressed="true"], .heading button, .empty button {
+  background: var(--desk-blue);
+  color: var(--desk-ink);
+}
+.list { flex: 1; min-height: 0; overflow: auto; }
+.list article { padding: 8px; margin-bottom: 8px; border-radius: var(--dsw-radius-lg); background: var(--desk-paper); }
+.list article[data-current] { box-shadow: inset 0 0 0 1px var(--desk-tint); }
+.history .open { flex: 1; overflow-wrap: anywhere; min-width: 0; text-align: left; font-weight: 500; }
+.history .open:disabled { cursor: default; }
+.info, .open span, .history small { color: var(--desk-muted); font-size: 12px; line-height: 1.55; }
+.info { padding-left: 10px; justify-content: flex-start; }
+.info button { margin-left: auto; }
+.open span { display: block; font-weight: 400; }
+.empty { text-align: center; padding: 24px 0; }
+@media (hover: hover) {
+  .history button:enabled:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+@media (pointer: coarse) {
+  .history input { font-size: 16px; }
+}

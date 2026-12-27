@@ -1,0 +1,180 @@
+/** Project-local history, with the same search, access checks and Session actions as the workspace. */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { WorkspaceBrowserProps } from '../contract/slots.ts'
+import type { SessionNode } from '../tree.ts'
+import {
+  currentRowSessionId, deriveFlat, deriveSearchResults, orderByRecency, sessionMemberIds, sessionSearchIndex,
+} from '../tree.ts'
+import css from './StudioHistory.module.css'
+
+const filters = ['all', 'work', 'pinned', 'archive'] as const
+type Filter = typeof filters[number]
+type Matches = Awaited<ReturnType<WorkspaceBrowserProps['searchSessions']>>
+type Query = { query: string; matches?: Matches; failed?: boolean }
+
+function returnToChat() {
+  window.dispatchEvent(new CustomEvent('mediadesk:conversation'))
+}
+
+// A link is explicit. Opening a conversation while looking at another work never reassigns it.
+function linkKey(work: string, session: string) {
+  return 'mediadesk.work-chat.v1.' + encodeURIComponent(work) + '/' + encodeURIComponent(session)
+}
+
+function Restore({ session, useSessionAccess, unarchiveSession, t }: Pick<WorkspaceBrowserProps,
+  'useSessionAccess' | 'unarchiveSession' | 't'> & { session: SessionNode['id'] }) {
+  const [state, update] = useState<'ready' | 'pending' | 'failed'>('ready')
+  const allowed = useSessionAccess(session, 'workspace/unarchiveSession')
+  if (!allowed) return null
+  return <button type="button" disabled={state === 'pending'} onClick={() => {
+    update('pending')
+    void unarchiveSession(session).then(() => { update('ready') }, () => { update('failed') })
+  }}>{state === 'failed' ? t('history.failed') : t('history.restore')}</button>
+}
+
+/**
+ * Search visible Session titles immediately and merge asynchronous message snippets.
+ * @param props - Existing browser owner, Session actions and root snapshots.
+ * @returns A single history region inside Muse.
+ */
+export function StudioHistory({
+  useSessions, useSessionStatus, useSessionAccess, useWorkspaces, useRemoteAccess, open,
+  startSession, searchSessions, searchResultLimit, unarchiveSession, renderFactorySlot, workId, t,
+}: WorkspaceBrowserProps) {
+  const list = useSessions(state => state)
+  const statuses = useSessionStatus(state => state)
+  const workspace = useWorkspaces(state => state)
+  const { archivedSessionIds, pinnedSessionIds, items } = workspace
+  const allowed = useRemoteAccess('session/create')
+  const [filter, select] = useState<Filter>('all')
+  const [text, change] = useState('')
+  const [messages, include] = useState(false)
+  const [remote, update] = useState<Query>()
+  const [linkVersion, reload] = useState(0)
+  const [failed, warn] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const query = text.trim()
+  const archivedFilter = filter === 'archive' ? 'only' : 'default'
+  const current = currentRowSessionId(list)
+
+  useEffect(() => {
+    const focus = () => { input.current?.focus({ preventScroll: true }) }
+    focus()
+    window.addEventListener('mediadesk:history', focus)
+    return () => { window.removeEventListener('mediadesk:history', focus) }
+  }, [])
+  useEffect(() => {
+    if (!messages || !query) { update(undefined); return }
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      void searchSessions(query, controller.signal).then(matches => {
+        if (!controller.signal.aborted) update({ query, matches })
+      }, () => {
+        if (!controller.signal.aborted) update({ query, failed: true })
+      })
+    }, 250)
+    return () => { window.clearTimeout(timer); controller.abort() }
+  }, [messages, query, searchSessions])
+
+  const sessions = useMemo(() => deriveFlat(list, orderByRecency(sessionMemberIds(list), list.byId),
+    { pinnedSessionIds, archivedSessionIds, archivedFilter }, statuses),
+  [list, pinnedSessionIds, archivedSessionIds, archivedFilter, statuses])
+  const links = useMemo(() => {
+    try {
+      return new Set(sessions.filter(row => workId && localStorage.getItem(linkKey(workId, row.id)) === '1').map(row => row.id))
+    } catch {
+      return undefined
+    }
+  }, [sessions, workId, linkVersion])
+  const link = (id: string, enabled: boolean) => {
+    if (!workId) return
+    try {
+      if (enabled) localStorage.setItem(linkKey(workId, id), '1')
+      else localStorage.removeItem(linkKey(workId, id))
+      reload(version => version + 1)
+      warn(false)
+    } catch {
+      warn(true)
+    }
+  }
+  const result = messages && query === remote?.query ? remote : undefined
+  const matches = useMemo(() => query ? deriveSearchResults(
+    list, items, query, archivedSessionIds, archivedFilter, statuses, result?.matches ?? { items: [], hasMore: false },
+    searchResultLimit, sessionSearchIndex(list, items, archivedSessionIds, archivedFilter),
+  ) : undefined, [list, items, query, archivedSessionIds, archivedFilter, statuses, result, searchResultLimit])
+  const byId = new Map(sessions.map(row => [row.id, row]))
+  const found = matches?.items.flatMap(hit => {
+    const row = byId.get(hit.id)
+    return row ? [{ row, snippet: hit.snippet }] : []
+  }) ?? sessions.map(row => ({ row, snippet: undefined }))
+  const rows = found.filter(({ row }) => {
+    if (filter === 'work') return links?.has(row.id)
+    if (filter === 'pinned') return row.pinned
+    return true
+  })
+  const pending = messages && !!query && !result
+  const label = messages ? t('history.full') : t('history.search')
+  return <section className={css.history} aria-label={t('history.title')}>
+    <div className={css.heading}>
+      <button type="button" onClick={returnToChat}>{t('history.back')}</button>
+      <h2>{t('history.title')}</h2>
+      {allowed && <button type="button" onClick={() => {
+        startSession(undefined, { clearPreviousDraft: false })
+        returnToChat()
+      }}>{t('history.new')}</button>}
+    </div>
+    <input ref={input} type="search" maxLength={500} aria-label={label} placeholder={label}
+      value={text} onChange={e => { change(e.target.value.replaceAll('\0', '')) }} />
+    <div className={css.scope}>
+      <button type="button" aria-pressed={messages} onClick={() => { update(undefined); include(!messages) }}>
+        {t('history.enable')}
+      </button>
+      <small>{messages ? t('history.memory') : t('history.off')}</small>
+    </div>
+    <div className={css.filters}>
+      {filters.map(option => <button key={option} type="button" aria-pressed={option === filter}
+        onClick={() => { select(option) }}>{t(`history.${option}`)}</button>)}
+    </div>
+    <div className={css.list}>
+      {(failed || links === undefined) && <p role="alert">{t('history.storage')}</p>}
+      {pending && <p role="status">{t('search.pending')}</p>}
+      {result?.failed && <p role="status">{t('history.limited')}</p>}
+      {rows.map(({ row, snippet }) => {
+        const name = row.blank ? t('history.draft') : row.title || t('session.untitled')
+        const linked = links?.has(row.id) === true
+        return <article key={row.id} aria-label={name} data-current={row.id === current || undefined}>
+          <div className={css.line}>
+            <button type="button" className={css.open} disabled={row.archived}
+              aria-current={row.id === current || undefined} onClick={() => { open(row.id); returnToChat() }}>
+              {name}
+              {snippet && <span>{snippet}</span>}
+            </button>
+            {!row.blank && renderFactorySlot('contextMenu.button', {
+              target: { kind: 'session', value: { sessionId: row.id, displayTitle: row.title } },
+              label: t('actions.session.aria', { name }), size: 'row', opener: 'history-' + row.id,
+            })}
+          </div>
+          <div className={css.info}>
+            {row.id === current && <span>{t('history.current')}</span>}
+            {row.pinned && <span>{t('history.pinned')}</span>}
+            {row.pendingInteraction && <span>{t('history.waiting')}</span>}
+            {row.running && <span>{t('history.running')}</span>}
+            <time>{new Date(row.updatedAt).toLocaleDateString()}</time>
+            {row.archived && <Restore session={row.id} t={t} useSessionAccess={useSessionAccess} unarchiveSession={unarchiveSession} />}
+            {!row.archived && workId && <button type="button" aria-pressed={linked}
+              title={linked ? t('history.detach') : t('history.attach')} onClick={() => { link(row.id, !linked) }}>
+              {linked ? t('history.linked') : t('history.attach')}
+            </button>}
+          </div>
+        </article>
+      })}
+      {list.phase !== 'ready' && <p role="status">{t('history.loading')}</p>}
+      {!pending && list.phase === 'ready' && !rows.length && <div className={css.empty}>
+        <p>{query && !messages ? t('history.noTitle') : t('search.noMatches')}</p>
+        <button type="button" onClick={() => { select('all'); change('') }}>{t('history.clear')}</button>
+      </div>}
+      {matches?.hasMore && <p>{t('search.hasMore', { n: searchResultLimit })}</p>}
+    </div>
+    <small>{t('history.note')}</small>
+  </section>
+}

@@ -1,0 +1,13 @@
+# Bilingual-pair consistency record for m2-workspace.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/plans/m2-workspace.md
+/m2-desktop-workspace-and-h2-validation:
+  en: 2dec00afe60992b0
+  zh: 8ddc1925e6ab51ad
+/m2-desktop-workspace-and-h2-validation/readiness-review:
+  en: 7d539faf52bbeabd
+  zh: f20c3380b7d904fd
+/m2-desktop-workspace-and-h2-validation/journey-and-breakpoints:
+  en: 7d433311b3dd5d35
+  zh: 4fe385874f7516da

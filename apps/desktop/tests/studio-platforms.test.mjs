@@ -1,0 +1,60 @@
+/** Destination and draft boundary. No requests reach the real platforms. */
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { parseHandoff, destination, allowedPage, eligibleEditor, fillScript } from '../src/studio-platforms.ts'
+const request = {
+  op: 'compose', platform: 'x', version: 2, workId: 'sample-1', reviewed: true,
+  title: 'title', body: '春天\n>&text=“你好”\n</script> #摄影', files: [],
+}
+const image = 'MediaDesk-11111111-1111-4111-8111-111111111111.png'
+const movie = image.replace('.png', '.mp4')
+
+test('X opens only the official intent with UTF-8 text, never leaks the local title or arbitrary destination', () => {
+  const parsed = parseHandoff({ ...request, url: 'https://not-a-platform.invalid' })
+  const url = new URL(destination(parsed))
+  assert.equal(url.origin + url.pathname, 'https://x.com/intent/tweet')
+  assert.deepEqual([...url.searchParams], [['text', request.body]])
+  for (const platform of ['red', 'douyin', 'x']) {
+    const url = destination({ op: 'dashboard', platform })
+    assert(allowedPage(platform, url))
+    assert(!eligibleEditor(platform, url))
+    for (const invalid of ['https://x.com.example.org/', 'https://other@x.com/', 'http://x.com/', 'https://x.com:8080/', 'file:///tmp/a', 'javascript:bad()']) {
+      assert(!allowedPage(platform, invalid))
+      assert(!eligibleEditor(platform, invalid))
+    }
+  }
+  assert(eligibleEditor('red', 'https://creator.xiaohongshu.com/publish/publish?target=image'))
+  assert(eligibleEditor('douyin', 'https://creator.douyin.com/creator-micro/content/post/video'))
+  assert(!eligibleEditor('red', 'https://creator.xiaohongshu.com/login'))
+  assert(!eligibleEditor('x', 'https://x.com/messages/compose'))
+  assert(!eligibleEditor('red', 'https://creator.xiaohongshu.com/publish/publish-fake'))
+})
+
+test('do not deliver a partial, unreviewed or mixed revision', () => {
+  for (const patch of [{ platform: 'toString' }, { platform: 'red', files: [] }, { platform: 'douyin', files: [image] },
+    { files: ['../../source.png'] }, { files: [image, image] }, { files: [image, movie] }, { files: [movie.replace('mp4', 'docx')] },
+    { files: [null] }, { reviewed: false }, { version: -3 }, { workId: '' }, { body: '    ' }, { body: 'a'.repeat(281) }]) {
+    assert.throws(() => parseHandoff({ ...request, ...patch }))
+  }
+  for (const [platform, file] of [['red', image], ['douyin', movie], ['x', image]]) {
+    const plan = parseHandoff({ ...request, platform, files: [file] })
+    assert.deepEqual(plan.files, [file])
+    const script = fillScript(plan, 'check')
+    assert.doesNotMatch(script, /\.click\(|\.submit\(|requestSubmit|clipboard|localStorage|document\.cookie/)
+  }
+})
+
+test('dashboard-only platforms receive no text, files or form scripts', () => {
+  const extras = { bilibili: 'member.bilibili.com', kuaishou: 'cp.kuaishou.com', channels: 'channels.weixin.qq.com', wechat: 'mp.weixin.qq.com' }
+  for (const [platform, host] of Object.entries(extras)) {
+    const dashboard = parseHandoff({ ...request, platform, op: 'dashboard', url: 'https://example.com', files: [image] })
+    assert.deepEqual(dashboard, { platform, op: 'dashboard' })
+    assert.equal(new URL(destination(dashboard)).host, host)
+    assert(allowedPage(platform, destination(dashboard)))
+    assert(!allowedPage(platform, 'https://' + host + '.example.com/'))
+    assert(!eligibleEditor(platform, destination(dashboard)))
+    assert(!eligibleEditor(platform, 'https://' + host + '/publish/publish'))
+    assert.throws(() => parseHandoff({ ...request, platform, files: [image] }))
+    assert.throws(() => fillScript({ ...request, platform, files: [] }, 'write'))
+  }
+})

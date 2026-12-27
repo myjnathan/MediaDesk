@@ -1,0 +1,129 @@
+/** Shared with the manual editor. No file handles, executable strings or workspace selectors. */
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
+import { latest, platforms, persist, readShelf, reviseWork, type Shelf, type Work, type Channel, type Copy } from './studio-store.ts'
+import { readJournal, writeJournal, type Snapshot, type Note } from './draft-journal.ts'
+import { planAuxiliary } from './studio-auxiliary.ts'
+import type { StudioChange, StudioInput, StudioResult } from './studio-contract.ts'
+
+export type EditorState = {
+  shelf: Shelf
+  journal: Snapshot
+  changed: (shelf: Shelf, journal?: Snapshot) => void
+}
+type Plan = StudioResult | StudioChange
+const version = randomUUID()
+const verbs = { create: '新建', update: '修改', delete: '移除', restore: '恢复' }
+const fields = {
+  creation: ['title','body','tags'], works: ['title','body','tags'],
+  materials: ['title','body'], tasks: ['title','body','at','done','workId'],
+}
+const fail = (message: string, code = 'invalid'): StudioResult => ({ ok: false, code, message })
+const ok = (message: string, data: unknown): StudioResult => ({ ok: true, message, data })
+const conflict = () => fail('内容已变化，请重新读取目标及版本。','conflict')
+
+function decode(raw: unknown) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
+  const input = raw as StudioInput
+  const { area, action, id, revision } = input
+  if (typeof area !== 'string' || !Object.hasOwn(fields,area) || typeof action !== 'string'
+    || !['list','get','create','update','delete','restore'].includes(action)) return
+  const allowed = new Set(['area','action'])
+  if (action !== 'list' && action !== 'create') {
+    if (!id || id.length > 128) return
+    allowed.add('id')
+    if (action !== 'get') {
+      if (!revision || revision.length > 128) return
+      allowed.add('revision')
+    }
+  }
+  if (action === 'update' || action === 'create') {
+    for (const key of fields[area]) allowed.add(key)
+    if (action === 'create' && (area === 'works' || area === 'creation')) allowed.add('channel')
+  }
+  if (Object.entries(raw).some(([k,v]) => !allowed.has(k) || (k === 'done'
+    ? typeof v !== 'boolean' : typeof v !== 'string' || v.length > 32000 || v.includes('\0')))) return
+  if (input.channel !== undefined && !platforms.includes(input.channel as Channel)) return
+  if (input.title !== undefined && (input.title.length > 120 || /[\r\n]/.test(input.title))) return
+  if ((input.tags?.length ?? 0) > 240) return
+  return input
+}
+
+function record(row: Work | Note, removed: boolean, revision: string, active: string | null, full = false) {
+  const text = 'revisions' in row ? latest(row) : row
+  return { id: row.id, channel: row.channel, title: text.title, removed, revision, active: !removed && active === row.id,
+    ...(full ? { body: text.body, tags: text.tags, version: text.version } : {}) }
+}
+const display = (text: Copy) => [text.title || '未命名',text.body,text.tags].filter(Boolean).join('\n')
+
+/** Read or propose changes to this mounted project only. Recheck both editor snapshots at confirmation. */
+export function planStudio(raw: unknown, state: EditorState): Plan {
+  const input = decode(raw)
+  if (!input) return fail('参数无效，请使用支持的工作区、操作、记录 ID 和版本。')
+  const { shelf, journal, changed } = state
+  const { action, area, id } = input
+  const valid = () => readShelf().stamp === shelf.stamp && readJournal(localStorage).token === journal.token
+  if (!valid()) return conflict()
+  if (area === 'tasks' || area === 'materials') return planAuxiliary(input,shelf)
+  const drafts = area === 'creation'
+  const name = drafts ? '临时稿' : '作品'
+  const live = drafts ? journal.entries : shelf.works
+  const trash = drafts ? journal.removed : shelf.removed ?? []
+  const active = drafts ? journal.active : shelf.current
+  const stamp = (drafts ? journal.revision : shelf.stamp) || version
+  if (action === 'list') return ok('本项目的' + name,[
+    ...live.map(x => record(x,false,stamp,active)), ...trash.map(x => record(x,true,stamp,active)),
+  ])
+  const archived = trash.find(row => row.id === id)
+  const previous = archived ?? live.find(row => row.id === id)
+  if (action !== 'create' && !previous) return fail('本项目没有该记录。','missing')
+  if (action === 'get' && previous) return ok(name,record(previous,!!archived,stamp,active,true))
+  if (action === 'get') return fail('找不到目标。')
+  if (previous && (input.revision !== stamp || !!archived !== (action === 'restore'))) return conflict()
+  const base = shelf.works.find(w => w.id === shelf.current)
+  if (!base) return conflict()
+  const channel = previous?.channel ?? (input.channel as Channel | undefined) ?? base.channel
+  const prior = previous && ('revisions' in previous ? latest(previous) : previous)
+  const copy = { title: input.title ?? prior?.title ?? '', body: input.body ?? prior?.body ?? '', tags: input.tags ?? prior?.tags ?? '' }
+  if (action === 'update' && prior && copy.title === prior.title && copy.body === prior.body && copy.tags === prior.tags) return fail('没有修改内容。')
+  if ((action === 'create' || action === 'update') && (drafts ? !(copy.title.trim() || copy.body.trim()) : !copy.title.trim() || !copy.body.trim())) return fail('请填写作品标题和正文，临时稿至少填写一项。')
+  const removing = action === 'delete'
+  const title = verbs[action] + name + '《' + (copy.title || '未命名') + '》'
+  const detail = channel + (prior && action === 'update' ? '\n原内容\n' + display(prior) + '\n\n改为' : '')
+    + '\n' + display(copy) + (removing ? '\n\n移到作品页的「已移除」，可以恢复。不会删除原文件。' : '')
+  if (drafts) {
+    if (action === 'create' && journal.active) return fail('已有临时稿，请先读取并更新，或请作者切换作品。','busy')
+    if (previous && 'revisions' in previous) return conflict()
+    const row: Note = previous ? { ...previous, ...copy } :
+      { ...copy, id: randomUUID(), kind:'fresh', channel, version: latest(base).version, base: base.id }
+    const entries = journal.entries.filter(d => d.id !== row.id)
+    const removed = journal.removed.filter(d => d.id !== row.id)
+    if (removing) removed.push(row)
+    else entries.push(row)
+    const next = removing && active === id ? null : active ?? (row.base === base.id && !removing ? row.id : null)
+    return { title, detail, commit: () => {
+      if (!valid()) return conflict()
+      const saved = writeJournal(localStorage,journal,entries,next,journal.positions,removed)
+      changed(shelf,saved)
+      return ok('已' + title,record(row,removing,saved.revision,next,true))
+    }}
+  }
+  if (previous && !('revisions' in previous)) return conflict()
+  if (previous && !archived && [...journal.entries,...journal.removed].some(d => d.base === previous.id || d.id === previous.id)) return fail('关联临时稿尚未保存，请先处理它。','busy')
+  if (removing && live.length <= 1) return fail('请至少保留一篇作品。')
+  const row: Work = action === 'create' || action === 'update'
+    ? reviseWork(previous ?? { id: randomUUID(), channel, revisions: [] },copy) : previous!
+  if (row === previous && action === 'update') return fail('没有修改内容。')
+  const works = shelf.works.filter(d => d.id !== row.id)
+  const removed = (shelf.removed ?? []).filter(d => d.id !== row.id)
+  if (removing) removed.push(row)
+  else works.unshift(row)
+  const current = action === 'create' && !journal.active ? row.id
+    : removing && active === id ? works[0]?.id : shelf.current
+  if (!current) return conflict()
+  return { title, detail, commit: () => {
+    if (!valid()) return conflict()
+    const saved = persist(shelf,{...shelf, works, removed, current})
+    changed(saved)
+    return ok('已' + title,record(row,removing,saved.stamp,current,true))
+  }}
+}

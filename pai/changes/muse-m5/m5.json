@@ -1,0 +1,190 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "muse-m5",
+  "title": "Media Desk 多项目、历史和扩展中心",
+  "version": 1,
+  "status": "approved",
+  "approved_by": "Nathan",
+  "approved_at": "2026-12-27",
+  "protected_paths": [
+    "apps/web/tests/**",
+    "apps/desktop/tests/**",
+    "pnpm-lock.yaml",
+    "package.json"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "Media Desk 多项目、历史和扩展中心",
+      "kind": "user_visible",
+      "user_action": "从项目栏切换、查看历史、管理扩展和引用资料",
+      "outcome": "并行项目保存，历史和扩展不离开工作室",
+      "preconditions": [
+        "Mac 本地预览"
+      ],
+      "forbidden": [
+        "自动发布、跨项目引用、编造连接"
+      ],
+      "recovery": "拒绝后回到原稿",
+      "ui_refs": [
+        "SCREEN-MAIN"
+      ],
+      "backend_refs": [
+        "OP-MAIN"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-MAIN",
+          "purpose": "工作室内处理并行项目及扩展",
+          "states": [
+            "空项目",
+            "草稿",
+            "历史",
+            "套件",
+            "连接器",
+            "权限缺失"
+          ],
+          "accessibility": [
+            "键盘可完成主路径",
+            "焦点可见"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-MAIN",
+          "kind": "ipc",
+          "input": "项目操作或技能声明",
+          "output": "项目列表或可用状态",
+          "errors": [
+            "无权限",
+            "无效声明"
+          ],
+          "invariants": [
+            "目录互相独立，不操作真实账号"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-PROTOTYPE",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-PROTOTYPE",
+          "command": [
+            "node",
+            "checks/project-prototype.cjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 300,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-BACKEND",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-BACKEND",
+          "command": [
+            "node",
+            "--test",
+            "apps/desktop/tests/m5-projects.test.mjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 600,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-FRONTEND",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FRONTEND",
+          "command": [
+            "node",
+            "apps/web/tests/m5-local.smoke.mjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 900,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-UI-SCREENS",
+      "title": "先完成前端画面与状态",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "design/**"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-PROTOTYPE"
+      ]
+    },
+    {
+      "id": "T-BACKEND",
+      "title": "按契约实现并自测后端",
+      "role": "backend",
+      "depends_on": [
+        "T-UI-SCREENS"
+      ],
+      "write_scope": [
+        "apps/desktop/src/**"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-BACKEND"
+      ]
+    },
+    {
+      "id": "T-FRONTEND-INTEGRATION",
+      "title": "接真实后端并完成前端联调",
+      "role": "integration",
+      "depends_on": [
+        "T-UI-SCREENS",
+        "T-BACKEND"
+      ],
+      "write_scope": [
+        "packages/client/**"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-FRONTEND"
+      ]
+    }
+  ]
+}

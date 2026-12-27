@@ -1,0 +1,202 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "muse-m72",
+  "title": "三栏工作室与 Harness 调用",
+  "version": 2,
+  "status": "approved",
+  "approved_by": "Nathan（本轮通过 M7.2，指定左栏扩展和底层读写）",
+  "approved_at": "2026-12-27",
+  "protected_paths": [
+    "apps/web/tests/**",
+    "apps/desktop/tests/**",
+    "pnpm-lock.yaml",
+    "package.json"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "三栏工作室与 Harness 调用",
+      "kind": "user_visible",
+      "user_action": "在左侧使用扩展，从会话预览过程产物，用模型填写、管理、删除及恢复当前项目工作室记录",
+      "outcome": "符合原 25 项和 A01/A02，切换不丢稿，操作可查可拒绝",
+      "preconditions": [
+        "Mac 本地预览"
+      ],
+      "forbidden": [
+        "自动发布、跨项目引用、编造连接"
+      ],
+      "recovery": "拒绝后回到原稿",
+      "ui_refs": [
+        "SCREEN-MAIN"
+      ],
+      "backend_refs": [
+        "OP-MAIN"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-MAIN",
+          "purpose": "工作室项目、对话、文件与分身",
+          "states": [
+            "新建",
+            "已生成",
+            "预览",
+            "临时稿",
+            "权限缺失",
+            "版本冲突",
+            "扩展",
+            "待交接",
+            "左侧扩展中心",
+            "右侧预览",
+            "变更确认",
+            "已移除",
+            "恢复"
+          ],
+          "accessibility": [
+            "键盘可完成主路径",
+            "焦点可见"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-MAIN",
+          "kind": "ipc",
+          "input": "当前会话、项目内目标、版本、操作和已授权字段",
+          "output": "查询、预览、持久化回读、拒绝或可逆变更",
+          "errors": [
+            "无权限",
+            "无效声明"
+          ],
+          "invariants": [
+            "目录互相独立，不操作真实账号"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-PROTOTYPE",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-PROTOTYPE",
+          "command": [
+            "node",
+            "checks/m7-prototype.cjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 300,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-BACKEND",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-BACKEND",
+          "command": [
+            "node",
+            "--test",
+            "apps/desktop/tests/m5-projects.test.mjs",
+            "apps/desktop/tests/studio-media.test.mjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 600,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-FRONTEND",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FRONTEND",
+          "command": [
+            "node",
+            "checks/m7-local.cjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 900,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-UI-SCREENS",
+      "title": "先完成前端画面与状态",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "design/**"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-PROTOTYPE"
+      ]
+    },
+    {
+      "id": "T-BACKEND",
+      "title": "按契约实现并自测后端",
+      "role": "backend",
+      "depends_on": [
+        "T-UI-SCREENS"
+      ],
+      "write_scope": [
+        "apps/desktop/src/**",
+        "apps/desktop/scripts/**",
+        "packages/host/**",
+        "packages/bundle/**",
+        "packages/plugins/**"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-BACKEND"
+      ]
+    },
+    {
+      "id": "T-FRONTEND-INTEGRATION",
+      "title": "接真实后端并完成前端联调",
+      "role": "integration",
+      "depends_on": [
+        "T-UI-SCREENS",
+        "T-BACKEND"
+      ],
+      "write_scope": [
+        "packages/client/**"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-FRONTEND"
+      ]
+    }
+  ]
+}

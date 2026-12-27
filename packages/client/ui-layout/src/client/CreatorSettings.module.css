@@ -1,0 +1,54 @@
+.settings { padding: 8px 0; color: var(--dsw-alias-label-primary); font-size: 14px; }
+.settings h2 { margin: 0 auto 0 0; font-size: 18px; line-height: 28px; font-weight: 550; }
+.settings h3 { font-size: 14px; margin-top: 20px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row > div:first-child { flex: 1; min-width: 156px; overflow-wrap: anywhere; }
+.settings article, .builder {
+  margin: 12px 0;
+  padding: 16px;
+  background: var(--dsw-alias-settings-card-fill);
+  border: 1px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-lg);
+}
+.settings p { color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 1.65; }
+.settings article p { margin: 5px 0; }
+.settings b { font-weight: 550; }
+.settings small { color: var(--dsw-alias-state-warn-primary); }
+.settings [role=alert] { color: var(--dsw-alias-state-error-primary); }
+.settings button, .builder input, .builder select {
+  background: var(--dsw-alias-bg-base);
+  border: 1px solid var(--dsw-alias-settings-card-stroke);
+  padding: 7px 12px;
+  border-radius: var(--dsw-radius-md);
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .settings button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+.settings button.primary, .settings button[aria-pressed=true] {
+  background: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-bg-base);
+}
+.settings button:disabled { opacity: .5; cursor: default; }
+.builder label { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.builder input { cursor: text; }
+.builder .row { margin-top: 12px; }
+
+.builder textarea, .filter {
+  color: inherit; font: inherit; line-height: 1.6; padding: 9px;
+  border: 1px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-base); resize: vertical; min-width: 0; max-width: 100%;
+}
+
+.settings button.link { padding: 3px 0; border: 0; background: transparent; color: var(--desk-tint, var(--dsw-alias-state-business-primary)); font-weight: 500; font-size: 14px; line-height: 1.5; text-align: start; overflow-wrap: anywhere; }
+.settings .builder select, .settings input { max-width: 100%; min-width: 0; }
+.settings article { overflow-wrap: anywhere; }
+@media (hover: hover) {
+  .settings button.link:hover { text-decoration: underline; }
+}
+@media (max-width: 540px) {
+  .settings article.row > div:first-child { flex-basis: 100%; }
+}

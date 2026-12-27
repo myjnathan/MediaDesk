@@ -1,0 +1,74 @@
+.dock {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 4px 0;
+  min-width: 0;
+  color: var(--desk-muted);
+  font-size: 12px;
+}
+.dock button {
+  font: inherit;
+  color: var(--desk-ink);
+  background: var(--desk-glass);
+  padding: 7px 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  border-radius: var(--dsw-radius-xl);
+  border: 0;
+  cursor: pointer;
+}
+.dock > button { font-size: 13px; box-shadow: var(--desk-shade); }
+.card {
+  position: absolute;
+  inset: auto 0 calc(100% + 10px);
+  z-index: 30;
+  padding: 16px;
+  border-radius: var(--dsw-radius-xl);
+  color: var(--desk-ink);
+  background: var(--desk-paper);
+  max-height: calc(100dvh - 160px);
+  box-shadow: var(--desk-shade), 0 12px 40px color-mix(in srgb, var(--desk-ink) 12%, transparent);
+  overflow: auto;
+  display: grid;
+  gap: 10px;
+}
+.card .line, .access { display: flex; align-items: center; justify-content: space-between; }
+.card .line strong { font-size: 16px; }
+.line button { font-size: 19px; padding: 0 8px; }
+.access { background: var(--desk-blue); padding: 6px 10px; border-radius: var(--dsw-radius-md); }
+.access:empty::before { content: '当前环境未提供电脑操作。仍可准备草稿。'; }
+.access button { color: var(--desk-tint); }
+.pair { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 10px; }
+.card label { display: grid; gap: 6px; min-width: 0; }
+.card select, .card textarea, .card input[type="text"] {
+  background: var(--desk-paper);
+  border: 1px solid color-mix(in srgb, var(--desk-ink) 14%, transparent);
+  padding: 8px;
+  color: inherit;
+  border-radius: var(--dsw-radius-md);
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.card p { color: var(--desk-muted); line-height: 1.65; margin: 0; }
+.submit { display: flex; justify-content: flex-end; position: sticky; bottom: -16px; background: var(--desk-paper); padding: 6px 0 10px; }
+.submit button { font-size: 14px; color: var(--desk-paper); background: var(--desk-tint); }
+.submit:empty::before { content: '当前会话暂不可用'; }
+.dock button:disabled { opacity: .45; cursor: default; }
+@media (hover: hover) {
+  .dock button:not(:disabled):hover { filter: brightness(.94); }
+}
+
+.media { display: grid; gap: 8px; padding: 10px; border-radius: var(--dsw-radius-lg); background: color-mix(in srgb, var(--desk-blue) 42%, var(--desk-paper)); min-width: 0; }
+.options { display: flex; flex-wrap: wrap; gap: 6px; }
+.media code { display: block; overflow-wrap: anywhere; user-select: text; }
+@media (max-width: 850px) { .card { max-height: calc(50dvh - 84px); } }
+
+.card .verified { display: flex; align-items: center; }
+.dock { flex-wrap: wrap; }

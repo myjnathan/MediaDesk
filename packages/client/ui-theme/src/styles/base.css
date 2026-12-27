@@ -1,0 +1,68 @@
+/* Base variables referenced by the token sheets and component CSS but defined
+ * upstream (deepsuite theme/global.css) — supplied here so the composite
+ * --dsw-font-* variables resolve and motion rides the upstream curve. Code
+ * font stack deliberately omits a bare `monospace` tail (Windows CJK falls
+ * back to SimSun otherwise). */
+:root {
+  --dsh-font-family-text-default: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --dsw-font-family: var(--dsh-font-family-text-default);
+  --dsw-font-family-brand: 'Montserrat', var(--dsh-font-family-text-default);
+  --dsh-font-family-code-default: 'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas,
+    'Liberation Mono', Menlo, Courier, 'PingFang SC', 'Microsoft YaHei';
+  --ds-font-family-code: var(--dsh-font-family-code-default);
+  --ds-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ds-transition-duration: 0.2s;
+  --ds-transition-duration-fast: 0.1s;
+  --ds-transition-duration-slow: 0.3s;
+  --dsw-radius-xs: 4px;
+  --dsw-radius-sm: 8px;
+  --dsw-radius-md: 12px;
+  --dsw-radius-lg: 16px;
+  --dsw-radius-xl: 20px;
+  --dsw-radius-panel: 28px;
+
+  /* MediaDesk preview: ambient surfaces adapt to the theme. Artwork and platform marks keep their colors. */
+  --dsw-alias-studio-muted: light-dark(#526577, #b0c5d6);
+  --dsw-alias-studio-ink: light-dark(#23313f, #f0f6fe);
+  --dsw-alias-studio-accent: light-dark(#0871b9, #79c8ff);
+  --dsw-alias-studio-selection: light-dark(#d7e9fb, #213c54);
+  --dsw-alias-studio-sunset: light-dark(#fee5c8, #453628);
+  --dsw-alias-studio-ambient-sky: light-dark(#dce7f2,#182737);
+  --dsw-alias-studio-ambient-horizon: light-dark(#e9eef2,#1a222b);
+  --dsw-alias-studio-ambient-ground: light-dark(#f4eee7,#282420);
+  --dsw-alias-studio-canvas-sky: light-dark(#acd0ed,#1c425e);
+  --dsw-alias-studio-canvas-horizon: light-dark(#d9e6f5,#28394b);
+  --dsw-alias-studio-canvas-ground: light-dark(#f3eeea,#313039);
+  --dsw-alias-studio-action-subtle: light-dark(#e7f4ff,#174165);
+  --dsw-alias-studio-action-border: light-dark(#dbeefa,#20476d);
+  --dsw-alias-studio-status: #00a5e9;
+  --dsw-alias-studio-action-start: #008fdc;
+  --dsw-alias-studio-action-end: #0674ce;
+  --dsw-alias-studio-platform-dark: #222631;
+  --dsw-alias-studio-red: #ed3454;
+  --dsw-alias-studio-player: #15181f;
+  --dsw-alias-studio-caption: #0008;
+  --dsw-alias-studio-douyin-cyan: #3bf4e9;
+  --dsw-alias-studio-douyin-rose: #e44467;
+  --dsw-alias-studio-bilibili: #197798;
+  --dsw-alias-studio-channels: #bd4a13;
+  --dsw-alias-studio-wechat: #138450;
+  --dsw-alias-studio-light: white;
+  --dsw-alias-studio-dark: black;
+}
+
+/* User font lists (--dsh-font-family-text/-code, written on body by the theme
+ * boot script and ThemePresenter) lead the built-in stacks. An unset list
+ * falls back to the built-in stack itself; the repeated families are inert. */
+body {
+  --dsw-font-family: var(--dsh-font-family-text, var(--dsh-font-family-text-default)), var(--dsh-font-family-text-default);
+  --ds-font-family-code: var(--dsh-font-family-code, var(--dsh-font-family-code-default)), var(--dsh-font-family-code-default);
+  --dsw-alias-settings-card-fill: var(--dsw-alias-bg-layer-2);
+  --dsw-alias-settings-card-stroke: var(--dsw-alias-border-l4);
+}
+
+[data-dsh-automatic-focus]:focus,
+[data-dsh-automatic-focus]:focus:focus-visible {
+  outline: none;
+}

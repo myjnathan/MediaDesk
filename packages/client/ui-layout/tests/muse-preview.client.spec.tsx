@@ -1,0 +1,95 @@
+// @vitest-environment jsdom
+/** Conversation file preview from click to recovery, close and session switch. */
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { File as NativeFile } from 'node:buffer'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { AppFrameProps } from '../src/client/AppFrame.tsx'
+import { MusePreview } from '../src/client/MusePreview.tsx'
+
+function layout(running = false, id = 'one' as SessionId) {
+  const useSessions: AppFrameProps['useSessions'] = select => select({
+    ids: [id], phase: 'ready', projectionsBySession: {},
+    byId: { [id]: { id, displayTitle: '山脊', title: '山脊', running, retainedBy: { mainView: 1 }, blank: false, updatedAt: 1 } },
+  })
+  return { useSessions, renderSlot: () => null }
+}
+
+const file = (name: string, text: string) => ({ ok: true, file: name, bytes: new TextEncoder().encode(text) })
+const open = (path: string, sessionId = 'one') => {
+  fireEvent(window, new CustomEvent('mediadesk:preview-file', { detail: { path, sessionId, cwd: '/Studio' } }))
+}
+
+beforeEach(() => { vi.stubGlobal('File', NativeFile) })
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+it('M7 opens only the active session, escapes HTML and returns focus without replacing the draft', async () => {
+  const html = '<iframe src="about:blank"></iframe><script>throw Error()</script>'
+  const read = vi.fn(async () => file('文档 2.html', html))
+  vi.stubGlobal('mediaDeskMedia', read)
+  render(<><button type="button">文档</button><section><textarea defaultValue="创作到一半" /><MusePreview layout={layout()} /></section></>)
+  const origin = screen.getByRole('button')
+  const draft = screen.getByRole('textbox')
+  origin.focus()
+  open('./文档 2.html', 'two')
+  expect(read).not.toHaveBeenCalled()
+  open('./文档 2.html')
+  expect(await screen.findByText(html)).toBeTruthy()
+  expect(read).toHaveBeenCalledWith({ op: 'preview', sessionId: 'one', path: './文档 2.html', cwd: '/Studio' })
+  expect(screen.getByRole('region', { name: '文件预览' }).querySelector('iframe, script')).toBeNull()
+  expect(screen.queryByText('用资料工作台打开')).toBeNull()
+  expect(draft.inert).toBe(true)
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(screen.queryByText(html)).toBeNull()
+  expect(document.activeElement).toBe(origin)
+  expect(screen.getByRole('textbox')).toBe(draft)
+  expect(draft.inert).toBe(false)
+})
+
+it('M7 retries a missing result, hands bytes to the editor only on request and never runs a file', async () => {
+  const read = vi.fn().mockResolvedValueOnce({ ok: false, error: '找不到文件。' }).mockResolvedValueOnce(file('notes.md', '作品二稿'))
+  vi.stubGlobal('mediaDeskMedia', read)
+  const submit = vi.fn()
+  window.addEventListener('mediadesk:edit-file', submit)
+  try {
+    render(<MusePreview layout={layout()} />)
+    open('notes.md')
+    expect((await screen.findByRole('alert')).textContent).toContain('找不到')
+    fireEvent.click(screen.getByText('重试'))
+    expect(await screen.findByText('作品二稿')).toBeTruthy()
+    expect(submit).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('用资料工作台打开'))
+    expect(submit).toHaveBeenCalledOnce()
+    expect(submit.mock.calls[0]?.[0]).toMatchObject({ detail: { name: 'notes.md' } })
+    expect(screen.queryByRole('region')).toBeNull()
+  } finally { window.removeEventListener('mediadesk:edit-file', submit) }
+})
+
+it('M7 refreshes a running result on completion and closes when the active session changes', async () => {
+  const read = vi.fn().mockResolvedValueOnce({ ok: false, error: '文件仍在写入。' }).mockResolvedValueOnce(file('字幕.srt', '镜头三'))
+  vi.stubGlobal('mediaDeskMedia', read)
+  const view = render(<MusePreview layout={layout(true)} />)
+  open('字幕.srt')
+  expect(await screen.findByText(/任务进行中/)).toBeTruthy()
+  await screen.findByRole('alert')
+  view.rerender(<MusePreview layout={layout()} />)
+  expect(await screen.findByText('镜头三')).toBeTruthy()
+  view.rerender(<MusePreview layout={layout(false, 'two' as SessionId)} />)
+  expect(screen.queryByText('镜头三')).toBeNull()
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
+it('M7 ignores a late read from a previous click after the next file opens', async () => {
+  const waiting = Promise.withResolvers<ReturnType<typeof file>>()
+  const read = vi.fn().mockReturnValueOnce(waiting.promise).mockResolvedValueOnce(file('new.txt', '第二份'))
+  vi.stubGlobal('mediaDeskMedia', read)
+  render(<MusePreview layout={layout()} />)
+  open('old.txt')
+  open('new.txt')
+  expect(await screen.findByText('第二份')).toBeTruthy()
+  await act(async () => { waiting.resolve(file('old.txt', '第一份')); await waiting.promise })
+  expect(screen.queryByText('第一份')).toBeNull()
+  expect(screen.getByText('第二份')).toBeTruthy()
+  fireEvent(window, new Event('mediadesk:preview-dismiss'))
+  expect(screen.queryByRole('region')).toBeNull()
+})
