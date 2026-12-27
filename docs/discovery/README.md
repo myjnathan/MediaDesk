@@ -1,6 +1,6 @@
 ---
 created: 2026-12-20
-updated: 2026-12-21
+updated: 2026-12-27
 ---
 
 # MediaDesk · 产品发现与决策
@@ -26,6 +26,12 @@ updated: 2026-12-21
 | [P5.4 高保真原型](../prd/studio/README.md) | [本机打开工作区](../prd/studio/index.html) | 方向已确认，演示缺口见[一致性审查](../prd/p5-review.md) |
 
 [P5.7.1 交互体验调研 UX01–18](experience-research.md) · [五项原则与六项取舍已确认](../prd/experience-principles.md) · [P5.7.2 工作空间与交互状态 · 已确认](../prd/workspace-states.md) · [P5.7.3 个人 Agent 对话体验 · 已确认](../prd/conversation.md) · [P5.7.4 成品展示与专业编辑 · 已确认](../prd/creative-editing.md) · [P5.7.5 辅助模块交互 · 已确认](../prd/supporting-modules.md) · [P5.7.6 连续交互走查 · 待审核](../prd/studio/README.md) · [P5.7.7 主流程收尾 · 原型已复测，待审核](../prd/experience-review.md)
+
+### 后续研究方向
+
+[从互动内容到社区协作](community-collaboration.md) · [八项观察指标与复盘表](community-observation.md)
+
+一件作品能否让陌生人再次相遇、互相帮助，甚至轮流组织下一次活动？先区分创作者和参与者各自的需求，再判断 AI 适合代办、辅导还是协助人们合作。已纳入长期探索，尚未排期。
 
 ### 图文场景示例 · 不限定产品范围
 
