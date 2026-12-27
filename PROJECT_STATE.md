@@ -4,12 +4,12 @@ project: "MediaDesk on DSH Desktop"
 owner: "Nathan"
 phase: build
 lifecycle: active
-updated: 2026-12-27
+updated: 2026-12-28
 next_review: 2026-12-31
-approved_baseline: 03e2c6d776c918decf6513dd3df5a5052f44cad4
+approved_baseline: de56bae48c4a8a9245f879c4e096671724d5db7b
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M8 完成独立本机验收后合入个人主线，保留产品目标资料。下一步在作者的真实平台账号核验登录、上传回执和发布前停点。"
+next_action: "M9 按右侧文件与直接编辑的验收路径开发，补平台接口，真实包独立验收后早上推送安装。"
 ---
 
 # MediaDesk on DSH Desktop 项目状态
@@ -22,6 +22,10 @@ next_action: "M8 完成独立本机验收后合入个人主线，保留产品目
 - 目标界面/功能输入是设计图稿与交互原型：`~/Documents/Codemylife/creatorhub-desktop/docs/assets`、`docs/prd/studio`。它们是设计与需求证据，不是本 fork 的代码基线。
 - 当前已完成规划稿 [docs/plans/mediadesk-dsh-desktop-plan-20261225.md](docs/plans/mediadesk-dsh-desktop-plan-20261225.md)、上游代码拉取、旧仓库清理和 **M1 上游 Desktop 基线验证**；开发分支 `mediadesk/desktop-client`（基线 `e018ed8`，计划提交 `8fb09ff`）。M1 记录见 [m1-baseline-validation-20261225.md](docs/plans/m1-baseline-validation-20261225.md)。
 - 旧 MediaDesk 仓库已清理并推送设计基线分支 `mediadesk/dsh-client`（commit `c6f69c0`）：只保留 `docs/assets`、`docs/prd`（去除过程校验脚本）、`docs/product.md` 与本规划，旧代码仍在 `main` 历史；工作目录 `~/Documents/Codemylife/creatorhub-desktop`。旧的失败 Web 皮肤目录 `mediadesk-dsh` 已删除。
+
+## M9 · 右侧工作台与平台协作
+
+M8 已合入个人主线 de56bae4。当前按 [工作包](pai/changes/studio-m9/tasks.md)、[设计与测试矩阵](pai/changes/studio-m9/design.md) 与 [用户路径](pai/changes/studio-m9/specs/live-studio/spec.md) 执行。以下历史记录用于追溯。
 
 ## M8 · 工作室交付
 
@@ -156,11 +160,15 @@ Nathan 认为打开整套 DSH 工作区会打断创作，要求参考 LobsterAI 
 
 ## 下一步
 
-用真实创作任务复核记忆建议的采纳与否决，明确 M5 作品和资料迁入 M6 的选择、冲突与回退，再逐项解耦媒体、扩展及电脑操作。
+优先完成当前会话文件自动露出、预览即编辑、平台适配及对照验证。真实账号联调单独记录。
 
 ## 本轮授权与边界
 
-以 M6 新目标为准。Nathan 允许云端推送，本轮仅向本人仓库创建插件独立分支；未授权改系统权限、覆盖安装或真实账号发布。M5/M6 的回执均不代表产品发布。
+按 Nathan 12 月 27 日夜间指令运行一轮八小时，12 月 28 日早晨推送已验版本至个人仓库并安装，可撤下旧应用。保留作者项目、资料、账号、目标文档与可恢复备份。只用当前 Codex 宿主。不得对外发帖、自动登录或变更系统权限。
+
+### M6 历史授权
+
+Nathan 允许云端推送，本轮仅向本人仓库创建插件独立分支；未授权改系统权限、覆盖安装或真实账号发布。M5/M6 的回执均不代表产品发布。
 
 ### 上一轮授权与边界（已结束）
 

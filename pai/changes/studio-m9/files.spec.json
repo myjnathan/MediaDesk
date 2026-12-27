@@ -1,0 +1,199 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "m9-live-files",
+  "title": "打开会话即看见右侧文件",
+  "version": 1,
+  "status": "approved",
+  "approved_by": "Nathan (explicit request: right-side session files without selecting a folder)",
+  "approved_at": "2026-12-27",
+  "protected_paths": [
+    "**/tests/**",
+    "scripts/**",
+    "**/package.json",
+    "pai/changes/studio-m9/files.check.cjs",
+    "docs/discovery/**"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "打开会话即看见右侧文件",
+      "kind": "user_visible",
+      "user_action": "进入有文件的对话，单击文件后回稿，再切换项目",
+      "outcome": "默认展示可打开的文件且保留稿件",
+      "preconditions": [
+        "桌面有活动会话和可读目录"
+      ],
+      "forbidden": [
+        "要求先手选文件夹",
+        "展示其他项目的条目",
+        "自动外发"
+      ],
+      "recovery": "目录暂不可读时仍可返回稿件，刷新或切换后重读",
+      "ui_refs": [
+        "SCREEN-MAIN"
+      ],
+      "backend_refs": [
+        "OP-MAIN"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-MAIN",
+          "purpose": "在右栏展示当前会话的可打开文件",
+          "states": [
+            "loading",
+            "empty",
+            "error",
+            "ready"
+          ],
+          "accessibility": [
+            "键盘可完成主路径",
+            "焦点可见"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-MAIN",
+          "kind": "event",
+          "input": "workspace-files(sessionId, path, signal)",
+          "output": "filtered relative paths for the visible session",
+          "errors": [
+            "missing",
+            "aborted"
+          ],
+          "invariants": [
+            "no hidden or escaping paths",
+            "ignore stale replies"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-PROTOTYPE",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-PROTOTYPE",
+          "command": [
+            "node",
+            "pai/changes/studio-m9/files.check.cjs",
+            "prototype"
+          ],
+          "cwd": ".",
+          "timeout_sec": 60,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-BACKEND",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-BACKEND",
+          "command": [
+            "node",
+            "pai/changes/studio-m9/files.check.cjs",
+            "backend"
+          ],
+          "cwd": ".",
+          "timeout_sec": 60,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-FRONTEND",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FRONTEND",
+          "command": [
+            "node",
+            "pai/changes/studio-m9/files.check.cjs",
+            "frontend"
+          ],
+          "cwd": ".",
+          "timeout_sec": 60,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "M9-P",
+      "title": "右栏图文原型",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "pai/changes/studio-m9/workbench.html"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-PROTOTYPE"
+      ]
+    },
+    {
+      "id": "M9-B",
+      "title": "过滤会话文件",
+      "role": "backend",
+      "depends_on": [
+        "M9-P"
+      ],
+      "write_scope": [
+        "packages/client/ui-layout/src/client/session-shelf.ts"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-BACKEND"
+      ]
+    },
+    {
+      "id": "M9-F",
+      "title": "常驻文件栏接入右侧",
+      "role": "integration",
+      "depends_on": [
+        "M9-P",
+        "M9-B"
+      ],
+      "write_scope": [
+        "packages/client/ui-layout/src/client/SessionShelf.tsx",
+        "packages/client/ui-layout/src/client/SessionShelf.module.css",
+        "packages/client/ui-layout/src/client/MediaDesk.tsx",
+        "packages/client/ui-layout/src/client/MediaDesk.module.css",
+        "packages/client/ui-layout/src/client/MusePreview.tsx",
+        "packages/client/ui-layout/src/client/MusePreview.module.css"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-FRONTEND"
+      ]
+    }
+  ]
+}
