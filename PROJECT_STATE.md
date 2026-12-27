@@ -9,7 +9,7 @@ next_review: 2026-12-31
 approved_baseline: 03e2c6d776c918decf6513dd3df5a5052f44cad4
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M7.2 已交付独立本机预览 05。优先复现并发慢启动与升级草稿恢复，再在获授权的测试环境验证外部连接、电脑操作与发布交接。独立插件记忆迁移单列。"
+next_action: "M8 按 8.1–8.4 解决会话文件、图组、发布准备和同一应用内切换项目。验收后合入用户仓库 main，保留产品目标资料。"
 ---
 
 # MediaDesk on DSH Desktop 项目状态
@@ -24,6 +24,8 @@ next_action: "M7.2 已交付独立本机预览 05。优先复现并发慢启动�
 - 旧 MediaDesk 仓库已清理并推送设计基线分支 `mediadesk/dsh-client`（commit `c6f69c0`）：只保留 `docs/assets`、`docs/prd`（去除过程校验脚本）、`docs/product.md` 与本规划，旧代码仍在 `main` 历史；工作目录 `~/Documents/Codemylife/creatorhub-desktop`。旧的失败 Web 皮肤目录 `mediadesk-dsh` 已删除。
 
 ## M8 · 工作室交付
+
+Nathan 于 2026-12-27 根据安装版实际使用要求修复并提交、合入个人仓库主线。旧实现可被替代，保留最近上传的目标全文，禁止抹掉历史、发布用户作品或更改现有数据。见 [M8 设计与准入](pai/changes/m8-continuity/design.md)、[工作项](pai/changes/m8-continuity/tasks.md)、[验收](pai/changes/m8-continuity/specs/studio-flow/spec.md)。
 
 本版基于用户主分支 03e2c6d 的产品目标和本机 M7.2 05 应用快照。主分支锚点指向交接前的用户仓库，桌面源码来自 DSH e018ed8，保留原许可证。
 
