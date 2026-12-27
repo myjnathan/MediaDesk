@@ -167,7 +167,16 @@
 .muse strong { font-size:16px }
 .companion small,.muse .row span { font-size:12px; font-weight:400; color:var(--desk-muted) }
 .frame { box-shadow:none; --desk-conversation:transparent; --dsh-frame-top-clearance:0px }
-.workspace { position:relative; padding-inline:16px }
+.workspace { position:relative; padding:0; grid-template-columns:minmax(0, 1fr) }
+.workPage {
+  grid-area: 2 / 1;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+  padding: 0 16px 16px;
+}
+.workPage[inert] { visibility: hidden; }
 .workspace .creation { min-height:0; gap:12px }
 .canvas { gap:2px }
 .canvas button { width:26px; height:26px; min-height:26px }
@@ -188,7 +197,7 @@
   .studio:not([data-expanded]) .muse { display:none }
   .header .focus { display:none }
   .header .mobile { display:flex; margin-left:auto; padding-inline:12px }
-  .workspace { padding-inline:10px }
+  .workPage { padding-inline:10px }
   .gallery { gap:9px }
 }
 @media (max-width:620px) {

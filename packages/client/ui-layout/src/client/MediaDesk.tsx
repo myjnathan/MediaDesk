@@ -146,8 +146,8 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
           <DeskTask layout={layout} hidden={false}/>
         </section>
         <section className={css.workspace} aria-label={page} hidden={wide}>
-          {workspace}
-          <MusePreview layout={layout}/>
+          <MusePreview layout={layout} showShelf />
+          <div className={css.workPage}>{workspace}</div>
         </section>
       </div>}</Studio>
   </div>
