@@ -1,3 +1,15 @@
+# MediaDesk · M8
+
+你的专业自媒体陪伴伙伴。左侧管理项目和对话，中间与 Muse 协作，右侧直接查看、编辑对应平台的图文稿。
+
+例如，在对话中输入「把沿河散步的拍摄技巧做成小红书八页知识卡，直接放进右侧图文稿」。核对标题、正文、话题和图片后确认。已有配图时可给原稿补图，保留版本。审阅成品后再打开官网填稿，最终发布由作者决定。
+
+- [产品目标与边界](docs/discovery/strategy.md) · [项目状态](PROJECT_STATE.md)
+- [本机验收与复现](pai/changes/m8-continuity/acceptance.md) · [桌面打包](apps/desktop/README.md)
+- 本地预览基于 DeepSeek Harness Desktop 二次开发，保留上游许可证、声明和常规构建方式。下文为上游说明。
+
+---
+
 # DeepSeek Harness
 
 English | [中文](README.zh.md)

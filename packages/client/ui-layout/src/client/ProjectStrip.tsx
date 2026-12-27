@@ -1,4 +1,4 @@
-/** Named desktop profiles keep concurrent projects in independent windows. */
+/** Switch among project windows in one desktop application. */
 import { useEffect, useRef, useState } from 'react'
 import { StudioIcon } from './StudioIcon.tsx'
 import css from './ProjectStrip.module.css'
@@ -48,7 +48,7 @@ export function ProjectStrip({ session, dismiss }: { session?: string | undefine
   const run = async (op: 'open' | 'create' | 'rename' | 'show', id?: string) => {
     if (lock.current) return
     lock.current = true
-    setBusy(true); setNotice('')
+    setBusy(true); setNotice(op === 'open' ? '正在切换项目…' : '')
     try {
       const call = bridge()
       if (!call) throw Error()
@@ -58,9 +58,9 @@ export function ProjectStrip({ session, dismiss }: { session?: string | undefine
       dialog.current?.close()
       if (result.created) {
         const opened = await call({ op: 'open', id: result.created })
-        if (!opened.ok) { setNotice('项目已保存，请点击项目名称重新打开。'); return }
+        if (!opened.ok) { setNotice(opened.error || '项目已保存，请点击项目名称重新打开。'); return }
       }
-      if (op === 'open' || result.created) setNotice('正在打开项目，当前草稿留在这里。')
+      if (op === 'open' || result.created) setNotice('')
     } catch { setNotice('未能核实操作结果，请刷新项目列表后重试。') }
     finally { lock.current = false; setBusy(false) }
   }
@@ -84,8 +84,8 @@ export function ProjectStrip({ session, dismiss }: { session?: string | undefine
       </div>)}
     </div>
     <div className={css.label}><strong>当前项目</strong></div>
-    <button type="button" onClick={() => { void run('show', data.current) }} title="在访达查看当前项目" aria-label="项目文件夹"><StudioIcon name="folder" /><span>项目文件夹</span></button>
-    <button type="button" onClick={() => { send('files') }} aria-label="引用资料"><StudioIcon name="copy" /><span>引用资料</span></button>
+    <button type="button" onClick={() => { send('files') }} title="查看会话文件" aria-label="项目文件夹"><StudioIcon name="folder" /><span>项目文件夹</span></button>
+    <button type="button" onClick={() => { send('references') }} aria-label="引用资料"><StudioIcon name="copy" /><span>引用资料</span></button>
     <button type="button" onClick={() => { send('history') }}><StudioIcon name="history"/>对话历史</button>
     <button type="button" onClick={() => { send('tasks') }}><StudioIcon name="check"/>发布与任务</button>
     <span className={css.fill} />
@@ -98,7 +98,7 @@ export function ProjectStrip({ session, dismiss }: { session?: string | undefine
       <form onSubmit={(e) => { e.preventDefault(); void run(edit ? 'rename' : 'create', edit) }}>
         <h2>{edit ? '重命名项目' : '新建项目'}</h2>
         <label>项目名称<input placeholder="例如 江南短片" value={name} maxLength={32} onChange={(e) => { setName(e.target.value) }} /></label>
-        <p>{edit ? '保留作品、资料与历史。' : '新窗口拥有单独的作品、对话和资料文件夹。账号、模型和授权需在新项目中单独设置。'}</p>
+        <p>{edit ? '保留作品、资料与历史。' : '在当前应用内切换，作品、对话和资料按项目保留。账号、模型和授权需在新项目中单独设置。'}</p>
         {notice && <p role="alert">{notice}</p>}
         <footer><button type="button" onClick={() => { setNotice(''); dialog.current?.close() }}>取消</button>
           <button type="submit" disabled={busy || !name.trim()}>{edit ? '保存名称' : '创建并打开'}</button></footer>

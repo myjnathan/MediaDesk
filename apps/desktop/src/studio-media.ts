@@ -2,6 +2,7 @@
 import { MediaError, requireMedia, subtitles, timeline, timelineArgs } from './studio-timeline.ts'
 import { readOpening } from './studio-captions.ts'
 import { previewFile, type PreviewGrant } from './studio-preview.ts'
+import { unpackArchive, type PackEntry } from './studio-archive.ts'
 import { pdf } from './studio-pdf.ts'
 import { office, type OfficeRow } from './studio-office.ts'
 import { execFile } from 'node:child_process'
@@ -16,6 +17,7 @@ const identifier = /^MediaDesk-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.(?:t
 type Payload = Record<string, unknown>
 type Result = { ok: false; error: string } | {
   ok: true
+  entries?: PackEntry[]
   timing?: string
   origin?: string
   noTrack?: boolean
@@ -119,10 +121,13 @@ export async function mediaPath(root: string, file: unknown): Promise<string> {
  * @param authorize - Optional Host permission check. Mandatory when opening a conversation file.
  * @returns A generated reference, preview bytes, extracted plain text, or a recoverable error.
  */
-export async function processMedia(payload: unknown, root: string, python?: string, helper?: string, authorize?: PreviewGrant): Promise<Result> {
+export async function processMedia(
+  payload: unknown, root: string, python?: string, helper?: string, authorize?: PreviewGrant,
+): Promise<Result> {
   try {
     requireMedia(payload && typeof payload === 'object', '请选择一种操作。')
     const req = payload as Payload
+    if (req.op === 'unpack') return { ok: true, entries: await unpackArchive(data(req.bytes, 64 * 1024 * 1024)) }
     if (req.op === 'preview') return { ok: true, ...await previewFile(root, req.cwd, req.path, req.sessionId, authorize) }
     await mkdir(root, { recursive: true, mode: 0o700 })
     requireMedia((await lstat(root)).isDirectory(), '导出文件夹不可用。')

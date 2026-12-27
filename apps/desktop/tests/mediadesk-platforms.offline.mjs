@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { app, BrowserWindow, session } from 'electron'
+import { app, BrowserWindow, nativeImage, session } from 'electron'
 import { StudioPlatforms } from '../lib/types/studio-platform-windows.js'
 
 const root = mkdtempSync(join(tmpdir(), 'creator-platforms-offline-'))
@@ -27,7 +27,8 @@ function fixture(platform, url) {
   const intercept = mode === 'cancel' ? "field.onbeforeinput = e => e.preventDefault();"
     : mode === 'filled' ? "field.onbeforeinput = () => { field.innerText = '自动恢复的文字' };"
       : mode === 'embedded' ? "field.innerHTML = '<p><img alt=existing></p>';" : ''
-  const handler = mode === 'jump' ? '()=>{uploads++;location.replace("/unavailable")}' : '()=>uploads++'
+  const handler = mode === 'short' ? 'e=>{uploads++; const dt=new DataTransfer(); for (const file of [...e.target.files].slice(0,-1)) dt.items.add(file); e.target.files=dt.files}'
+    : mode === 'jump' ? '()=>{uploads++;location.replace("/unavailable")}' : '()=>uploads++'
   if (mode === 'login' && !url.includes('/login')) return '<script>location.replace("/login")</script>'
   if (mode === 'login') return '登录'
   return '<!doctype html><meta charset=utf-8><body><h2>Offline creator fixture</h2><input type=file multiple accept="image/*,video/*">'
@@ -70,6 +71,34 @@ async function run() {
     assert.equal((await handle({ op: 'clear', platform })).kind, 'cleared')
     console.log('PASS', platform, 'preparation, duplicate suppression, no post, isolated session')
   }
+  const eight = Array.from({length:8}, (_,i) => {
+    const name = file.slice(0,-1) + String(i) + '.png'
+    const bytes = nativeImage.createFromBitmap(Buffer.from([0,0,10+i,255]),{width:1,height:1}).toPNG()
+    writeFileSync(join(root,name),bytes)
+    return name
+  })
+  const full = {...sample, platform:'red', files:eight }
+  const handover = await handle(full)
+  assert.equal(handover.kind,'handover')
+  const good = await inspect()
+  assert.equal(good.text,body)
+  assert.equal(good.title,title)
+  assert.equal(good.posted,0)
+  assert.equal(good.uploads,1)
+  const pixels = await current().webContents.executeJavaScript("Promise.all([...document.querySelector('input[type=file]').files].map(async f=>Array.from(new Uint8Array(await f.arrayBuffer()))))")
+  assert.deepEqual(pixels,eight.map(f=>Array.from(readFileSync(join(root,f)))))
+  current().destroy()
+  mode = 'short'
+  const incomplete = await handle(full)
+  const short = await inspect()
+  assert.equal(short.text,body)
+  assert.equal(short.sizes.length,7)
+  assert.equal(short.posted,0)
+  assert.equal(incomplete.kind,'manual')
+  assert.equal((await handle(full)).kind,'manual')
+  assert.deepEqual(await inspect(),short)
+  current().destroy()
+  console.log('PASS eight ordered PNGs and title/body/tags, missing eighth file requires manual check despite matching text')
   mode = 'occupied'
   const red = { ...sample, files: [png], platform: 'red' }
   assert.equal((await handle(red)).kind, 'manual')
@@ -116,6 +145,24 @@ async function run() {
     assert.equal((await handle({ op: 'clear', platform })).kind, 'cleared')
   }
   console.log('PASS four isolated dashboard-only platforms')
+  const dashboard={op:'dashboard',platform:'red'}
+  const home=join(root,'projects','test-project')
+  const named=new StudioPlatforms(join(home,'Studio','Exports'),'test-project')
+  const old=session.fromPath(join(home,'Partitions','mediadesk-creator-red'))
+  old.protocol.handle('https',request=>new Response(fixture('red',request.url),{headers:{'Content-Type':'text/html; charset=utf-8'}}))
+  assert.notEqual(old,session.fromPartition('persist:mediadesk-creator-red'))
+  assert.equal((await named.handle(owner,dashboard)).kind,'opened')
+  assert.equal(current().webContents.session,old)
+  await current().webContents.executeJavaScript("localStorage.setItem('local-test','project')")
+  current().destroy()
+  assert.equal((await handle(dashboard)).kind,'opened')
+  assert.equal(current().webContents.session,session.fromPartition('persist:mediadesk-creator-red'))
+  assert.equal(await current().webContents.executeJavaScript("localStorage.getItem('local-test')"),null)
+  current().destroy()
+  assert.equal((await named.handle(owner,dashboard)).kind,'opened')
+  assert.equal(await current().webContents.executeJavaScript("localStorage.getItem('local-test')"),'project')
+  current().destroy()
+  console.log('PASS named workspace retains old profile path, no default dashboard leakage')
   owner.destroy()
 }
 

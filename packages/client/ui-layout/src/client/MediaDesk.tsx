@@ -67,22 +67,28 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
   }, [dismiss])
   useEffect(() => {
     const reveal = () => { focusWork(false); dismiss(); if (window.innerWidth <= 850) expand(true) }
-    const open = () => { previous.current = {focus: focused,wide}; dismiss(); focusWork(false); expand(false) }
+    const open = () => { previous.current = { focus: focused,wide }; dismiss(); focusWork(false); expand(false) }
     const restore = () => {
       if (!previous.current) return
       focusWork(previous.current.focus); expand(previous.current.wide); previous.current = undefined
     }
-    const handlers = {tasks, history: reveal, 'new-chat': reveal, conversation: reveal,
-      'preview-open': open, 'preview-close': restore, 'edit-file': materials}
+    // A confirmed Studio transaction owns the destination, including from a full-width chat or a file preview.
+    const workReady = () => {
+      previous.current = undefined
+      back()
+      focusWork(false)
+    }
+    const handlers = { tasks, 'work-ready': workReady, history: reveal, 'new-chat': reveal, conversation: reveal,
+      'preview-open': open, 'preview-close': restore, 'edit-file': materials }
     for (const [name,fn] of Object.entries(handlers)) window.addEventListener('mediadesk:' + name,fn)
     return () => { for (const [name,fn] of Object.entries(handlers)) window.removeEventListener('mediadesk:' + name,fn) }
-  }, [tasks, materials, dismiss, wide, focused])
-  const openArtifact = (file: string) => {
+  }, [tasks, materials, back, dismiss, wide, focused])
+  const openArtifact = useCallback((file: string) => {
     report('')
-    void readCopy(file).then(asset => {
+    void readCopy(file).then((asset) => {
       window.dispatchEvent(new CustomEvent('mediadesk:edit-file',{ detail: asset }))
     }, () => { report('无法读回生成文件。请从项目文件夹核对副本后重试。') })
-  }
+  }, [])
   return <div className={css.studio} data-expanded={wide || undefined} data-work-focus={focused || undefined} data-rail={rail || undefined}>
     <header className={css.header} data-window-drag>
       <button className={css.toggle} type="button" aria-label={rail ? '收起项目栏' : '展开项目栏'} aria-expanded={rail}
@@ -94,6 +100,9 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
         {pages.map(title => <button type="button" key={title}
           aria-current={page === title && !wide ? 'page' : undefined}
           onClick={() => { navigate(title) }}>{title}</button>)}
+        <button type="button" aria-label="会话文件" title="浏览会话文件" onClick={() => { window.dispatchEvent(new Event('mediadesk:files')) }}>
+          <StudioIcon name="folder" />
+        </button>
       </nav>
       <button type="button" className={css.focus} disabled={running > 0 && !wide} aria-pressed={focused || wide}
         aria-label={wide ? '返回工作区' : focused ? '显示 Muse' : '专注编辑'}

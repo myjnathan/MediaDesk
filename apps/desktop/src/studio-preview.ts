@@ -15,6 +15,7 @@ const changing = '文件仍在写入，或内容为空。请在生成完成后�
 function limitFor(path: string) {
   const suffix = extname(path).slice(1).toLowerCase()
   if (['md', 'txt', 'srt', 'vtt', 'htm', 'html'].includes(suffix)) return 2
+  if (suffix === 'zip') return 64
   if (['pdf', 'docx', 'xlsx', 'pptx'].includes(suffix)) return 12
   if (['jpg', 'jpeg', 'png', 'webp', 'mov', 'mp4', 'm4v'].includes(suffix)) return 128
   throw new MediaError('暂不支持预览这种格式。请从项目文件夹中找到原件，用可信应用查看。')
@@ -27,7 +28,7 @@ function segments(base: string, path: string) {
 }
 
 /**
- * Limit every path component and the opened inode to this profile's Studio.
+ * Use a relative resource so the Host independently supplies the Session root, including for pre-Studio projects.
  * @param exportsRoot - Exports folder assigned to the current window by Electron.
  * @param directory - Local working directory of the active conversation.
  * @param input - Authored absolute or conversation-relative path.
@@ -45,29 +46,38 @@ export async function previewFile(
     && typeof directory === 'string' && isAbsolute(directory)
     && typeof input === 'string' && input.length > 0 && input.length <= 4096
     && !/[\\:\u0000-\u001f\u202a-\u202e\u2066-\u2069]/u.test(input) && !input.split(sep).includes('..'), denied)
-  const file = resolve(directory, input)
-  const folders = segments(studio, resolve(directory))
-  const parts = segments(studio, file)
+  const root = resolve(directory)
+  const file = resolve(root, input)
+  const parts = segments(root, file)
+  requireMedia(parts.length > 0 && parts[0] && root !== sep, denied)
   const limit = limitFor(file)
+  // Only Electron's own Studio is an authority for absolute addresses. All older
+  // locations must resolve relative to the workspace of the live or persisted Session.
+  const owned = root === studio || root.startsWith(studio + sep)
+  const base = owned ? studio : root
+  const pathParts = segments(base,file)
+  const resource = owned ? file.split(sep) : parts
+  const address = 'dsh-resource://file/session/' + encodeURIComponent(sessionId) + '/' + resource.map(encodeURIComponent).join('/')
   try {
-    requireMedia((await lstat(studio)).isDirectory(), denied)
-    const canonical = await realpath(studio)
-    for (const parents of [folders, parts.slice(0, -1)]) {
-      let parent = studio
-      for (const part of parents) {
-        if (!part) continue
-        parent = join(parent, part)
-        requireMedia((await lstat(parent)).isDirectory(), denied)
-      }
+    const external = owned ? undefined : await authorize(address)
+    if (!owned) requireMedia(external && (external.path === file || (process.platform === 'darwin' &&
+      /^\/(tmp|var)\//.test(file) && external.path === '/private' + file)), denied)
+    requireMedia((await lstat(base)).isDirectory(), denied)
+    const canonical = await realpath(base)
+    if (!owned && canonical !== base) requireMedia(process.platform === 'darwin' &&
+      /^\/(tmp|var)\//.test(base) && canonical === '/private' + base, denied)
+    let parent = base
+    for (const part of pathParts.slice(0, -1)) {
+      parent = join(parent, part)
+      requireMedia((await lstat(parent)).isDirectory(), denied)
     }
-    const expected = join(canonical, ...parts)
+    const expected = join(canonical, ...pathParts)
     const initial = await lstat(file)
     requireMedia(initial.isFile() && initial.nlink === 1 && await realpath(file) === expected, denied)
     requireMedia(initial.size > 0, changing)
     requireMedia(initial.size <= limit * 1024 * 1024, '文件超过 ' + String(limit) + ' MiB，请在项目文件夹中查看原件。')
-    const address = 'dsh-resource://file/session/' + encodeURIComponent(sessionId) + '/' + file.split('/').map(encodeURIComponent).join('/')
-    const grant = await authorize(address)
-    requireMedia(grant && grant.path === file, denied)
+    const grant = owned ? await authorize(address) : external
+    requireMedia(grant && (grant.path === file || grant.path === expected), denied)
     requireMedia(grant.size === initial.size, changing)
     const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     try {

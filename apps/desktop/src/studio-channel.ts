@@ -26,7 +26,14 @@ function limited(value: unknown, bytes: number) {
 
 function validArgs(args: unknown) {
   if (!record(args) || !Object.entries(args).every(([key, value]) =>
-    fields.has(key) && typeof value === (key === 'done' ? 'boolean' : 'string'))) return false
+    key === 'cards' ? args.images === undefined && (args.area === 'creation' || args.area === 'works')
+      && (args.action === 'create' || args.action === 'update') && Array.isArray(value) && value.length > 0 && value.length <= 12
+      && value.every(card => typeof card === 'string' && /^[^\r\n]{1,24}\n[^\r\n]{1,120}$/u.test(card))
+      : key === 'images' ? (args.area === 'creation' || args.area === 'works') &&
+      (args.action === 'create' || args.action === 'update') && Array.isArray(value) && value.length > 0 && value.length <= 12 && new Set(value).size === value.length &&
+      value.every(path => typeof path === 'string' && path.length <= 1024 && !/[\\:\u0000-\u001f]/u.test(path)
+        && !path.split('/').some(part => !part || part.startsWith('.')) && /\.(?:jpe?g|png|webp)$/i.test(path))
+        : fields.has(key) && typeof value === (key === 'done' ? 'boolean' : 'string'))) return false
   if (typeof args.area !== 'string' || !['creation', 'materials', 'works', 'tasks'].includes(args.area)
     || typeof args.action !== 'string' || !['list', 'get', 'create', 'update', 'delete', 'restore'].includes(args.action)) return false
   if (['update', 'delete', 'restore'].includes(args.action)
@@ -87,7 +94,7 @@ export class StudioChannel implements DesktopHostChannel {
         return true
       }
       this.recent.set(requestId, expiresAt)
-      const cancel = () => this.cancel(requestId)
+      const cancel = () => { this.cancel(requestId) }
       const navigation = (event: Electron.WebContentsDidStartNavigationEventParams) => {
         if (event.isMainFrame && !event.isSameDocument) cancel()
       }
@@ -117,7 +124,7 @@ export class StudioChannel implements DesktopHostChannel {
     if (typeof id !== 'string') return
     const item = this.pending.get(id)
     if (!item || item.owner !== owner) return
-    if (!item.live() || Date.now() >= item.expiresAt) return this.cancel(id)
+    if (!item.live() || Date.now() >= item.expiresAt) { this.cancel(id); return }
     this.pending.delete(id)
     item.dispose()
     if (!record(result) || typeof result.ok !== 'boolean' || typeof result.message !== 'string'

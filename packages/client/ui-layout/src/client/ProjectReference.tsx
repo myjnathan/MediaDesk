@@ -35,8 +35,8 @@ export function ProjectReference({ layout }: { layout: AppFrameProps }) {
         if (generation.current === version) list(data.files ?? [])
       }, () => { if (generation.current === version) warn('无法读取副本。可以从本机选取。') })
     }
-    window.addEventListener('mediadesk:files', open)
-    return () => { generation.current++; window.removeEventListener('mediadesk:files', open) }
+    window.addEventListener('mediadesk:references', open)
+    return () => { generation.current++; window.removeEventListener('mediadesk:references', open) }
   }, [])
   useEffect(() => () => { if (asset?.url) URL.revokeObjectURL(asset.url) }, [asset])
   async function choose(source: File | string) {
@@ -85,7 +85,7 @@ export function ProjectReference({ layout }: { layout: AppFrameProps }) {
         e.target.value = ''
         if (file) void choose(file)
       }} />
-      <input hidden type="file" multiple ref={folderPicker} {...{ webkitdirectory: '' }} onChange={event => {
+      <input hidden type="file" multiple ref={folderPicker} {...{ webkitdirectory: '' }} onChange={(event) => {
         attach(event.currentTarget.files)
         event.currentTarget.value = ''
       }} />

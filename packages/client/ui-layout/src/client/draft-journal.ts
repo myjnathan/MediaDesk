@@ -1,25 +1,36 @@
 /** A project profile owns its own storage. Do not duplicate attachments or revision bodies here. */
-import type { Channel, Copy } from './studio-store.ts'
+import type { Channel, Copy, Work } from './studio-store.ts'
 
 const key = 'mediadesk.local-drafts.v1'
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 export type Note = Copy & {
   id: string
   base: string
+  media?: string[]
   version: number
   channel: Channel
   kind: 'current' | 'fresh' | 'derived'
 }
+// Older drafts only referenced the original revision. Preserve its media when editing or appending.
+export function restoreAttachments(note: Note, source: Work | undefined): Note {
+  if (note.media || note.kind === 'fresh' || source?.id !== note.base) return note
+  const media = source.revisions.find(r => r.version === note.version)?.media
+  return media?.length ? { ...note, media } : note
+}
+
 type Journal = { revision: string; removed: Note[]; entries: Note[]; active: string | null; positions: Record<string, number> }
 export type Snapshot = Journal & { token: string | null }
 export function emptyJournal(): Snapshot { return { revision: '', removed: [], entries: [], active: null, positions: {}, token: null } }
 
 function assertJournal(s: Journal) {
-  if (!Array.isArray(s.removed) || typeof s.revision !== 'string' || !Array.isArray(s.entries) || !s.positions || typeof s.positions !== 'object' || Array.isArray(s.positions)
+  const positions: unknown = s.positions
+  if (!Array.isArray(s.removed) || typeof s.revision !== 'string' || !Array.isArray(s.entries) || !positions || typeof positions !== 'object' || Array.isArray(positions)
       || Object.values(s.positions).some(x => !Number.isSafeInteger(x) || x < 0)
       || [...s.entries, ...s.removed].some(d => !['current', 'fresh', 'derived'].includes(d.kind)
         || typeof d.id !== 'string' || !d.id || typeof d.base !== 'string' || !d.base
         || typeof d.channel !== 'string' || !Number.isSafeInteger(d.version) || d.version < 1
+        || d.media !== undefined && (!Array.isArray(d.media) || d.media.length > 12 ||
+          !d.media.every(f => typeof f === 'string' && /^(MediaDesk-[a-f0-9-]{36}\.(png|mp4|txt|md|docx|pptx|xlsx|pdf)|Sample-(zh-[0-4]|en-[0-3])\.jpg)$/.test(f)))
         || typeof d.title !== 'string' || typeof d.body !== 'string' || typeof d.tags !== 'string')
       || new Set([...s.entries, ...s.removed].map(x => x.id)).size !== s.entries.length + s.removed.length
       || s.active !== null && !s.entries.some(x => x.id === s.active)) {

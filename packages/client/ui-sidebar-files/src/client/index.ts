@@ -84,6 +84,48 @@ export const inject = ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight', 'r
  * @param ctx - client root context carrying the registry, the slots, and the Remote face.
  */
 export function apply(ctx: ClientContext): void {
+  // Reuse the host-backed files service without requiring a mounted DSH right sidebar.
+  if (typeof window !== 'undefined' && 'mediaDeskPreview' in window && window.mediaDeskPreview === true) {
+    ctx.inject(['sessions'], ctx => ctx.effect(() => {
+      const list = createList(ctx.remote)
+      const search = createSearch(ctx.remote)
+      const read = (event: Event) => {
+        if (!(event instanceof CustomEvent) || !event.detail || event.defaultPrevented) return
+        const { sessionId,path,query,signal,complete } = event.detail as {
+          sessionId: SessionId
+          path: string
+          query: string
+          signal: AbortSignal
+          complete: (result?: unknown) => void
+        }
+        const visible = () => {
+          const owners = Object.values(ctx.sessions.list.getSnapshot().byId).filter(s => (s.retainedBy.mainView ?? 0) > 0)
+          return owners.length === 1 && owners[0]?.id === sessionId
+        }
+        if (!visible() || typeof complete !== 'function' || typeof path !== 'string' || typeof query !== 'string' ||
+          !(signal instanceof AbortSignal) || signal.aborted || (path !== '.' && path.split('/').some(s => !s || s.startsWith('.') || /[\\:]/.test(s)))) return
+        event.preventDefault()
+        const run = async () => {
+          if (query) {
+            const res = await search(sessionId,{ query,excludedPaths:[],includeHidden:false,respectGitignore:true },signal)
+            if (res.ok) return { rows:res.value.matches,truncated:res.value.truncated || res.value.incomplete }
+          } else {
+            const res = await list(sessionId,path,signal)
+            if (res.ok) return {
+              rows:res.value.entries.filter(item => !item.name.startsWith('.')).map(item => ({
+                type:item.type,path:path === '.' ? item.name : path + '/' + item.name,
+              })),truncated:res.value.truncated,
+            }
+          }
+          return undefined
+        }
+        void run().then((result) => { if (!signal.aborted) complete(visible() ? result : undefined) },
+          () => { if (!signal.aborted) complete() })
+      }
+      window.addEventListener('mediadesk:workspace-files',read)
+      return () => { window.removeEventListener('mediadesk:workspace-files',read) }
+    }))
+  }
   const t = ctx.locale.bind(NS)
   const handle = createFilesStore()
   // One book for the plugin, not per Session: Sessions rooted at the same workspace share its preferences.

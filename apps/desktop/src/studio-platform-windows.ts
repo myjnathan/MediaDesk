@@ -1,5 +1,7 @@
 /** Per-platform official website windows. They never receive the product preload. */
 import { lstat, open } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { join } from 'node:path'
 import { constants } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { BrowserWindow, session, type Session } from 'electron'
@@ -50,9 +52,10 @@ function isolate(platform: Platform, profile: Session) {
 
 async function fill(entry: Entry, draft: Draft, copies: Attachment[]): Promise<Feedback> {
   const { win } = entry
+  const expected = copies.map(item => createHash('sha256').update(item.bytes,'base64').digest('hex'))
   const run = async (step: Step): Promise<Progress> => {
     if (win.isDestroyed() || !eligibleEditor(draft.platform, win.webContents.getURL())) return 'unavailable'
-    const code = fillScript(draft, step, step === 'select' ? copies : [])
+    const code = fillScript(draft, step, step === 'select' ? copies : [], step === 'verify' ? expected : [])
     const result: unknown = await win.webContents.executeJavaScriptInIsolatedWorld(1005, [{ code }])
     if (typeof result === 'string' && ['wait', 'occupied', 'ready', 'selected', 'written', 'matched'].includes(result)) return result as Progress
     return 'unavailable'
@@ -78,16 +81,16 @@ async function fill(entry: Entry, draft: Draft, copies: Attachment[]): Promise<F
   }
   const result = await waitFor(draft.platform === 'x' ? 'verify' : 'write')
   if (result === 'occupied') return conflict()
-  if (result === 'unavailable') return unavailable()
+  if (result === 'unavailable') return entry.selected ? manual('未能核对全部附件。请在官网检查数量和顺序，不要重复上传。') : unavailable()
   if (result === 'written' || result === 'matched') {
-    entry.filled = true
     await delay(480)
     if (await run('verify') === 'matched') {
-      return feedback('handover', copies.length ? '已核对网页文字。请确认官网上传进度、账号及可见范围，最后由你发布。'
+      entry.filled = true
+      return feedback('handover', copies.length ? '已核对网页文字和文件框内 ' + String(copies.length) + ' 份附件的内容与顺序。请在官网确认上传进度、账号及可见范围，最后由你发布。'
         : '已核对网页文字，请在官网确认账号和内容后发布。')
     }
   }
-  return manual(entry.selected ? '已尝试选择素材。请核对上传进度，必要时手动补齐文字。'
+  return manual(entry.selected ? '未能核对全部文字和 ' + String(copies.length) + ' 份附件。请在官网检查图片顺序、数量及上传进度，避免重复上传。'
     : '尚未核对网页文字。请检查登录状态，必要时手动粘贴。')
 }
 
@@ -98,13 +101,20 @@ export class StudioPlatforms {
   private readonly busy = new Set<Platform>()
   private readonly root: string
 
-  /** @param root - Profile-specific export location. */
-  constructor(root: string) { this.root = root }
+  private readonly projectId: string | undefined
+
+  /** @param root - Profile-specific export location.
+   * @param projectId - Default profile uses the existing named partition.
+   */
+  constructor(root: string, projectId?: string) { this.root = root; this.projectId = projectId }
 
   private profile(platform: Platform) {
     const known = this.profiles.get(platform)
     if (known) return known
-    const profile = session.fromPartition('persist:mediadesk-creator-' + platform)
+    const partition = 'mediadesk-creator-' + platform
+    const profile = this.projectId && this.projectId !== 'default'
+      ? session.fromPath(join(this.root, '..', '..', 'Partitions', partition))
+      : session.fromPartition('persist:' + partition)
     isolate(platform, profile)
     this.profiles.set(platform, profile)
     return profile

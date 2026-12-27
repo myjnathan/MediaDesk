@@ -20,3 +20,12 @@ test('creator profile omits development capabilities but retains creative tools'
   for (const id of ['tool-fs','tool-web','tool-document','tool-skill','compaction']) assert(standard.includes('id: '+id))
   assert.match(read('cordis'), /id: harness-dev-context\s+disabled: true/)
 })
+
+test('the default creative agent delivers a native platform draft with ordered images', () => {
+  for (const profile of [read('cordis'), read('presets/standard')]) {
+    assert.ok(profile.includes('右侧对应平台的图文稿'))
+    assert.ok(profile.includes('mediadesk_studio'))
+    assert.ok(profile.includes('mediaCount'))
+    assert.ok(profile.includes('不要打包'))
+  }
+})

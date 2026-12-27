@@ -1,4 +1,5 @@
 /** The author hands an immutable revision to an isolated official site. Publication remains on that site. */
+import { Photo } from './MediaPreview.tsx'
 import { preflight } from './studio-delivery.ts'
 import { useMediaNames, copyLabel } from './media-names.ts'
 import { latest } from './studio-store.ts'
@@ -100,6 +101,7 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
   const examples = files.some(file => file.startsWith('Sample-'))
     ? <p>内置示例图片不会上传。请确认下面列出的素材是否齐全。</p> : null
   const available = files.filter(file => ['png', 'mp4'].includes(suffix(file)))
+  const album = !!available.length && available.every(f => suffix(f) === 'png')
   const [chosen, choose] = useState(available)
   const [listing, setListing] = useState<MediaFile[] | null>()
   const [attempt, count] = useState(0)
@@ -171,16 +173,25 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
       <button type="button" onClick={exit}>返回文案</button></div>
     <h2>{target.id === 'x' ? '帖子预览' : title}</h2>
     <p className={css.post}>{post}</p>
-    <p>{length} 字符 · {reviewed ? '已审阅' : '待审阅'} · {chosen.length} 份素材</p>
+    <p>{length} 字符 · {reviewed ? '已审阅' : '待审阅'} · 已选 {chosen.length} / {available.length} 份素材（{chosen.length - video} 张图片，{video} 条视频）</p>
     {!available.length && <p>示例图和参考文档不会自动交接。</p>}
     {examples}
-    {available.map(file => <div className={css.row} key={file}>
-      <label><input type="checkbox" checked={chosen.includes(file)} disabled={busy} onChange={(e) => {
-        const checked = e.target.checked
-        choose(available.filter(f => f === file ? checked : chosen.includes(f)))
-      }} />素材 {files.indexOf(file) + 1} · {suffix(file).toUpperCase()} · {copyLabel(names, file)}</label>
-      <button type="button" onClick={() => { void media({ op: 'reveal', file }).catch(() => { report('副本不可用，请重新导出。') }) }}>在访达显示</button>
-    </div>)}
+    {album ? <div className={css.photos}>
+      {available.map((file,i) => <label key={file} title={'第 ' + String(i+1) + ' 张配图'} data-selected={chosen.includes(file)}>
+        <Photo picture={{ file }}/>
+        <input type="checkbox" aria-label={'第 ' + String(i+1) + ' 张配图'} checked={chosen.includes(file)} disabled={busy}
+          onChange={(e) => { choose(available.filter(f => f === file ? e.target.checked : chosen.includes(f))) }} />
+        <small>{i+1}</small>
+      </label>)}
+    </div> : !!available.length && <div className={css.attachments}>
+      {available.map(file => <div className={css.row} key={file}>
+        <label title={copyLabel(names,file)}><input type="checkbox" checked={chosen.includes(file)} disabled={busy} onChange={(e) => {
+          const checked = e.target.checked
+          choose(available.filter(f => f === file ? checked : chosen.includes(f)))
+        }} /><span>素材 {files.indexOf(file) + 1} · {names.get(file) || file.slice(-12)}</span></label>
+        <button type="button" onClick={() => { void media({ op: 'reveal', file }).catch(() => { report('副本不可用，请重新导出。') }) }}>在访达显示</button>
+      </div>)}
+    </div>}
     {requested && <div className={css.row}>
       <small role="status">{audit.message}</small>
       <button type="button" disabled={busy || listing === undefined} onClick={() => {
@@ -190,7 +201,7 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
     {reason && <p role="status">{reason}</p>}
     <div className={css.row}>
       {!reviewed && <button type="button" onClick={review}>审阅成品</button>}
-      <button type="button" onClick={materials}>选择素材</button>
+      {!album && <button type="button" onClick={materials}>选择素材</button>}
     </div>
     <div className={css.handoff}>
       <b>{target.host}</b>

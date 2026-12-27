@@ -1,7 +1,10 @@
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
 import { StudioChannel } from './studio-channel.ts'
-import { projects, launchProject } from './studio-projects.ts'
+import { projects } from './studio-projects.ts'
+import { ProjectWindows } from './studio-windows.ts'
+import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
+import type { DesktopHostReady } from './host-process.ts'
 import { extensions } from './studio-extensions.ts'
 import { editorTarget, openEditorCopy } from './studio-editor.ts'
 import { StudioPlatforms } from './studio-platform-windows.ts'
@@ -14,7 +17,7 @@ import { DesktopUpdateSettings, type DesktopUpdateConfigVersion } from './update
 import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
-import { access, readFile, writeFile } from 'node:fs/promises'
+import { access, lstat, readFile, writeFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { adoptMovedAppImage, installLinuxAppImageEntry } from './linux-appimage-entry.ts'
 import { fileURLToPath } from 'node:url'
@@ -309,7 +312,7 @@ function platformLoginUrl(authorizeUrl: string): string {
   return url.href
 }
 
-function createWindow(preload: string, show = false, primary = false): BrowserWindow {
+function createWindow(preload: string, show = false, primary = false, storage?: Electron.Session): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -339,6 +342,7 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     } : {}),
     webPreferences: {
       preload,
+      ...(storage ? { session: storage } : {}),
       ...(primary && mediaDeskPreview ? { additionalArguments: ['--mediadesk-preview'] } : {}),
       nodeIntegration: false,
       contextIsolation: true,
@@ -475,7 +479,7 @@ async function main(): Promise<void> {
   const installFileDrag = (): (() => Promise<void>) => installDesktopFileDrag(
     event => assertProductSender(event),
     (address, signal) => {
-      const host = backend.host
+      const host = projectHost()
       if (host === undefined) return Promise.reject(new Error('File drag Host unavailable'))
       return host.resolveDragResource(address, signal)
     },
@@ -555,7 +559,24 @@ async function main(): Promise<void> {
   const applicationUrl = `${SCHEME}://app/`
   let hostUrl: string | undefined
   let hostCookie: string | undefined
-  const browserGuests = new DesktopBrowserGuests(() => hostUrl)
+  type ProjectPane = {
+    window: BrowserWindow
+    id: string
+    home: string
+    platforms: StudioPlatforms
+    channel: StudioChannel
+    textures: ReturnType<typeof createDesktopSharedTextures>
+    account: PlatformSession | null
+    host?: DesktopHostProcess
+    ready?: DesktopHostReady
+    failed?: boolean
+  }
+  const registry = mediaDeskPreview ? projects(app.getPath('userData')) : undefined
+  let projectWindows: ProjectWindows<ProjectPane> | undefined
+  const panes = new Map<Electron.WebContents, ProjectPane>()
+  function currentPane() { return mainWindow && panes.get(mainWindow.webContents) }
+  function projectHost() { return currentPane()?.host ?? backend.host }
+  const browserGuests = new DesktopBrowserGuests(() => currentPane()?.ready?.url ?? hostUrl)
   let injections: readonly unknown[] = []
   let welcomeBackend: DesktopWelcomeBackend | undefined
   let reportedLaunch = false
@@ -580,22 +601,25 @@ async function main(): Promise<void> {
     return mainWindow
   }
   const studioChannel = mediaDeskPreview ? new StudioChannel(() =>
-    quitting || shuttingDown || !mainWindow || mainWindow.isDestroyed() ? undefined : mainWindow.webContents) : undefined
+    quitting || shuttingDown || !mainWindow || mainWindow.isDestroyed() || currentPane()?.host
+      ? undefined : mainWindow.webContents) : undefined
   if (studioChannel) {
     ipcMain.handle(DESKTOP_IPC.studioReply, (event, id: unknown, result: unknown) => {
-      studioChannel.reply(assertProductSender(event).webContents, id, result)
+      const owner = assertProductSender(event)
+      panes.get(owner.webContents)?.channel.reply(owner.webContents, id, result)
     })
   }
-  const studioExports = join(app.getPath('userData'), 'Studio', 'Exports')
-  if (mediaDeskPreview) {
-    const registry = projects(app.getPath('userData'))
-    const platforms = new StudioPlatforms(studioExports)
+  if (registry) {
+    const owned = (event: IpcMainInvokeEvent) => {
+      const pane = panes.get(assertProductSender(event).webContents)
+      if (!pane) throw Error('项目窗口已关闭。')
+      return pane
+    }
     ipcMain.handle(DESKTOP_IPC.studioExtensions, (event, payload: unknown) => {
-      assertProductSender(event)
-      return extensions(payload, studioExports)
+      return extensions(payload, join(owned(event).home, 'Studio', 'Exports'))
     })
     ipcMain.handle(DESKTOP_IPC.studioProjects, async (event, payload: unknown) => {
-      assertProductSender(event)
+      const sender = owned(event)
       if (!payload || typeof payload !== 'object') return { ok: false }
       const { op, id, name } = payload as Record<string, unknown>
       try {
@@ -604,20 +628,22 @@ async function main(): Promise<void> {
         else if (op === 'rename') registry.rename(id, name)
         else if (op === 'open') {
           const row = registry.get(id)
-          if (row.id !== registry.current) await launchProject(row.home)
+          if (!projectWindows || quitting || shuttingDown) throw Error('暂时无法切换项目。')
+          await projectWindows.select(row.id)
         } else if (op === 'show') {
           const folder = join(registry.get(id).home, 'Studio')
           const { mkdir, lstat } = await import('node:fs/promises')
           await mkdir(folder, { recursive: true })
           if (!(await lstat(folder)).isDirectory() || await shell.openPath(folder)) throw Error()
         } else if (op !== 'list') return { ok: false }
-        return { ok: true, current: registry.current, created, rows: registry.list().map(row => ({ id: row.id, name: row.name })) }
+        return { ok: true, current: sender.id, created, rows: registry.list().map(row => ({ id: row.id, name: row.name })) }
       } catch (error) {
         const message = error instanceof Error && /^[一-龥]/.test(error.message) ? error.message : '无法访问项目，请核对本机目录。'
         return { ok: false, error: message }
       }
     })
-    ipcMain.handle(DESKTOP_IPC.studioPlatforms, (event, payload: unknown) => platforms.handle(assertProductSender(event), payload))
+    ipcMain.handle(DESKTOP_IPC.studioPlatforms, (event, payload: unknown) =>
+      owned(event).platforms.handle(assertProductSender(event), payload))
     let handingOff = false
     ipcMain.handle(DESKTOP_IPC.studioEditor, async (event, payload: unknown) => {
       assertProductSender(event)
@@ -625,23 +651,23 @@ async function main(): Promise<void> {
       if (payload.op === 'check') return { ok: true, installed: !!await editorTarget(payload.editor) }
       if (payload.op !== 'open' || !('file' in payload) || handingOff) return { ok: false, error: '请先核对本次打开结果。' }
       handingOff = true
-      try { return await openEditorCopy(join(app.getPath('userData'), 'Studio'), { editor: payload.editor, file: payload.file }) }
+      try { return await openEditorCopy(join(owned(event).home, 'Studio'), { editor: payload.editor, file: payload.file }) }
       finally { handingOff = false }
     })
     const officePython = join(process.resourcesPath, 'runtime', 'primary-runtime', 'dependencies', 'python', 'bin', 'python3')
     let exporting = false
     ipcMain.handle(DESKTOP_IPC.studioMedia, async (event, payload: unknown) => {
-      assertProductSender(event)
+      const studioExports = join(owned(event).home, 'Studio', 'Exports')
       if (payload && typeof payload === 'object' && 'op' in payload && payload.op === 'reveal' && 'file' in payload) {
         try { shell.showItemInFolder(await mediaPath(studioExports, payload.file)); return { ok: true } }
         catch { return { ok: false, error: '找不到此副本，请重新导出。' } }
       }
       if (payload && typeof payload === 'object' && 'op' in payload && payload.op === 'preview') {
-        const host = backend.host
+        const host = projectHost()
         if (!host) return { ok: false, error: '工作室尚未连接，请稍后重试。' }
         const result = await processMedia(payload, studioExports, undefined, undefined, address => host.resolveDragResource(address))
         assertProductSender(event)
-        if (backend.host !== host) return { ok: false, error: '会话连接已更换，请重新打开文件。' }
+        if (projectHost() !== host) return { ok: false, error: '会话连接已更换，请重新打开文件。' }
         return result
       }
       const expensive = payload && typeof payload === 'object' && 'op' in payload && payload.op !== 'list' && payload.op !== 'read'
@@ -652,7 +678,7 @@ async function main(): Promise<void> {
       finally { exporting = false }
     })
   }
-  const textures = createDesktopSharedTextures(app.getAppPath(), () => mainWindow)
+  const textures = createDesktopSharedTextures(app.getAppPath(), () => currentPane()?.host ? undefined : mainWindow)
   app.on('child-process-gone', (_event, details) => {
     // A new GPU process can composite on another adapter.
     if (details.type === 'GPU') void textures.reset({ gpuProcessGone: true }).catch((error: unknown) => {
@@ -677,6 +703,7 @@ async function main(): Promise<void> {
   const platformView = new DesktopPlatformView(join(app.getAppPath(), 'lib', 'preload-platform-account.cjs'),
     () => locale.id === 'zh-CN' ? 'zh_CN' : 'en_US', process.platform === 'win32' || process.platform === 'linux' ? process.platform : 'darwin',
     owner => isMandatory() || updateOverlays.input(owner).blocked)
+  let primaryAccount: PlatformSession | null = null
   const backend = new DesktopBackendController((onFailure) => {
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject, {
       inspectPort: developmentHostInspectPort(development),
@@ -690,7 +717,7 @@ async function main(): Promise<void> {
         void textures.dispose().catch((closeError: unknown) => { console.error('Shared texture cleanup failed', closeError) })
         onFailure(error)
       },
-      onPlatformSession: (next) => { platformView.setSession(next) },
+      onPlatformSession: (next) => { primaryAccount = next; if (!currentPane()?.host) platformView.setSession(next) },
       onPluginOperation(record) {
         operationJournal ??= new OperationJournal(join(app.getPath('userData'), 'plugin-operations'), {
           segmentBytes: 256 * 1024, recordBytes: 4096, queuedBytes: 64 * 1024,
@@ -838,7 +865,7 @@ async function main(): Promise<void> {
   }
   stopForRecovery = async () => {
     const reports = stopOperationReports()
-    try { await backend.close() }
+    try { await Promise.all([stopProjectWindows(), backend.close()]) }
     finally { await Promise.all([operationJournal?.drain(500), reports]) }
   }
 
@@ -969,23 +996,44 @@ async function main(): Promise<void> {
     window.once('closed', () => { resolve() })
   })
 
-  protocol.handle(SCHEME, (request) => {
-    const url = new URL(request.url)
-    // Shell-owned documents live in the application bundle and never pass through the Host.
-    if (url.hostname === 'shell') return serveWebDocument(request, join(app.getAppPath(),
-      url.pathname === '/design-platform.css' ? 'lib/welcome' : 'renderer'))
-    if (url.hostname === 'app') {
-      if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')
-        || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) {
-        return serveWebDocument(request, join(resources.dsh, 'node_modules', '@deepseek-ai', 'dsh-web-frontend', 'dist'))
+  type HostRoute = { url: string; cookie: string; owner: BrowserWindow | undefined }
+  function bindTransport(storage: Electron.Session, target: () => HostRoute | undefined) {
+    storage.protocol.handle(SCHEME, (request) => {
+      const url = new URL(request.url)
+      // Shell-owned documents live in the application bundle and never pass through the Host.
+      if (url.hostname === 'shell') return serveWebDocument(request, join(app.getAppPath(),
+        url.pathname === '/design-platform.css' ? 'lib/welcome' : 'renderer'))
+      if (url.hostname === 'app') {
+        if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')
+          || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) {
+          return serveWebDocument(request, join(resources.dsh, 'node_modules', '@deepseek-ai', 'dsh-web-frontend', 'dist'))
+        }
+        const host = target()
+        if (!host) {
+          return Promise.resolve(new Response(null, { status: 503 }))
+        }
+        return forwardWebRequest(request, host.url, host.cookie)
       }
-      if (backend.host === undefined || hostUrl === undefined || hostCookie === undefined) {
-        return Promise.resolve(new Response(null, { status: 503 }))
+      return Promise.resolve(new Response(null, { status: 404 }))
+    })
+
+    storage.webRequest.onBeforeSendHeaders({ urls: ['ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, callback) => {
+      const route = target()
+      if (!route || details.webContentsId !== route.owner?.webContents.id) {
+        callback({})
+        return
       }
-      return forwardWebRequest(request, hostUrl, hostCookie)
-    }
-    return Promise.resolve(new Response(null, { status: 404 }))
-  })
+      const origin = new URL(route.url)
+      const requested = new URL(details.url)
+      if (requested.host !== origin.host || requested.protocol !== (origin.protocol === 'https:' ? 'wss:' : 'ws:')) { callback({}); return }
+      const headers = Object.fromEntries(Object.entries(details.requestHeaders).map(([name, value]) => [name.toLowerCase(), value]))
+      if (headers.origin !== 'dsh-app://app') { callback({ cancel: true }); return }
+      callback({ requestHeaders: { ...headers, origin: origin.origin, cookie: route.cookie, 'sec-fetch-site': 'same-origin' } })
+    })
+
+  }
+  bindTransport(session.defaultSession, () => backend.host && hostUrl && hostCookie
+    ? { url: hostUrl, cookie: hostCookie, owner: mediaDeskPreview ? initialWindow : mainWindow } : undefined)
 
   installDesktopDirectoryPicker(() => mainWindow)
   installMicrophonePermissions(session.defaultSession, () => mainWindow?.webContents)
@@ -996,6 +1044,12 @@ async function main(): Promise<void> {
 
   ipcMain.handle(DESKTOP_IPC.boot, async (event) => {
     assertDesktopSender(event, ['app'])
+    const pane = panes.get(event.sender)
+    if (pane?.ready) {
+      if (pane.failed || event.senderFrame !== pane.window.webContents.mainFrame) throw Error('项目连接已不可用。')
+      return { injections: pane.ready.injections, streamBaseUrl: new URL(pane.ready.url).origin }
+    }
+    if (mediaDeskPreview && event.sender !== initialWindow.webContents) throw Error('工作室窗口不匹配。')
     await startup
     if (backend.host === undefined || hostUrl === undefined) throw new Error('Desktop Host is unavailable')
     return { injections, streamBaseUrl: new URL(hostUrl).origin }
@@ -1012,24 +1066,12 @@ async function main(): Promise<void> {
 
   ipcMain.handle(DESKTOP_IPC.browserAcquire, (event, workspace: unknown) => {
     assertProductSender(event)
-    return browserGuests.acquire(event.sender, workspace)
+    return browserGuests.acquire(event.sender, mediaDeskPreview && typeof workspace === 'string'
+      ? JSON.stringify([currentPane()?.id, workspace]) : workspace)
   })
   ipcMain.handle(DESKTOP_IPC.browserRelease, (event, lease: unknown) => {
     assertProductSender(event)
     return browserGuests.release(event.sender, lease)
-  })
-
-  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, callback) => {
-    if (hostUrl === undefined || hostCookie === undefined || details.webContentsId !== mainWindow?.webContents.id) {
-      callback({})
-      return
-    }
-    const target = new URL(hostUrl)
-    const requested = new URL(details.url)
-    if (requested.host !== target.host || requested.protocol !== (target.protocol === 'https:' ? 'wss:' : 'ws:')) { callback({}); return }
-    const headers = Object.fromEntries(Object.entries(details.requestHeaders).map(([name, value]) => [name.toLowerCase(), value]))
-    if (headers.origin !== 'dsh-app://app') { callback({ cancel: true }); return }
-    callback({ requestHeaders: { ...headers, origin: target.origin, cookie: hostCookie, 'sec-fetch-site': 'same-origin' } })
   })
 
   const assertMainApplication = (event: IpcMainInvokeEvent): BrowserWindow => {
@@ -1038,7 +1080,7 @@ async function main(): Promise<void> {
       || !event.senderFrame.url.startsWith('dsh-app://app/')) throw new Error('Rejected Platform command')
     return owner
   }
-  installFileActions(assertMainApplication, () => hostUrl)
+  installFileActions(assertMainApplication, () => currentPane()?.ready?.url ?? hostUrl)
   ipcMain.on(PLATFORM_IPC.bootstrap, (event) => {
     try { event.returnValue = platformView.bootstrap(event) }
     catch { event.returnValue = null }
@@ -1166,10 +1208,10 @@ async function main(): Promise<void> {
     }
   })
   ipcMain.on(DESKTOP_IPC.sharedTextureImported, (event, id: unknown, result: unknown) => {
-    if (fromProductDocument(event) && typeof id === 'number') textures.rendererImported(id, result)
+    if (fromProductDocument(event) && typeof id === 'number') (currentPane()?.textures ?? textures).rendererImported(id, result)
   })
   ipcMain.on(DESKTOP_IPC.sharedTextureReleased, (event, id: unknown) => {
-    if (fromProductDocument(event) && typeof id === 'number') textures.rendererReleased(id)
+    if (fromProductDocument(event) && typeof id === 'number') (currentPane()?.textures ?? textures).rendererReleased(id)
   })
   ipcMain.handle(DESKTOP_IPC.updatesOpen, async (event) => {
     assertProductSender(event)
@@ -1490,7 +1532,13 @@ async function main(): Promise<void> {
     : undefined
   const quitConfirmation = new DesktopQuitConfirmation({
     locale: () => locale,
-    inspect: () => backend.host?.inspectQuit(),
+    inspect: () => {
+      const inspections = [backend.host?.inspectQuit(), ...[...panes.values()].map(pane => pane.host?.inspectQuit())]
+      if (!inspections.some(Boolean)) return undefined
+      return Promise.all(inspections).then(items => ({
+        activeTasks: items.some(item => item?.activeTasks), scheduledTasks: items.some(item => item?.scheduledTasks),
+      }))
+    },
     show: (options) => {
       const owner = process.platform === 'linux' ? currentDialogWindow() : undefined
       if (owner && !owner.isDestroyed() && owner.isVisible() && !owner.isMinimized()) {
@@ -1621,9 +1669,9 @@ async function main(): Promise<void> {
     ipcMain.on(DESKTOP_IPC.linuxCaption, caption)
     window.once('closed', () => { ipcMain.removeListener(DESKTOP_IPC.linuxCaption, caption) })
   }
-  const createMainWindow = (): BrowserWindow => {
-    const window = createWindow(appPreload, false, true)
-    mainWindow = window
+  const createMainWindow = (store?: Electron.Session, presenter = textures): BrowserWindow => {
+    const window = createWindow(appPreload, false, true, store)
+    if (!store) mainWindow = window
     browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
     shortcuts.attach(window)
     window.on('focus', automaticCheck)
@@ -1652,7 +1700,7 @@ async function main(): Promise<void> {
     window.on('closed', () => {
       if (mainWindow !== window) return
       mainWindow = undefined
-      void textures.reset().catch((error: unknown) => { console.error('Shared texture cleanup failed', error) })
+      void presenter.reset().catch((error: unknown) => { console.error('Shared texture cleanup failed', error) })
     })
     window.webContents.on('console-message', (details) => {
       if (details.level !== 'error') return
@@ -1669,10 +1717,10 @@ async function main(): Promise<void> {
     // Only a committed cross-document navigation replaces the document; cancelled, intercepted, and same-document
     // navigations keep its textures.
     window.webContents.on('did-navigate', () => {
-      void textures.reset().catch((error: unknown) => { console.error('Shared texture cleanup after navigation failed', error) })
+      void presenter.reset().catch((error: unknown) => { console.error('Shared texture cleanup after navigation failed', error) })
     })
     window.webContents.on('render-process-gone', (_event, details) => {
-      void textures.reset().catch((error: unknown) => { console.error('Shared texture cleanup failed', error) })
+      void presenter.reset().catch((error: unknown) => { console.error('Shared texture cleanup failed', error) })
       navigation = undefined
       if (!quitting && !window.isDestroyed() && details.reason !== 'clean-exit') {
         reportFatal(new Error(`Desktop renderer exited: ${details.reason}`), 'renderer')
@@ -1852,6 +1900,7 @@ async function main(): Promise<void> {
         throw error
       }),
       platformView.dispose(),
+      stopProjectWindows(),
       disposeFileDrag(),
     ].map(cleanup => cleanup.catch((error: unknown) => { console.error(error) })))
       .then(() => { app.quit() })
@@ -1881,7 +1930,95 @@ async function main(): Promise<void> {
     }).catch((error: unknown) => { console.error(error); if (!quitting && !shellInstallerOwnsQuit) finishQuit() })
   })
 
+  async function stopProjectWindows(): Promise<void> {
+    const items = await projectWindows?.drain() ?? []
+    await Promise.all(items.map(async (item) => {
+      if (!item.host) return
+      try { await item.host.stop() } finally { await item.textures.dispose() }
+    }))
+  }
+
   mainWindow = createMainWindow()
+  const initialWindow = mainWindow
+  if (registry && studioChannel) {
+    const initial = registry.get(registry.current)
+    const root: ProjectPane = { window: mainWindow, id: initial.id, home: initial.home, channel: studioChannel,
+      platforms: new StudioPlatforms(join(initial.home, 'Studio', 'Exports')), account: null, textures }
+    panes.set(mainWindow.webContents, root)
+    projectWindows = new ProjectWindows<ProjectPane>(initial.id, root, async (id) => {
+      const row = registry.get(id)
+      // Fail closed if a previous standalone installation is still using this profile.
+      const lock = await lstat(join(row.home, 'SingletonLock')).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error
+        return undefined
+      })
+      if (lock) throw Error('旧窗口仍占用这个项目，请退出旧窗口后重试。')
+      const home = join(row.home, 'harness')
+      const localPaths = resolveDesktopPaths(home)
+      const profileManager = new DesktopProjectManager(localPaths, resources)
+      await profileManager.applyRelease()
+      if (quitting || shuttingDown) throw Error('正在退出工作室。')
+      const store = session.fromPath(row.home)
+      let owner: BrowserWindow | undefined
+      const active = () => !quitting && !shuttingDown && owner && owner === mainWindow && !owner.isDestroyed() ? owner : undefined
+      const channel = new StudioChannel(() => active()?.webContents)
+      const presenter = createDesktopSharedTextures(app.getAppPath(), active)
+      let account: PlatformSession | null = null
+      let pane: ProjectPane | undefined
+      const host = new DesktopHostProcess(resources.node, resources.dsh, localPaths.profile, {
+        previewHome: home, primaryRuntime, packageManager: resources, frameReceiverPath: resources.frameReceiverPath,
+        environment: { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() },
+        channels: [presenter.channel, channel],
+        onPlatformSession: (next) => {
+          account = next
+          if (pane) pane.account = next
+          if (active()) platformView.setSession(next)
+        },
+        onFailure: (error) => {
+          if (pane) pane.failed = true
+          if (active()) reportFatal(error, 'host')
+        },
+      })
+      let bound = false
+      try {
+        const ready = await host.start()
+        if (!ready.injections || quitting || shuttingDown) throw Error('无法载入项目。')
+        owner = createMainWindow(store, presenter)
+        const window = owner
+        const contents = window.webContents
+        pane = { id, window, home: row.home, host, ready, channel, account, textures: presenter,
+          platforms: new StudioPlatforms(join(row.home, 'Studio', 'Exports'), row.id) }
+        panes.set(contents, pane)
+        bindTransport(store, () => window.isDestroyed() || pane?.failed ? undefined :
+          { url: ready.url, cookie: ready.authenticationCookie, owner: window })
+        bound = true
+        installMicrophonePermissions(store, () => active()?.webContents)
+        await window.loadURL(applicationUrl)
+        if (window.isDestroyed() || pane.failed || isQuitting()) throw Error('项目未能正常启动。')
+        return pane
+      } catch (error) {
+        if (owner && !owner.isDestroyed()) {
+          panes.delete(owner.webContents)
+          owner.destroy()
+        }
+        if (bound) store.protocol.unhandle(SCHEME)
+        await host.stop().finally(() => presenter.dispose())
+        throw error
+      }
+    }, (old, next) => {
+      if (quitting || shuttingDown || next.window.isDestroyed() || next.failed) throw Error('项目已停止，请重启工作室。')
+      const bounds = old.window.getNormalBounds()
+      platformView.close()
+      platformView.setSession(next.host ? next.account : primaryAccount)
+      next.window.setBounds(bounds)
+      mainWindow = next.window
+      navigation = undefined
+      old.window.hide()
+      next.window.show()
+      next.window.focus()
+    })
+  }
+
   if (typeof manifest !== 'object' || manifest === null) throw new Error('desktop policy: invalid application manifest')
   const developmentPolicy = app.isPackaged ? undefined : process.env.DSH_DESKTOP_MANDATORY_UPDATE_CONFIG
   const policyInput: unknown = app.isPackaged

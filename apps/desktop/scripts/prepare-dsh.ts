@@ -37,6 +37,7 @@ import { desktopTargetPlatform, preparedElectronExecutable, resolveDesktopBuildT
 import { desktopRuntimeFileExclusion } from './runtime-file-policy.ts'
 import { verifyAppCastHelper } from './verify-app-cast-helper.ts'
 import { stageMuseProfile } from './muse-profile.ts'
+import { verifyStudio } from './verify-studio.ts'
 import { buildMediaDeskCua } from './build-mediadesk-cua.ts'
 import { buildCuaAnimator } from './build-cua-animator.ts'
 import { verifyWindowsCuaHelper } from './verify-windows-cua-helper.ts'
@@ -195,6 +196,7 @@ async function main(): Promise<void> {
     }
     if (target.platform === 'darwin' && process.env.DSH_DESKTOP_UNSIGNED === '1' && process.env.MEDIADESK_LOCAL === '1') {
       stageMuseProfile(DSH_OUTPUT_ROOT)
+      verifyStudio(DSH_OUTPUT_ROOT)
       const reader = join(RUNTIME_ROOT, 'bin', 'MuseRead')
       execFileSync('/usr/bin/swiftc', ['-parse-as-library', '-O', resolve(import.meta.dirname, '../native/muse/ReadOpening.swift'), '-o', reader])
       execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', reader])

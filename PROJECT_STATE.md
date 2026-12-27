@@ -9,7 +9,7 @@ next_review: 2026-12-31
 approved_baseline: 03e2c6d776c918decf6513dd3df5a5052f44cad4
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M8 按 8.1–8.4 解决会话文件、图组、发布准备和同一应用内切换项目。验收后合入用户仓库 main，保留产品目标资料。"
+next_action: "M8 完成独立本机验收后合入个人主线，保留产品目标资料。下一步在作者的真实平台账号核验登录、上传回执和发布前停点。"
 ---
 
 # MediaDesk on DSH Desktop 项目状态
@@ -24,6 +24,10 @@ next_action: "M8 按 8.1–8.4 解决会话文件、图组、发布准备和同�
 - 旧 MediaDesk 仓库已清理并推送设计基线分支 `mediadesk/dsh-client`（commit `c6f69c0`）：只保留 `docs/assets`、`docs/prd`（去除过程校验脚本）、`docs/product.md` 与本规划，旧代码仍在 `main` 历史；工作目录 `~/Documents/Codemylife/creatorhub-desktop`。旧的失败 Web 皮肤目录 `mediadesk-dsh` 已删除。
 
 ## M8 · 工作室交付
+
+[复验步骤及范围](pai/changes/m8-continuity/acceptance.md)。已实现原图直达右侧、无文件知识卡排版、本机多项目切换和官网交接核对。独立回执与版本应用一起归档，只认回执所绑定的提交与范围。真实账号上传、发布和完整产品验收仍未验证。
+
+作者补充明确，主流程为 Muse 直接将图文放到右侧对应平台创作区。无需解压或自行导入。旧压缩包仅供手选兼容，禁止作为模型的交付物。用户确认后才向官网填稿。
 
 Nathan 于 2026-12-27 根据安装版实际使用要求修复并提交、合入个人仓库主线。旧实现可被替代，保留最近上传的目标全文，禁止抹掉历史、发布用户作品或更改现有数据。见 [M8 设计与准入](pai/changes/m8-continuity/design.md)、[工作项](pai/changes/m8-continuity/tasks.md)、[验收](pai/changes/m8-continuity/specs/studio-flow/spec.md)。
 

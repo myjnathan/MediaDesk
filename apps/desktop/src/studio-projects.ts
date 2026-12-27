@@ -2,7 +2,6 @@
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, join, resolve } from 'node:path'
 import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
-import { spawn } from 'node:child_process'
 
 const container = 'MediaDesk Projects'
 const validId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
@@ -77,20 +76,3 @@ export function projects(userData: string) {
   }
   return { current, get, list, create, rename }
 }
-
-/**
- * A second request for a running profile focuses its existing primary window via Electron's lock.
- * @param home - Registry-validated directory, never a renderer path.
- */
-export async function launchProject(home: string): Promise<void> {
-  const env = { ...process.env }
-  for (const key of Object.keys(env)) if (key.startsWith('DSH_') || key === 'ELECTRON_RUN_AS_NODE') delete env[key]
-  const child = spawn(process.execPath, ['--user-data-dir=' + home, '--lang=zh-CN'], {
-    cwd: home, env, detached: true, stdio: 'ignore',
-  })
-  await new Promise<void>((done, reject) => {
-    child.once('error', reject)
-    child.once('spawn', () => { child.unref(); done() })
-  })
-}
-

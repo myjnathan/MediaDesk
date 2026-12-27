@@ -1,7 +1,8 @@
 /** Reply only to the live desktop Host and its single foreground conversation. */
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { StudioChange, StudioResult } from './studio-contract.ts'
 import type { AppFrameProps } from './AppFrame.tsx'
+import { ImageBatch } from './ImageBatch.tsx'
 import css from './Studio.module.css'
 
 type Request = { requestId: string; sessionId: string; args: unknown; expiresAt: number }
@@ -10,7 +11,12 @@ type Bridge = {
   reply: (id: string, result: StudioResult) => void
   onCancel: (handle: (id: string) => void) => () => void
 }
-type Review = { request: Request; plan: StudioChange; finish: (allow: boolean, reason?: string) => void }
+type Review = {
+  request: Request
+  plan: StudioChange
+  source?: { cards?:string[]; paths:string[]; sessionId:string; cwd?:string }
+  finish: (allow: boolean, reason?: string, copies?: string[]) => void
+}
 const failure = (message: string): StudioResult => ({ ok:false, code:'declined', message })
 
 /** A model cannot approve its own request by filling an argument. */
@@ -19,20 +25,25 @@ export function StudioRequests({ layout, prepare, blocked }: {
   prepare: (args: unknown) => StudioChange | StudioResult
   blocked: boolean
 }) {
-  const current = layout.useSessions(list => {
+  const current = layout.useSessions((list) => {
     const owners = Object.values(list.byId).filter(s => (s.retainedBy.mainView ?? 0) > 0)
     return owners.length === 1 ? owners[0]?.id : undefined
   })
-  const latest = useRef({prepare,blocked})
-  useLayoutEffect(() => { latest.current = {prepare,blocked} })
+  const cwd = layout.useSessions((list) => {
+    const session = current ? list.byId[current] : undefined
+    const directory = session?.projectionValues?.workingDirectory
+    return typeof directory === 'string' ? directory : session?.cwd
+  })
+  const latest = useRef({ prepare,blocked })
+  useLayoutEffect(() => { latest.current = { prepare,blocked } })
   const dialog = useRef<HTMLDialogElement>(null)
   const [review, display] = useState<Review>()
   useLayoutEffect(() => {
-    const bridge = (window as Window & {mediaDeskStudio?: Bridge}).mediaDeskStudio
+    const bridge = (window as Window & { mediaDeskStudio?: Bridge }).mediaDeskStudio
     if (!bridge || !current) return
     let active: Review | undefined
-    const cancel = bridge.onCancel(id => { if (active?.request.requestId === id) active.finish(false,'请求已撤回。') })
-    const unsubscribe = bridge.subscribe(request => {
+    const cancel = bridge.onCancel((id) => { if (active?.request.requestId === id) active.finish(false,'请求已撤回。') })
+    const unsubscribe = bridge.subscribe((request) => {
       const respond = (value: StudioResult) => { bridge.reply(request.requestId,value) }
       const valid = () => current === request.sessionId && request.expiresAt > Date.now() && !latest.current.blocked
       if (!valid() || active) { respond(failure('当前会话不可写、请求过期或上个操作仍在等待确认。')); return }
@@ -40,31 +51,39 @@ export function StudioRequests({ layout, prepare, blocked }: {
         const plan = latest.current.prepare(request.args)
         if (!('commit' in plan)) { respond(plan); return }
         const timer = window.setTimeout(() => { finish(false,'确认已超时。') }, request.expiresAt - Date.now())
-        function finish(allow: boolean, reason = '作者取消了操作。') {
+        function finish(allow: boolean, reason = '作者取消了操作。', copies?: string[]) {
           if (active?.request !== request || !('commit' in plan)) return
           window.clearTimeout(timer)
           active = undefined
           display(undefined)
           if (!allow || !valid()) { respond(failure(allow ? '请求已失效。' : reason)); return }
-          try { respond(plan.commit()) }
+          try { respond(plan.commit(copies)) }
           catch { respond(failure('记录已变化或保存失败，请重新读取后核对。')) }
         }
-        active = {request,plan,finish}
+        active = { request, plan, finish,
+          ...(plan.batch ? { source: { paths: plan.batch.paths,
+            ...(plan.batch.cards ? { cards: plan.batch.cards } : {}), sessionId: current, ...(cwd ? { cwd } : {}) } } : {}) }
         display(active)
       } catch { respond(failure('无法核对项目内容，操作已停止。')) }
     })
     return () => { unsubscribe(); cancel(); active?.finish(false,'已离开原会话。') }
-  }, [current])
+  }, [current,cwd])
   useLayoutEffect(() => {
     const node = dialog.current
     if (!node || !review) return
     node.showModal()
     return () => { node.close() }
   }, [review])
+  const approveImages = useCallback((ids: string[]) => { review?.finish(true,undefined,ids) },[review])
+  const cancelImages = useCallback((reason?: string) => { review?.finish(false,reason) },[review])
   if (!review) return null
+  if (review.source && review.plan.batch) return <ImageBatch key={review.request.requestId}
+    source={review.source} existing={review.plan.batch.existing} post={review.plan.batch}
+    title={review.plan.title} detail={review.plan.detail}
+    commit={approveImages} cancel={cancelImages} />
   const removing = review.plan.title.startsWith('移除')
   return <dialog className={css.approval} ref={dialog} aria-label="确认工作室操作"
-    onCancel={e => { e.preventDefault(); review.finish(false) }}>
+    onCancel={(e) => { e.preventDefault(); review.finish(false) }}>
     <small>我的分身 · 本次操作需要你确认</small>
     <h2>{review.plan.title}</h2>
     <pre>{review.plan.detail}</pre>

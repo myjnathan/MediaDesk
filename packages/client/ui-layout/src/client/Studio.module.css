@@ -176,3 +176,33 @@
 .removed p { display:flex; align-items:center; justify-content:space-between; gap:8px; overflow-wrap:anywhere }
 .removed button { flex-shrink:0; color:var(--desk-tint) }
 
+
+@media (min-width: 1081px) {
+  .publish:not([data-large]) { grid-template-columns: minmax(0, 1fr) clamp(256px, 49%, 406px); }
+}
+
+.albumStatus { color:var(--desk-muted); font-size:12px; }
+.album { display:flex; flex-direction:column; min-height:230px; min-width:0; gap:10px; }
+.album button { cursor:pointer; color:inherit; background:transparent; border:0; padding:0; font:inherit; }
+.album button:disabled { opacity:.45; cursor:default; }
+.hero { flex:1; min-height:0; position:relative; display:grid; place-items:center; overflow:hidden; border-radius:14px; }
+.hero > img, .hero .zoom, .hero .zoom img { position:absolute; inset:0; display:block; height:100%; width:100%; object-fit:contain; }
+.hero .zoom { cursor:zoom-in; }
+.hero .zoom[aria-label="显示配文"] { cursor:zoom-out; }
+.paging { display:flex; align-items:center; justify-content:center; gap:10px; }
+.paging button { display:grid; place-items:center; color:var(--desk-ink); background:var(--desk-glass);
+  font:24px/1 sans-serif; width:32px; height:32px; border-radius:50%; box-shadow:0 1px 4px #0c223b19; }
+.paging button:hover { color:var(--desk-tint); background:var(--desk-paper); }
+.paging small, .slides small { background:#0c223be0; color:#fff; font-size:12px; font-weight:600; line-height:1.35;
+  border-radius:20px; padding:4px 10px; font-variant-numeric:tabular-nums; }
+.slides { align-self:center; width:max-content; display:flex; gap:4px; max-width:100%; position:relative; overflow-x:auto; padding-block:2px; }
+.slides button { flex:0 1 auto; width:clamp(30px,3vw,46px); min-width:30px; aspect-ratio:3/4; position:relative;
+  border:2px solid transparent; box-sizing:border-box; overflow:hidden; border-radius:7px; }
+.slides button[aria-pressed=true] { border-color:var(--desk-tint); }
+.slides img { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; }
+.slides small { position:absolute; top:0; left:0; padding:2px 4px; font-size:11px; border-radius:0 0 5px; pointer-events:none; }
+.slides button[aria-pressed=true] small { background:var(--desk-tint); color:var(--desk-paper); }
+.slides button:hover { border-color:var(--desk-tint); }
+.album nav { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; }
+.album nav button { font-size:12px; padding:6px 9px; border-radius:12px; background:var(--desk-glass); }
+.album button:focus-visible { outline:2px solid var(--desk-tint); outline-offset:-2px; }

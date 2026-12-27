@@ -200,6 +200,13 @@ export function MediaEditor({
       return merge ? { ...next, undo: prev.undo } : next
     })
   })
+  const importFiles = (items: File[]) => {
+    const file = items[0]
+    if (!file) return
+    if (items.length > 1 || suffix(file.name) === 'zip') {
+      window.dispatchEvent(new CustomEvent('mediadesk:import-files', { detail:{ files:items } }))
+    } else void open(file)
+  }
   const openExport = useStudioEvent((file: string) => {
     if (suffix(file) === 'srt') void media({ op: 'reveal', file }).catch((error: unknown) => { fail(explain(error)) })
     else void open(file)
@@ -214,8 +221,8 @@ export function MediaEditor({
     <div className={css.bar}>
       <h2>素材工作台</h2>
       <button type="button" disabled={!!busy} onClick={() => input.current?.click()}>＋ 选择素材</button>
-      <input type="file" hidden ref={input} aria-label="选择本地素材" accept=".md,.txt,.docx,.pptx,.xlsx,.pdf,.jpeg,.jpg,.png,.webp,.mov,.mp4,.m4v"
-        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void open(f) }} />
+      <input type="file" hidden ref={input} aria-label="选择本地素材" accept=".md,.txt,.docx,.pptx,.xlsx,.pdf,.jpeg,.jpg,.png,.webp,.mov,.mp4,.m4v,.zip" multiple
+        onChange={(e) => { const selected = Array.from(e.target.files ?? []); e.target.value = ''; importFiles(selected) }} />
       <button type="button" onClick={onBack}>返回创作</button>
     </div>
     <div className={css.scroll}>
@@ -230,14 +237,14 @@ export function MediaEditor({
       {!asset ? <button type="button" className={css.drop} disabled={!!busy} onClick={() => input.current?.click()}
         onDragOver={(e) => { e.preventDefault() }} onDrop={(e) => {
           e.preventDefault(); e.stopPropagation()
-          const file = e.dataTransfer.files[0]
-          if (file) void open(file)
+          importFiles(Array.from(e.dataTransfer.files))
         }}>
         <svg width="46" height="46" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
           <rect x="6" y="10" width="36" height="29" rx="6" /><circle cx="18" cy="20" r="3" />
           <path d="m7 34 9-7 6 4 9-11 10 10M16 5h16" />
         </svg>
         <strong>把素材拖到这里，或点选文件</strong>
+        <span>可多选配图或导入图文 ZIP，一次加入当前稿件</span>
         <span>图片裁切和调色　·　视频剪辑　·　文档改写</span>
         <small>PNG、JPG、WebP、MP4、MOV、M4V、TXT、MD、DOCX、PPTX、XLSX、PDF</small>
         <small>仅在本机处理，导出副本会保留原件</small>

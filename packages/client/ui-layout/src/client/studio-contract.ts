@@ -7,6 +7,8 @@ export type StudioInput = {
   title?: string
   body?: string
   tags?: string
+  images?: string[]
+  cards?: string[]
   channel?: string
   at?: string
   done?: boolean
@@ -18,5 +20,6 @@ export type StudioResult = { ok: boolean; message: string; code?: string; data?:
 export type StudioChange = {
   title: string
   detail: string
-  commit: () => StudioResult
+  batch?: { cards?: string[]; paths: string[]; existing: string[]; channel: string; copy: { title:string; body:string; tags:string } }
+  commit: (copies?: string[]) => StudioResult
 }

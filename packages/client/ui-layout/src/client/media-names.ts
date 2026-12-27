@@ -32,6 +32,23 @@ function snapshot() {
   try { return localStorage.getItem(key) } catch { return 'unavailable' }
 }
 
+// Optional display labels can fail independently of the saved work.
+export function rememberImages(ids: string[], labels: string[]) {
+  try {
+    const raw = snapshot()
+    const names = parse(raw)
+    ids.forEach((id,i) => {
+      const label = labels[i]?.split('/').pop()?.slice(-60)
+      if (!label) return
+      validate(id,label)
+      names.set(id,label)
+    })
+    if (snapshot() !== raw) return
+    localStorage.setItem(key,JSON.stringify([...names]))
+    window.dispatchEvent(new Event(changed))
+  } catch { /* Opaque IDs remain available if labels cannot be saved. */ }
+}
+
 function subscribe(callback: () => void) {
   window.addEventListener(changed, callback)
   window.addEventListener('storage', callback)

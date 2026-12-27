@@ -74,8 +74,8 @@ export function eligibleEditor(platform: Platform, value: string) {
 
 // This function runs in an isolated JS world. No closures, DOM snippets from the author,
 // parent IPC, cookie access, synthetic button clicks, keyboard shortcuts or form submission.
-function editorStep(origin: string, routes: string[], platform: Platform, title: string, body: string,
-  kinds: string[], step: Step, attachments: Attachment[]): Progress {
+async function editorStep(origin: string, routes: string[], platform: Platform, title: string, body: string,
+  kinds: string[], step: Step, attachments: Attachment[], expected: string[]): Promise<Progress> {
   if (location.origin !== origin || !routes.includes(location.pathname.replace(/\/$/, '')) || window.top !== window) return 'unavailable'
   const unique = (selector: string) => {
     const nodes = Array.from(document.querySelectorAll<HTMLElement>(selector))
@@ -98,7 +98,23 @@ function editorStep(origin: string, routes: string[], platform: Platform, title:
   if (fields.some(([node, text]) => !empty(node) && plain(node) !== text.trim())) return 'occupied'
   const complete = editor && (platform === 'x' || headline)
   const matched = complete && fields.every(([node, text]) => plain(node) === text.trim())
-  if (step === 'verify') return matched ? 'matched' : 'wait'
+  if (step === 'verify') {
+    if (!matched) return 'wait'
+    if (!kinds.length) return 'matched'
+    // Some sites empty their input after accepting files. We cannot infer upload success from that.
+    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[type=file]')).filter(i => i.files?.length)
+    const input = inputs[0]
+    if (inputs.length !== 1 || !input?.files || input.files.length !== kinds.length || expected.length !== kinds.length) return 'unavailable'
+    const selected = input.files
+    for (let i = 0; i < kinds.length; i++) {
+      const file = selected.item(i)
+      if (!file || file.name !== 'MediaDesk-' + String(i + 1) + '.' + (kinds[i] ?? '') || file.size > 32 * 1024 * 1024) return 'unavailable'
+      const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+      if (Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2,'0')).join('') !== expected[i]) return 'unavailable'
+    }
+    return input.isConnected && input.files === selected
+      && fields.every(([node, text]) => node.isConnected && plain(node) === text.trim()) ? 'matched' : 'unavailable'
+  }
   if (step === 'check' || step === 'select') {
     if (!kinds.length) return matched ? 'matched' : complete ? 'ready' : 'wait'
     const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[type=file]')).filter((input) => {
@@ -157,12 +173,13 @@ function editorStep(origin: string, routes: string[], platform: Platform, title:
 }
 
 /** @param draft - Frozen reviewed content. @param step - One bounded operation. @param attachments - Only selected copies.
+ * @param expected - Byte digests in approved file order for final verification.
  * @returns A closure-free isolated script with JSON arguments.
  */
-export function fillScript(draft: Draft, step: Step, attachments: Attachment[] = []) {
+export function fillScript(draft: Draft, step: Step, attachments: Attachment[] = [], expected: string[] = []) {
   const site = sites[draft.platform]
   insist(site.routes.length, '此平台不支持页面填稿。')
   const args = [new URL(site.home).origin, site.routes, draft.platform, draft.platform === 'x' ? '' : draft.title,
-    draft.body, draft.files.map(f => f.endsWith('.mp4') ? 'mp4' : 'png'), step, attachments]
+    draft.body, draft.files.map(f => f.endsWith('.mp4') ? 'mp4' : 'png'), step, attachments, expected]
   return '(' + editorStep.toString() + ')(...' + JSON.stringify(args) + ')'
 }
