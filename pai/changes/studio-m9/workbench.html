@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MediaDesk · 工作室原型</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --ink: #192b3e; --muted: #5b6b7c; --line: #35587720; --accent: #106ab5;
+    --paper: #fffffff5; --wash: #edf5fd; --rail: #e9f0f6; --tint: #dbeaf6;
+    --glass: #ffffffb8; --chip: #ffffffa6;
+    font: 14px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    color: var(--ink);
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      --ink: #f3f5ff; --muted: #aebfcd; --line: #d8edff24; --accent: #8dcaff;
+      --paper: #1a2633; --wash: #243c58; --rail: #121c25; --tint: #283f56;
+      --glass: #192636da; --chip: #37485d9c;
+    }
+  }
+  * { box-sizing:border-box; min-width:0 }
+  [hidden] {display:none !important}
+  body {margin:0; background:linear-gradient(135deg,var(--rail) 25%,var(--tint)); height:100dvh; display:grid; grid-template-rows:auto 1fr;
+    grid-template-columns:clamp(192px,15.5vw,256px) minmax(300px,29vw) minmax(0,1fr); padding:12px 12px 12px 0; gap:10px}
+  button,input,textarea {color:inherit; font:inherit; border:0; background:none; padding:0}
+  button {display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:6px 11px; border-radius:9px;
+    white-space:nowrap; cursor:pointer; font-size:13px}
+  button:hover {background:var(--line)}
+  button:disabled {opacity:.48; cursor:default}
+  button[aria-pressed=true] {color:var(--accent); background:var(--paper); box-shadow:0 1px 3px var(--line)}
+  button:active {filter:brightness(.9)}
+  textarea,input {width:100%; resize:none; border-radius:5px; padding:4px; display:block}
+  textarea:hover,input:hover {background:var(--line)}
+  :focus-visible {outline:2px solid var(--accent); outline-offset:1px}
+  :is(input,textarea):focus {background:var(--wash); outline:2px solid transparent}
+  :is(input,textarea):focus-visible {outline:2px solid var(--accent)}
+  h1,h2,p {margin:0; font-weight:400}
+  h1 {font-size:17px; font-weight:500}
+  small,.sub {font-size:12px; color:var(--muted)}
+  .row, header, footer {display:flex; align-items:center; gap:8px}
+  .split {justify-content:space-between}
+  .fill {flex:1}
+  .primary {background:#086dc4; color:#fff; padding-inline:16px}
+  .primary:hover {background:#065fad}
+  .pane {border-radius:17px; overflow:hidden; background:var(--paper); box-shadow:0 2px 8px #19355006, 0 0 0 1px var(--line); display:flex; flex-direction:column}
+  header {padding:12px 18px; min-height:65px; border-bottom:1px solid var(--line)}
+  nav {grid-column:1/-1; border-radius:30px; padding:4px; display:flex; justify-self:center; background:var(--glass); gap:4px}
+  nav button {border-radius:22px; padding:6px 20px}
+  .chat header {min-height:65px; padding-block:6px}
+  aside {padding:12px 4px 6px 16px; display:flex; flex-direction:column; gap:4px; overflow:auto}
+  aside button {justify-content:flex-start; height:36px}
+  aside p {padding:24px 11px 5px}
+  .foot {margin-top:auto; padding:18px 11px 4px}
+  #messages {flex:1; overflow:auto; padding:22px clamp(16px,1.7vw,30px)}
+  #messages p {margin:8px 0 14px; line-height:1.9; overflow-wrap:anywhere; white-space:pre-wrap}
+  #messages .request {width:fit-content; max-width:89%; margin:0 0 24px auto; padding:11px 15px; background:var(--wash); border-radius:16px 16px 3px 16px}
+  .sample {padding:5px 12px; color:var(--accent); background:var(--wash)}
+  .composer {margin:14px; padding:12px; border:1px solid var(--line); box-shadow:0 4px 16px var(--line); border-radius:15px}
+  .composer textarea {height:82px; margin-bottom:10px; background:none}
+  main.pane {container-type:inline-size; background:linear-gradient(155deg,var(--tint),var(--rail) 64%,light-dark(#faeee1,#242634))}
+  main header {background:var(--glass)}
+  .platform {color:#fff; background:#242330; border-radius:7px; height:22px; width:22px; display:grid; place-items:center; text-shadow:-2px -1px #39cbd4,2px 1px #ed776b}
+  .shelf {padding:8px 12px; background:var(--glass); border-bottom:1px solid var(--line)}
+  .entries {overflow:auto; scrollbar-width:thin; flex:1; padding:3px; display:flex; gap:6px}
+  .entries button {background:var(--chip); box-shadow:0 0 0 1px var(--line); flex:none; padding:4px 9px}
+  .entries button:hover,.entries button[aria-pressed=true] {color:var(--accent); background:var(--paper); box-shadow:0 0 0 1px var(--accent)}
+  .entries button img {width:16px; border-radius:3px}
+  #sheet {flex:1; overflow:auto; display:grid; padding:clamp(14px,3cqw,36px); align-items:safe center}
+  #draft {display:grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap:clamp(14px,2.8cqw,36px); align-items:center}
+  #album {max-width:min(100%,48vh); margin:auto}
+  #poster {display:block; width:100%; aspect-ratio:3/4; border-radius:10px; box-shadow:0 12px 32px #21395626,0 0 0 1px var(--line)}
+  .sequence {justify-content:center; margin:14px 0 8px; font-size:13px; font-variant-numeric:tabular-nums}
+  .sequence button {background:var(--glass); border-radius:50%; width:30px; height:30px}
+  #thumbs {display:grid; grid-template-columns:repeat(8,1fr); gap:6px; padding:3px}
+  #thumbs button {padding:0; border-radius:4px; overflow:hidden}
+  #thumbs button[aria-pressed=true] {outline:2px solid var(--accent); outline-offset:1px}
+  #thumbs img {display:block; width:100%}
+  .card {background:var(--paper); border-radius:15px; padding:clamp(14px,2.4cqw,28px); box-shadow:0 6px 24px #1c4a6b0b, 0 0 0 1px var(--line)}
+  .card footer {border-top:1px solid var(--line); padding:12px 4px 0; margin-top:17px; flex-wrap:wrap}
+  .caption {padding:0 4px 14px}
+  #title {font-size:clamp(18px,2.6cqw,24px); font-weight:500; line-height:1.5; margin-bottom:10px; field-sizing:content}
+  #copy {line-height:1.9; min-height:clamp(184px,28vh,344px)}
+  #tags {color:var(--accent); font-size:13px; margin-top:14px; field-sizing:content}
+  #file {align-self:stretch; display:flex; flex-direction:column; gap:16px; min-height:320px; overflow:auto}
+  #file img {max-width:100%; height:clamp(180px,calc(100dvh - 350px),720px); object-fit:contain; align-self:center}
+  #file textarea {flex:1; line-height:2; min-height:210px}
+  #file article,#file p {overflow-wrap:anywhere; white-space:pre-wrap}
+  #file .row {flex-wrap:wrap}
+  @container (max-width:550px) {
+    #draft {grid-template-columns:1fr}
+    #album {max-width:min(100%,260px)}
+    main .wide {display:none}
+  }
+  @media (min-width:1031px) {
+    body.compact {grid-template-columns:64px minmax(300px,34vw) minmax(0,1fr)}
+    body.compact aside > :not(#collapse) {display:none}
+  }
+  @media (max-width:1030px) {
+    #collapse {display:none}
+    body {grid-template-columns:minmax(300px,37vw) 1fr; grid-template-rows:auto auto 1fr; padding:10px}
+    aside {flex-direction:row; align-items:center; padding:3px}
+    aside :is(.foot,p) {display:none}
+  }
+  @media (max-width:1030px) and (min-width:761px) {
+    aside {grid-column:1 / -1}
+  }
+  @media (max-width:760px) {
+    body {grid-template-columns:1fr; height:auto; padding:6px}
+    main {grid-row:3; min-height:70vh}
+    .chat {max-height:70vh}
+    aside {flex-wrap:wrap}
+    nav button {padding-inline:12px}
+    .chat, main {border-radius:12px}
+    header {padding:10px 12px}
+  }
+</style>
+<body>
+  <nav aria-label="工作区">
+    <button id="create" aria-pressed="true">创作</button>
+    <button id="library">资料</button>
+    <button id="works">作品</button>
+    <button id="tasks">任务</button>
+  </nav>
+  <aside aria-label="我的项目">
+    <button id="collapse" aria-expanded="true">收起项目栏 ‹</button>
+    <p class="sub">我的项目</p>
+    <button data-project="0">海岛手记</button>
+    <button data-project="1">街巷散步</button>
+    <button data-project="2">采访纪要</button>
+    <div class="foot sub">离线原型 · 仅本页保留修改</div>
+  </aside>
+  <section class="chat pane" aria-label="创作对话">
+    <header>
+      <img width="38" height="38" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjAgMTIwIiB3aWR0aD0iNzAiIGhlaWdodD0iNzAiIGFyaWEtaGlkZGVuPSJ0cnVlIj4KPGRlZnM+CjxyYWRpYWxHcmFkaWVudCBpZD0iZnVyIiBjeD0iLjQyIiBjeT0iLjIzIiByPSIuOCI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmYmQ3MSIvPjxzdG9wIG9mZnNldD0iLjYiIHN0b3AtY29sb3I9IiNlYjdjMzgiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM5NjM3MWQiLz48L3JhZGlhbEdyYWRpZW50Pgo8cmFkaWFsR3JhZGllbnQgaWQ9Im1pbGsiIGN4PSIuMzUiIGN5PSIuMjQiIHI9Ii44Ij48c3RvcCBzdG9wLWNvbG9yPSIjZmZmIi8+PHN0b3Agb2Zmc2V0PSIuNyIgc3RvcC1jb2xvcj0iI2ZmZjFkNSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2RlYjI5MiIvPjwvcmFkaWFsR3JhZGllbnQ+CjxyYWRpYWxHcmFkaWVudCBpZD0icGF3IiBjeD0iLjM1IiBjeT0iLjI1IiByPSIuOCI+PHN0b3Agc3RvcC1jb2xvcj0iIzc1NDQzNyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzJiMTkxYiIvPjwvcmFkaWFsR3JhZGllbnQ+CjxnIGlkPSJlYXIiPjxwYXRoIGZpbGw9InVybCgjbWlsaykiIGQ9Ik0xNCA1MVEyIDIwIDEzIDEwUTI1IDUgNDcgMzBaIi8+PHBhdGggZmlsbD0idXJsKCNwYXcpIiBkPSJNMTggNDNROCA3IDM1IDMyWiIvPjwvZz4KPGcgaWQ9ImNoZWVrIj48cGF0aCBmaWxsPSJ1cmwoI21pbGspIiBkPSJNMTQgNDhRMzEgNTYgNDUgNjRMNTUgNzUgNDkgODlRMSA4NyAxNCA0OCIvPjxwYXRoIGZpbGw9IiM5MjNiMWQiIGQ9Ik0yMiA4MlEzNyA3MSAzMCA1N1EzOSA0NSA0OSA2NEw0MiA4N1oiLz48ZWxsaXBzZSBmaWxsPSJ1cmwoI21pbGspIiByeD0iMTAiIHJ5PSI1LjUiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDM2IDQzKSByb3RhdGUoLTI2KSIvPjxlbGxpcHNlIGN4PSI0MCIgY3k9IjU4IiByeD0iNi4zIiByeT0iNy44IiBmaWxsPSJ1cmwoI3BhdykiLz48Y2lyY2xlIGN4PSIzOCIgY3k9IjU1IiByPSIyLjQiIGZpbGw9IndoaXRlIi8+PGVsbGlwc2UgY3g9IjI1IiBjeT0iNjYiIHJ4PSI3IiByeT0iMyIgZmlsbD0iI2Y0YTg4YiIvPjwvZz4KPC9kZWZzPgo8ZWxsaXBzZSBjeD0iNjAiIGN5PSIxMDAiIHJ4PSIzNCIgcnk9IjIxIiBmaWxsPSJ1cmwoI3BhdykiLz4KPHVzZSBocmVmPSIjZWFyIi8+PHVzZSBocmVmPSIjZWFyIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxMjApIHNjYWxlKC0xIDEpIi8+CjxwYXRoIGZpbGw9InVybCgjZnVyKSIgZD0iTTEwIDYxUTExIDIwIDYwIDE4UTEwOSAyMCAxMTAgNjFRMTEzIDkwIDYwIDk0UTcgOTAgMTAgNjEiLz4KPHVzZSBocmVmPSIjY2hlZWsiLz48dXNlIGhyZWY9IiNjaGVlayIgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTIwKSBzY2FsZSgtMSAxKSIvPgo8ZWxsaXBzZSBjeD0iNjAiIGN5PSI3NCIgcng9IjIxIiByeT0iMTUiIGZpbGw9InVybCgjbWlsaykiLz48cGF0aCBmaWxsPSJ1cmwoI3BhdykiIGQ9Ik01MyA2N1E2MCA2MyA2NyA2N1E2NyA3MyA2MCA3NFE1MyA3MyA1MyA2NyIvPjxwYXRoIGQ9Ik01NCA3N1E1NyA4MCA2MCA3NlE2MyA4MCA2NiA3NyIgc3Ryb2tlPSIjNWEyNzE3IiBzdHJva2Utd2lkdGg9IjEuOCIgZmlsbD0ibm9uZSIvPgo8ZyB0cmFuc2Zvcm09InJvdGF0ZSgtNyA2MCAxMDIpIj48cmVjdCB4PSIzNCIgeT0iOTIiIHdpZHRoPSI1MiIgaGVpZ2h0PSIyOSIgcng9IjYiIGZpbGw9IiMyODU4NzgiLz48cmVjdCB4PSIzNSIgeT0iOTEiIHdpZHRoPSI1MSIgaGVpZ2h0PSIxNCIgcng9IjQiIGZpbGw9IiM4ZWI5Y2UiLz48cmVjdCB4PSIzOSIgeT0iODciIHdpZHRoPSIxMSIgaGVpZ2h0PSI0IiByeD0iMiIgZmlsbD0iIzQ4NjE3OSIvPjxjaXJjbGUgY3g9IjYwIiBjeT0iMTA1IiByPSIxMyIgZmlsbD0iIzIwMzM0NCIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIzIi8+PGNpcmNsZSBjeD0iNTciIGN5PSIxMDEiIHI9IjQiIGZpbGw9IiM4YmJiZDEiLz48L2c+CjxlbGxpcHNlIGN4PSIzMiIgY3k9IjEwNCIgcng9IjEwIiByeT0iMTEiIGZpbGw9InVybCgjcGF3KSIvPjxlbGxpcHNlIGN4PSI4OCIgY3k9IjEwNCIgcng9IjEwIiByeT0iMTEiIGZpbGw9InVybCgjcGF3KSIvPgo8L3N2Zz4K" alt="">
+      <div><h1>Muse</h1><p class="sub" id="thread"></p></div>
+    </header>
+    <div id="messages"></div>
+    <div class="composer">
+      <textarea id="brief" aria-label="创作笔记" placeholder="记下下一步想改的地方…"></textarea>
+      <div class="row split"><small>本页笔记，不会发送</small><button class="sample" id="note">添加笔记</button></div>
+    </div>
+  </section>
+  <main class="pane">
+    <header>
+      <span class="platform" aria-hidden="true">♪</span><h1 class="fill">抖音图文</h1>
+      <small id="status" role="status"></small><button class="primary" id="save">保存版本</button>
+    </header>
+    <section class="shelf row" aria-label="会话文件">
+      <span class="wide sub">会话文件</span>
+      <div class="entries" id="entries"></div><button id="refresh" aria-label="刷新会话文件">刷新</button>
+    </section>
+    <div id="sheet">
+      <div id="draft">
+        <section id="album" aria-label="图集">
+          <img id="poster" alt="">
+          <div class="row sequence">
+            <button id="prev" aria-label="上一张">‹</button><span id="count" aria-live="polite"></span>
+            <button id="next" aria-label="下一张">›</button>
+          </div>
+          <div id="thumbs"></div>
+          <div class="row sequence"><button id="backward" aria-label="当前图片前移">←</button>
+            <span class="sub">调整顺序</span><button id="forward" aria-label="当前图片后移">→</button></div>
+        </section>
+        <article class="card">
+          <div class="row split sub caption"><span>作品文案</span><span id="size"></span></div>
+          <textarea rows="1" id="title" aria-label="标题" placeholder="写个标题"></textarea>
+          <textarea id="copy" aria-label="正文" placeholder="在这里写正文…"></textarea>
+          <textarea rows="1" id="tags" aria-label="话题" placeholder="# 添加话题"></textarea>
+          <footer class="split"><small id="version"></small><button class="sample" id="restore">恢复上次保存</button></footer>
+        </article>
+      </div>
+      <section id="file" class="card" hidden>
+        <div class="row split"><button class="sample" id="return">‹ 返回作品</button><span id="name"></span></div>
+        <div id="content" class="fill" style="display:contents"></div>
+      </section>
+    </div>
+  </main>
+<script>
+  const $ = id => document.getElementById(id)
+  const frames = [
+    ['黎明','05:24','#fbb289','#fff1c6','#558eb0','#193f60'],
+    ['出港','06:10','#eac6b0','#ffecca','#5699ae','#18485a'],
+    ['微风','08:35','#8dc7de','#fbf4dc','#59bdbd','#13496a'],
+    ['正午','12:00','#4d9cdd','#ddfbf9','#209ea7','#184970'],
+    ['退潮','15:20','#8cb9c1','#ffeccf','#74b1ae','#386064'],
+    ['晚霞','17:13','#e78879','#ffd187','#7d8da4','#402e58'],
+    ['归航','18:30','#716caa','#f1b6ac','#575f96','#1b2351'],
+    ['月升','20:02','#243259','#808abe','#344976','#071e38']
+  ]
+  function illustration([title,time,sky,light,water,rocks],i) {
+    const x = [334,246,140,235,270,112,170,320][i]
+    const y = [332,300,253,223,250,328,375,230][i]
+    const boat = i % 2 === 0 ? 256 : 152
+    const waves = Array.from({length:86},(_,n) => {
+      const offset = (n * 97 + i * 3) % 470
+      const depth = (n * 17) % 230
+      return `<path d="M${offset} ${380+depth}h${6+(n%5)*7}" opacity="${.1+(n%5)/16}"/>`
+    }).join('')
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 640">
+      <defs>
+        <linearGradient x2="0" y2="100%" id="sky"><stop stop-color="${sky}"/><stop offset="1" stop-color="${light}"/></linearGradient>
+        <linearGradient x2="0" y2="100%" id="sea"><stop stop-color="${water}"/><stop offset="1" stop-color="${rocks}"/></linearGradient>
+        <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency=".72" numOctaves="3" stitchTiles="stitch"/></filter>
+      </defs>
+      <path fill="url(#sky)" d="M0 0h480v380H0z"/>
+      <g fill="${i===7?'#fffbea':'#fff7dd'}"><circle cx="${x}" cy="${y}" r="51"/><circle cx="${x}" cy="${y}" r="74" opacity=".17"/></g>
+      <g fill="${light}" opacity=".69"><path d="M38 290q32-2 44-11 15 5 40 4l36 7zm250-74q27 0 52-8 17 5 57 6l10 2z"/></g>
+      <g fill="${rocks}">
+        <path opacity=".28" d="M0 286l36 24 33 7 21 19 38 12 55 27H0z"/>
+        <path opacity=".54" d="M480 280l-33 8-22 19-26 4-41 27-24 4-23 18-58 14h227z"/>
+        <path opacity=".75" d="M0 321l14-1 43 21 10-1 36 23 43 12H0z"/>
+        <path d="M480 296l-52 44-31 13-38 20h121z"/>
+      </g>
+      <path fill="url(#sea)" d="M0 373h480v267H0z"/>
+      <g transform="translate(${x} 373)" opacity=".58" fill="${light}"><path d="M-69 0h137L0 155z" opacity=".36"/>
+        <path d="M-40 6h89l-12 3h-87zm-23 12h46l-4 2h-33zm38 10h22l-8 4h-29zm21 17h51l-13 4h-50zm-18 22H8v4h-35zm15 31h32l-7 3h-31z"/></g>
+      <g stroke="${light}" stroke-width="2">${waves}</g>
+      <g fill="${rocks}" transform="translate(${boat} 463) scale(${i%3===0?1:.72})">
+        <path d="M-39-10h69l-12 11h-43z"/><path stroke="${rocks}" stroke-width="2" d="M0-96V-8"/>
+        <path fill="#fff9e4" d="M-3-90l-35 76h35zM3-64l23 48H3z"/>
+        <path opacity=".42" d="M-21 7h39l-5 5H-4l-6 12z"/>
+      </g>
+      <path fill="${rocks}" opacity=".86" d="M0 421l29 14 9 18 17 11 4 16 41 26-8 24 9 4 69 33 8 19 126 54H0z"/>
+      <path fill="${rocks}" d="M480 462l-25 22-43 16-14 25-73 48-32 7-76 60h263zM0 543l46 24 55 8 18 16 17-2 78 51H0z"/>
+      <rect width="480" height="640" opacity=".15" filter="url(#paper)"/>
+      <g fill="${i===7?'#ffffff':rocks}" font-family="PingFang SC,sans-serif">
+        <text x="37" y="62" font-size="15" letter-spacing="3">海岛手记  /  ${time}</text>
+        <text x="36" y="151" font-family="Songti SC,serif" font-size="56" font-weight="500">${i===0?'海边的八种蓝':title}</text>
+        <path fill="none" stroke="currentColor" stroke-width="2.5" d="M174 238q12 0 17 8 10-11 23-14m-76 41q10 0 15 6 4-7 16-9"/>
+      </g>
+      <text x="38" y="600" fill="#fff" font-family="sans-serif" font-size="16" letter-spacing="3">0${i+1}   /   08</text>
+    </svg>`)
+  }
+  const pictures = frames.map(illustration)
+  const filenames = frames.map(([title],i) => `0${i+1}-${title}.svg`)
+  const makeProject = (name,title,copy,tags,images,files) => {
+    const draft = {title,copy,tags,images}
+    return {name,draft,files,page:0,versions:[JSON.stringify(draft)],notes:[],brief:''}
+  }
+  const projects = [
+    makeProject('海岛手记','在海边，收集了八种蓝',
+      '为了等头班船，第一次在天亮前到了码头。\n\n太阳刚挨到海面，水是灰蓝的。船一开，白浪底下翻出一点薄荷绿。\n\n就这样，从清晨坐到了月亮升起。你最喜欢哪一张？',
+      '#海边散步  #旅行手记  #色彩收集', [...pictures.keys()],
+      {'脚本.md':'# 海岛手记\n\n开场\n船还没来，水已经亮了。\n\n中段\n八个时刻，按潮汐和光线变化切换。第六张留两秒给晚霞。\n\n收尾\n你记忆里的海是什么颜色？',
+       '时间表.txt':frames.map(([name,time])=>time+'  '+name).join('\n')}),
+    makeProject('街巷散步','转角那家旧书店','木门上的风铃响起，店里那只猫抬了抬头。','#街巷散步',[],{}),
+    makeProject('采访纪要','渔港口述史','第一位受访者在船厂工作了四十年。','#人物采访',[],{'提纲.md':'# 渔港口述史\n\n还记得第一次出海的日子吗？'})
+  ]
+  let project = projects[0], openPath = '', pending, expanded = false, unavailable = true
+  const create = (tag,text,handler) => {
+    const element = document.createElement(tag)
+    element.textContent = text
+    if (handler) element.onclick = handler
+    return element
+  }
+  function metadata() {
+    const saved = JSON.stringify(project.draft) === project.versions.at(-1)
+    $('save').disabled = saved
+    $('restore').disabled = saved
+    $('status').textContent = saved ? '已保存至本页' : '修改暂存于本页'
+    $('version').textContent = '版本 ' + project.versions.length
+    $('size').textContent = [...project.draft.copy].length + ' 字'
+  }
+  function gallery() {
+    const {page, draft:{images}} = project
+    $('album').hidden = !images.length
+    $('draft').style.gridTemplateColumns = images.length ? '' : '1fr'
+    $('thumbs').replaceChildren()
+    if (!images.length) {
+      $('poster').removeAttribute('src')
+      $('poster').alt = ''
+      $('count').textContent = ''
+      return
+    }
+    $('poster').src = pictures[images[page]]
+    $('poster').alt = frames[images[page]][0]
+    $('count').textContent = `${page+1} / ${images.length}`
+    $('backward').disabled = page === 0
+    $('forward').disabled = page === images.length - 1
+    images.forEach((image,index)=>{
+      const button = create('button','',()=>{project.page=index;gallery();$('thumbs').children[index].focus()})
+      button.setAttribute('aria-label', `第 ${index+1} 张，${frames[image][0]}`)
+      button.setAttribute('aria-pressed',page===index)
+      const thumb = new Image()
+      thumb.src=pictures[image]
+      thumb.alt=''
+      button.append(thumb)
+      $('thumbs').append(button)
+    })
+  }
+  function turn(direction,move) {
+    const {images} = project.draft
+    if (!images.length) return
+    const from = project.page
+    project.page = (from+images.length+direction)%images.length
+    if (move) images.splice(project.page,0,...images.splice(from,1))
+    gallery()
+    metadata()
+  }
+  $('prev').onclick = () => turn(-1)
+  $('next').onclick = () => turn(1)
+  $('backward').onclick = () => turn(-1,true)
+  $('forward').onclick = () => turn(1,true)
+  function showDraft() {
+    for (const key of ['title','copy','tags']) {
+      $(key).value = project.draft[key]
+      $(key).oninput = () => {project.draft[key] = $(key).value; metadata()}
+    }
+    gallery()
+    metadata()
+  }
+  $('save').onclick = () => {project.versions.push(JSON.stringify(project.draft)); metadata()}
+  $('restore').onclick = () => {project.draft = JSON.parse(project.versions.at(-1)); showDraft()}
+  function files() {
+    const row = $('entries')
+    row.replaceChildren()
+    if (project === projects[2] && unavailable) {
+      row.append(create('small','暂时无法读取，请刷新重试'))
+      return
+    }
+    const paths = Object.keys(project.files)
+    if (!paths.length) row.append(create('small','暂无会话文件'))
+    for (const name of paths) {
+      const button = create('button',name,()=>open(name))
+      button.setAttribute('aria-pressed',openPath===name)
+      row.append(button)
+    }
+    if (project!==projects[0]) return
+    const folder = create('button',expanded?'收起配图  ▴':'配图  8  ▾',()=>{
+      expanded = !expanded
+      files()
+      row.querySelector('[aria-expanded]').focus()
+    })
+    folder.setAttribute('aria-expanded', expanded)
+    row.append(folder)
+    if (expanded) filenames.forEach((path,i)=>{
+      const button = create('button',path,()=>open(path))
+      const image = new Image()
+      image.src=pictures[i]
+      image.alt=''
+      button.prepend(image)
+      button.setAttribute('aria-pressed',path===openPath)
+      row.append(button)
+    })
+  }
+  $('refresh').onclick = () => {
+    clearTimeout(pending)
+    $('entries').replaceChildren(create('small','正在读取会话文件…'))
+    pending = setTimeout(()=>{if(project===projects[2]) unavailable=false;files()},350)
+  }
+  function open(path) {
+    document.querySelectorAll('nav button').forEach(node=>node.setAttribute('aria-pressed',node.id==='create'))
+    openPath=path
+    $('name').textContent=path
+    $('content').replaceChildren()
+    $('save').hidden = !!path
+    $('status').hidden = !!path
+    $('draft').hidden=!!path
+    $('file').hidden=!path
+    $('sheet').scrollTop=0
+    files()
+    if (!path) return
+    $('return').focus()
+    $('entries').querySelector('[aria-pressed=true]')?.scrollIntoView?.({block:'nearest',inline:'nearest'})
+    if (filenames.includes(path)) {
+      const image = new Image()
+      image.src=pictures[filenames.indexOf(path)]
+      image.alt=path
+      $('content').append(image,create('small','原始配图'))
+    } else {
+      if (!(path in project.files)) return
+      const edit = create('textarea',project.files[path])
+      edit.setAttribute('aria-label','文件内容')
+      edit.oninput = () => {project.files[path]=edit.value}
+      $('content').append(edit,create('small','正在编辑本页副本，原文件保持不变'))
+    }
+  }
+  $('return').onclick = () => {
+    const previous=openPath
+    open('')
+    const origin = [...$('entries').children].find(button=>button.textContent===previous)
+    const target = origin || $('title')
+    target.focus()
+  }
+  function visit(button) {
+    clearTimeout(pending)
+    project = projects[button.dataset.project]
+    expanded = false
+    document.querySelectorAll('[data-project]').forEach(node=>node.setAttribute('aria-pressed',node===button))
+    $('thread').textContent=project.name
+    $('brief').value=project.brief
+    const log = $('messages')
+    log.replaceChildren()
+    if(project===projects[0]) {
+      const request = create('p','从清晨到月升，这八张图排成一篇抖音图文吧。语气轻一点，像写给朋友的明信片。')
+      request.className='request'
+      const file = create('button','脚本.md',()=>open('脚本.md'))
+      file.className='sample'
+      log.append(request,create('small','Muse'),create('p','我按拍摄时间排好了八张图。第一张是天亮前的码头，最后一张刚好等到月升。'),file,
+        create('p','开头留了一个小细节，等船的人先看见海水亮了。你可以在右边直接改这段话。'))
+    } else log.append(create('small','Muse'),create('p','这篇稿子已经放在右侧。先写正文，配图可以晚点再加。'))
+    for(const note of project.notes) log.append(create('p',note))
+    open('')
+    showDraft()
+  }
+  $('brief').oninput = () => project.brief=$('brief').value
+  $('note').onclick = () => {
+    if(!project.brief.trim()) return
+    project.notes.push(project.brief)
+    $('messages').append(create('p',project.brief))
+    if (openPath==='任务笔记') $('tasks').click()
+    project.brief=$('brief').value=''
+    $('messages').scrollTop=$('messages').scrollHeight
+  }
+  document.querySelectorAll('[data-project]').forEach(node=>node.onclick=()=>visit(node))
+  document.onkeydown = event => {
+    if (openPath && event.key==='Escape') $('return').click()
+    if (event.target.closest('#album') && ['ArrowLeft','ArrowRight'].includes(event.key)) {
+      event.preventDefault()
+      const thumb=event.target.closest('#thumbs')
+      turn(event.key==='ArrowLeft'?-1:1)
+      if (thumb) thumb.children[project.page].focus()
+    }
+  }
+  $('create').onclick = () => open('')
+  function section(id,name) {
+    open(name)
+    document.querySelectorAll('nav button').forEach(node=>node.setAttribute('aria-pressed',node.id===id))
+    $('content').replaceChildren()
+  }
+  $('library').onclick = () => {
+    section('library','项目资料')
+    const files = Object.keys(project.files)
+    if (!files.length) $('content').append(create('p','暂无项目资料'))
+    else if (project === projects[2] && unavailable) $('content').append(create('p','暂时无法读取，请刷新后重试'))
+    else for(const path of files) $('content').append(create('button',path,()=>open(path)))
+    if(project===projects[0]) for(const path of filenames) $('content').append(create('button',path,()=>open(path)))
+  }
+  $('works').onclick = () => {
+    section('works','作品版本')
+    project.versions.forEach((snapshot,index)=>{
+      const draft = JSON.parse(snapshot)
+      const item = create('article','')
+      item.append(create('small','版本 '+(index+1)),create('h1',draft.title),create('p',draft.copy),create('small',draft.tags))
+      $('content').prepend(item)
+    })
+  }
+  $('tasks').onclick = () => {
+    section('tasks','任务笔记')
+    if (!project.notes.length) $('content').append(create('p','暂无任务。在对话下方添加笔记，记录想做的修改。'))
+    for(const note of project.notes) $('content').append(create('p',note))
+  }
+  $('collapse').onclick = () => {
+    const compact=document.body.classList.toggle('compact')
+    $('collapse').setAttribute('aria-expanded',!compact)
+    $('collapse').setAttribute('aria-label',compact?'展开项目栏':'收起项目栏')
+    $('collapse').textContent=compact?'›':'收起项目栏 ‹'
+  }
+  visit(document.querySelector('[data-project]'))
+</script>
+</body>
+</html>
