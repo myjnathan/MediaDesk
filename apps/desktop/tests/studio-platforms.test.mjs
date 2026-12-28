@@ -107,3 +107,16 @@ test('an approved media draft opens a fixed creator route, never a submit action
   assert(!eligibleEditor('youtube','https://studio.youtube.com/video/old/edit'))
   assert(!eligibleEditor('instagram','https://www.instagram.com/direct/inbox'))
 })
+
+test('retry after login returns from the creator home only before the first attachment', async () => {
+  const { resumeFromHome } = await import('../src/studio-platforms.ts')
+  const home = 'https://creator.douyin.com/creator-micro/home'
+  const fresh = { selected: false, filled: false }
+  assert.equal(resumeFromHome('douyin', home, fresh), true)
+  assert.equal(resumeFromHome('douyin', home, { ...fresh, selected: true }), false)
+  assert.equal(resumeFromHome('douyin', home, { ...fresh, filled: true }), false)
+  for (const url of [home + '#edit', home + '?draft=1', home + '/editor', 'about:blank',
+    'https://creator.douyin.com/login', 'https://creator.douyin.com/creator-micro/content/post/image',
+    'https://other.example/creator-micro/home']) assert.equal(resumeFromHome('douyin', url, fresh), false)
+  assert.equal(resumeFromHome('red', home, fresh), false)
+})

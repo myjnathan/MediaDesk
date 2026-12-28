@@ -13,7 +13,7 @@ const command = join(bin, 'douyin-interact-bridge-cli')
 const savedHome = process.env.HOME
 process.env.HOME = home
 const fixture = new URL('data:text/javascript,' + encodeURIComponent(`
-  export const shell = {}, session = {}, BrowserWindow = class {}
+  export const shell = {}, session = {}, WebContentsView = class {}, BrowserWindow = class {}
   export const calls = [], replies = []
   export function execFile(path, args, options, done) {
     calls.push({ path, args, options })

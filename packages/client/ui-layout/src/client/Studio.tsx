@@ -513,7 +513,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
             <button type="button" onClick={revealSites}>平台管理</button>
           </div>}
           <button type="button" onClick={back}>返回创作</button></div>
-        <div ref={platformList} className={ui.list}>
+        <div ref={platformList} data-site-area="" className={ui.list}>
           {page === '作品' && cache.current.entries.length > 0 && <details className={ui.removed} open>
             <summary>临时稿 · {cache.current.entries.length}</summary>
             {cache.current.entries.map(d => <p key={d.id}>{d.channel} · {d.title || '未命名'}
@@ -556,7 +556,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
           <button type="button" aria-label="导入素材" title="导入素材" onClick={materials}><StudioIcon name="folder" /></button>
           <button type="button" aria-label="＋ 新建" title="新建作品" disabled={!!draft} onClick={() => { create(work.channel) }}><StudioIcon name="plus" /></button></div>
       </div>
-      <div className={[css.creation, (mode === 'publish' || album) && hasPreview ? ui.publish : gallery ? ui.starter : ''].join(' ')} data-large={large || !hasPreview || undefined}>
+      <div data-site-area="" className={[css.creation, (mode === 'publish' || album) && hasPreview ? ui.publish : gallery ? ui.starter : ''].join(' ')} data-large={large || !hasPreview || undefined}>
         {visual}
         {!large && <aside className={[css.copy, ui.panel].join(' ')} data-text={!hasPreview || undefined}>
           {pending ? <>

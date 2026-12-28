@@ -1,5 +1,6 @@
 /** Explicit Electron fixture. All creator sessions replace HTTPS before any windows load. */
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -34,12 +35,20 @@ function fixture(platform, url) {
   if (['rendered','swapped','restored'].includes(mode)) {
     editors.douyin = '<input placeholder="添加作品标题"><div contenteditable="true" class="zone-container editor-kit-container"><div class="ace-line" data-node="true"><div data-line-wrapper="true"><span data-leaf="true"><span data-string="true" data-enter="true">\u200b</span></span></div></div></div>'
   }
+  if (mode === 'paragraphs') editors.red = '<input placeholder="请输入标题"><div class="tiptap ProseMirror" contenteditable="true"><p><br></p></div>'
   const field = editors[platform] ?? (platform === 'x' ? '<div data-testid="tweetTextarea_0" contenteditable="true"></div>'
     : '<input placeholder="请输入标题"><div class="' + (platform === 'red' ? 'tiptap' : 'zone-container') + '" contenteditable="true"></div>')
   const init = platform === 'x' ? "field.innerText = new URL(location.href).searchParams.get('text') || ''"
     : mode === 'restored' ? "field.append('原有文字')" : mode === 'occupied' ? "field.innerText = '官网原有草稿'" : ''
   if (mode === 'jump' && url.includes('/unavailable')) return '请重新登录'
-  const intercept = mode === 'rendered' && platform === 'douyin' ? `field.onpaste = e => {
+  const intercept = mode === 'paragraphs' ? `field.onpaste = e => {
+    e.preventDefault()
+    field.replaceChildren(...e.clipboardData.getData('text/plain').split('\\n').map(text => {
+      const p = document.createElement('p')
+      p.append(text || document.createElement('br'))
+      return p
+    }))
+  }` : mode === 'rendered' && platform === 'douyin' ? `field.onpaste = e => {
     e.preventDefault()
     const line = field.firstChild
     field.replaceChildren(...e.clipboardData.getData('text/plain').split('\\n').map(text=>{
@@ -50,7 +59,7 @@ function fixture(platform, url) {
   }` : mode === 'cancel' ? "field.onbeforeinput = e => e.preventDefault();"
     : mode === 'filled' ? "field.onbeforeinput = () => { field.innerText = '自动恢复的文字' };"
       : mode === 'embedded' ? "field.innerHTML = '<p><img alt=existing></p>';" : ''
-  const handler = ['rendered','swapped','restored'].includes(mode) ? `e=>{
+  const handler = ['rendered','swapped','restored','paragraphs'].includes(mode) ? `e=>{
     uploads++
     const files=[...e.target.files]
     e.target.value=''
@@ -85,18 +94,39 @@ async function run() {
     })
     assert(profile.protocol.isProtocolHandled('https'))
   }
-  const owner = new BrowserWindow({ show: false })
-  const handle = req => engine.handle(owner, req)
+  const owner = new BrowserWindow({ show: true, width: 1280, height: 850 })
+  const dock = { id: crypto.randomUUID(), x: 665, y: 120, width: 590, height: 650 }
+  const handle = req => engine.handle(owner, ['compose','dashboard','focus'].includes(req.op) ? { dock, ...req } : req)
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
   writeFileSync(join(root, png), image)
   execFileSync('/opt/homebrew/bin/ffmpeg', ['-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=size=128x72:rate=15',
     '-t', '0.5', '-c:v', 'libx264', join(root, movie)])
-  const current = () => BrowserWindow.getAllWindows().find(w => w !== owner)
+  const current = () => {
+    const other = BrowserWindow.getAllWindows().find(w => w !== owner)
+    if (other) return other
+    const view = owner.contentView.children.find(c => c.webContents && c.webContents !== owner.webContents)
+    assert(view, 'missing creator view')
+    return { webContents: view.webContents, isVisible: () => view.getVisible(),
+      loadURL: url => view.webContents.loadURL(url), destroy: () => {
+        const closed = once(view.webContents, 'destroyed')
+        view.webContents.close()
+        return closed
+      } }
+  }
   const inspect = () => current().webContents.executeJavaScript("({title: document.querySelector('input:not([type=file])')?.value, text: field.innerText, posted, uploads, sizes: [...document.querySelector('input[type=file]').files].map(f=>f.size), bridge: typeof window.mediaDeskMedia, runtime: typeof window.require})")
   for (const [platform, files] of [['red', [png]], ['douyin', [movie]], ['douyin', [png]], ['x', []]]) {
     const req = { ...sample, platform, files }
     const status = await handle(req)
     assert.equal(status.kind, 'handover', platform + ': ' + status.message)
+    if (platform === 'red' || platform === 'douyin') {
+      assert.equal(BrowserWindow.getAllWindows().length, 1, 'creator must not cover the studio with a new window')
+      const original = current().webContents
+      await handle({ op: 'dock-hide', platform, id: dock.id })
+      assert.equal(current().isVisible(), false)
+      await handle({ op: 'focus', platform })
+      assert.equal(current().webContents, original)
+      assert.equal(current().isVisible(), true)
+    }
     const actual = await inspect()
     assert.equal(actual.posted, 0)
     assert.equal(actual.bridge, 'undefined')
@@ -109,7 +139,7 @@ async function run() {
     assert.equal((await handle({ ...req, version: 4 })).kind, 'manual')
     assert.deepEqual(await inspect(), actual)
     assert.equal((await handle({ op: 'clear', platform })).kind, 'manual')
-    current().destroy()
+    await current().destroy()
     assert.equal((await handle({ op: 'clear', platform })).kind, 'cleared')
     console.log('PASS', platform, files[0]?.split('.').at(-1) ?? 'text', 'preparation, duplicate suppression, no post, isolated session')
   }
@@ -119,6 +149,13 @@ async function run() {
     writeFileSync(join(root,name),bytes)
     return name
   })
+  mode = 'paragraphs'
+  const paragraphs = { ...sample, platform: 'red', files: eight.slice(0, 3), body: '首段。\n\n#雨后 #山间' }
+  assert.equal((await handle(paragraphs)).kind, 'handover', 'a blank paragraph must round-trip')
+  assert.equal((await inspect()).uploads, 1)
+  assert.equal((await inspect()).posted, 0)
+  await current().destroy()
+  mode = 'empty'
   const full = {...sample, platform:'red', files:eight }
   const handover = await handle(full)
   assert.equal(handover.kind,'handover')
@@ -129,7 +166,7 @@ async function run() {
   assert.equal(good.uploads,1)
   const pixels = await current().webContents.executeJavaScript("Promise.all([...document.querySelector('input[type=file]').files].map(async f=>Array.from(new Uint8Array(await f.arrayBuffer()))))")
   assert.deepEqual(pixels,eight.map(f=>Array.from(readFileSync(join(root,f)))))
-  current().destroy()
+  await current().destroy()
   for (const platform of ['douyin','red']) {
     for (mode of ['rendered','swapped','restored']) {
       const req = {...sample, platform, files:eight.slice(0,3)}
@@ -146,7 +183,7 @@ async function run() {
       if (mode === 'restored') assert.match(page.text,/原有文字/)
       assert.equal((await handle(req)).kind,'manual')
       assert.deepEqual(await inspect(),page)
-      current().destroy()
+      await current().destroy()
     }
   }
   console.log('PASS cleared file control, ordered thumbnails, swapped images, blank placeholder and restored copy')
@@ -160,7 +197,7 @@ async function run() {
   assert.equal(incomplete.kind,'manual')
   assert.equal((await handle(full)).kind,'manual')
   assert.deepEqual(await inspect(),short)
-  current().destroy()
+  await current().destroy()
   console.log('PASS eight ordered PNGs and title/body/tags, missing eighth file stops before writing copy')
   mode = 'occupied'
   const red = { ...sample, files: [png], platform: 'red' }
@@ -169,7 +206,7 @@ async function run() {
   assert.equal(actual.text, '官网原有草稿')
   assert.equal(actual.uploads, 0)
   assert.equal(actual.posted, 0)
-  current().destroy()
+  await current().destroy()
   for (mode of ['cancel', 'filled', 'embedded']) {
     assert.equal((await handle(red)).kind, 'manual')
     const outcome = await inspect()
@@ -177,7 +214,7 @@ async function run() {
     if (mode === 'filled') assert.equal(outcome.text, '自动恢复的文字')
     else assert.equal(outcome.text.trim(), '')
     if (mode === 'embedded') assert.equal(outcome.uploads, 0)
-    current().destroy()
+    await current().destroy()
   }
   console.log('PASS cancelled input, restored draft on beforeinput and embedded media')
   mode = 'overlay'
@@ -186,7 +223,7 @@ async function run() {
   assert.equal(overlay.uploads,0)
   assert.equal(overlay.posted,0)
   assert.equal(overlay.text,'')
-  current().destroy()
+  await current().destroy()
   mode = 'pause'
   const pending = handle(red)
   await paused.promise
@@ -198,7 +235,7 @@ async function run() {
   assert.equal(interrupted.uploads,0)
   assert.equal(interrupted.posted,0)
   assert.equal(interrupted.text,'')
-  current().destroy()
+  await current().destroy()
   console.log('PASS login overlay and switching project while page is loading block all writes')
   mode = 'login'
   assert.equal((await handle(red)).kind, 'manual')
@@ -209,8 +246,17 @@ async function run() {
   assert.equal(recovered.uploads,1)
   assert.equal(recovered.text,body)
   assert.equal(recovered.posted,0)
-  current().destroy()
+  await current().destroy()
   console.log('PASS occupied field and login interruption')
+  mode = 'login'
+  const resumeDraft = { ...red, platform: 'douyin' }
+  assert.equal((await handle(resumeDraft)).kind, 'manual')
+  mode = 'empty'
+  await current().loadURL('https://creator.douyin.com/creator-micro/home')
+  assert.equal((await handle(resumeDraft)).kind, 'handover')
+  assert.equal((await inspect()).uploads, 1)
+  await handle({ op:'dock-close', platform:'douyin', id:dock.id })
+  assert.equal((await handle({ op:'focus', platform:'douyin' })).kind, 'manual')
   mode = 'jump'
   assert.equal((await handle(red)).kind, 'manual')
   mode = 'empty'
@@ -220,7 +266,7 @@ async function run() {
   assert.equal(retry.text, '')
   assert.equal(retry.uploads, 0)
   assert.equal(retry.posted, 0)
-  current().destroy()
+  await current().destroy()
   console.log('PASS no writes after an ambiguous upload')
   for (const platform of ['bilibili', 'kuaishou', 'channels', 'wechat', 'tiktok', 'instagram', 'youtube']) {
     const files = ['instagram','wechat'].includes(platform) ? [png] : [movie]
@@ -232,7 +278,7 @@ async function run() {
     assert.equal(observed.posted, 0)
     assert.equal(observed.text, '')
     assert.equal(observed.bridge, 'undefined')
-    current().destroy()
+    await current().destroy()
     assert.equal((await handle({ op: 'clear', platform })).kind, 'cleared')
     const editors = { wechat:'https://mp.weixin.qq.com/cgi-bin/appmsg?action=edit',
       instagram:'https://www.instagram.com/create/select/', youtube:'https://studio.youtube.com/channel/UCsample/videos/upload' }
@@ -258,7 +304,7 @@ async function run() {
     assert.equal(current().isVisible(),false)
     assert.equal((await handle({op:'focus',platform})).kind,'opened')
     assert.equal(current().isVisible(),true)
-    current().destroy()
+    await current().destroy()
   }
   console.log('PASS seven editor handoffs, scoped recovery, no submission and switch isolation')
   assert.equal((await handle({ op: 'station-guide', platform: 'douyin' })).kind, 'opened')
@@ -266,24 +312,24 @@ async function run() {
   assert.equal((await handle({ op: 'clear', platform: 'douyin' })).kind, 'manual')
   assert.equal((await inspect()).posted, 0)
   assert.equal((await inspect()).uploads, 0)
-  current().destroy()
+  await current().destroy()
   const dashboard={op:'dashboard',platform:'red'}
   const home=join(root,'projects','test-project')
   const named=new StudioPlatforms(join(home,'Studio','Exports'),'test-project')
   const old=session.fromPath(join(home,'Partitions','mediadesk-creator-red'))
   old.protocol.handle('https',request=>new Response(fixture('red',request.url),{headers:{'Content-Type':'text/html; charset=utf-8'}}))
   assert.notEqual(old,session.fromPartition('persist:mediadesk-creator-red'))
-  assert.equal((await named.handle(owner,dashboard)).kind,'opened')
+  assert.equal((await named.handle(owner,{...dashboard,dock})).kind,'opened')
   assert.equal(current().webContents.session,old)
   await current().webContents.executeJavaScript("localStorage.setItem('local-test','project')")
-  current().destroy()
+  await current().destroy()
   assert.equal((await handle(dashboard)).kind,'opened')
   assert.equal(current().webContents.session,session.fromPartition('persist:mediadesk-creator-red'))
   assert.equal(await current().webContents.executeJavaScript("localStorage.getItem('local-test')"),null)
-  current().destroy()
-  assert.equal((await named.handle(owner,dashboard)).kind,'opened')
+  await current().destroy()
+  assert.equal((await named.handle(owner,{...dashboard,dock})).kind,'opened')
   assert.equal(await current().webContents.executeJavaScript("localStorage.getItem('local-test')"),'project')
-  current().destroy()
+  await current().destroy()
   console.log('PASS named workspace retains old profile path, no default dashboard leakage')
   owner.destroy()
 }

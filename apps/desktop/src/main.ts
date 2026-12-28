@@ -700,7 +700,7 @@ async function main(): Promise<void> {
       }
     })
     ipcMain.handle(DESKTOP_IPC.studioPlatforms, (event, payload: unknown) =>
-      owned(event).platforms.handle(assertProductSender(event), payload))
+      owned(event).platforms.handle(assertProductSender(event), payload, event.sender.getZoomFactor()))
     let handingOff = false
     ipcMain.handle(DESKTOP_IPC.studioEditor, async (event, payload: unknown) => {
       assertProductSender(event)
@@ -2106,6 +2106,7 @@ async function main(): Promise<void> {
         initialWindow.contentView.addChildView(next.view)
       }
       if (old.view) initialWindow.contentView.removeChildView(old.view)
+      next.platforms.resume()
       next.contents.send(DESKTOP_IPC.windowFullscreen, initialWindow.isFullScreen())
       refreshProjects(next.contents)
       next.contents.focus()

@@ -9,6 +9,8 @@ import { readShelf, type Channel, type Work } from './studio-store.ts'
 import css from './Publish.module.css'
 import { socialLabels as t } from './SocialLabels.ts'
 import { SocialStation } from './SocialStation.tsx'
+import { useStudioEvent } from './useStudioEvent.ts'
+import { useSiteDock } from './useSiteDock.ts'
 
 const destinations = {
   小红书: { id: 'red', format: 'album', host: 'creator.xiaohongshu.com', name: '小红书' },
@@ -42,14 +44,23 @@ function history(): RecordItem[] {
   } catch { return [] }
 }
 
+const embedded = (platform: string) => platform === 'red' || platform === 'douyin'
+
 function usePlatform() {
+  const dock = useSiteDock()
   const [busy, working] = useState(false)
   const [reply, show] = useState<Receipt>()
-  const invoke = async (request: object) => {
+  const invoke = async (request: { op: string; platform: string; [field: string]: unknown }, validate?: () => boolean) => {
     working(true); show(undefined)
     try {
       const bridge = (window as Window & Bridge).mediaDeskPlatforms
-      const result = bridge ? await bridge(request) : failed('请使用桌面客户端打开官方后台。')
+      let payload = request
+      if (bridge && embedded(request.platform) && ['compose','focus','dashboard'].includes(request.op)) {
+        const bounds = await dock.reserve(request.platform)
+        if (!bounds || (validate && !validate())) return
+        payload = { ...request, dock: bounds }
+      }
+      const result = bridge ? await bridge(payload) : failed('请使用桌面客户端打开官方后台。')
       show(result)
       return result
     } catch { show(failed('官网窗口无法访问。请保留本稿并检查网络。')); return undefined }
@@ -57,12 +68,47 @@ function usePlatform() {
   }
   const note = busy ? <p role="status">正在打开官网并核对页面…</p>
     : reply && <p role={reply.kind === 'error' ? 'alert' : 'status'}>{reply.message}</p>
-  return { invoke, show, busy, note, reply }
+  const close = async () => {
+    if (!dock.slot) return
+    const result = await invoke({ op: 'dock-close', ...dock.slot })
+    if (result && result.kind !== 'error') dock.leave()
+  }
+  return { invoke, show, busy, note, reply, dock, close }
+}
+
+function Website({ site, state, exit, retry }: {
+  site: ChannelInfo
+  state: ReturnType<typeof usePlatform>
+  exit?: () => void
+  retry?: () => Promise<void>
+}) {
+  const { busy, note, dock, close, reply } = state
+  return <div className={css.web}>
+    <div className={css.row}>
+      <b>{site.host}</b>
+      {exit && <button type="button" onClick={exit}>{t.back}</button>}
+      <button type="button" onClick={dock.leave}>{exit ? t.prepare : t.sites}</button>
+      {retry && (reply?.kind === 'manual' || reply?.kind === 'error') &&
+        <button type="button" disabled={busy} onClick={() => { void retry() }}>{t.send}</button>}
+      <button type="button" disabled={busy} onClick={() => { dock.ask(true) }}>{t.close}</button>
+    </div>
+    {dock.closing && <div className={css.row}>
+      <small>{t.closeWarning}</small>
+      <button type="button" disabled={busy} onClick={() => { dock.ask(false) }}>{t.keep}</button>
+      <button type="button" disabled={busy} onClick={() => { void close() }}>{t.closeNow}</button>
+    </div>}
+    {note}
+    <div data-site-dock="" ref={dock.node} className={css.viewport}>{dock.small && <small>{t.narrow}</small>}</div>
+  </div>
 }
 
 function Site({ site }: { site: ChannelInfo }) {
-  const { invoke, busy, note } = usePlatform()
+  const state = usePlatform()
+  const { invoke, busy, note } = state
   const [confirm, ask] = useState(false)
+  if (state.dock.slot) return <section data-active-site="" aria-label={site.name + '后台'}>
+    <Website site={site} state={state} />
+  </section>
   return <section className={css.site} aria-label={site.name + '后台'}>
     <div className={css.row}>
       <span className={css.mark} data-brand={site.id}>{site.name.slice(0, 1)}</span>
@@ -130,7 +176,8 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
   const audit = preflight(chosen, listing)
   const previews = previewableImages(available, listing)
   const [hint, report] = useState('')
-  const { invoke, show, busy, note, reply } = usePlatform()
+  const state = usePlatform()
+  const { invoke, show, busy, note, reply } = state
   const blocked = busy || confirming
   const select = (file: string, selected: boolean) => {
     choose(available.filter(f => f === file ? selected : chosen.includes(f)))
@@ -158,7 +205,7 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
     } catch { show(failed(t.verifyFailed)) }
     return false
   }
-  const compose = async () => {
+  const compose = useStudioEvent(async () => {
     if (blocked || checking.current || reason || !audit.ready || !current()) return
     show(undefined)
     report('')
@@ -171,16 +218,18 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
       checking.current = undefined
       confirm(false)
       setListing(snapshot)
-      if (!preflight(chosen, snapshot).ready || !current()) return
+      const checked = preflight(chosen, snapshot)
+      if (!checked.ready) { if (state.dock.slot) show(failed(checked.message)); return }
+      if (!current()) return
     }
     const result = await invoke({ op: 'compose', workId: work.id, platform: target.id, version, reviewed,
-      title, body: post, files: chosen })
+      title, body: post, files: chosen }, current)
     if (result?.kind !== 'handover' && result?.kind !== 'manual') return
     try {
       const row = { work: work.id, version, target: target.name, time: Date.now(), state: result.kind }
       localStorage.setItem(key, JSON.stringify([row, ...history()].slice(0, 20)))
     } catch { report('未能记录交接，请直接检查官网。') }
-  }
+  })
   const copy = async (text: string) => {
     try { await navigator.clipboard.writeText(text); report('已复制到剪贴板') }
     catch { report('请选中上方文字手动复制。') }
@@ -194,6 +243,10 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
   const reveal = (file: string) => {
     void media({ op: 'reveal', file }).catch(() => { report(t.missing) })
   }
+  if (state.dock.slot) return <section className={css.webPanel} aria-label="发布准备">
+    <Website site={target} state={state} exit={exit} retry={compose} />
+    {hint && <p role="status">{hint}</p>}
+  </section>
   return <section className={css.prepare} aria-label="发布准备">
     <div className={css.row}><strong>{target.name} · 版本 {version}</strong>
       <button type="button" onClick={exit}>返回文案</button></div>
@@ -234,7 +287,7 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
       <button type="button" className={css.go} disabled={!!reason || blocked || !audit.ready} onClick={() => { void compose() }}>{t.send}</button>
       {note}
       <div className={css.row}>
-        {(reply?.kind === 'manual' || reply?.kind === 'handover') && <button type="button" disabled={blocked}
+        {(embedded(target.id) || reply?.kind === 'manual' || reply?.kind === 'handover') && <button type="button" disabled={blocked}
           onClick={() => { void invoke({ op: 'focus', platform: target.id }) }}>{t.focus}</button>}
         <button type="button" disabled={blocked} onClick={() => { if (current()) void invoke({ op: 'dashboard', platform: target.id }) }}>进入后台</button>
         {target.id !== 'x' && <button type="button" onClick={() => { void copy(title) }}>复制标题</button>}

@@ -6,11 +6,12 @@ import { constants } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { BrowserWindow, session, shell, type Session } from 'electron'
 import { queryStation, type StationResult } from './studio-platform-cli.ts'
+import { CreatorView, dockRect, type DockRect } from './studio-web-dock.ts'
 import { mediaPath } from './studio-media.ts'
-import { allowedPage, destination, eligibleEditor, fillScript, parseHandoff, sites,
+import { allowedPage, destination, eligibleEditor, fillScript, parseHandoff, resumeFromHome, sites,
   type Attachment, type Draft, type Handoff, type Platform, type Progress, type Step } from './studio-platforms.ts'
 
-type Entry = { win: BrowserWindow; fingerprint: string; selected: boolean; filled: boolean }
+type Entry = { win: BrowserWindow | CreatorView; fingerprint: string; selected: boolean; filled: boolean }
 type Feedback = { kind: 'error' | 'manual' | 'handover' | 'opened' | 'cleared'; message: string }
 const feedback = (kind: Feedback['kind'], message: string): Feedback => ({ kind, message })
 const manual = (message: string) => feedback('manual', message)
@@ -115,6 +116,7 @@ export class StudioPlatforms {
   private readonly root: string
 
   private readonly projectId: string | undefined
+  private dock: undefined | { rect: DockRect; platform: Platform; zoom: number; view?: CreatorView; hidden: boolean }
   private epoch = 0
   private readonly stationReads = new Set<AbortController>()
 
@@ -132,6 +134,49 @@ export class StudioPlatforms {
    */
   constructor(root: string, projectId?: string) { this.root = root; this.projectId = projectId }
 
+  /** Reattach after the project's own renderer has been brought back to the front. */
+  resume() {
+    const dock = this.dock
+    if (dock && !dock.hidden) dock.view?.show(dock.rect, dock.zoom)
+  }
+
+  private layout(payload: unknown, zoom: number): Feedback | undefined {
+    if (!payload || typeof payload !== 'object') return
+    const { op, platform, dock: raw, id } = payload as Record<string, unknown>
+    if (op !== 'dock-hide' && op !== 'dock-close' && op !== 'dock-resize') return
+    const dock = this.dock
+    const next = dockRect(raw)
+    if (!dock || dock.platform !== platform || dock.rect.id !== (op === 'dock-resize' ? next?.id : id)) {
+      return manual('网页已收起。')
+    }
+    if (op === 'dock-close') {
+      this.dock = undefined
+      if (dock.view) {
+        for (const [key, entry] of this.windows) if (entry.win === dock.view) this.windows.delete(key)
+        dock.view.hide()
+        dock.view.destroy()
+      }
+    } else if (op === 'dock-hide') {
+      dock.hidden = true
+      dock.view?.hide()
+    } else if (next) {
+      dock.rect = next
+      dock.zoom = zoom
+      dock.hidden = false
+      this.resume()
+    }
+    return feedback('opened', '')
+  }
+
+  private present(entry: Entry) {
+    const { win } = entry
+    if (!(win instanceof CreatorView)) { win.show(); return }
+    const dock = this.dock
+    if (!dock) return
+    dock.view = win
+    this.resume()
+  }
+
   private profile(platform: Platform) {
     const known = this.profiles.get(platform)
     if (known) return known
@@ -148,11 +193,11 @@ export class StudioPlatforms {
     const platform = req.platform
     const origin = new URL(sites[platform].home).host
     const label = 'MediaDesk · ' + sites[platform].name + ' · ' + origin
-    const win = new BrowserWindow({
-      parent: owner, width: 1160, height: 810, minWidth: 700, minHeight: 550, title: label,
-      webPreferences: { session: this.profile(platform), sandbox: true, contextIsolation: true,
-        nodeIntegration: false, nodeIntegrationInSubFrames: false, webviewTag: false, webSecurity: true },
-    })
+    const webPreferences = { session: this.profile(platform), sandbox: true, contextIsolation: true,
+      nodeIntegration: false, nodeIntegrationInSubFrames: false, webviewTag: false, webSecurity: true }
+    const win = (platform === 'red' || platform === 'douyin') && req.op !== 'station-guide'
+      ? new CreatorView(owner, webPreferences)
+      : new BrowserWindow({ parent: owner, width: 1160, height: 810, minWidth: 700, minHeight: 550, title: label, webPreferences })
     const wc = win.webContents
     const entry: Entry = { win, fingerprint: JSON.stringify(req), selected: false, filled: false }
     this.windows.set(key, entry)
@@ -161,24 +206,41 @@ export class StudioPlatforms {
     wc.on('will-frame-navigate', (e) => { if (e.isMainFrame && !allowedPage(platform, e.url)) e.preventDefault() })
     wc.on('will-redirect', (e, url, _inPlace, main) => { if (main && !allowedPage(platform, url)) e.preventDefault() })
     wc.on('login', (e, _info, _auth, callback) => { e.preventDefault(); callback() })
-    win.on('page-title-updated', (event) => { event.preventDefault() })
+    if (!(win instanceof CreatorView)) win.on('page-title-updated', (event) => { event.preventDefault() })
     const cleanup = () => { if (!win.isDestroyed()) win.destroy() }
     owner.once('closed', cleanup)
-    win.once('closed', () => { owner.off('closed', cleanup); this.windows.delete(key) })
+    const forget = () => {
+      owner.off('closed', cleanup)
+      if (this.windows.get(key) === entry) this.windows.delete(key)
+      if (this.dock?.view === win) this.dock = undefined
+    }
+    if (win instanceof CreatorView) wc.once('destroyed', forget)
+    else win.once('closed', forget)
     return entry
   }
 
   /** @param owner - Verified primary product window. @param payload - Untrusted renderer payload.
    * @returns A bounded progress report. Never reports successful publication.
    */
-  async handle(owner: BrowserWindow, payload: unknown): Promise<Feedback | StationResult> {
+  async handle(owner: BrowserWindow, payload: unknown, zoom = 1): Promise<Feedback | StationResult> {
+    const updated = this.layout(payload, zoom)
+    if (updated) return updated
     let req: Handoff
     try { req = parseHandoff(payload) }
     catch (error) { return feedback('error', error instanceof Error ? error.message : '请检查交接内容。') }
     const { platform, op } = req
     const started = this.epoch
-    const active = () => started === this.epoch && !owner.isDestroyed()
     if (this.busy.has(platform)) return manual('正在准备该平台，请等待本次结果。')
+    const embedded = (platform === 'red' || platform === 'douyin') && (op === 'dashboard' || op === 'compose' || op === 'focus')
+    const rect = dockRect((payload as { dock?: unknown }).dock)
+    if (embedded) {
+      if (!rect) return manual('请展开右侧区域后再打开官网。')
+      this.dock?.view?.hide()
+      this.dock = { rect, platform, zoom, hidden: false }
+    }
+    const ticket = this.dock
+    const active = () => started === this.epoch && !owner.isDestroyed()
+      && (!embedded || (ticket === this.dock && !ticket?.hidden))
     this.busy.add(platform)
     try {
       if (!active()) return unavailable()
@@ -208,7 +270,7 @@ export class StudioPlatforms {
       if (op === 'focus') {
         const existing = this.windows.get(form)
         if (!existing) return manual('当前没有待确认的发布页。')
-        existing.win.show()
+        this.present(existing)
         return feedback('opened', '请在官网检查目标账号与稿件。')
       }
       let key = dashboard
@@ -216,7 +278,7 @@ export class StudioPlatforms {
       if (op === 'station-guide') key = guide
       const old = this.windows.get(key)
       if (old && old.fingerprint !== JSON.stringify(req)) {
-        old.win.show()
+        this.present(old)
         return manual('还有另一份稿件在官网打开。请先检查并关闭旧窗口，再交接这一版。')
       }
       let copies: Attachment[] = []
@@ -226,12 +288,16 @@ export class StudioPlatforms {
       }
       if (!active()) return unavailable()
       const entry = old ?? this.create(owner, req, key)
-      entry.win.show()
-      if (!old) await entry.win.loadURL(destination(req))
+      this.present(entry)
+      // Authentication can redirect a compose window to the dashboard. Retry only on an explicit handoff.
+      if (!old || (req.op === 'compose' && resumeFromHome(platform, entry.win.webContents.getURL(), entry))) {
+        await entry.win.loadURL(destination(req))
+        if (embedded && active()) this.resume()
+      }
       if (!active()) return manual('已切换项目，本次交接已中止。')
       if (req.op === 'compose') return await fill(entry, req, copies, active)
       if (op === 'station-guide') return feedback('opened', '已打开小站官方指引。请按需自行安装和授权。')
-      return feedback('opened', '已打开独立后台，登录和账号状态以官网为准。')
+      return feedback('opened', '已打开官方后台，登录和账号状态以官网为准。')
     } catch { return manual('未能确认官网状态。请核对网络和页面，不会自动重试。') }
     finally { this.busy.delete(platform) }
   }

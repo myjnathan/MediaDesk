@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CreatorSites, Publish } from '../src/client/Publish.tsx'
 import { derivative, examples, persist, readShelf, reviseWork, selectWork, type Work } from '../src/client/studio-store.ts'
 
+const dock = { id: expect.any(String), x: 400, y: 115, width: 600, height: 501 }
+let size = new DOMRect(399.6,114.6,600.4,501.4)
+beforeEach(() => {
+  size = new DOMRect(399.6,114.6,600.4,501.4)
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockImplementation(() => size)
+})
+
 afterEach(() => {
+  vi.restoreAllMocks()
   cleanup()
   vi.unstubAllGlobals()
   localStorage.clear()
@@ -107,7 +116,7 @@ it('hands off ordered Douyin images only after rechecking a recovered page', asy
   await waitFor(() => expect(begin.disabled).toBe(false))
   fireEvent.click(begin)
   await view.findByText('以官网为准')
-  expect(bridge.mock.calls).toEqual([[{ op: 'compose', platform: 'douyin', workId: 'post', version: 1, reviewed: true,
+  expect(bridge.mock.calls).toEqual([[{ op: 'compose', platform: 'douyin', dock, workId: 'post', version: 1, reviewed: true,
     title: '八幅风景', body: '北风\n\n#初冬', files }]])
   fireEvent.click(view.getByRole('button', { name: '返回文案' }))
   expect(exit).toHaveBeenCalledOnce()
@@ -149,6 +158,7 @@ it.each([
   const { stamp } = persist(examples(), { works: [work], current: work.id, stamp: '' })
   const bridge = vi.fn().mockResolvedValueOnce({ kind: 'manual', message: '请登录后再试' })
     .mockResolvedValueOnce({ kind: 'handover', message: '请在官网核对' })
+    .mockResolvedValue({ kind: 'opened', message: '' })
   vi.stubGlobal('mediaDeskPlatforms', bridge)
   vi.stubGlobal('mediaDeskMedia', vi.fn().mockResolvedValue({ ok: true, files: [{ file, size: 1000 }] }))
   const view = render(<Publish work={work} stamp={stamp} exit={vi.fn()} review={vi.fn()} materials={vi.fn()} />)
@@ -158,9 +168,9 @@ it.each([
   fireEvent.click(start)
   await view.findByText('请登录后再试')
   expect(bridge).toHaveBeenCalledOnce()
-  fireEvent.click(start)
+  fireEvent.click(view.getByRole('button', { name: '打开并填稿' }))
   await view.findByText('请在官网核对')
-  expect(bridge.mock.calls).toEqual(Array(2).fill([{ op: 'compose', platform, files: [file], title: '山间',
+  expect(bridge.mock.calls).toEqual(Array(2).fill([{ op: 'compose', platform, ...(['red','douyin'].includes(platform) ? { dock } : {}), files: [file], title: '山间',
     body: '风景\n\n#自然', workId: 'post', reviewed: true, version: 1 }]))
   expect(view.queryByText(/已发布/)).toBeNull()
 })
@@ -202,5 +212,64 @@ it.each([
   expect((view.getByRole('button', { name: '打开并填稿' }) as HTMLButtonElement).disabled).toBe(true)
   fireEvent.click(view.getByRole('button', { name: '进入后台' }))
   await view.findByText('核对账号')
-  expect(bridge.mock.calls).toEqual([[{ op: 'dashboard', platform: expect.any(String) }]])
+  expect(bridge.mock.calls).toEqual([[{ op: 'dashboard', platform: expect.any(String), ...(['小红书','抖音'].includes(channel) ? { dock } : {}) }]])
+})
+
+it('opens a dashboard only in a measured slot, hides it under a dialog and asks before releasing the page', async () => {
+  const bridge = vi.fn().mockResolvedValue({ kind: 'opened', message: '请核对账号' })
+  vi.stubGlobal('mediaDeskPlatforms', bridge)
+  const view = render(<CreatorSites works={[]} />)
+  size = new DOMRect(20, 120, 100, 100)
+  fireEvent.click(within(view.getByRole('region', { name: '小红书后台' })).getByRole('button', { name: '进入后台' }))
+  expect(bridge).not.toHaveBeenCalled()
+  size = new DOMRect(400,115,600,501)
+  fireEvent(window, new Event('resize'))
+  await view.findByText('请核对账号')
+  expect(bridge).toHaveBeenCalledWith({ op: 'dashboard', platform: 'red', dock })
+  const id = bridge.mock.calls[0]![0].dock.id
+  const modal = document.createElement('dialog')
+  modal.open = true
+  document.body.append(modal)
+  await waitFor(() => expect(bridge).toHaveBeenLastCalledWith({ op: 'dock-hide', platform: 'red', id }))
+  modal.remove()
+  await waitFor(() => expect(bridge).toHaveBeenLastCalledWith({ op: 'dock-resize', platform: 'red', dock: { ...dock, id } }))
+  fireEvent.click(view.getByRole('button', { name: '关闭网页' }))
+  expect(bridge).not.toHaveBeenCalledWith(expect.objectContaining({ op: 'dock-close' }))
+  fireEvent.click(view.getByRole('button', { name: '确认关闭' }))
+  await waitFor(() => expect(bridge).toHaveBeenCalledWith({ op: 'dock-close', platform: 'red', id }))
+})
+
+it('retains an outstanding official page across hide, focus and resize without recomposing', async () => {
+  const file = 'MediaDesk-11111111-1111-4111-8111-111111111111.png'
+  const work: Work = { channel: '小红书', id: 'post', revisions: [
+    { title: '山间', body: '风景', tags: '', version: 1, reviewed: true, media: [file] },
+  ] }
+  const { stamp } = persist(examples(), { works: [work], current: work.id, stamp: '' })
+  const bridge = vi.fn().mockResolvedValueOnce({ kind: 'handover', message: '已核对' })
+    .mockResolvedValue({ kind: 'opened', message: '已打开' })
+  vi.stubGlobal('mediaDeskPlatforms', bridge)
+  vi.stubGlobal('mediaDeskMedia', vi.fn().mockResolvedValue({ ok: true, files: [{ file, size: 1000 }] }))
+  const view = render(<div data-site-area=""><Publish work={work} stamp={stamp} exit={vi.fn()} review={vi.fn()} materials={vi.fn()} /></div>)
+  const click = (name: string) => fireEvent.click(view.getByRole('button', { name }))
+  await view.findByText(/1 KiB/)
+  click('打开并填稿')
+  await view.findByText('已核对')
+  const id = bridge.mock.calls[0]![0].dock.id
+  const area = view.container.firstElementChild!
+  expect(area.hasAttribute('data-site-open')).toBe(true)
+  size = new DOMRect(404, 115, 500, 400)
+  fireEvent(window, new Event('resize'))
+  expect(bridge).toHaveBeenLastCalledWith({ op:'dock-resize',platform:'red',dock:{ id,x:404,y:115,width:500,height:400 } })
+  area.setAttribute('inert','')
+  await waitFor(() => expect(bridge).toHaveBeenLastCalledWith({ op:'dock-hide',platform:'red',id }))
+  area.removeAttribute('inert')
+  await waitFor(() => expect(bridge).toHaveBeenLastCalledWith(expect.objectContaining({ op:'dock-resize' })))
+  click('返回准备')
+  expect(area.hasAttribute('data-site-open')).toBe(false)
+  expect(bridge).toHaveBeenLastCalledWith({ op:'dock-hide',platform:'red',id })
+  click('查看填稿页')
+  await view.findByText('已打开')
+  expect(bridge).toHaveBeenLastCalledWith({ op:'focus',platform:'red',dock:{ id:expect.any(String),x:404,y:115,width:500,height:400 } })
+  expect(bridge.mock.calls.filter(([r]) => r.op === 'compose')).toHaveLength(1)
+  expect(bridge.mock.calls.filter(([r]) => r.op === 'dock-close')).toHaveLength(0)
 })

@@ -48,3 +48,17 @@
 .photos input[type=checkbox] { position:absolute; top:3px; right:3px; margin:0; width:14px; height:14px; accent-color:var(--desk-tint); }
 .prepare p.post { max-height:10.5em; overflow:auto; }
 .prepare .photos button { padding: 4px 0; color: var(--desk-tint); background: transparent; border: none; font-size: 12px; }
+
+.webPanel, .web { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.web { gap: 8px; overflow: auto; }
+.web b { margin-inline-end: auto; font-weight: 500; color: var(--desk-tint); overflow-wrap: anywhere; }
+.web .row { gap: 6px; }
+.web .row button { padding: 5px 10px; }
+.web .row button:disabled { opacity: .55; cursor: default; }
+.web > p, .web small, .web b { font-size: 13px; line-height: 1.5; }
+.web > p { margin: 0; color: var(--desk-muted); }
+.web > p[role=alert] { color: var(--dsw-alias-state-error-primary); }
+.viewport { flex: 1; display: grid; place-items: center; min-height: 0; background: var(--desk-glass); }
+@media (max-width: 850px) {
+  .viewport { margin-inline-start: 26px; }
+}

@@ -160,8 +160,18 @@ async function editorStep(onRoute: typeof editorRoute, origin: string, routes: s
       return lines.map(line => line.innerText).join('\n') === actual
         && lines.map(line => line.innerText.replace(/\u200b$/, '')).join('\n') === text.trim()
     }
-    return platform === 'red' && node.matches('.tiptap,.ProseMirror')
-      && (actual === text.trim().replace(/\n/g, ' ') || actual === text.trim().replace(/\n/g, '\n\n'))
+    if (platform !== 'red' || !node.matches('.tiptap,.ProseMirror')) return false
+    // Tiptap represents blank lines as <p><br></p>. Chromium adds paragraph margins to innerText.
+    const paragraphs = Array.from(node.querySelectorAll<HTMLElement>(':scope > p'))
+    if (paragraphs.length && paragraphs.length === node.childNodes.length) {
+      const lines = text.trim().split('\n')
+      return paragraphs.length === lines.length && paragraphs.every((p, i) => {
+        if (!visible(p)) return false
+        if (lines[i] !== '') return p.innerText === lines[i]
+        return p.childNodes.length === 1 && p.firstChild?.nodeName === 'BR'
+      })
+    }
+    return actual === text.trim().replace(/\n/g, ' ') || actual === text.trim().replace(/\n/g, '\n\n')
   }
   const fields: [HTMLElement, string][] = []
   if (headline) fields.push([headline, title])
@@ -186,13 +196,16 @@ async function editorStep(onRoute: typeof editorRoute, origin: string, routes: s
       if (attachments.length !== thumbs.length) return 'unavailable'
       const sources = thumbs.map(img => img.currentSrc)
       const canvas = document.createElement('canvas')
-      canvas.width = canvas.height = 16
+      // Preserve fine strokes when comparing a full-resolution card to a resized preview.
+      canvas.width = 108
+      canvas.height = 144
       const ctx = canvas.getContext('2d', { willReadFrequently: true })
       if (!ctx) return 'unavailable'
+      ctx.imageSmoothingQuality = 'high'
       const sample = (image: ImageBitmap | HTMLImageElement) => {
-        ctx.clearRect(0,0,16,16)
-        ctx.drawImage(image,0,0,16,16)
-        return ctx.getImageData(0,0,16,16).data
+        ctx.clearRect(0,0,canvas.width,canvas.height)
+        ctx.drawImage(image,0,0,canvas.width,canvas.height)
+        return ctx.getImageData(0,0,canvas.width,canvas.height).data
       }
       try {
         const originals: Uint8ClampedArray[] = []
@@ -309,4 +322,13 @@ export function fillScript(draft: Draft, step: Step, attachments: Attachment[] =
   const args = [new URL(site.home).origin, site.routes, draft.platform, draft.platform === 'x' ? '' : draft.title,
     draft.body, draft.files.map(f => f.endsWith('.mp4') ? 'mp4' : 'png'), step, attachments, expected]
   return '(' + editorStep.toString() + ')((' + editorRoute.toString() + '),...' + JSON.stringify(args) + ')'
+}
+
+/** Retry navigation is separate from permission to fill an editor. */
+export function resumeFromHome(platform: Platform, url: string, state: { selected: boolean; filled: boolean }): boolean {
+  if (state.selected || state.filled || !allowedPage(platform, url)) return false
+  const page = new URL(url)
+  if (page.search || page.hash) return false
+  if (platform === 'douyin') return page.pathname === '/creator-micro/home'
+  return platform === 'red' && page.pathname === '/'
 }
