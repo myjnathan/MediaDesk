@@ -9,6 +9,28 @@ const request = {
 const image = 'MediaDesk-11111111-1111-4111-8111-111111111111.png'
 const movie = image.replace('.png', '.mp4')
 
+// A paste transaction may carry only the reviewed text in a fresh in-memory
+// DataTransfer. The system clipboard and submission APIs remain off limits.
+function assertIsolated(script) {
+  const transaction = "new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true, composed: true })"
+  if (script.includes(transaction)) {
+    assert.match(script, /const transfer = new DataTransfer\(\)\s+transfer\.setData\('text\/plain', text\)\s+if \(!node\.dispatchEvent\(new ClipboardEvent/)
+  }
+  assert.doesNotMatch(script.replace(transaction, ''), /\.click\s*\(|\.submit\s*\(|requestSubmit|clipboard|localStorage|document\.cookie|execCommand/i)
+}
+
+test('isolated editor transaction never authorizes clipboard access or submission', () => {
+  const plan = parseHandoff({...request, platform:'douyin', files:[image]})
+  for (const step of ['check','select','write','verify']) {
+    const code = fillScript(plan,step)
+    assertIsolated(code)
+    for (const unsafe of ['navigator.clipboard.readText()', 'window.clipboardData', 'document.execCommand("paste")',
+      'form.requestSubmit()', 'button.click()', 'form.submit()', 'document.cookie', 'window.localStorage']) {
+      assert.throws(() => assertIsolated(code + unsafe))
+    }
+  }
+})
+
 test('X opens only the official intent with UTF-8 text, never leaks the local title or arbitrary destination', () => {
   const parsed = parseHandoff({ ...request, url: 'https://not-a-platform.invalid' })
   const url = new URL(destination(parsed))
@@ -40,7 +62,7 @@ test('do not deliver a partial, unreviewed or mixed revision', () => {
     const plan = parseHandoff({ ...request, platform, files: [file] })
     assert.deepEqual(plan.files, [file])
     const script = fillScript(plan, 'check')
-    assert.doesNotMatch(script, /\.click\(|\.submit\(|requestSubmit|clipboard|localStorage|document\.cookie/)
+    assertIsolated(script)
   }
 })
 
@@ -74,7 +96,7 @@ test('an approved media draft opens a fixed creator route, never a submit action
     assert.equal(destination(plan), target)
     assert.equal(eligibleEditor(platform, target), !['wechat','instagram','youtube'].includes(platform))
     assert(!eligibleEditor(platform, new URL('/invalid/path', target).href))
-    assert.doesNotMatch(fillScript(plan, 'write'), /\.click\(|\.submit\(|requestSubmit|clipboard|document\.cookie/)
+    assertIsolated(fillScript(plan, 'write'))
     assert.throws(() => parseHandoff({ ...request, reviewed: false, platform, files: [file] }))
     if (file === movie) assert.throws(() => parseHandoff({ ...request, platform, files: [image] }))
   }
