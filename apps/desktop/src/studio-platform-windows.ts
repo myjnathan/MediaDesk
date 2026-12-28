@@ -62,9 +62,10 @@ async function fill(entry: Entry, draft: Draft, copies: Attachment[], active: ()
   const expected = copies.map(item => createHash('sha256').update(item.bytes,'base64').digest('hex'))
   const run = async (step: Step): Promise<Progress> => {
     if (!active() || win.isDestroyed() || !win.isVisible() || !eligibleEditor(draft.platform, win.webContents.getURL())) return 'unavailable'
-    const code = fillScript(draft, step, step === 'select' ? copies : [], step === 'verify' || step === 'write' ? expected : [])
+    const visual = step === 'verify' && ['red','douyin'].includes(draft.platform) && copies.every(f => f.mime === 'image/png')
+    const code = fillScript(draft, step, step === 'select' || visual ? copies : [], step === 'verify' || step === 'write' ? expected : [])
     const result: unknown = await win.webContents.executeJavaScriptInIsolatedWorld(1005, [{ code }])
-    if (typeof result === 'string' && ['wait', 'occupied', 'ready', 'selected', 'written', 'matched'].includes(result)) return result as Progress
+    if (typeof result === 'string' && ['wait', 'occupied', 'ready', 'selected', 'written', 'matched', 'preview'].includes(result)) return result as Progress
     return 'unavailable'
   }
   if (entry.filled) return manual('这份稿件已交接过。请在当前官网窗口核对，不重复写入。')
@@ -91,7 +92,12 @@ async function fill(entry: Entry, draft: Draft, copies: Attachment[], active: ()
   if (result === 'unavailable') return entry.selected ? manual('未能核对全部附件。请在官网检查数量和顺序，不要重复上传。') : unavailable(draft.platform)
   if (result === 'written' || result === 'matched') {
     await delay(480)
-    if (await run('verify') === 'matched') {
+    const check = await run('verify')
+    if (check === 'preview') {
+      entry.filled = true
+      return feedback('handover', '已核对网页文案和 ' + String(copies.length) + ' 张缩略图的顺序。请在官网确认上传进度、账号及可见范围，最后由你发布。')
+    }
+    if (check === 'matched') {
       entry.filled = true
       return feedback('handover', copies.length ? '已核对网页文字和文件框内 ' + String(copies.length) + ' 份附件的内容与顺序。请在官网确认上传进度、账号及可见范围，最后由你发布。'
         : '已核对网页文字，请在官网确认账号和内容后发布。')

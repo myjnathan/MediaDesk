@@ -31,15 +31,38 @@ function fixture(platform, url) {
     instagram: '<div contenteditable="true" aria-label="Write a caption..."></div>',
     youtube: '<div id="title-textarea"><input placeholder="标题"></div><div id="description-textarea"><div id="textbox" contenteditable="true"></div></div>',
   }
+  if (['rendered','swapped','restored'].includes(mode)) {
+    editors.douyin = '<input placeholder="添加作品标题"><div contenteditable="true" class="zone-container editor-kit-container"><div class="ace-line" data-node="true"><div data-line-wrapper="true"><span data-leaf="true"><span data-string="true" data-enter="true">\u200b</span></span></div></div></div>'
+  }
   const field = editors[platform] ?? (platform === 'x' ? '<div data-testid="tweetTextarea_0" contenteditable="true"></div>'
     : '<input placeholder="请输入标题"><div class="' + (platform === 'red' ? 'tiptap' : 'zone-container') + '" contenteditable="true"></div>')
   const init = platform === 'x' ? "field.innerText = new URL(location.href).searchParams.get('text') || ''"
-    : mode === 'occupied' ? "field.innerText = '官网原有草稿'" : ''
+    : mode === 'restored' ? "field.append('原有文字')" : mode === 'occupied' ? "field.innerText = '官网原有草稿'" : ''
   if (mode === 'jump' && url.includes('/unavailable')) return '请重新登录'
-  const intercept = mode === 'cancel' ? "field.onbeforeinput = e => e.preventDefault();"
+  const intercept = mode === 'rendered' && platform === 'douyin' ? `field.onpaste = e => {
+    e.preventDefault()
+    const line = field.firstChild
+    field.replaceChildren(...e.clipboardData.getData('text/plain').split('\\n').map(text=>{
+      const copy = line.cloneNode(true)
+      copy.querySelector('[data-leaf]').prepend(text)
+      return copy
+    }))
+  }` : mode === 'cancel' ? "field.onbeforeinput = e => e.preventDefault();"
     : mode === 'filled' ? "field.onbeforeinput = () => { field.innerText = '自动恢复的文字' };"
       : mode === 'embedded' ? "field.innerHTML = '<p><img alt=existing></p>';" : ''
-  const handler = mode === 'short' ? 'e=>{uploads++; const dt=new DataTransfer(); for (const file of [...e.target.files].slice(0,-1)) dt.items.add(file); e.target.files=dt.files}'
+  const handler = ['rendered','swapped','restored'].includes(mode) ? `e=>{
+    uploads++
+    const files=[...e.target.files]
+    e.target.value=''
+    if (${mode === 'swapped'}) files.reverse()
+    for(const f of files){
+      const box=document.createElement('div')
+      box.className='img-container'
+      box.innerHTML='<div class="${platform === 'red' ? 'format-img' : 'img-test'}"><img class="preview"></div>'
+      box.querySelector('img').src=URL.createObjectURL(f)
+      document.body.append(box)
+    }
+  }` : mode === 'short' ? 'e=>{uploads++; const dt=new DataTransfer(); for (const file of [...e.target.files].slice(0,-1)) dt.items.add(file); e.target.files=dt.files}'
     : mode === 'jump' ? '()=>{uploads++;location.replace("/unavailable")}' : '()=>uploads++'
   if (mode === 'login' && !url.includes('/login')) return '<script>location.replace("/login")</script>'
   if (mode === 'login') return '登录'
@@ -92,7 +115,7 @@ async function run() {
   }
   const eight = Array.from({length:8}, (_,i) => {
     const name = file.slice(0,-1) + String(i) + '.png'
-    const bytes = nativeImage.createFromBitmap(Buffer.from([0,0,10+i,255]),{width:1,height:1}).toPNG()
+    const bytes = nativeImage.createFromBitmap(Buffer.from([0,0,10+i*30,255]),{width:1,height:1}).toPNG()
     writeFileSync(join(root,name),bytes)
     return name
   })
@@ -107,6 +130,26 @@ async function run() {
   const pixels = await current().webContents.executeJavaScript("Promise.all([...document.querySelector('input[type=file]').files].map(async f=>Array.from(new Uint8Array(await f.arrayBuffer()))))")
   assert.deepEqual(pixels,eight.map(f=>Array.from(readFileSync(join(root,f)))))
   current().destroy()
+  for (const platform of ['douyin','red']) {
+    for (mode of ['rendered','swapped','restored']) {
+      const req = {...sample, platform, files:eight.slice(0,3)}
+      const status = await handle(req)
+      assert.equal(status.kind,mode === 'rendered' ? 'handover' : 'manual',platform + '/' + mode + ' ' + status.message)
+      const page = await inspect()
+      assert.equal(page.posted,0)
+      assert.equal(page.uploads,mode === 'restored' ? 0 : 1)
+      if (mode === 'rendered') {
+        assert.match(status.message,/缩略图/)
+        assert.equal(page.text.replace(/\u200b/g,''),body)
+        assert.equal(page.title,title)
+      }
+      if (mode === 'restored') assert.match(page.text,/原有文字/)
+      assert.equal((await handle(req)).kind,'manual')
+      assert.deepEqual(await inspect(),page)
+      current().destroy()
+    }
+  }
+  console.log('PASS cleared file control, ordered thumbnails, swapped images, blank placeholder and restored copy')
   mode = 'short'
   const incomplete = await handle(full)
   const short = await inspect()

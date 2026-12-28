@@ -31,7 +31,7 @@ export type Handoff = Draft | { op: 'dashboard' | 'clear' | 'focus'; platform: P
   | { op: 'station-check' | 'station-list' | 'station-guide'; platform: 'douyin' }
 export type Step = 'check' | 'select' | 'write' | 'verify'
 export type Attachment = { mime: 'image/png' | 'video/mp4'; bytes: string }
-export type Progress = 'wait' | 'occupied' | 'ready' | 'selected' | 'written' | 'matched' | 'unavailable'
+export type Progress = 'wait' | 'occupied' | 'ready' | 'selected' | 'written' | 'matched' | 'preview' | 'unavailable'
 
 function insist(ok: unknown, message: string): asserts ok {
   if (!ok) throw Error(message)
@@ -138,23 +138,82 @@ async function editorStep(onRoute: typeof editorRoute, origin: string, routes: s
   const editor = editors[0]
   if (headline?.matches('[disabled],[readonly],[aria-disabled=true]') || editor?.matches('[disabled],[readonly],[aria-disabled=true]')) return 'unavailable'
   const caption = !headline && ['kuaishou','channels','instagram','tiktok'].includes(platform)
+  const placeholder = (node: HTMLElement) => platform === 'douyin' && node.matches('.zone-container.editor-kit-container')
+    && node.textContent === '\u200b' && node.querySelectorAll('*').length === 4
+    && !node.querySelector('[contenteditable=false],[data-mention]')
+    && node.querySelector(':scope > div.ace-line[data-node=true] > div[data-line-wrapper=true]'
+      + ' > span[data-leaf=true] > span[data-string=true][data-enter=true]')?.textContent === '\u200b'
   const plain = (node: HTMLElement) => (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement
     ? node.value : node.innerText).replace(/\r\n/g, '\n').trim()
-  const empty = (node: HTMLElement) => !plain(node) && (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement
-    || (!node.textContent.trim() && !node.querySelector(':not(p,br,div,span),[contenteditable=false],[data-mention]')))
+  const empty = (node: HTMLElement) => placeholder(node) || (!plain(node)
+    && (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement
+    || (!node.textContent.trim() && !node.querySelector(':not(p,br,div,span),[contenteditable=false],[data-mention]'))))
+  const same = (node: HTMLElement, text: string) => {
+    const actual = plain(node)
+    if (actual === text.trim()) return true
+    if (node !== editor || !node.isContentEditable) return false
+    if (platform === 'douyin' && node.matches('.zone-container.editor-kit-container')) {
+      // Editor Kit appends one zero-width sentinel to every line, including blank ones.
+      const lines = Array.from(node.querySelectorAll<HTMLElement>(':scope > .ace-line > [data-line-wrapper=true]'))
+      if (!lines.length || lines.length !== node.children.length || lines.some(line =>
+        line.querySelector('[data-leaf=true]:last-child > [data-enter=true]:last-child')?.textContent !== '\u200b')) return false
+      return lines.map(line => line.innerText).join('\n') === actual
+        && lines.map(line => line.innerText.replace(/\u200b$/, '')).join('\n') === text.trim()
+    }
+    return platform === 'red' && node.matches('.tiptap,.ProseMirror')
+      && (actual === text.trim().replace(/\n/g, ' ') || actual === text.trim().replace(/\n/g, '\n\n'))
+  }
   const fields: [HTMLElement, string][] = []
   if (headline) fields.push([headline, title])
   if (editor) fields.push([editor, caption ? title + '\n\n' + body : body])
   if (fields.some(([node, value]) => (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)
     && node.maxLength >= 0 && value.length > node.maxLength)) return 'unavailable'
-  if (fields.some(([node, text]) => !empty(node) && plain(node) !== text.trim())) return 'occupied'
+  if (fields.some(([node, text]) => !empty(node) && !same(node, text))) return 'occupied'
   const complete = editor && (platform === 'x' || headline || caption)
-  const matched = complete && fields.every(([node, text]) => plain(node) === text.trim())
+  const matched = complete && fields.every(([node, text]) => same(node, text))
   if (step === 'verify' && !matched) return 'wait'
   if (step === 'verify' && !kinds.length) return 'matched'
-  // Refuse a known partial/reordered selection before writing copy. Sites that clear the input
-  // during processing cannot be verified and always require final manual review.
   const inputs = Array.from(scope.querySelectorAll<HTMLInputElement>('input[type=file]')).filter(i => i.files?.length)
+  const selector = platform === 'red' ? '.img-container .format-img img.preview' : platform === 'douyin' ? '[class^="img-"] > img' : ''
+  const pictures = () => selector ? Array.from(scope.querySelectorAll<HTMLImageElement>(selector)) : []
+  const thumbs = pictures()
+  if ((step === 'check' || step === 'select') && thumbs.length) return 'occupied'
+  if (!inputs.length && kinds.length && selector && kinds.every(kind => kind === 'png') && (step === 'write' || step === 'verify')) {
+    if (thumbs.length > kinds.length) return 'unavailable'
+    if (thumbs.length !== kinds.length || thumbs.some(img => !img.complete || !img.naturalWidth)) return 'wait'
+    // These sites clear the file input after import. Report a visual match separately from a file hash.
+    if (step === 'verify') {
+      if (attachments.length !== thumbs.length) return 'unavailable'
+      const sources = thumbs.map(img => img.currentSrc)
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 16
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      if (!ctx) return 'unavailable'
+      const sample = (image: ImageBitmap | HTMLImageElement) => {
+        ctx.clearRect(0,0,16,16)
+        ctx.drawImage(image,0,0,16,16)
+        return ctx.getImageData(0,0,16,16).data
+      }
+      try {
+        const originals: Uint8ClampedArray[] = []
+        for (const item of attachments) {
+          const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(item.bytes), c => c.charCodeAt(0))], { type: item.mime }))
+          try { originals.push(sample(bitmap)) } finally { bitmap.close() }
+        }
+        const current = pictures()
+        if (current.length !== thumbs.length || !onRoute(platform, routes, location) || document.visibilityState !== 'visible'
+          || fields.some(([node, text]) => !node.isConnected || !visible(node) || !same(node, text))) return 'unavailable'
+        for (const [index, img] of current.entries()) {
+          if (img !== thumbs[index] || img.currentSrc !== sources[index] || !img.complete) return 'unavailable'
+          const actual = sample(img)
+          const distances = originals.map(ref => ref.reduce((sum, v, i) => sum + Math.abs(v - (actual[i] ?? 0)), 0) / ref.length)
+          const own = distances[index]
+          if (own === undefined || own > 7 || distances.some((score, i) => i !== index && score <= own)) return 'unavailable'
+        }
+        return 'preview'
+      } catch { return 'unavailable' }
+    }
+  }
   if (step === 'verify' || (step === 'write' && inputs.length && complete)) {
     const input = inputs[0]
     if (inputs.length !== 1 || !input?.files || input.files.length !== kinds.length || expected.length !== kinds.length) return 'unavailable'
@@ -167,7 +226,7 @@ async function editorStep(onRoute: typeof editorRoute, origin: string, routes: s
     }
     if (!input.isConnected || input.files !== selected || !onRoute(platform, routes, location)
       || document.visibilityState !== 'visible') return 'unavailable'
-    if (step === 'verify') return fields.every(([node, text]) => node.isConnected && plain(node) === text.trim()) ? 'matched' : 'unavailable'
+    if (step === 'verify') return fields.every(([node, text]) => node.isConnected && same(node, text)) ? 'matched' : 'unavailable'
   }
   if (step === 'check' || step === 'select') {
     if (!kinds.length) return matched ? 'matched' : complete ? 'ready' : 'wait'
@@ -202,8 +261,8 @@ async function editorStep(onRoute: typeof editorRoute, origin: string, routes: s
   if (!complete) return 'wait'
   if (matched) return 'matched'
   for (const [node, text] of fields) {
-    if (plain(node) === text.trim()) continue
-    if (!node.isConnected || plain(node)) return 'occupied'
+    if (same(node, text)) continue
+    if (!node.isConnected || !empty(node)) return 'occupied'
     node.focus()
     const ready = () => node.isConnected && document.activeElement === node && empty(node)
       && !node.matches('[disabled],[readonly],[aria-disabled=true]')
@@ -219,6 +278,15 @@ async function editorStep(onRoute: typeof editorRoute, origin: string, routes: s
       if (!selection) return 'unavailable'
       selection.selectAllChildren(node)
       selection.collapseToEnd()
+      if (placeholder(node) || (platform === 'red' && node.matches('.tiptap.ProseMirror'))) {
+        const anchor = node.querySelector('[data-enter=true]')?.firstChild
+        if (anchor) selection.collapse(anchor, 0)
+        else selection.collapse(node.querySelector('p') ?? node, 0)
+        const transfer = new DataTransfer()
+        transfer.setData('text/plain', text)
+        if (!node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true, composed: true }))) continue
+        if (!ready()) return 'unavailable'
+      }
       const options = { data: text, inputType: 'insertText', bubbles: true, composed: true }
       if (!node.dispatchEvent(new InputEvent('beforeinput', { ...options, cancelable: true }))) return 'unavailable'
       if (!ready()) return 'unavailable'
