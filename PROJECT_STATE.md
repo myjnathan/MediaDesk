@@ -1,6 +1,6 @@
 ---
 schema: pai-project-state/v1
-project: "MediaDesk on DSH Desktop"
+project: "Alca · 海雀"
 owner: "Nathan"
 phase: build
 lifecycle: active
@@ -9,12 +9,30 @@ next_review: 2026-12-31
 approved_baseline: a8b9253a87c3e7f3250676aef1041d67467b859c
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M11 跟踪冷启动与首次正文耗时、旧项目账号显式共享及长期登录保持，不发布。"
+next_action: "M12-R3 已确认。对账后实现三栏多媒体创作及完整 DSH 右侧栏，独立验证，禁止发布。"
 ---
 
-# MediaDesk on DSH Desktop 项目状态
+# Alca · 海雀 项目状态
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
+
+## M12-R3 · 进入工程实现 · 2026-12-28
+
+Nathan 已确认 Alca R3 的交互和视觉，要求按原型实现，并保留 DSH 的完整右侧栏。小红书、抖音等平台创作属于右侧视图之一。首要验证在真实会话中打开图片、Word 和 PDF 并回到原来的创作位置。见 [定义与验证](pai/changes/studio-m12/design.md) 和 [工作包](pai/changes/studio-m12/tasks.md)。M11 仍为已安装基线，M12 尚无产品回执。旧审核包中的七个草案不直接执行。
+
+## M12 R3 · 图片与视频编辑 · 2026-12-28
+
+Nathan 确认 R2 图文交互效果通过，并新增图片、视频均可经提示词编辑与微调、视频可剪辑的要求。R3 在同一创作台验证选图或选段、连续提示、右侧预览、精调和撤销。待验证作者能否看懂修改范围并顺利改稿。R2 的通过仅限交互方向，R3 尚待体验，M11 仍是安装基线。离线演示没有接入真实模型或交付成片。
+
+评审稿位于 `~/Documents/Codemylife/alca-design/M12-R3/`，入口 `index.html`、`PRODUCT.md`，走查结果在 `evidence/`。旧版记录按当时结论保留。
+
+## M12 R2 · 体验门禁 · 2026-12-28
+
+Nathan 确认 MediaDesk 更名 Alca（海雀），Muse 更名小雀，CLI 目标名 `alca`，标语 **Think with you. Create for you.**，标志为极简黑白海雀。品牌决策生效，安装包、命令、数据与登录迁移未执行。
+
+R1 未通过。资料索引和暂存作品缺席，运营、账号和发布准备的交互需重做。M12 处于设计验证，R2 等待 Nathan 体验。最关键的未知是作者能否从资料回到未完稿，给不同账号安排独立副本，再找回当时图序和版本。不得据旧七份草案派工。上方 build 和 local_artifact 沿用 M11 工程状态，不代表 M12 通过。M11 仍跟踪冷启动、正文耗时与旧账号登录保持。
+
+独立评审包位于本机 `~/Documents/Codemylife/alca-design/M12-R2/`，入口为 `index.html`、`PRODUCT.md` 和 `REVIEW.md`。
 
 ## M11 首次切换、配图与个人稿流程 · 2026-12-28
 
@@ -182,9 +200,13 @@ Nathan 认为打开整套 DSH 工作区会打断创作，要求参考 LobsterAI 
 
 ## 下一步
 
+先按 M12-R3 执行，以下目标随新工作包继续验证。
+
 优先完成当前会话文件自动露出、预览即编辑、平台适配及对照验证。真实账号联调单独记录。
 
 ## 本轮授权与边界
+
+M12 仅向本人 version/m12 共享已核 M11 源码及本轮规格。复核后本机实施，禁止改主分支、覆盖安装、代发、改系统权限或提交个人资料。下面为历史范围。
 
 Nathan 已于 12 月 28 日续开上一轮八小时后的剩余工作。上轮仅文件与平台切片完成，基线 60cb0357。按新指令验收后推送个人仓库 version/m9 并覆盖安装。保留作者项目、资料、账号、目标文档与可恢复备份。只用当前 Codex 宿主。不得对外发帖、自动登录或变更系统权限。
 
