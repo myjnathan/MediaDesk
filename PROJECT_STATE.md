@@ -9,7 +9,7 @@ next_review: 2026-12-31
 approved_baseline: a8b9253a87c3e7f3250676aef1041d67467b859c
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M10-V 用签名候选验证切换、并行审阅、账号及网页恢复，真实登录保持待验，不发布。"
+next_action: "M10 跟踪长期登录保持与旧账号显式共享，保留用户数据，不发布。"
 ---
 
 # MediaDesk on DSH Desktop 项目状态
@@ -18,7 +18,7 @@ next_action: "M10-V 用签名候选验证切换、并行审阅、账号及网页
 
 ## M10 连续创作 · 2026-12-28
 
-M94-V 回执仅限 a8b9253a 本机签名包，已安装。Nathan 批准切换、后台并行及账号复用的 [M10 规格与准入](pai/changes/studio-m10/design.md) 和 [工作包](pai/changes/studio-m10/tasks.md)。M10 尚待本机复核。保留目标文档和原项目数据，禁止自动发布。
+M94-V 回执仅限 a8b9253a 本机签名包，已安装。Nathan 批准切换、后台并行及账号复用的 [M10 规格与准入](pai/changes/studio-m10/design.md) 和 [工作包](pai/changes/studio-m10/tasks.md)。M10-V 本机独立复核及[安装版实测](pai/changes/studio-m10/acceptance.md)已完成。实测基于 e860061f，范围限于文档列明的样本，产品级验收待定。保留目标文档和原项目数据，禁止自动发布。
 
 ## M9.4 返修 · 2026-12-28
 
