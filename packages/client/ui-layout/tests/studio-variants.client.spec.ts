@@ -52,3 +52,13 @@ it('orders media on a new revision and keeps the old arrays untouched', () => {
   expect(source.revisions[0]).toMatchObject({ media: ['first', 'last'], reviewed: true })
   expect(moveMedia(updated, 0, -1)).toBe(updated)
 })
+
+it('can reorder a saved starter album without changing its original page references', () => {
+  const original = examples().works[0]!
+  const moved = moveMedia(original, 1, -1)
+  expect(moved.revisions[0]!.media).toEqual([
+    'Sample-zh-1.jpg', 'Sample-zh-0.jpg', 'Sample-zh-2.jpg', 'Sample-zh-3.jpg', 'Sample-zh-4.jpg',
+  ])
+  expect(moved.revisions[1]).toEqual(original.revisions[0])
+  expect(moveMedia(original, 0, -1)).toBe(original)
+})

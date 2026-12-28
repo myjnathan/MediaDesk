@@ -28,6 +28,7 @@ type Lens = {
   agenda: () => void
   materials: () => void
   create: () => void
+  fromDocument?: (copy: Copy) => void
   open: () => void
   propose: (copy: Copy) => void
 }
@@ -173,7 +174,7 @@ export function StudioWelcome({ blank }: PropsRuntime<'studio.welcome'>) {
     {error && <p role="alert">{error}</p>}
     {run && scope === run.scope && <Result key={scope + run.id} ctx={ctx} />}
     <div className={css.pins}>
-      {pins.map(id => {
+      {pins.map((id) => {
         const tool = resolveTool(state, id)
         if (!tool) return null
         return <button key={id} type="button" disabled={draft} aria-label={'使用' + tool.kit.name}

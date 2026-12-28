@@ -6,10 +6,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ImageBatch } from '../src/client/ImageBatch.tsx'
 
 beforeEach(() => {
-  Object.assign(HTMLDialogElement.prototype, {
-    showModal(this: HTMLDialogElement) { this.open = true },
-    close(this: HTMLDialogElement) { this.open = false },
-  })
   vi.stubGlobal('File',NativeFile)
   vi.stubGlobal('Image',class {
     naturalWidth = 2
@@ -29,8 +25,6 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
-  Reflect.deleteProperty(HTMLDialogElement.prototype,'showModal')
-  Reflect.deleteProperty(HTMLDialogElement.prototype,'close')
   vi.unstubAllGlobals()
 })
 
@@ -50,6 +44,8 @@ it('never attaches a partial batch when the last export fails', async () => {
   const view=render(<ImageBatch source={Array.from({ length:8 },(_,i)=>sample(i))} existing={[]}
     title="八张配图" detail="临时稿" commit={commit} cancel={vi.fn()} />)
   const submit=await view.findByRole('button',{ name:/确认加入.*8 张/ })
+  expect(view.queryByRole('dialog')).toBeNull()
+  expect(view.getByRole('region',{ name:'核对配图' })).toBeTruthy()
   expect(media).not.toHaveBeenCalled()
   fireEvent.click(submit)
   const error=await view.findByRole('alert')
@@ -88,6 +84,8 @@ it('uses the local object URLs in model approval, never reading an unsaved File 
   const view=render(<ImageBatch source={{ paths,sessionId:'s',cwd:'/project' }} existing={[]} post={post}
     title="海边" detail="正文" commit={vi.fn()} cancel={vi.fn()} />)
   await view.findByRole('button',{ name:/确认保存.*2 张/ })
+  expect(view.queryByRole('dialog')).toBeNull()
+  expect(view.getByRole('region',{ name:'确认工作室操作' })).toBeTruthy()
   fireEvent.click(view.getByRole('button',{ name:'下一张' }))
   expect(view.getByText('2 / 2')).toBeTruthy()
   expect(media).toHaveBeenCalledTimes(2)

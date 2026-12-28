@@ -19,12 +19,8 @@ type Review = {
 }
 const failure = (message: string): StudioResult => ({ ok:false, code:'declined', message })
 
-/** A model cannot approve its own request by filling an argument. */
-export function StudioRequests({ layout, prepare, blocked }: {
-  layout: Pick<AppFrameProps,'useSessions'>
-  prepare: (args: unknown) => StudioChange | StudioResult
-  blocked: boolean
-}) {
+/** Both manual and assistant approvals belong to the same foreground session and directory. */
+export function useStudioSession(layout: Pick<AppFrameProps,'useSessions'>) {
   const current = layout.useSessions((list) => {
     const owners = Object.values(list.byId).filter(s => (s.retainedBy.mainView ?? 0) > 0)
     return owners.length === 1 ? owners[0]?.id : undefined
@@ -34,9 +30,19 @@ export function StudioRequests({ layout, prepare, blocked }: {
     const directory = session?.projectionValues?.workingDirectory
     return typeof directory === 'string' ? directory : session?.cwd
   })
-  const latest = useRef({ prepare,blocked })
-  useLayoutEffect(() => { latest.current = { prepare,blocked } })
-  const dialog = useRef<HTMLDialogElement>(null)
+  return { current, cwd }
+}
+
+/** A model cannot approve its own request by filling an argument. */
+export function StudioRequests({ layout, prepare, blocked, onReview }: {
+  layout: Pick<AppFrameProps,'useSessions'>
+  prepare: (args: unknown) => StudioChange | StudioResult
+  blocked: boolean
+  onReview?: (visible: boolean) => void
+}) {
+  const { current, cwd } = useStudioSession(layout)
+  const latest = useRef({ prepare, blocked, onReview })
+  useLayoutEffect(() => { latest.current = { prepare, blocked, onReview } })
   const [review, display] = useState<Review>()
   useLayoutEffect(() => {
     const bridge = (window as Window & { mediaDeskStudio?: Bridge }).mediaDeskStudio
@@ -56,6 +62,7 @@ export function StudioRequests({ layout, prepare, blocked }: {
           window.clearTimeout(timer)
           active = undefined
           display(undefined)
+          latest.current.onReview?.(false)
           if (!allow || !valid()) { respond(failure(allow ? '请求已失效。' : reason)); return }
           try { respond(plan.commit(copies)) }
           catch { respond(failure('记录已变化或保存失败，请重新读取后核对。')) }
@@ -64,16 +71,11 @@ export function StudioRequests({ layout, prepare, blocked }: {
           ...(plan.batch ? { source: { paths: plan.batch.paths,
             ...(plan.batch.cards ? { cards: plan.batch.cards } : {}), sessionId: current, ...(cwd ? { cwd } : {}) } } : {}) }
         display(active)
+        latest.current.onReview?.(true)
       } catch { respond(failure('无法核对项目内容，操作已停止。')) }
     })
     return () => { unsubscribe(); cancel(); active?.finish(false,'已离开原会话。') }
   }, [current,cwd])
-  useLayoutEffect(() => {
-    const node = dialog.current
-    if (!node || !review) return
-    node.showModal()
-    return () => { node.close() }
-  }, [review])
   const approveImages = useCallback((ids: string[]) => { review?.finish(true,undefined,ids) },[review])
   const cancelImages = useCallback((reason?: string) => { review?.finish(false,reason) },[review])
   if (!review) return null
@@ -82,13 +84,13 @@ export function StudioRequests({ layout, prepare, blocked }: {
     title={review.plan.title} detail={review.plan.detail}
     commit={approveImages} cancel={cancelImages} />
   const removing = review.plan.title.startsWith('移除')
-  return <dialog className={css.approval} ref={dialog} aria-label="确认工作室操作"
-    onCancel={(e) => { e.preventDefault(); review.finish(false) }}>
+  return <section className={css.approval} data-studio-review aria-label="确认工作室操作"
+    onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); review.finish(false) } }}>
     <small>我的分身 · 本次操作需要你确认</small>
     <h2>{review.plan.title}</h2>
     <pre>{review.plan.detail}</pre>
     <footer><button type="button" onClick={() => { review.finish(false) }}>取消</button>
       <button type="button" className={css.primary} data-remove={removing || undefined}
         onClick={() => { review.finish(true) }}>{removing ? '确认移除' : '确认' + review.plan.title.slice(0,2)}</button></footer>
-  </dialog>
+  </section>
 }

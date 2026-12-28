@@ -6,6 +6,8 @@ import { allowAllAccess, bindSnapshotSelector } from '@deepseek-ai/dsh-client-te
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { readShelf, selectWork, persist, latest } from '../src/client/studio-store.ts'
+import { readJournal } from '../src/client/draft-journal.ts'
 import { AppFrame } from '../src/client/AppFrame.tsx'
 import type { AppFrameProps } from '../src/client/AppFrame.tsx'
 import type { MainPanelId, RightbarOwnerProps, SidebarOwnerProps } from '../src/client/index.ts'
@@ -880,7 +882,7 @@ describe('sidebar drawer', () => {
 it('M2-02 keeps a single draft across the four MediaDesk destinations and back', () => {
   vi.stubGlobal('mediaDeskPreview', true)
   mountFrame(1280, key => key === 'main' ? <textarea aria-label="Muse draft" /> : null)
-  const draft = document.querySelector('textarea')!
+  const draft = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Muse draft"]')!
   fireEvent.change(draft, { target: { value: '只改第二页，保留标题' } })
   for (const name of ['资料', '作品', '任务', '创作']) {
     const destination = Array.from(document.querySelectorAll('nav button')).find(b => b.textContent === name)
@@ -888,8 +890,8 @@ it('M2-02 keeps a single draft across the four MediaDesk destinations and back',
     fireEvent.click(destination!)
     expect(document.querySelectorAll('nav [aria-current="page"]')).toHaveLength(1)
     expect(destination!.getAttribute('aria-current')).toBe('page')
-    expect(document.querySelectorAll('textarea')).toHaveLength(1)
-    expect(document.querySelector('textarea')).toBe(draft)
+    expect(document.querySelectorAll('textarea[aria-label="Muse draft"]')).toHaveLength(1)
+    expect(document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Muse draft"]')).toBe(draft)
     expect(draft.value).toBe('只改第二页，保留标题')
     expect(document.body.textContent).not.toContain('已发布')
   }
@@ -930,8 +932,15 @@ it('S2 refuses an empty caption and retains the local edit while navigating befo
   const { getByRole, getByLabelText, getByText } = mountFrame(1280,
     key => key === 'main' ? <textarea aria-label="Muse input" /> : null)
   const click = (name: string) => fireEvent.click(getByRole('button', { name }))
-  click('编辑文案')
+  const original = getByLabelText('正文')
+  expect(getByLabelText('标题')).toBeDefined()
+  expect(getByLabelText('话题')).toBeDefined()
+  expect(document.body.textContent).not.toContain('编辑文案')
+  expect(localStorage.getItem('mediadesk.local-drafts.v1')).toBeNull()
+  original.focus()
   fireEvent.change(getByLabelText('正文'), { target: { value: '   ' } })
+  expect(document.activeElement).toBe(original)
+  expect(getByLabelText('正文')).toBe(original)
   click('保存版本')
   expect(getByRole('alert').textContent).toContain('正文')
   fireEvent.change(getByLabelText('正文'), { target: { value: '手写配文甲' } })
@@ -1024,9 +1033,8 @@ it('S9 scopes variants to one work and keeps a cancelled derivative out of the s
   expect(getByText('七点的光')).toBeDefined()
   expect(getByRole('button', { name: '已审阅' })).toBeDefined()
   click('X 英文')
-  click('读者预览')
-  expect(getByText('The light at seven')).toBeDefined()
-  click('退出预览')
+  expect((getByLabelText('正文') as HTMLTextAreaElement).value).toBe('The light at seven')
+  expect(document.body.textContent).not.toContain('读者预览')
   expect((JSON.parse(localStorage.getItem('mediadesk.shelf.v1') ?? '{}') as { works: unknown[] }).works).toHaveLength(5)
   localStorage.clear()
 })
@@ -1042,5 +1050,80 @@ it('S9 reflects English sample length and keeps the source page when returning',
   click('第 4 页')
   click('小红书')
   expect(getByRole('button', { name: '第 5 页' }).getAttribute('aria-pressed')).toBe('true')
+  localStorage.clear()
+})
+
+it('keeps the three editable fields, draft image order and selected page across a restart and saves one version', () => {
+  vi.stubGlobal('mediaDeskPreview', true)
+  vi.stubGlobal('mediaDeskMedia', () => new Promise(() => {}))
+  localStorage.clear()
+  const start = readShelf()
+  const media = Array.from({ length: 8 }, (_, index) => 'MediaDesk-01234567-1234-1234-1234-01234567890' + String(index) + '.png')
+  const before = { title: '江畔', body: '清晨', tags: '#散步', media, version: 1, reviewed: true }
+  persist(start, selectWork(start, { id: 'test-post', channel: '小红书', revisions: [before] }))
+  const first = mountFrame(1280)
+  const input = (label: string, value: string) => {
+    const field = first.getByRole('textbox', { name: label })
+    field.focus()
+    fireEvent.change(field, { target: { value } })
+    expect(document.activeElement).toBe(field)
+  }
+  expect(readJournal(localStorage).entries).toHaveLength(0)
+  input('标题', '江畔漫步')
+  input('正文', '清晨有雾。')
+  input('话题', '#散步 #晨雾')
+  fireEvent.click(first.getByRole('button', { name: '第 8 张配图' }))
+  fireEvent.click(first.getByRole('button', { name: '前移' }))
+  expect(latest(readShelf().works[0]!)).toEqual(before)
+  first.unmount()
+  const next = mountFrame(850)
+  const reordered = [...media.slice(0, 6), media[7], media[6]]
+  expect(next.getByDisplayValue('江畔漫步')).toBeTruthy()
+  expect(next.getByDisplayValue('清晨有雾。')).toBeTruthy()
+  expect(next.getByDisplayValue('#散步 #晨雾')).toBeTruthy()
+  expect(next.getByRole('button', { name: '第 7 张配图' }).getAttribute('aria-pressed')).toBe('true')
+  expect(readJournal(localStorage).entries[0]!.media).toEqual(reordered)
+  fireEvent.keyDown(next.getByLabelText('正文'), { key: 's', metaKey: true })
+  expect(readJournal(localStorage).active).toBeNull()
+  expect(readShelf().works[0]!.revisions).toEqual([
+    { title: '江畔漫步', body: '清晨有雾。', tags: '#散步 #晨雾', media: reordered, version: 2, reviewed: false }, before,
+  ])
+  next.unmount()
+  const reopened = mountFrame(1280)
+  expect(reopened.getByDisplayValue('江畔漫步')).toBeTruthy()
+  fireEvent.change(reopened.getByLabelText('正文'), { target: { value: '未保存' } })
+  fireEvent.click(reopened.getByRole('button', { name: '取消' }))
+  expect(reopened.getByDisplayValue('清晨有雾。')).toBeTruthy()
+  expect(readShelf().works[0]!.revisions).toHaveLength(2)
+  localStorage.clear()
+})
+
+it('reviews manual images beside the chat, keeps the manuscript on cancel and drops a pending import on session change', async () => {
+  vi.stubGlobal('mediaDeskPreview', true)
+  localStorage.clear()
+  replaceProperty(URL, 'createObjectURL', () => 'blob:test')
+  replaceProperty(URL, 'revokeObjectURL', () => {})
+  const write = vi.fn(async () => ({ ok: true, files: [] }))
+  vi.stubGlobal('mediaDeskMedia', write)
+  const app = mountFrame(1280, key => key === 'main' ? <textarea aria-label="Muse draft" /> : null)
+  const draft = app.getByLabelText('正文')
+  fireEvent.change(draft, { target: { value: '准备配图' } })
+  const original = readJournal(localStorage)
+  const addImage = () => fireEvent.change(app.getByLabelText('选择配图或图文包'), { target: { files: [new File(['a'], 'a.png')] } })
+  addImage()
+  const region = app.getByRole('region', { name: '核对配图' })
+  expect(app.getByRole('region', { name: '创作' }).contains(region)).toBe(true)
+  expect(app.getByRole('textbox', { name: 'Muse draft' })).toBeTruthy()
+  expect(app.queryByRole('dialog')).toBeNull()
+  await app.findByRole('button', { name: /确认加入.*1 张/ })
+  fireEvent.click(app.getByRole('button', { name: '取消' }))
+  expect(app.getByDisplayValue('准备配图')).toBe(draft)
+  addImage()
+  await app.findByRole('button', { name: /确认加入.*1 张/ })
+  selectedSession = 'another' as SessionId
+  app.rerenderFrame()
+  expect(app.queryByRole('region', { name: '核对配图' })).toBeNull()
+  expect(readJournal(localStorage)).toEqual(original)
+  expect(write.mock.calls).not.toContainEqual([expect.objectContaining({ op:'image' })])
   localStorage.clear()
 })

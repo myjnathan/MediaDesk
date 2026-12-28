@@ -29,7 +29,45 @@
 .bar button:disabled { opacity: .7; cursor: default; }
 .panel { max-height: 100%; min-width: 0; overflow: auto; overflow-wrap: anywhere; }
 .panel[data-text] { box-sizing: border-box; width: min(100%, 650px); justify-self: center; padding: clamp(20px, 3vw, 42px); }
-.panel .prose { white-space: pre-wrap; user-select: text; }
+.authoring:not([hidden]) { display: contents; }
+.panel { box-sizing: border-box; min-height: 0; }
+.manuscript { min-width: 0; }
+.panel .manuscript > .line:first-child { margin: 0; }
+.panel .manuscript textarea {
+  display: block;
+  box-sizing: border-box;
+  field-sizing: content;
+  width: calc(100% + 12px);
+  margin: 6px -6px 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 4px 5px;
+  background: transparent;
+  color: var(--desk-ink);
+  font: inherit;
+  resize: none;
+  user-select: text;
+  overflow-wrap: anywhere;
+  transition: background-color 120ms, border-color 120ms;
+}
+.panel .manuscript .headline { font-size: 20px; line-height: 1.45; font-weight: 630; max-height: 6.5em; }
+.panel .manuscript .bodyText { font-size: 15px; line-height: 1.75; min-height: 4.2em; max-height: max(130px, 32vh); }
+.panel[data-text] .manuscript .bodyText { min-height: 8em; max-height: max(180px, 43vh); }
+.panel .manuscript .topics { font-size: 14px; line-height: 1.65; color: var(--desk-tint); max-height: 5.8em; }
+.panel .manuscript textarea::placeholder { color: var(--desk-muted); opacity: .85; }
+@media (hover: hover) {
+  .panel .manuscript textarea:hover { background-color: color-mix(in srgb, var(--desk-paper) 48%, transparent); }
+}
+.panel .manuscript textarea:focus {
+  outline: 2px solid color-mix(in srgb, var(--desk-tint) 14%, transparent);
+  border-color: color-mix(in srgb, var(--desk-tint) 58%, transparent);
+  background-color: var(--desk-paper);
+}
+.manuscript textarea:focus-visible { outline-offset: 0; }
+.caption { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.order { display: inline-flex; gap: 4px; }
+.caption .order button { min-height: 28px; padding-inline: 9px; font-size: 12px; }
+.caption .order button:disabled { opacity: .48; cursor: default; }
 .panel .line { margin: 16px 0 0; }
 .panel > .line:first-child { margin: 0; }
 .panel label { display: grid; font-size: 13px; margin-top: 10px; gap: 4px; }
@@ -159,12 +197,26 @@
   .panel .actions button { padding-inline: 6px; gap: 3px; }
 }
 
-.panel .resume { color: var(--desk-muted); font-size: 12px; margin: 6px 0 0; }
 .panel label.learn { display: flex; align-items: center; gap: 7px; font-size: 12px; }
 .panel .learn input { width: 15px; height: 15px; margin: 0; }
 
-.approval { margin:auto; border:0; border-radius:22px; background:var(--desk-paper); color:var(--desk-ink); padding:24px; width:min(490px,91vw); overflow-wrap:anywhere; box-shadow:var(--desk-shade) }
-.approval::backdrop { background: color-mix(in srgb,var(--desk-ink) 25%, transparent) }
+.approval {
+  grid-area: 1 / 1 / -1 / -1;
+  align-self: center;
+  justify-self: center;
+  width: min(100%, 580px);
+  max-height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: clamp(14px, 3vw, 24px);
+  overflow: auto;
+  border-radius: 18px;
+  color: var(--desk-ink);
+  background: var(--desk-glass);
+  overflow-wrap: anywhere;
+}
+.approval small { color: var(--desk-muted); }
+.approval button:focus-visible { outline: 2px solid var(--desk-tint); outline-offset: 2px; }
 .approval h2 { font-size:18px; margin:12px 0 }
 .approval pre { padding:16px; background:var(--desk-blue); font: inherit; line-height:1.8; white-space:pre-wrap; max-height:46vh; overflow:auto; border-radius:12px }
 .approval footer { display:flex; gap:12px; justify-content:flex-end; padding-top:16px }
@@ -178,6 +230,7 @@
 
 
 @media (min-width: 1081px) {
+  .starter:not([data-large]) { grid-template-columns: minmax(0, 1fr) clamp(254px, 39%, 348px); }
   .publish:not([data-large]) { grid-template-columns: minmax(0, 1fr) clamp(256px, 49%, 406px); }
 }
 
@@ -206,3 +259,9 @@
 .album nav { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; }
 .album nav button { font-size:12px; padding:6px 9px; border-radius:12px; background:var(--desk-glass); }
 .album button:focus-visible { outline:2px solid var(--desk-tint); outline-offset:-2px; }
+
+@media (max-width: 1080px) {
+  .publish:not([data-large]) .album { height: clamp(255px, 40vh, 480px); gap: 6px; }
+  .album .slides button { width: 30px; }
+  .panel .manuscript .headline { font-size: 18px; }
+}

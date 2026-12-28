@@ -113,7 +113,7 @@ export function MediaPreview({ layout, edit, files, index, pick, remove, move, l
   </>
   if (files.every(file => ['png','jpg'].includes(suffix(file)))) {
     return <Album pictures={files.map(file => ({ file }))} index={index} pick={pick} large={large} enlarge={enlarge}>
-      {edit && !large && <nav aria-label="作品素材">{actions}</nav>}
+      {(edit || remove || move) && !large && <nav aria-label="作品素材">{actions}</nav>}
     </Album>
   }
   return <div className={css.preview}>

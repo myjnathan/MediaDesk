@@ -43,7 +43,8 @@ export function latest(work: Work): Revision {
   return current
 }
 
-function pagesOf(work: Work) {
+/** Resolve an implicit starter album to the same page ids used by the media editor. */
+export function pagesOf(work: Work) {
   const list = latest(work).media
   if (list?.length || !work.id.startsWith('sample-')) return list ?? []
   const en = work.channel === 'X 英文'
@@ -214,6 +215,17 @@ export function derivative(source: Work, channel: Channel): { work: Work; text: 
   return { work, text: { title, body, tags, media: [...media ?? []] } }
 }
 
+/** Shift one adjacent pair without revising the work or mutating the draft's array. */
+export function reorderMedia(media: string[], index: number, delta: -1 | 1): string[] {
+  const other = index + delta
+  const a = media[index], b = media[other]
+  if (!a || !b) return media
+  const next = [...media]
+  next[index] = b
+  next[other] = a
+  return next
+}
+
 /**
  * Reorder a media reference within the current version.
  * @param source - Active work.
@@ -222,12 +234,7 @@ export function derivative(source: Work, channel: Channel): { work: Work; text: 
  * @returns A new, unreviewed version or the unchanged original at either boundary.
  */
 export function moveMedia(source: Work, index: number, delta: -1 | 1): Work {
-  const revision = latest(source)
-  const media = [...revision.media ?? []]
-  const replacement = index + delta
-  if (!media[index] || !media[replacement]) return source
-  const removed = media.splice(index, 1)
-  if (removed[0] === undefined) return source
-  media.splice(replacement, 0, removed[0])
-  return reviseWork(source, { ...revision, media })
+  const before = pagesOf(source)
+  const media = reorderMedia(before, index, delta)
+  return media === before ? source : reviseWork(source, { ...latest(source), media })
 }

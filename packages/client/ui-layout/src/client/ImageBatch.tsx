@@ -85,10 +85,10 @@ async function fingerprint(data: ArrayBuffer) {
 
 /** @param props - Frozen source and destination, checked again by the caller before commit. @returns A single cancellable approval. */
 export function ImageBatch({ source, post, preselected = false, existing, title, detail, commit, cancel }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null)
   const live = useRef(false)
   const lock = useRef(false)
   const [index,pick] = useState(0)
+  const [large, enlarge] = useState(false)
   const [rows,setRows] = useState<Entry[]>([])
   const [error,fail] = useState('')
   const [progress,report] = useState('正在读取图片…')
@@ -96,10 +96,8 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
   const model = !Array.isArray(source)
   const fixed = model
   useLayoutEffect(() => {
-    const node = dialog.current
     live.current = true
-    node?.showModal()
-    return () => { live.current = false; node?.close() }
+    return () => { live.current = false }
   },[])
   useEffect(() => {
     let current = true
@@ -165,15 +163,20 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
       if (active()) { working(false); report('') }
     }
   }
-  return <dialog ref={dialog} className={css.batch} data-post={!!post || undefined} aria-label={model ? '确认工作室操作' : '核对配图'}
-    onCancel={(e) => { e.preventDefault(); cancel(error || undefined) }}>
+  return <section className={css.batch} data-studio-review data-post={!!post || undefined} aria-label={model ? '确认工作室操作' : '核对配图'}
+    onKeyDown={(e) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      if (large) enlarge(false)
+      else cancel(error || undefined)
+    }}>
     {post ? <>
       <header className={css.heading}><b>{post.channel} · 图文</b>
         <span>{title.startsWith('新建') ? '新建' : '更新'}{title.includes('临时稿《') ? '临时稿' : '作品'} · 仅保存到本机</span>
       </header>
-      <div className={css.post}>
-        {count ? <Album pictures={selected} index={index} pick={pick}/> : <div />}
-        <article>
+      <div className={css.post} data-large={large || undefined}>
+        {count ? <Album pictures={selected} index={index} pick={pick} large={large} enlarge={enlarge} /> : <div />}
+        <article hidden={large}>
           <h2>{post.copy.title || '未命名'}</h2>
           <p>{post.copy.body}</p>
           <strong>{post.copy.tags}</strong>
@@ -199,5 +202,5 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
       <button type="button" disabled={busy || !count || overflow} onClick={() => { void submit() }}>
         {model ? '确认保存' : '确认加入'}{count ? ' · ' + String(count) + ' 张' : ''}</button>
     </footer>
-  </dialog>
+  </section>
 }

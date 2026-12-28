@@ -10,21 +10,21 @@ import { StudioIcon } from './StudioIcon.tsx'
 import { RemovedTasks } from './ProjectNotes.tsx'
 import { planStudio } from './studio-actions.ts'
 import { ImageBatch } from './ImageBatch.tsx'
-import { StudioRequests } from './StudioRequests.tsx'
+import { StudioRequests, useStudioSession } from './StudioRequests.tsx'
 import { Agenda } from './CreatorAgenda.tsx'
 import { MediaEditor, type MediaControl } from './MediaEditor.tsx'
 import { MediaPreview } from './MediaPreview.tsx'
 import { CreatorContext, type ToolRun } from './StudioCompanion.tsx'
 import { usePreferences, resolveTool } from './creator-tools.ts'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { AppFrameProps } from './AppFrame.tsx'
-import { replaceAt, workTarget, matchesTarget, type WorkTarget, derivative, moveMedia, variant, examples, persist, platforms, mainChannels, moreChannels, readShelf, reviseWork, selectWork, type Channel, type Copy, type Work } from './studio-store.ts'
+import { replaceAt, workTarget, matchesTarget, type WorkTarget, derivative, moveMedia, pagesOf, reorderMedia, variant, examples, persist, platforms, mainChannels, moreChannels, readShelf, reviseWork, selectWork, type Channel, type Copy, type Work } from './studio-store.ts'
 import { galleryFor, sample } from './studio-gallery.ts'
-import { Reader } from './Reader.tsx'
 import css from './MediaDesk.module.css'
 import ui from './Studio.module.css'
 
-function Gallery({ index, pick, large, enlarge, sample, edit }: {
+function Gallery({ index, pick, large, enlarge, sample, edit, move }: {
+  move: (delta: -1 | 1) => void
   edit: (() => void) | undefined
   sample: ReturnType<typeof galleryFor>
   index: number
@@ -43,11 +43,17 @@ function Gallery({ index, pick, large, enlarge, sample, edit }: {
     <div className={css.strip}>{sample.map(([src, title], n) => <button type="button" key={src}
       aria-pressed={index === n} aria-label={'第 ' + String(n + 1) + ' 页'} title={title} onClick={() => { pick(n) }}>
       <img src={src} alt="" /></button>)}</div>
-    <div className={css.count}>{index + 1} / {sample.length}　·　{current[1]}
-      {edit && <button type="button" onClick={edit}><StudioIcon name="edit" />编辑此页</button>}</div>
+    <div className={[css.count, ui.caption].join(' ')}>{index + 1} / {sample.length}　·　{current[1]}
+      {edit && <button type="button" onClick={edit}><StudioIcon name="edit" />编辑此页</button>}
+      {!large && <span className={ui.order}>
+        <button type="button" disabled={!index} onClick={() => { move(-1) }}>前移</button>
+        <button type="button" disabled={index + 1 >= sample.length} onClick={() => { move(1) }}>后移</button>
+      </span>}
+    </div>
   </div>
 }
 
+type DraftSource = Copy & { channel: string }
 type Props = {
   page: string
   back: () => void
@@ -55,7 +61,7 @@ type Props = {
   materials: () => void
   layout: AppFrameProps
   running: number
-  children: (workspace: ReactNode) => ReactNode
+  children: (workspace: ReactNode, source: DraftSource, onDraft: (text: DraftSource) => void) => ReactNode
 }
 type Edit = { work: Work; text: Copy & { media?: string[] } }
 function openJournal() {
@@ -90,7 +96,19 @@ function load() {
  */
 export function Studio({ page, back, running, layout, materials, agenda, children }: Props) {
   const picker = useRef<HTMLInputElement>(null)
-  const [batch, setBatch] = useState<{ files: File[]; selected: boolean; stamp: string; token: string | null }>()
+  const [reviewing, review] = useState(false)
+  const { current: session, cwd } = useStudioSession(layout)
+  const [batch, setBatch] = useState<{
+    session: typeof session
+    cwd: typeof cwd
+    files: File[]
+    selected: boolean
+    stamp: string
+    token: string | null
+  }>()
+  useLayoutEffect(() => {
+    if (batch && (batch.session !== session || batch.cwd !== cwd)) setBatch(undefined)
+  }, [batch, session, cwd])
   const mediaControl = useRef<MediaControl>(null)
   const platformList = useRef<HTMLDivElement>(null)
   const revealSites = () => {
@@ -119,7 +137,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
     return resume(note, base)
   })
   const [resumed, markResumed] = useState(!!draft)
-  const [mode, select] = useState<'view' | 'history' | 'review' | 'check' | 'publish' | 'reader'>('view')
+  const [mode, select] = useState<'view' | 'history' | 'review' | 'check' | 'publish'>('view')
   const [positions, remember] = useState<Record<string, number>>(recovery.snapshot.positions)
   const [large, enlarge] = useState(false)
   const work = shelf.works.find(w => w.id === shelf.current)
@@ -200,7 +218,8 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
     markResumed(false)
     setDraft(editor)
   }
-  const pick = (n: number, id = work.id) => {
+  const visibleId = draft?.work.id ?? work.id
+  const pick = (n: number, id = visibleId) => {
     const next = { ...positions, [id]: n }
     remember(next)
     track(cache.current.entries, cache.current.active, next)
@@ -210,7 +229,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
   const artwork = galleryFor(draft?.work ?? work)
   const gallery = !files.length && (draft ? draft.work.id.startsWith('sample-') : isSample)
   const total = gallery ? artwork.length : files.length
-  const index = Math.min(positions[work.id] ?? 0, Math.max(0, total - 1))
+  const index = Math.min(positions[visibleId] ?? 0, Math.max(0, total - 1))
   const hasPreview = !!files.length || gallery
   const message = (reason: unknown) => {
     fail(reason instanceof Error && !(reason instanceof DOMException) ? reason.message : '未能写入本机，请保留编辑内容并检查可用空间。')
@@ -301,16 +320,15 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
     browse(variant(shelf, work, channel) ?? work, channel)
   }
   const end = () => { execute(undefined); preview(undefined) }
-  const startEdit = () => {
+  const text = draft?.text ?? current
+  const active = draft?.work.channel ?? work.channel
+  const change = (patch: Partial<Copy>) => {
     end()
-    edit({ work, text: { title: current.title, body: current.body, tags: current.tags, media: current.media ?? [] } })
+    const { title, body, tags } = text
+    edit({ work: draft?.work ?? work, text: { title, body, tags, media: files, ...patch } })
     report(''); fail(''); select('view')
   }
-  const change = (patch: Partial<Copy>) => {
-    if (draft) edit({ ...draft, text: { ...draft.text, ...patch } })
-    fail('')
-  }
-  const publishText = [work.channel === 'X 英文' ? '' : current.title, current.body, current.tags].filter(Boolean).join('\n\n')
+  const publishText = [active === 'X 英文' ? '' : text.title, text.body, text.tags].filter(Boolean).join('\n\n')
   const copy = async () => {
     try { await navigator.clipboard.writeText(publishText); report('已复制到剪贴板') }
     catch { fail('剪贴板不可用，请选中正文手动复制。') }
@@ -318,9 +336,10 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
   const note = error ? <p role="alert" className={ui.error}>{error}</p>
     : notice && <p role="status" className={ui.note}>{notice}</p>
   const beginBatch = useStudioEvent((items: File[], selected: boolean = false) => {
-    if (!items.length || batch) return
+    if (!items.length || batch || reviewing) return
     if (blocked) { back(); fail('请先处理作品或临时稿的存储问题，再添加配图。'); return }
-    setBatch({ files:items, selected, stamp:shelf.stamp, token:cache.current.token })
+    back()
+    setBatch({ session, cwd, files:items, selected, stamp:shelf.stamp, token:cache.current.token })
   })
   useEffect(() => {
     const receive = (event: Event) => {
@@ -345,7 +364,8 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
   }
   const cancelBatch = useCallback(() => { setBatch(undefined) }, [])
   const commitBatch = useStudioEvent((ids: string[]) => {
-    if (!batch || batch.stamp !== readShelf().stamp || batch.token !== readJournal(localStorage).token) {
+    if (!batch || batch.session !== session || batch.cwd !== cwd
+      || batch.stamp !== readShelf().stamp || batch.token !== readJournal(localStorage).token) {
       throw Error('稿件已变化，请重新核对后添加。')
     }
     const summary = '已加入 ' + String(ids.length) + ' 张配图' + (draft ? '，已暂存，请保存版本。' : '，请重新审阅新版本。')
@@ -383,27 +403,40 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
   const attachCopy = useStudioEvent(add)
   const selectTarget = useStudioEvent(choose)
   const createHere = useStudioEvent(() => { create(work.channel) })
-  const fromText = useStudioEvent((text: Copy) => { end(); select('view'); create(work.channel, text) })
+  const importDraft = useStudioEvent(({ title, body, tags, channel }: DraftSource) => {
+    if (blocked || batch || reviewing) { back(); fail('请先完成核对或解决暂存问题，再导入文案。'); return }
+    const note: Note = {
+      id: randomUUID(), base: work.id, version: current.version, kind: 'fresh',
+      channel: platforms.find(item => item === channel) ?? active, title, body, tags,
+    }
+    if (!track([...cache.current.entries, note], note.id)) { back(); return }
+    setDraft(resume(note, work)); markResumed(false); allowLearning(false)
+    end(); retain(undefined); enlarge(false); select('view'); fail(''); report(''); back()
+  })
+  const fromText = useStudioEvent((copy: Copy) => { importDraft({ ...copy, channel: active }) })
   const useInEditor = useCallback((file: string) => { transfer({ file }) }, [])
   const exitPanel = useCallback(() => { enlarge(false); select('view') }, [])
   const reviewWork = useCallback(() => { select('review') }, [])
-  const visual = (reading: boolean) => <>
+  const move = useStudioEvent((delta: -1 | 1) => {
+    if (draft) {
+      const media = reorderMedia(gallery ? pagesOf(work) : files, index, delta)
+      edit({ ...draft, text: { ...draft.text, media } })
+      pick(index + delta)
+    } else if (save(moveMedia(work, index, delta), '已调整素材顺序，另存为新版本')) pick(index + delta)
+  })
+  const visual = <>
     {!!files.length && <MediaPreview layout={layout} large={large} enlarge={enlarge} files={files}
-      index={index} pick={selectPage} {...(draft || reading ? {} : {
+      index={index} pick={selectPage} move={move} {...(draft ? {} : {
         edit: editPage,
         remove: (file: string) => {
           if (save(reviseWork(work, { ...current, media: files.filter(item => item !== file) }), '已从新版本移除，副本仍在资料中')) {
             pick(Math.max(0, Math.min(index, files.length - 2)))
           }
         },
-        move: (delta: -1 | 1) => {
-          if (save(moveMedia(work, index, delta), '已调整素材顺序，另存为新版本')) pick(index + delta)
-        },
       })} />}
-    {gallery && <Gallery edit={draft || reading ? undefined : editPage} sample={artwork} index={index}
-      pick={selectPage} large={large} enlarge={enlarge} />}
+    {gallery && <Gallery edit={draft ? undefined : editPage} sample={artwork} index={index}
+      pick={selectPage} move={move} large={large} enlarge={enlarge} />}
   </>
-  const active = draft?.work.channel ?? work.channel
   const album = !!files.length && files.every(item => /\.(?:png|jpg)$/i.test(item))
   const extra = moreChannels.find(channel => channel === active)
   const workspace = () => {
@@ -446,13 +479,8 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
         </div>
       </>
     }
-    if (mode === 'reader' && !draft) return <>{editor}
-      <Reader work={work} hasPreview={hasPreview} exit={exitPanel}
-        large={large} sample={gallery || files.some(file => file.startsWith('Sample-'))}>{visual(true)}</Reader>
-    </>
     return <>
       {editor}
-      {storageError && <div role="alert" className={ui.error}>{storageError}</div>}
       <div className={ui.bar}>
         <div className={ui.switcher}>
           {mainChannels.map(ch => <button type="button" key={ch}
@@ -468,13 +496,12 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
           </select>
         </div>
         <div className={ui.line}>
-          {!draft && <button type="button" onClick={() => { end(); enlarge(false); select('reader') }}><StudioIcon name="eye" />读者预览</button>}
           <button type="button" onClick={() => { picker.current?.click() }} aria-description="选择一组图片或 ZIP 发布包">添加配图</button>
           <button type="button" aria-label="导入素材" title="导入素材" onClick={materials}><StudioIcon name="folder" /></button>
           <button type="button" aria-label="＋ 新建" title="新建作品" disabled={!!draft} onClick={() => { create(work.channel) }}><StudioIcon name="plus" /></button></div>
       </div>
-      <div className={[css.creation, (mode === 'publish' || album) && hasPreview ? ui.publish : ''].join(' ')} data-large={large || !hasPreview || undefined}>
-        {visual(false)}
+      <div className={[css.creation, (mode === 'publish' || album) && hasPreview ? ui.publish : gallery ? ui.starter : ''].join(' ')} data-large={large || !hasPreview || undefined}>
+        {visual}
         {!large && <aside className={[css.copy, ui.panel].join(' ')} data-text={!hasPreview || undefined}>
           {pending ? <>
             <strong>修改预览 · 版本 {current.version}</strong>
@@ -487,63 +514,73 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
                 if (save(next, '已另存一个版本')) retain({ id: work.id, version: latest(next).version })
               }}>采纳修改</button>
             </div>
-          </> : draft ? <form onSubmit={(e) => {
-            e.preventDefault()
-            try { save(reviseWork(draft.work, draft.text), '已保存到本机') }
-            catch (reason) { message(reason) }
-          }}>
-            <strong>{draft.work.channel} · {draft.work.revisions.length ? '编辑文案' : '新建作品'}</strong>
-            <p className={ui.resume} role="status">{storageError || (resumed ? '已恢复上次暂存的修改' : '已在本机暂存')}</p>
-            {draft.work.origin && !draft.work.revisions.length && <div className={ui.check}>
-              来自{work.channel} · 版本 {current.version}。已带入原文和素材，保存后两端独立修改。
-              {draft.work.channel === 'X 英文' && <p>尚未翻译。可自行调整，或请 Muse 准备英文稿。</p>}
-              {layout.renderSlot('shell.prompt', { label: '请 Muse 改写', prompt: '请将下方内容改写为适合' + draft.work.channel
-                + '的文案，保留事实与语气，只返回建议，不发布。\n' + [draft.text.title, draft.text.body, draft.text.tags].join('\n'),
-              completed: (ok) => { report(ok ? '已加入对话草稿，尚未发送。' : '暂时无法写入对话。') } })}
-            </div>}
-            <label>标题<input maxLength={120} value={draft.text.title} onChange={(e) => { change({ title: e.target.value }) }} /></label>
-            <label>正文<textarea rows={hasPreview || draft.work.origin ? 7 : 12} maxLength={50000}
-              value={draft.text.body} onChange={(e) => { change({ body: e.target.value }) }} /></label>
-            <label>话题<input maxLength={240} value={draft.text.tags} onChange={(e) => { change({ tags: e.target.value }) }} /></label>
-            {!!draft.work.revisions.length && <label className={ui.learn}><input type="checkbox" checked={consent}
-              onChange={(e) => { allowLearning(e.target.checked) }} />允许分身从这次改稿学习</label>}
-            <div className={ui.line}><button type="button" onClick={() => { edit(undefined); fail(''); select('view') }}>取消</button>
-              <button type="submit" className={ui.primary}>保存版本</button></div>
-          </form> : mode === 'publish' ? <Publish key={work.id + '-' + String(current.version)} work={work} stamp={shelf.stamp}
+          </> : !draft && mode === 'publish' ? <Publish key={work.id + '-' + String(current.version)} work={work} stamp={shelf.stamp}
             exit={exitPanel} materials={materials} review={reviewWork} />
-            : mode === 'history' ? <>
+            : !draft && mode === 'history' ? <>
               <div className={ui.line}><strong>版本记录</strong><button type="button" onClick={() => { select('view') }}>返回文案</button></div>
               <p>当前版本 {current.version}。恢复旧稿会另存一个版本。</p>
               {work.revisions.slice(1).map(r => <div key={r.version} className={ui.entry}>
                 <b>{r.title}</b><p>{r.body.slice(0, 76)}</p>
                 <button type="button" onClick={() => save(reviseWork(work, r), '已恢复到选定内容')}>恢复版本 {r.version}</button></div>)}
               {current.version === 1 && <p>暂时没有历史版本。</p>}
-            </> : <>
-              <div className={ui.line}><strong>{mode === 'review' ? '审阅成品' : album ? active + ' · 图文' : isSample ? '示例作品 · 配文' : '发布文案'}</strong>
-                <button type="button" aria-label="复制" title="复制" onClick={() => { void copy() }}><StudioIcon name="copy" /></button></div>
-              <h2>{current.title}</h2>
-              {album && <small className={ui.albumStatus}>{files.length} 张配图 · 版本 {current.version} · 本地稿</small>}
-              <p className={ui.prose}>{current.body}</p><span>{current.tags}</span>
-              {mode === 'review' ? <>
+            </> : <form className={ui.manuscript} onSubmit={(e) => {
+              e.preventDefault()
+              if (!draft) return
+              try { save(reviseWork(draft.work, draft.text), '已保存到本机') }
+              catch (reason) { message(reason) }
+            }} onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+                e.preventDefault()
+                if (draft) e.currentTarget.requestSubmit()
+              }
+            }}>
+              <div className={ui.line}>
+                <strong>{draft ? resumed ? '已恢复上次暂存的修改' : storageError ? '尚未暂存' : '已在本机暂存'
+                  : mode === 'review' ? '审阅成品' : album ? active + ' · 图文' : isSample ? '示例作品 · 配文' : '发布文案'}</strong>
+                <button type="button" aria-label="复制" title="复制" onClick={() => { void copy() }}><StudioIcon name="copy" /></button>
+              </div>
+              <textarea className={ui.headline} aria-label="标题" placeholder="标题" rows={1} maxLength={120}
+                value={text.title} onChange={(e) => { change({ title: e.target.value }) }} />
+              {album && <small className={ui.albumStatus}>{files.length} 张配图 · {draft ? '临时稿' : '版本 ' + String(current.version)} · 本地稿</small>}
+              <textarea className={ui.bodyText} aria-label="正文" placeholder="写下正文…" rows={hasPreview ? 7 : 12} maxLength={50000}
+                value={text.body} onChange={(e) => { change({ body: e.target.value }) }} />
+              <textarea className={ui.topics} aria-label="话题" placeholder="#添加话题" rows={1} maxLength={240}
+                value={text.tags} onChange={(e) => { change({ tags: e.target.value }) }} />
+              {draft ? <>
+                {draft.work.origin && !draft.work.revisions.length && <div className={ui.check}>
+                  来自{work.channel} · 版本 {current.version}。已带入原文和素材，保存后两端独立修改。
+                  {draft.work.channel === 'X 英文' && <p>尚未翻译。可自行调整，或请 Muse 准备英文稿。</p>}
+                  {layout.renderSlot('shell.prompt', { label: '请 Muse 改写', prompt: '请将下方内容改写为适合' + draft.work.channel
+                    + '的文案，保留事实与语气，只返回建议，不发布。\n' + [draft.text.title, draft.text.body, draft.text.tags].join('\n'),
+                  completed: (ok) => { report(ok ? '已加入对话草稿，尚未发送。' : '暂时无法写入对话。') } })}
+                </div>}
+                {!!draft.work.revisions.length && <label className={ui.learn}><input type="checkbox" checked={consent}
+                  onChange={(e) => { allowLearning(e.target.checked) }} />允许分身从这次改稿学习</label>}
+                <div className={ui.line}><button type="button" onClick={() => { edit(undefined); fail(''); select('view') }}>取消</button>
+                  <button type="submit" className={ui.primary}>保存版本</button></div>
+              </> : mode === 'review' ? <>
                 <p>本版含 {files.length} 份附件。仅记录当前版本的审阅状态，不会发布。</p>
                 <div className={ui.line}><button type="button" onClick={() => { select('view') }}>返回文案</button>
                   <button type="button" className={ui.primary} onClick={() => save({ ...work,
                     revisions: [{ ...current, reviewed: true }, ...work.revisions.slice(1)] }, '已审阅 · 未发布')}>标为已审阅</button></div>
               </> : <>
-                <div className={ui.actions}><button type="button" onClick={startEdit}><StudioIcon name="edit" />编辑文案</button>
+                <div className={ui.actions}>
                   <button type="button" aria-pressed={mode === 'check'} onClick={() => { select(mode === 'check' ? 'view' : 'check') } } aria-label="发布前检查"><StudioIcon name="check" />检查</button>
                   <button type="button" onClick={() => { select('publish'); report('') }} aria-label="发布准备" title="发布准备"><StudioIcon name="export" />发布准备</button>
                 </div>
                 {mode === 'check' && <div className={ui.check}>
                   <b>正文 {Array.from(current.body).length} 字符 · {gallery ? String(artwork.length) + ' 张示例图' : String(files.length) + ' 份素材'} · {current.tags.match(/#[^\s#]+/g)?.length ?? 0} 个话题</b>
-                  <p>{files.length ? '请核对导出副本和排列顺序。' : gallery ? '翻到最后一张，确认图文顺序和结尾。' : '目前是纯文字稿，检查目标平台是否需要配图或视频。'}</p>
+                  <p>{gallery || files.some(file => file.startsWith('Sample-')) ? '示例图片仅供练习，发布前请换上自己的素材。'
+                    : files.some(file => !/\.(mp4|png)$/.test(file)) ? '参考文档仅供校对，交接时不附带。'
+                      : files.length ? '请核对导出副本和排列顺序。' : '目前是纯文字稿，检查目标平台是否需要配图或视频。'}</p>
                   {layout.renderSlot('shell.prompt', { label: '请 Muse 审稿', prompt: '请审阅以下' + work.channel + '草稿，只提建议，不发布。\n' + publishText,
                     completed: (ok) => { report(ok ? '已加入对话，尚未发送' : '当前会话不可写') } })}
                 </div>}
                 <div className={ui.line}><button type="button" onClick={() => { select('history'); report('') }}><StudioIcon name="history" />版本 {current.version}</button>
                   <button type="button" className={ui.primary} onClick={() => { select('review') }}><StudioIcon name="next" />{current.reviewed ? '已审阅' : '审阅成品'}</button></div>
               </>}
-            </>}
+            </form>}
+          {storageError && <div role="alert" className={ui.error}>{storageError}</div>}
           {undo?.id === work.id && undo.version === current.version && !draft && work.revisions[1] &&
             <button type="button" onClick={() => { const prev = work.revisions[1]; if (prev) save(reviseWork(work, prev), '已恢复修改前的内容') }}>撤销修改</button>}
           {note}
@@ -551,7 +588,20 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
       </div>
     </>
   }
-  return <CreatorContext.Provider value={{ agenda, handoff, work, scope, run, invoke, end, layout, pages, index,
+  const showReview = useCallback((visible: boolean) => {
+    review(visible)
+    if (visible) back()
+  }, [back])
+  const source = { channel: active, title: text.title, body: text.body, tags: text.tags }
+  const pane = <>
+    <div className={ui.authoring} hidden={!!batch || reviewing}>{workspace()}</div>
+    {batch && <ImageBatch source={batch.files} preselected={batch.selected} existing={files}
+      commit={commitBatch} cancel={cancelBatch}
+      title={'添加配图到' + (draft ? '临时稿' : '作品') + '「' + (draft ? draft.text.title || '未命名' : current.title) + '」'}
+      detail={(draft?.work.channel ?? work.channel) + (draft ? ' · 保留当前编辑，配图将随稿件暂存。' : ' · 保留原稿，生成一个待审阅的新版本。')} />}
+    <StudioRequests layout={layout} prepare={prepare} blocked={blocked || !!batch} onReview={showReview} />
+  </>
+  return <CreatorContext.Provider value={{ agenda, handoff, fromDocument: fromText, work, scope, run, invoke, end, layout, pages, index,
     draft: !!draft, unsaved: !!storageError,
     editing: draft ? { channel: draft.work.channel, title: draft.text.title } : undefined,
     showPage: (n) => { back(); enlarge(false); select('view'); pick(n) }, materials, create: () => { create(work.channel) }, open: back,
@@ -559,13 +609,8 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
       if (!run || run.scope !== scope || draft || !resolveTool(tools, run.id)) return
       back(); enlarge(false); preview({ scope, id: run.id, copy })
     },
-  }}>{children(workspace())}
+  }}>{children(pane, source, importDraft)}
     <input type="file" ref={picker} multiple hidden aria-label="选择配图或图文包" accept=".png,.jpg,.jpeg,.webp,.zip"
       onChange={(e) => { const items = Array.from(e.target.files ?? []); e.target.value = ''; beginBatch(items) }} />
-    {batch && <ImageBatch source={batch.files} preselected={batch.selected} existing={files}
-      commit={commitBatch} cancel={cancelBatch}
-      title={'添加配图到' + (draft ? '临时稿' : '作品') + '「' + (draft ? draft.text.title || '未命名' : current.title) + '」'}
-      detail={(draft?.work.channel ?? work.channel) + (draft ? ' · 保留当前编辑，配图将随稿件暂存。' : ' · 保留原稿，生成一个待审阅的新版本。')} />}
-    <StudioRequests layout={layout} prepare={prepare} blocked={blocked || !!batch} />
   </CreatorContext.Provider>
 }
