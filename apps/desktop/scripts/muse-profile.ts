@@ -1,5 +1,6 @@
 /** Preview-only overlay on the materialized bundle, before the runtime manifest is signed. */
-import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { load, Type, DEFAULT_SCHEMA } from 'js-yaml'
 
@@ -66,6 +67,33 @@ export function upgradeMusePreviewProfile(root: string): void {
   materialize(root, true)
 }
 
+function stageOperations(src: string) {
+  const source = join(import.meta.dirname, 'operations')
+  const dest = join(src, 'operations')
+  cpSync(join(source, 'src'), dest, { recursive: true, force: false, errorOnExist: true })
+  cpSync(join(source, 'LICENSE'), join(dest, 'LICENSE'))
+  // Use the existing local build toolchain. The staged runtime has no compiler or new dependencies.
+  const toolchain = createRequire(createRequire(import.meta.url).resolve('tsx'))
+  const { outputFiles } = toolchain('esbuild').buildSync({
+    entryPoints: [join(source, 'client/index.jsx')], platform: 'browser', bundle: true,
+    write: false, format: 'cjs', target: 'chrome120', jsx: 'transform',
+    external: ['react'], loader: { '.css': 'text' }, minify: true,
+  })
+  // Keep a single instance of React and a single set of account subscriptions per renderer.
+  const moduleText = [
+    'let Desk',
+    'export function createWorkbench(React) {',
+    'if (Desk) return Desk',
+    'const module = { exports: {} }',
+    'const require = id => { if (id === "react") return React; throw Error(id) }',
+    outputFiles[0].text,
+    'Desk = module.exports.Desk',
+    'return Desk',
+    '}',
+  ].join('\n')
+  writeFileSync(join(dest, 'workbench.mjs'), moduleText, { flag: 'wx' })
+}
+
 function materialize(root: string, upgrade: boolean) {
   const bundled = join(realpathSync(root), 'node_modules/@deepseek-ai/dsh-web-app')
   const patches = new Map<string, string>()
@@ -92,16 +120,24 @@ function materialize(root: string, upgrade: boolean) {
       : kind !== 'host' ? profile(text, kind)
         : replaceOnce(replaceOnce(isolated, /^    personaPrefix: >-\n      You are a coding agent[^\n]+/m,
           '    includeHarnessIdentity: false\n' + persona(4, 'personaPrefix')), /^    - id: harness-dev-context$/m, '    - id: harness-dev-context\n      disabled: true')
-    if (!Array.isArray(load(result, { schema })) || !result.includes('你是 Muse') || /You are a coding agent|customize DeepSeek Harness itself/.test(result)) {
+    const profileText = kind === 'host' ? replaceOnce(result, /^- insert:$/m, [
+      '- insert:',
+      '    - id: mediadesk-operations',
+      "      name: '@deepseek-ai/dsh-web-app/src/operations/host.js'",
+      '      config:',
+      "        home: !!js dshHomePath('..', 'Studio', 'Operations')",
+    ].join('\n')) : result
+    if (!Array.isArray(load(profileText, { schema })) || !profileText.includes('你是 Muse') || /You are a coding agent|customize DeepSeek Harness itself/.test(profileText)) {
       throw Error('Invalid Media Desk profile ' + kind)
     }
-    patches.set(file, result)
+    patches.set(file, profileText)
   }
   // The published web bundle already exports ./src/*. Stage the tool only in this private materialization.
   const src = join(bundled, 'src')
   mkdirSync(src, { recursive: true })
   if (realpathSync(src) !== src) throw Error('Refusing linked plugin directory')
   writeFileSync(join(src, 'mediadesk-studio.mjs'), readFileSync(join(import.meta.dirname, 'mediadesk-studio.mjs')), { flag: 'wx' })
+  stageOperations(src)
   // Replacing the directory entry keeps even a hard-linked source stage unchanged.
   for (const [file, content] of patches) {
     const tmp = file + '.muse-staged'
