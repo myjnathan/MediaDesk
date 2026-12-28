@@ -569,3 +569,15 @@ it('opens a separate companion video and returns to the exact unsaved photo text
   expect(screen.getByDisplayValue('未完成的旅行')).toBeTruthy()
   expect(draftFiles()).toEqual(photos)
 })
+
+it('keeps focus on the album controls across loads so an arrow key can follow a click', async () => {
+  studio(photos)
+  await screen.findByText('1 / 3')
+  const next = screen.getByRole('button', { name:'下一张' })
+  next.focus()
+  fireEvent.click(next)
+  await screen.findByText('2 / 3')
+  expect(document.activeElement).toBe(next)
+  fireEvent.keyDown(next, { key:'ArrowRight' })
+  await screen.findByText('3 / 3')
+})

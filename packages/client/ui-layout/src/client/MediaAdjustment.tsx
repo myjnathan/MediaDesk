@@ -93,21 +93,24 @@ export function MediaAdjustment({ state, files, index, title, setTitle, large, e
       onClick={() => { state.toggle(!state.compare) }}>{state.compare ? '看修改后' : '看原稿'}</button>}
   </div>
   const navigate = (delta:number) => { if (!locked && multiple) pick((index+count+delta)%count) }
+  const loading = <div className={css.loading}>
+    {state.error ? <button type="button" onClick={state.retry}>{movie ? '重新加载视频' : '重新加载配图'}</button>
+      : <span role="status">正在读取素材…</span>}
+  </div>
   return <>
     {movie && <div className={css.tools}>{transport}</div>}
-    {!loaded && <div className={css.loading}>
-      {state.error ? <button type="button" onClick={state.retry}>{movie ? '重新加载视频' : '重新加载配图'}</button>
-        : <span role="status">正在读取素材…</span>}
-    </div>}
-    {visible?.kind === 'picture' && loaded?.kind === 'picture' &&
+    {movie && !loaded && loading}
+    {!movie &&
       <div className={css.image} onKeyDown={(e) => {
         if (e.key === 'ArrowLeft') navigate(-1)
         if (e.key === 'ArrowRight') navigate(1)
       }}>
-        <button type="button" className={css.zoom} aria-label={large ? '显示配文' : '放大看图'} onClick={() => { enlarge(!large) }}>
-          <Picture image={loaded.image} edit={visible}/>
-        </button>
-        <small className={css.number}>{index+1} / {count}</small>
+        {visible?.kind === 'picture' && loaded?.kind === 'picture' ? <>
+          <button type="button" className={css.zoom} aria-label={large ? '显示配文' : '放大看图'} onClick={() => { enlarge(!large) }}>
+            <Picture image={loaded.image} edit={visible}/>
+          </button>
+          <small className={css.number}>{index+1} / {count}</small>
+        </> : loading}
         {multiple && <>
           <button type="button" className={css.prev} aria-label={sample ? '上一页' : '上一张'} disabled={locked} onClick={() => { navigate(-1) }}>‹</button>
           <button type="button" className={css.next} aria-label={sample ? '下一页' : '下一张'} disabled={locked} onClick={() => { navigate(1) }}>›</button>
