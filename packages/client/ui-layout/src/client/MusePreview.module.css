@@ -72,3 +72,15 @@
 .cards img { width: 100%; height: 172px; object-fit: contain; }
 .content details { margin: 8px 0; padding: 10px; border-radius: var(--dsw-radius-lg); background: var(--desk-paper); }
 .content summary { cursor: pointer; }
+
+.fileText { display:flex; flex-direction:column; min-height:100%; gap:10px }
+.fileText textarea {
+  display:block; width:100%; flex:1 1 auto; min-height:170px; box-sizing:border-box;
+  resize:none; padding:16px 19px; background:var(--desk-paper); color:inherit; border-radius:14px;
+  border:1px solid color-mix(in srgb,var(--desk-muted) 16%,transparent); font:inherit; font-size:15px; line-height:1.8;
+}
+.fileText textarea:focus-visible { outline:2px solid var(--desk-tint); outline-offset:-1px }
+.fileBar { display:flex; gap:6px; align-items:center; flex-wrap:wrap }
+.fileBar small { margin-right:auto }
+.fileBar button.saveFile { background:var(--desk-tint); color:white }
+.fileText [role=alert] { margin:0; color:var(--dsw-alias-state-error-primary) }

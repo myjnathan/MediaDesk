@@ -10,6 +10,7 @@ import { ProjectStrip } from './ProjectStrip.tsx'
 import { ProjectReference } from './ProjectReference.tsx'
 import { ExtensionCenter } from './ExtensionCenter.tsx'
 import { StudioIcon } from './StudioIcon.tsx'
+import { Operations } from './Operations.tsx'
 import { Studio } from './Studio.tsx'
 import css from './MediaDesk.module.css'
 
@@ -22,6 +23,7 @@ type Page = typeof pages[number]
  */
 export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./AppFrame.tsx').HarnessFrame; layout: AppFrameProps }) {
   const [page, select] = useState<Page>('创作')
+  const [operations, manage] = useState(false)
   const [focus, focusWork] = useState(false)
   const [wide, expand] = useState(false)
   const [rail, showRail] = useState(() => window.innerWidth >= 1160)
@@ -35,8 +37,17 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
   const dismiss = useCallback(() => { if (window.innerWidth < 1160) showRail(false) }, [])
   const navigate = useCallback((title: Page) => {
     window.dispatchEvent(new Event('mediadesk:preview-dismiss'))
-    select(title); expand(false); dismiss(); layout.actions.selectPanel(null)
+    manage(false); select(title); expand(false); dismiss(); layout.actions.selectPanel(null)
   }, [dismiss, layout.actions])
+  const openOperations = () => {
+    const review = document.querySelector<HTMLElement>('[data-studio-review]')
+    if (review) {
+      review.querySelector('button')?.focus()
+      return
+    }
+    window.dispatchEvent(new Event('mediadesk:preview-dismiss'))
+    expand(false); dismiss(); manage(true)
+  }
   const tasks = useCallback(() => { navigate('任务') }, [navigate])
   const materials = useCallback(() => { navigate('资料') }, [navigate])
   const back = useCallback(() => { navigate('创作') }, [navigate])
@@ -66,8 +77,8 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
     return () => { breakpoint.removeEventListener?.('change',resize); window.removeEventListener('keydown',keyboard) }
   }, [dismiss])
   useEffect(() => {
-    const reveal = () => { focusWork(false); dismiss(); if (window.innerWidth <= 850) expand(true) }
-    const open = () => { previous.current = { focus: focused,wide }; dismiss(); focusWork(false); expand(false) }
+    const reveal = () => { manage(false); focusWork(false); dismiss(); if (window.innerWidth <= 850) expand(true) }
+    const open = () => { manage(false); previous.current = { focus: focused,wide }; dismiss(); focusWork(false); expand(false) }
     const restore = () => {
       if (!previous.current) return
       focusWork(previous.current.focus); expand(previous.current.wide); previous.current = undefined
@@ -89,7 +100,8 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
       window.dispatchEvent(new CustomEvent('mediadesk:edit-file',{ detail: asset }))
     }, () => { report('无法读回生成文件。请从项目文件夹核对副本后重试。') })
   }, [])
-  return <div className={css.studio} data-expanded={wide || undefined} data-work-focus={focused || undefined} data-rail={rail || undefined}>
+  return <div className={css.studio} data-expanded={wide || undefined} data-work-focus={operations || focused || undefined}
+    data-rail={rail || undefined}>
     <header className={css.header} data-window-drag>
       <button className={css.toggle} type="button" aria-label={rail ? '收起项目栏' : '展开项目栏'} aria-expanded={rail}
         onClick={() => { showRail(!rail) }}>
@@ -98,23 +110,26 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
       </button>
       <nav aria-label="工作空间">
         {pages.map(title => <button type="button" key={title}
-          aria-current={page === title && !wide ? 'page' : undefined}
+          aria-current={page === title && !wide && !operations ? 'page' : undefined}
           onClick={() => { navigate(title) }}>{title}</button>)}
+        <button type="button" aria-current={operations ? 'page' : undefined} onClick={openOperations}>运营</button>
         <button type="button" aria-label="会话文件" title="浏览会话文件" onClick={() => { window.dispatchEvent(new Event('mediadesk:files')) }}>
           <StudioIcon name="folder" />
         </button>
       </nav>
-      <button type="button" className={css.focus} disabled={running > 0 && !wide} aria-pressed={focused || wide}
-        aria-label={wide ? '返回工作区' : focused ? '显示 Muse' : '专注编辑'}
-        title={wide ? '返回工作区' : running ? '任务进行中' : focused ? '显示 Muse' : '专注编辑'}
-        onClick={() => { if (wide) expand(false); else focusWork(!focused) }}>
-        <StudioIcon name={focused ? 'next' : 'eye'} />
-      </button>
-      <button type="button" className={css.mobile} onClick={() => { expand(!wide) }}>{wide ? '工作区' : '对话'}</button>
+      {operations
+        ? <button type="button" className={css.return} onClick={back}>返回创作</button>
+        : <><button type="button" className={css.focus} disabled={running > 0 && !wide} aria-pressed={focused || wide}
+          aria-label={wide ? '返回工作区' : focused ? '显示 Muse' : '专注编辑'}
+          title={wide ? '返回工作区' : running ? '任务进行中' : focused ? '显示 Muse' : '专注编辑'}
+          onClick={() => { if (wide) expand(false); else focusWork(!focused) }}>
+          <StudioIcon name={focused ? 'next' : 'eye'} />
+        </button>
+        <button type="button" className={css.mobile} onClick={() => { expand(!wide) }}>{wide ? '工作区' : '对话'}</button></>}
       <div className={css.settings}>{layout.renderSlot('shell.settings', {})}</div>
     </header>
     <Studio page={page} agenda={tasks} materials={materials} back={back}
-      running={running} layout={layout}>{workspace => <div className={css.body}>
+      running={running} layout={layout}>{(workspace, source, onDraft) => <div className={css.body}>
         <ProjectReference layout={layout} />
         <ExtensionCenter onOpenArtifact={openArtifact}/>
         {rail && <><button type="button" aria-label="关闭侧栏" className={css.shade} onClick={dismiss}/>
@@ -145,10 +160,13 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
           </div>
           <DeskTask layout={layout} hidden={false}/>
         </section>
-        <section className={css.workspace} aria-label={page} hidden={wide}>
+        <section className={css.workspace} aria-label={page} hidden={wide || operations}>
           <MusePreview layout={layout} showShelf />
           <div className={css.workPage}>{workspace}</div>
         </section>
+        {operations && <section className={css.operations} aria-label="内容运营">
+          <Operations source={source} onDraft={onDraft} />
+        </section>}
       </div>}</Studio>
   </div>
 }

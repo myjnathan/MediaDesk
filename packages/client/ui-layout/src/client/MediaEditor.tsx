@@ -23,6 +23,7 @@ export type MediaControl = { edit: (target: WorkTarget) => void }
 type Selection = File | string | WorkTarget | null
 
 type Props = {
+  inline?: Asset
   control: Ref<MediaControl>
   startDraft: (copy: Copy) => void
   matches: (target: WorkTarget) => boolean
@@ -42,7 +43,7 @@ function explain(error: unknown) {
 
 /** @param props - Stays local to the active profile. @returns A single-asset editor with a persistent copy library. */
 export function MediaEditor({
-  control, startDraft, matches, substitute, layout, visible, onBack, samples, attach, handoff, current,
+  inline, control, startDraft, matches, substitute, layout, visible, onBack, samples, attach, handoff, current,
 }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -74,15 +75,16 @@ export function MediaEditor({
   const selection = check(sequence.current, asset?.kind === 'movie' ? asset.duration : 0)
   const valid = asset?.kind === 'pdf' ? !!frame : asset?.kind === 'document' ? asset.rows ? Object.values(changes).every(value => value.trim()) : !!text.trim()
     : asset?.kind === 'picture' ? painted && !compare : asset?.kind !== 'movie' || !selection.reason
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
+  useEffect(() => () => { if (url && !inline) URL.revokeObjectURL(url) }, [url,inline])
   useEffect(() => {
+    if (inline) return
     if (!visible) { video.current?.pause(); return }
     let alive = true
     void media({ op: 'list' }).then((result) => {
       if (alive) { setFiles(result.files ?? []); warn('') }
     }, (reason: unknown) => { if (alive) warn(explain(reason)) })
     return () => { alive = false }
-  }, [visible, output, cover, subtitles])
+  }, [visible, output, cover, subtitles, inline])
   useLayoutEffect(() => {
     if (asset?.kind !== 'picture' || !canvas.current) return
     try {
@@ -106,6 +108,9 @@ export function MediaEditor({
     arrange(timeline(item?.kind === 'movie' ? item.duration : 0))
     remember(''); locate(''); setOutput(''); fail(''); touch(false); stop()
   }
+  useLayoutEffect(() => {
+    if (inline) reset(inline)
+  }, [inline])
   const open = async (next: Selection, discard = false) => {
     if (busy) return
     if (dirty && !discard) { queue(next); return }
@@ -127,9 +132,10 @@ export function MediaEditor({
     void open(file)
   })
   useEffect(() => {
+    if (inline) return
     window.addEventListener('mediadesk:edit-file', importPreview)
     return () => { window.removeEventListener('mediadesk:edit-file', importPreview) }
-  }, [importPreview])
+  }, [importPreview, inline])
   useImperativeHandle(control, () => ({
     edit: (target) => {
       if (busy) { fail('正在处理上一份素材，请完成后再次点击编辑此页。'); return }
@@ -217,14 +223,14 @@ export function MediaEditor({
     keepChanges.current?.focus({ preventScroll: true })
   }, [pending, visible])
   if (!visible && !asset && !busy) return null
-  return <div className={css.root} hidden={!visible}>
-    <div className={css.bar}>
+  return <div className={css.root} data-inline={!!inline || undefined} hidden={!visible}>
+    {!inline && <div className={css.bar}>
       <h2>素材工作台</h2>
       <button type="button" disabled={!!busy} onClick={() => input.current?.click()}>＋ 选择素材</button>
       <input type="file" hidden ref={input} aria-label="选择本地素材" accept=".md,.txt,.docx,.pptx,.xlsx,.pdf,.jpeg,.jpg,.png,.webp,.mov,.mp4,.m4v,.zip" multiple
         onChange={(e) => { const selected = Array.from(e.target.files ?? []); e.target.value = ''; importFiles(selected) }} />
       <button type="button" onClick={onBack}>返回创作</button>
-    </div>
+    </div>}
     <div className={css.scroll}>
       {!asset && <ProjectNotes />}
       {pending !== undefined && <div role="alert" className={css.confirm}>
@@ -257,7 +263,7 @@ export function MediaEditor({
           <b title={asset.file.name}>{asset.file.name}</b>
           <span>{asset.kind === 'picture' ? size : asset.kind === 'movie' ? seconds(asset.duration) + ' 秒' : asset.kind === 'pdf' ?
             String(volume.current.pages.length) + ' 页' : asset.rows ? String(asset.rows.length) + ' 项' : String(text.length) + ' 字符'}</span>
-          <button type="button" onClick={() => { void open(null) }}>关闭素材</button>
+          {!inline && <button type="button" onClick={() => { void open(null) }}>关闭素材</button>}
         </div>
         {asset.kind === 'pdf' ? (
           <PdfEditor key={epoch} layout={layout} bytes={asset.bytes} book={volume} frame={frame} ready={setFrame}
@@ -280,7 +286,7 @@ export function MediaEditor({
         {cover && <div className={css.controls}>
           <span role="status">{asset.kind === 'pdf' ? '已保存当前页 PNG' : '已保存 PNG 封面'}</span>
           <button type="button" onClick={() => { void media({ op: 'reveal', file: cover }).catch((e: unknown) => { fail(explain(e)) }) }}>在访达查看封面</button>
-          <button type="button" onClick={() => { void open(cover) }}>设计封面</button>
+          {!inline && <button type="button" onClick={() => { void open(cover) }}>设计封面</button>}
           <button type="button" disabled={!current} onClick={() => { attach(cover) }}>把封面加入作品</button>
         </div>}
         <div className={css.controls}>
@@ -291,10 +297,10 @@ export function MediaEditor({
         {output && <div className={css.controls}>
           <span role="status">副本已保存在本机</span>
           <button type="button" onClick={() => { void media({ op: 'reveal', file: output }).catch((e: unknown) => { fail(explain(e)) }) }}>在访达显示</button>
-          {output.endsWith('.mp4') && <button type="button" onClick={() => { handoff(output) }}>交给剪辑软件</button>}
+          {!inline && output.endsWith('.mp4') && <button type="button" onClick={() => { handoff(output) }}>交给剪辑软件</button>}
           {origin ? <button type="button" className={css.primary} disabled={!matches(origin)}
             onClick={() => { if (substitute(origin, output)) link(undefined) }}>替换第 {origin.position + 1} 页</button>
-            : <button type="button" disabled={!current} title={current || '请先保存当前稿件'} onClick={() => { attach(output) }}>添加到当前作品</button>}
+            : (!inline || output.endsWith('.png')) && <button type="button" disabled={!current} title={current || '请先保存当前稿件'} onClick={() => { attach(output) }}>添加到当前作品</button>}
         </div>}
       </fieldset>}
       {libraryError && <p className={css.error}>{libraryError}</p>}

@@ -93,3 +93,30 @@ it('M7 ignores a late read from a previous click after the next file opens', asy
   fireEvent(window, new Event('mediadesk:preview-dismiss'))
   expect(screen.queryByRole('region')).toBeNull()
 })
+
+it('edits text in the right pane, remembers a draft and retries a failed copy without mutating its source', async () => {
+  let denied = true
+  const bridge = vi.fn(async (request: { op:string }) => request.op === 'write'
+    ? denied ? { ok:false, error:'磁盘空间不足' } : { ok:true,file:'MediaDesk-copy.md' }
+    : file('旅行.md','山风'))
+  vi.stubGlobal('mediaDeskMedia',bridge)
+  const view = render(<MusePreview layout={layout()} />)
+  open('旅行.md')
+  await screen.findByText('山风')
+  const field = screen.getByRole('textbox',{ name:'文件内容' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.change(field,{ target:{ value:'一路听风' } })
+  fireEvent.keyDown(window,{ key:'Escape' })
+  open('旅行.md')
+  expect(await screen.findByDisplayValue('一路听风')).toBeTruthy()
+  fireEvent.click(screen.getByText('保存副本'))
+  expect((await screen.findByRole('alert')).textContent).toContain('磁盘空间不足')
+  denied=false
+  fireEvent.click(screen.getByText('保存副本'))
+  await screen.findByText('在访达显示')
+  expect(bridge).toHaveBeenLastCalledWith({ op:'write',format:'md',text:'一路听风' })
+  view.rerender(<MusePreview layout={layout(false,'two' as SessionId)} />)
+  open('旅行.md','two')
+  expect(await screen.findByDisplayValue('山风')).toBeTruthy()
+  expect(screen.queryByDisplayValue('一路听风')).toBeNull()
+})

@@ -64,7 +64,7 @@ async function capture(name) {
 }
 async function saved(title) {
   return page.evaluate(title=>{
-    for (const key of ['mediadesk.shelf.v3','mediadesk.shelf.v2','mediadesk.shelf.v1']) {
+    for (const key of ['mediadesk.shelf.v4','mediadesk.shelf.v3','mediadesk.shelf.v2','mediadesk.shelf.v1']) {
       const saved=localStorage.getItem(key)
       if (saved) return JSON.parse(saved).works.filter(w=>w.revisions.some(r=>r.title===title)).length
     }
@@ -79,11 +79,13 @@ async function interact(key,prompt,args,accept,title=args.title,tool,links) {
   await page.getByRole('button',{name:'发送消息',exact:true}).first().click()
   await until(()=>phase.issued,'local mock received '+key)
   if (accept!==undefined) {
-    const dialog = page.getByRole('dialog',{name:'确认工作室操作'}).filter({hasText:title}).first()
+    const dialog = page.getByRole('region',{name:'确认工作室操作'}).filter({hasText:title}).first()
     await until(async()=> {
       if (phase.result) throw Error('No approval presented, tool returned '+JSON.stringify(phase.result))
       return await dialog.isVisible()
-    },'approval dialog '+key)
+    },'inline approval '+key)
+    assert.equal(await page.locator('dialog[open], [aria-modal=true]').count(),0)
+    assert.equal(await page.getByRole('region',{name:'创作',exact:true}).locator('[data-studio-review]').count(),1)
     if(args.images || args.cards){
       const choice=dialog.getByRole('button',{name:/确认.*8 张/})
       await until(async()=>{
@@ -191,7 +193,7 @@ try {
   assert.equal(content.tags,args.tags)
   assert.equal(content.version,1)
   const pane=page.getByRole('region',{name:'创作'})
-  await pane.getByText(title,{exact:true}).first().waitFor()
+  await until(async()=>await pane.getByRole('textbox',{name:'标题',exact:true}).inputValue() === title,'directly editable title')
   assert.equal(await control('小红书').getAttribute('aria-pressed'),'true')
   assert.equal(await pane.getByRole('button',{name:/第 .* 张配图/}).count(),8)
   await verifyAlbum(pane)
@@ -203,7 +205,7 @@ try {
   await pane.getByText('8 / 8',{exact:true}).waitFor()
   await control('放大看图').click()
   await control('显示配文').click()
-  await control('编辑文案').click()
+  assert.equal(await control('编辑文案').count(),0)
   const body=page.getByRole('textbox',{name:'正文',exact:true}).first()
   assert.equal(await body.inputValue(),args.body)
   await body.fill(args.body+' 调整。')
@@ -251,7 +253,7 @@ try {
 } catch (error) {
   if (page && !page.isClosed()) {
     await capture('failure')
-    const cancel=page.locator('dialog[open]').getByRole('button',{name:'取消',exact:true}).first()
+    const cancel=page.locator('[data-studio-review]').getByRole('button',{name:'取消',exact:true}).first()
     if (await cancel.isVisible()) await cancel.click({timeout:1500}).catch(()=>{})
   }
   throw error
@@ -414,7 +416,7 @@ async function manualChecks(cwd,images,folder) {
   const fileCount=()=>readdirSync(folder).filter(f=>f.endsWith('.png')).length
   const button=name=>page.getByRole('button',{name,exact:true}).first()
   const text=name=>page.getByRole('textbox',{name,exact:true}).first()
-  const chosen=page.getByRole('dialog',{name:'核对配图'})
+  const chosen=page.getByRole('region',{name:'核对配图'})
   const confirm=chosen.getByRole('button',{name:/确认加入/})
   const cancel=chosen.getByRole('button',{name:'取消'})
   const select=async(name,files)=>{
@@ -422,6 +424,7 @@ async function manualChecks(cwd,images,folder) {
     assert(picker.isMultiple())
     await picker.setFiles(files)
     await chosen.waitFor()
+    assert.equal(await page.locator('dialog[open],[aria-modal=true]').count(),0)
   }
   const archive=join(cwd,'八图.zip')
   writeFileSync(join(cwd,'overview.png'),png(9))

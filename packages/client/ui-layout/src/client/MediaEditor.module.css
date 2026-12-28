@@ -113,3 +113,7 @@
 
 .origin { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 15px; margin-bottom: 12px; }
 .origin b { color: var(--desk-tint); font-size: 13px; }
+
+.root[data-inline] { display:block }
+.root[data-inline] .scroll { overflow:visible; padding:0; margin:auto }
+.root[data-inline] .editor { padding:12px; width:100%; box-sizing:border-box }

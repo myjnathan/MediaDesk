@@ -69,3 +69,15 @@ export function styleDraft(text: string, start: number, end: number, style: Styl
     style === 'quote' ? '> ' + line : '## ' + line.replace(/^#{1,6}\s+/, ''))
   return text.slice(0, from) + lines.join('\n') + text.slice(to)
 }
+
+/**
+ * Prepare a copy only. Keep markup and subtitles inert when exporting as text.
+ * @param name - Display name, never a write path.
+ * @param text - Edited source.
+ * @returns The narrow desktop copy command.
+ */
+export function previewCopy(name: string, text: string) {
+  if (!text.trim()) throw Error('请先填写文件内容。')
+  if (new TextEncoder().encode(text).length > 2097152) throw Error('内容超过 2 MiB，请分段保存。')
+  return { op: 'write', format: /\.md$/i.test(name) ? 'md' : 'txt', text }
+}

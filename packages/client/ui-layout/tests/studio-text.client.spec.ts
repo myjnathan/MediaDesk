@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { documentDraft, occurrences, replaceDraft, styleDraft } from '../src/client/studio-text.ts'
+import { documentDraft, previewCopy, occurrences, replaceDraft, styleDraft } from '../src/client/studio-text.ts'
 
 describe('working with source text', () => {
   it('keeps ordinary text intact and splits the heading only for Markdown with a body', () => {
@@ -22,4 +22,11 @@ describe('working with source text', () => {
     expect(styleDraft('a\nword', 4, 5, 'heading')).toBe('a\n## word')
     expect(styleDraft('a\nword', 0, 6, 'quote')).toBe('> a\n> word')
   })
+})
+
+it('saves editable previews as bounded text copies without executable markup', () => {
+  expect(previewCopy('稿件.MD', '标题')).toEqual({ op: 'write', format: 'md', text: '标题' })
+  expect(previewCopy('附件.html', '<script>')).toEqual({ op: 'write', format: 'txt', text: '<script>' })
+  expect(() => previewCopy('稿件.txt', '  ')).toThrow()
+  expect(() => previewCopy('稿件.txt', '字'.repeat(799999))).toThrow()
 })

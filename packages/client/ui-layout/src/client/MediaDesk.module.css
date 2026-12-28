@@ -211,3 +211,15 @@
   .strip button { width:32px }
 }
 
+
+.operations { min-width:0; min-height:0; overflow:hidden; background:var(--desk-paper); border-radius:20px }
+.header .return { margin-left:auto; color:var(--desk-tint); font-size:13px }
+@media (max-width:940px) {
+  .header nav button { padding-inline:10px }
+  .header .return { padding-inline:8px }
+}
+@media (max-width:720px) {
+  .header nav { position:static; transform:none; gap:1px }
+  .header nav button { padding-inline:7px }
+  .header :is(.return,.mobile) { margin-left:0 }
+}
