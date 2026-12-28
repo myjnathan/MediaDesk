@@ -9,22 +9,20 @@ import { readShelf, type Channel, type Work } from './studio-store.ts'
 import css from './Publish.module.css'
 import { socialLabels as t } from './SocialLabels.ts'
 import { SocialStation } from './SocialStation.tsx'
-import social from './Social.module.css'
 
 const destinations = {
-  小红书: { id: 'red', host: 'creator.xiaohongshu.com', name: '小红书' },
-  'X 英文': { id: 'x', host: 'x.com', name: 'X' },
-  抖音: { id: 'douyin', host: 'creator.douyin.com', name: '抖音' },
-  哔哩哔哩: { id: 'bilibili', host: 'member.bilibili.com', name: '哔哩哔哩' },
-  快手: { id: 'kuaishou', host: 'cp.kuaishou.com', name: '快手' },
-  视频号: { id: 'channels', host: 'channels.weixin.qq.com', name: '视频号' },
-  公众号: { id: 'wechat', host: 'mp.weixin.qq.com', name: '公众号' },
-  TikTok: { id: 'tiktok', host: 'www.tiktok.com', name: 'TikTok' },
-  Instagram: { id: 'instagram', host: 'www.instagram.com', name: 'Instagram' },
-  YouTube: { id: 'youtube', host: 'studio.youtube.com', name: 'YouTube' },
+  小红书: { id: 'red', format: 'album', host: 'creator.xiaohongshu.com', name: '小红书' },
+  'X 英文': { id: 'x', format: 'tweet', host: 'x.com', name: 'X' },
+  抖音: { id: 'douyin', format: 'album', host: 'creator.douyin.com', name: '抖音' },
+  哔哩哔哩: { id: 'bilibili', format: 'video', host: 'member.bilibili.com', name: '哔哩哔哩' },
+  快手: { id: 'kuaishou', format: 'video', host: 'cp.kuaishou.com', name: '快手' },
+  视频号: { id: 'channels', format: 'video', host: 'channels.weixin.qq.com', name: '视频号' },
+  公众号: { id: 'wechat', format: 'text', host: 'mp.weixin.qq.com', name: '公众号' },
+  TikTok: { id: 'tiktok', format: 'video', host: 'www.tiktok.com', name: 'TikTok' },
+  Instagram: { id: 'instagram', format: 'album', host: 'www.instagram.com', name: 'Instagram' },
+  YouTube: { id: 'youtube', format: 'video', host: 'studio.youtube.com', name: 'YouTube' },
 } as const
 type ChannelInfo = typeof destinations[Channel]
-const assisted = (target: ChannelInfo) => ['red', 'douyin', 'x'].includes(target.id)
 const browserOption = (target: ChannelInfo) => ['tiktok', 'instagram', 'youtube'].includes(target.id)
 type Receipt = { kind: 'error' | 'manual' | 'handover' | 'opened' | 'cleared'; message: string }
 type Bridge = { mediaDeskPlatforms?: (payload: object) => Promise<Receipt> }
@@ -59,7 +57,7 @@ function usePlatform() {
   }
   const note = busy ? <p role="status">正在打开官网并核对页面…</p>
     : reply && <p role={reply.kind === 'error' ? 'alert' : 'status'}>{reply.message}</p>
-  return { invoke, show, busy, note }
+  return { invoke, show, busy, note, reply }
 }
 
 function Site({ site }: { site: ChannelInfo }) {
@@ -68,13 +66,12 @@ function Site({ site }: { site: ChannelInfo }) {
   return <section className={css.site} aria-label={site.name + '后台'}>
     <div className={css.row}>
       <span className={css.mark} data-brand={site.id}>{site.name.slice(0, 1)}</span>
-      <div className={css.identity}><b>{site.name} <small>· {assisted(site) ? '支持填稿' : '手动交接'}</small></b><small>{site.host}</small></div>
+      <div className={css.identity}><b>{site.name} <small>· {t.formats[site.format]}</small></b><small>{site.host}</small></div>
       <button type="button" disabled={busy} onClick={() => { void invoke({ op: 'dashboard', platform: site.id }) }}>进入后台</button>
       {browserOption(site) && <button type="button" disabled={busy} title={t.browserInfo}
         onClick={() => { void invoke({ op: 'browser', platform: site.id }) }}>{t.browser}</button>}
       <button type="button" disabled={busy} onClick={() => { ask(!confirm) }}>清除登录</button>
     </div>
-    {site.id === 'douyin' && <small>{t.video}</small>}
     {confirm && <div className={css.row}>
       <p>{t.clearing}</p>
       <button type="button" onClick={() => { ask(false) }}>取消</button>
@@ -118,31 +115,38 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
     ? <p>内置示例图片不会上传。请确认下面列出的素材是否齐全。</p> : null
   const available = files.filter(file => ['png', 'mp4'].includes(suffix(file)))
   const album = !!available.length && available.every(f => suffix(f) === 'png')
-  const manualAlbum = target.id === 'douyin' && album
   const [chosen, choose] = useState(available)
   const [listing, setListing] = useState<MediaFile[] | null>()
   const [attempt, count] = useState(0)
   const checking = useRef<AbortController | undefined>(undefined)
   const [confirming, confirm] = useState(false)
-  const requested = available.length > 0 && assisted(target)
+  const requested = available.length > 0
   useEffect(() => {
     if (!requested) return
     let live = true
     void exportsListing().then((files) => { if (live) setListing(files) })
     return () => { live = false; checking.current?.abort() }
   }, [requested, attempt])
-  const audit = preflight(chosen, listing, manualAlbum ? 'manual' : 'automatic')
+  const audit = preflight(chosen, listing)
   const previews = previewableImages(available, listing)
   const [hint, report] = useState('')
-  const { invoke, show, busy, note } = usePlatform()
+  const { invoke, show, busy, note, reply } = usePlatform()
+  const blocked = busy || confirming
+  const select = (file: string, selected: boolean) => {
+    choose(available.filter(f => f === file ? selected : chosen.includes(f)))
+    show(undefined)
+    report('')
+  }
   const video = chosen.filter(f => suffix(f) === 'mp4').length
   const length = Array.from(post).length
   function refusal() {
     if (!reviewed) return t.unreviewed
     if (target.id === 'x' && length > 280) return '正文和话题超过 280 个字符，请精简。'
     if (target.id === 'x' && chosen.length > 4) return '本次最多选 4 张图片。'
-    if (target.id === 'red' && !chosen.length) return '请添加图片或视频副本。'
-    if (target.id === 'douyin' && !manualAlbum && video !== 1) return '请选择一份 MP4 视频。'
+    if (target.format === 'album' && !chosen.length) return t.mediaRequired
+    if (target.format === 'video' && video !== 1) return t.videoOnly
+    if (target.format === 'text' && video) return t.picturesOnly
+    if (chosen.length > 12) return t.tooMany
     if (video && chosen.length > 1) return '图片和视频请分开交接，每次只选一条视频。'
     return ''
   }
@@ -155,7 +159,20 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
     return false
   }
   const compose = async () => {
-    if (!assisted(target) || manualAlbum || reason || busy || !audit.ready || !current()) return
+    if (blocked || checking.current || reason || !audit.ready || !current()) return
+    show(undefined)
+    report('')
+    if (chosen.length) {
+      const check = new AbortController()
+      checking.current = check
+      confirm(true)
+      const snapshot = await exportsListing()
+      if (check.signal.aborted) return
+      checking.current = undefined
+      confirm(false)
+      setListing(snapshot)
+      if (!preflight(chosen, snapshot).ready || !current()) return
+    }
     const result = await invoke({ op: 'compose', workId: work.id, platform: target.id, version, reviewed,
       title, body: post, files: chosen })
     if (result?.kind !== 'handover' && result?.kind !== 'manual') return
@@ -164,22 +181,6 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
       localStorage.setItem(key, JSON.stringify([row, ...history()].slice(0, 20)))
     } catch { report('未能记录交接，请直接检查官网。') }
   }
-  const openDashboard = async () => {
-    if (busy || checking.current) return
-    if (manualAlbum) {
-      if (reason || !audit.ready || !current()) return
-      const check = new AbortController()
-      checking.current = check
-      confirm(true)
-      const files = await exportsListing()
-      if (check.signal.aborted) return
-      checking.current = undefined
-      confirm(false)
-      setListing(files)
-      if (!preflight(available, files, 'manual').ready || !current()) return
-    }
-    await invoke({ op: 'dashboard', platform: target.id })
-  }
   const copy = async (text: string) => {
     try { await navigator.clipboard.writeText(text); report('已复制到剪贴板') }
     catch { report('请选中上方文字手动复制。') }
@@ -187,53 +188,12 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
   const retry = <div className={css.row}>
     <small role="status">{confirming ? t.rechecking : audit.message}</small>
     <button type="button" disabled={busy || confirming || listing === undefined} onClick={() => {
-      setListing(undefined); count(previous => previous + 1); report('')
+      setListing(undefined); count(previous => previous + 1); report(''); show(undefined)
     }}>{t.refresh}</button>
   </div>
   const reveal = (file: string) => {
     void media({ op: 'reveal', file }).catch(() => { report(t.missing) })
   }
-  if (!assisted(target) || manualAlbum) return <section className={css.prepare} aria-label="发布准备">
-    <div className={css.row}><strong>{target.name} · 版本 {version}</strong>
-      <button type="button" onClick={exit}>返回文案</button></div>
-    <h2>{title}</h2>
-    <p className={css.post}>{post}</p>
-    <p>{length} 字符 · {reviewed ? '已审阅' : '待审阅'} · {available.length} 份可用素材</p>
-    {examples}
-    {manualAlbum ? <>
-      <p>{t.album}</p>
-      <div className={social.album}>
-        {available.map((file, i) => <button type="button" key={file} aria-label={t.locate(i + 1)}
-          title={copyLabel(names, file)} onClick={() => { reveal(file) }}>
-          {previews.has(file) && <Photo picture={{ file }} />}<span>{i + 1}</span>
-        </button>)}
-      </div>
-      {retry}
-      {audit.ready && previews.size < available.length && <p>{t.tooLarge}</p>}
-      {reason && <p role="status">{reason}</p>}
-    </> : available.map((file, i) => <div key={file} className={css.row}>
-      <span>素材 {i + 1} · {suffix(file).toUpperCase()} · {copyLabel(names, file)}</span>
-      <button type="button" onClick={() => { reveal(file) }}>在访达显示</button>
-    </div>)}
-    <div className={css.row}>
-      {!reviewed && <button type="button" onClick={review}>审阅成品</button>}
-      <button type="button" onClick={materials}>选择素材</button>
-    </div>
-    <div className={css.handoff}>
-      <b>{target.host} · 手动交接</b>
-      <p>{t.manual}</p>
-      {browserOption(target) && <p>{t.browserInfo}</p>}
-      <div className={css.row}>
-        <button type="button" onClick={() => { void copy(title) }}>复制标题</button>
-        <button type="button" onClick={() => { void copy(post) }}>复制正文</button>
-        <button type="button" disabled={busy || confirming || manualAlbum && (!!reason || !audit.ready)}
-          onClick={() => { void openDashboard() }}>进入后台</button>
-        {browserOption(target) && <button type="button" disabled={busy}
-          onClick={() => { void invoke({ op: 'browser', platform: target.id }) }}>{t.browser}</button>}
-      </div>
-      {note}{hint && <p role="status">{hint}</p>}
-    </div>
-  </section>
   return <section className={css.prepare} aria-label="发布准备">
     <div className={css.row}><strong>{target.name} · 版本 {version}</strong>
       <button type="button" onClick={exit}>返回文案</button></div>
@@ -243,37 +203,48 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
     {!available.length && <p>示例图和参考文档不会自动交接。</p>}
     {examples}
     {album ? <div className={css.photos}>
-      {available.map((file,i) => <label key={file} title={'第 ' + String(i+1) + ' 张配图'} data-selected={chosen.includes(file)}>
-        {previews.has(file) && <Photo picture={{ file }}/>}
-        <input type="checkbox" aria-label={'第 ' + String(i+1) + ' 张配图'} checked={chosen.includes(file)} disabled={busy}
-          onChange={(e) => { choose(available.filter(f => f === file ? e.target.checked : chosen.includes(f))) }} />
-        <small>{i+1}</small>
-      </label>)}
+      {available.map((file,i) => <div key={file}>
+        <label title={'第 ' + String(i+1) + ' 张配图'} data-selected={chosen.includes(file)}>
+          {previews.has(file) && <Photo picture={{ file }}/>}
+          <input type="checkbox" aria-label={'第 ' + String(i+1) + ' 张配图'} checked={chosen.includes(file)} disabled={blocked}
+            onChange={(e) => { select(file, e.target.checked) }} />
+          <small>{i+1}</small>
+        </label>
+        <button type="button" aria-label={t.locate(i + 1)} title={copyLabel(names, file)}
+          onClick={() => { reveal(file) }}>{t.reveal}</button>
+      </div>)}
     </div> : !!available.length && <div className={css.attachments}>
       {available.map(file => <div className={css.row} key={file}>
-        <label title={copyLabel(names,file)}><input type="checkbox" checked={chosen.includes(file)} disabled={busy} onChange={(e) => {
-          const checked = e.target.checked
-          choose(available.filter(f => f === file ? checked : chosen.includes(f)))
-        }} /><span>素材 {files.indexOf(file) + 1} · {names.get(file) || file.slice(-12)}</span></label>
-        <button type="button" onClick={() => { void media({ op: 'reveal', file }).catch(() => { report('副本不可用，请重新导出。') }) }}>在访达显示</button>
+        <label title={copyLabel(names,file)}><input type="checkbox" checked={chosen.includes(file)} disabled={blocked}
+          onChange={(e) => { select(file, e.target.checked) }} />
+        <span>素材 {files.indexOf(file) + 1} · {names.get(file) || file.slice(-12)}</span></label>
+        <button type="button" onClick={() => { reveal(file) }}>在访达显示</button>
       </div>)}
     </div>}
+    {album && listing && audit.ready && previews.size < available.length && <p>{t.tooLarge}</p>}
     {requested && retry}
     {reason && <p role="status">{reason}</p>}
     <div className={css.row}>
       {!reviewed && <button type="button" onClick={review}>审阅成品</button>}
-      {!album && <button type="button" onClick={materials}>选择素材</button>}
+      <button type="button" disabled={blocked} onClick={materials}>选择素材</button>
     </div>
     <div className={css.handoff}>
-      <b>{target.host}</b>
-      <p>点击后会把预览文字和勾选的素材交给官网。请核对登录账号和上传结果，最后由你发布。</p>
-      <button type="button" className={css.go} disabled={!!reason || busy || !audit.ready} onClick={() => { void compose() }}>打开并填稿</button>
+      <b>{target.host} · {t.formats[target.format]}</b>
+      <p>{t.consent}</p>
+      <button type="button" className={css.go} disabled={!!reason || blocked || !audit.ready} onClick={() => { void compose() }}>{t.send}</button>
       {note}
       <div className={css.row}>
-        <button type="button" disabled={busy} onClick={() => { void invoke({ op: 'dashboard', platform: target.id }) }}>进入后台</button>
+        {(reply?.kind === 'manual' || reply?.kind === 'handover') && <button type="button" disabled={blocked}
+          onClick={() => { void invoke({ op: 'focus', platform: target.id }) }}>{t.focus}</button>}
+        <button type="button" disabled={blocked} onClick={() => { if (current()) void invoke({ op: 'dashboard', platform: target.id }) }}>进入后台</button>
         {target.id !== 'x' && <button type="button" onClick={() => { void copy(title) }}>复制标题</button>}
         <button type="button" onClick={() => { void copy(post) }}>复制正文</button>
       </div>
+      {browserOption(target) && <div className={css.row}>
+        <small>{t.browserInfo}</small>
+        <button type="button" disabled={blocked} onClick={() => { void invoke({ op: 'browser', platform: target.id }) }}>{t.browser}</button>
+      </div>}
+      {reply?.kind === 'manual' && <p>{t.copyHelp}</p>}
       {hint && <p role="status">{hint}</p>}
     </div>
   </section>

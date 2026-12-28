@@ -1,4 +1,4 @@
-/** Switch among project windows in one desktop application. */
+/** Switch retained projects in one workspace window. */
 import { useEffect, useRef, useState } from 'react'
 import { StudioIcon } from './StudioIcon.tsx'
 import css from './ProjectStrip.module.css'
@@ -57,6 +57,7 @@ export function ProjectStrip({ session, dismiss }: { session?: string | undefine
       setData(result)
       dialog.current?.close()
       if (result.created) {
+        setNotice('正在打开新项目…')
         const opened = await call({ op: 'open', id: result.created })
         if (!opened.ok) { setNotice(opened.error || '项目已保存，请点击项目名称重新打开。'); return }
       }

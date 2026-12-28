@@ -13,6 +13,7 @@ import { DESKTOP_IPC, assertDesktopSender } from './ipc.ts'
  * @param platform - local device platform.
  * @param updateMenu - rebuild the application menu when a menu shortcut accelerator or availability changes.
  * @param overlayInput - Current shell-owned input blocking state for the product window.
+ * @param foreground - Active project page in the shared window.
  * @param closeWindow - Window action after the renderer finds no page to close.
  * @returns menu construction, editor key delivery, window attachment, and teardown operations.
  */
@@ -20,6 +21,7 @@ export function installDesktopShortcuts(
   getWindow: () => BrowserWindow | undefined, userData: string, platform: ShortcutPlatform, updateMenu: () => void,
   overlayInput: (window: BrowserWindow) => { readonly revision: number; readonly blocked: boolean },
   closeWindow: (window: BrowserWindow) => void = (window) => { window.close() },
+  foreground: () => WebContents | undefined = () => getWindow()?.webContents,
 ): {
   fileMenu(labels: { fileMenu: string; closePage: string }): MenuItemConstructorOptions
   settingsMenuItem(label: string, available?: boolean, focusWindow?: () => void): MenuItemConstructorOptions
@@ -29,7 +31,7 @@ export function installDesktopShortcuts(
    * @param modifiers - edit modifiers.
    */
   sendEditingKey(keyCode: string, modifiers: Array<'control'>): void
-  attach(window: BrowserWindow): void
+  attach(window: BrowserWindow, page?: WebContents): void
   /**
    * Intercept an approved browser guest's keys until its lease ends.
    * @param window - owning product window.
@@ -56,7 +58,7 @@ export function installDesktopShortcuts(
     const window = getWindow()
     if (window === undefined || window.isDestroyed() || !window.isFocused() || !window.isEnabled()
       || revision === undefined || recording || overlayInput(window).blocked) return
-    window.webContents.send(DESKTOP_IPC.shortcutsInput, { kind: 'menu', commandId: 'page.close', revision })
+    foreground()?.send(DESKTOP_IPC.shortcutsInput, { kind: 'menu', commandId: 'page.close', revision })
   }
   let keys = new Set<string>()
   const publish = (snapshot: ShortcutConfigSnapshot): void => {
@@ -80,15 +82,15 @@ export function installDesktopShortcuts(
       || previousClose !== menuAccelerator(closeBinding)
       || previousSettings !== menuAccelerator(settingsBinding)) updateMenu()
     const window = getWindow()
-    if (window !== undefined && !window.isDestroyed() && window.webContents.mainFrame.url.startsWith('dsh-app://app/')) {
-      window.webContents.send(DESKTOP_IPC.shortcutsChanged, snapshot)
+    if (window !== undefined && !window.isDestroyed() && foreground()?.mainFrame.url.startsWith('dsh-app://app/')) {
+      foreground()?.send(DESKTOP_IPC.shortcutsChanged, snapshot)
     }
   }
   const persistence = desktopKeybindings(userData, platform, publish)
   const assertSender = (event: IpcMainInvokeEvent): BrowserWindow => {
     const window = getWindow()
-    if (window === undefined || window.isDestroyed() || event.sender !== window.webContents
-      || event.senderFrame !== window.webContents.mainFrame) throw new Error('desktop shortcuts: rejected sender')
+    if (window === undefined || window.isDestroyed() || event.sender !== foreground()
+      || event.senderFrame !== event.sender.mainFrame) throw new Error('desktop shortcuts: rejected sender')
     assertDesktopSender(event, ['app'])
     return window
   }
@@ -104,10 +106,10 @@ export function installDesktopShortcuts(
     return persistence.edit(parseShortcutEdit(input), expectedRevision as ShortcutRevision)
   })
   ipcMain.handle(DESKTOP_IPC.shortcutsRecording, (event, active: unknown) => {
-    const window = assertSender(event)
+    assertSender(event)
     if (typeof active !== 'boolean') throw new Error('desktop shortcuts: invalid recording state')
     recording = active
-    window.webContents.setIgnoreMenuShortcuts(active)
+    event.sender.setIgnoreMenuShortcuts(active)
   })
   ipcMain.handle(DESKTOP_IPC.shortcutsCloseWindow, (event, expected: unknown) => {
     const window = assertSender(event)
@@ -152,7 +154,7 @@ export function installDesktopShortcuts(
         return
       }
       if (window !== getWindow() || !window.isFocused() || !window.isEnabled() || revision === undefined
-        || (guestName !== undefined && !contents.isFocused())) {
+        || (guestName === undefined ? contents !== foreground() : !contents.isFocused())) {
         contents.setIgnoreMenuShortcuts(false)
         held.clear()
         consumed.clear()
@@ -219,7 +221,7 @@ export function installDesktopShortcuts(
       while (guestName === undefined && !main && embedding.parent !== null && embedding.parent !== contents.mainFrame) {
         embedding = embedding.parent
       }
-      window.webContents.send(DESKTOP_IPC.shortcutsInput, { kind: guestName === undefined ? main ? 'keyboard' : 'iframe' : 'webview',
+      foreground()?.send(DESKTOP_IPC.shortcutsInput, { kind: guestName === undefined ? main ? 'keyboard' : 'iframe' : 'webview',
         revision, frameName: guestName ?? (main ? '' : embedding.name),
         code: binding.code, ...(binding.secondCode === undefined ? {} : { secondCode: binding.secondCode }),
         repeat: input.isAutoRepeat, control: input.control, alt: input.alt, shift: input.shift, meta: input.meta })
@@ -249,7 +251,7 @@ export function installDesktopShortcuts(
       const window = getWindow()
       if (window === undefined || window.isDestroyed() || overlayInput(window).blocked) return
       const contents = [...guestInputs].find(([guest, owner]) => owner.window === window && !guest.isDestroyed() && guest.isFocused())?.[0]
-        ?? window.webContents
+        ?? foreground() ?? window.webContents
       contents.focus()
       const previous = editingInput
       editingInput = contents
@@ -285,13 +287,13 @@ export function installDesktopShortcuts(
           const window = getWindow()
           if (window === undefined || window.isDestroyed() || (focusWindow === undefined && !window.isFocused()) || !window.isEnabled()
             || overlayInput(window).blocked) return
-          window.webContents.send(DESKTOP_IPC.shortcutsInput, {
+          foreground()?.send(DESKTOP_IPC.shortcutsInput, {
             kind: 'menu', commandId: 'settings.open', revision,
           })
         },
       }
     },
-    attach(window) { attachInput(window, window.webContents) },
+    attach(window, page) { attachInput(window, page ?? foreground() ?? window.webContents) },
     attachGuest: attachInput,
     dispose() {
       for (const dispose of disposers) dispose()

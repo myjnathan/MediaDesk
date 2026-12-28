@@ -60,7 +60,7 @@ test('only the staged creative Host registers the native tool using the publishe
   const [catalog] = await once(child, 'message')
   assert.equal(catalog.name, 'mediadesk_studio')
   assert.equal(catalog.timeoutMs, 120000)
-  assert.deepEqual(catalog.params.sort(), ['area', 'action', 'id', 'revision', 'title', 'body', 'tags', 'channel', 'at', 'done', 'workId', 'images', 'cards'].sort())
+  assert.deepEqual(catalog.params.sort(), ['area', 'action', 'id', 'revision', 'title', 'body', 'tags', 'channel', 'at', 'done', 'workId', 'images', 'cards', 'projectName'].sort())
 
   const { StudioChannel } = await import('../src/studio-channel.ts')
   const renderer = new Renderer()

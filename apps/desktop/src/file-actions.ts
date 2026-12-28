@@ -31,7 +31,7 @@ function saveRequest(value: unknown): { url: URL; name?: string; mediaType?: str
  */
 export function installFileActions(
   assertOwner: (event: IpcMainInvokeEvent) => BrowserWindow, hostUrl: () => string | undefined = () => undefined,
-): void {
+): (store: Electron.Session) => void {
   const timeoutMs = resolveDurationMs(process.env, 'DSH_DESKTOP_IMAGE_READ_TIMEOUT_MS', 30_000)
   const maxBytes = Number(process.env.DSH_DESKTOP_IMAGE_READ_MAX_BYTES ?? 64 * 1024 * 1024)
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error('DSH_DESKTOP_IMAGE_READ_MAX_BYTES must be a positive integer')
@@ -43,59 +43,65 @@ export function installFileActions(
     started: () => void
     item?: Electron.DownloadItem
   }>()
-  session.defaultSession.on('will-download', (_event, item, contents) => {
-    const url = item.getURLChain()[0]
-    if (url === undefined || !new URL(url).hash.startsWith('#dsh-download=')) return
-    const entry = pending.get(url)
-    if (entry === undefined || entry.owner.webContents !== contents) { item.cancel(); return }
-    entry.started()
-    entry.item = item
-    let reserved: string | undefined
-    try {
-      assertOwner(entry.event)
-      const name = resolveDragFileName({
-        name: entry.request.name ?? item.getFilename(),
-        mediaType: item.getMimeType() || entry.request.mediaType || '',
-      })
-      let destination = join(app.getPath('downloads'), name)
-      if (entry.request.mode === 'saveAs') {
-        item.setSaveDialogOptions({ defaultPath: destination, properties: ['showOverwriteConfirmation', 'createDirectory'] })
-      } else {
-        const extension = extname(destination)
-        const stem = destination.slice(0, destination.length - extension.length)
-        for (let index = 0; ; index++) {
-          destination = index === 0 ? `${stem}${extension}` : `${stem} (${index})${extension}`
-          try { closeSync(openSync(destination, 'wx')); break }
-          catch (error) {
-            if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'EEXIST') continue
-            throw error
+  const enabled = new WeakSet<Electron.Session>()
+  function enable(store: Electron.Session) {
+    if (enabled.has(store)) return
+    enabled.add(store)
+    store.on('will-download', (_event, item, contents) => {
+      const url = item.getURLChain()[0]
+      if (url === undefined || !new URL(url).hash.startsWith('#dsh-download=')) return
+      const entry = pending.get(url)
+      if (entry === undefined || entry.event.sender !== contents) { item.cancel(); return }
+      entry.started()
+      entry.item = item
+      let reserved: string | undefined
+      try {
+        assertOwner(entry.event)
+        const name = resolveDragFileName({
+          name: entry.request.name ?? item.getFilename(),
+          mediaType: item.getMimeType() || entry.request.mediaType || '',
+        })
+        let destination = join(app.getPath('downloads'), name)
+        if (entry.request.mode === 'saveAs') {
+          item.setSaveDialogOptions({ defaultPath: destination, properties: ['showOverwriteConfirmation', 'createDirectory'] })
+        } else {
+          const extension = extname(destination)
+          const stem = destination.slice(0, destination.length - extension.length)
+          for (let index = 0; ; index++) {
+            destination = index === 0 ? `${stem}${extension}` : `${stem} (${index})${extension}`
+            try { closeSync(openSync(destination, 'wx')); break }
+            catch (error) {
+              if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'EEXIST') continue
+              throw error
+            }
           }
+          reserved = destination
+          item.setSavePath(destination)
         }
-        reserved = destination
-        item.setSavePath(destination)
+        item.once('done', (_event, state) => {
+          try {
+            if (state !== 'completed') {
+              if (reserved !== undefined) rmSync(reserved, { force: true })
+              entry.finish(state === 'cancelled' ? { status: 'cancelled' } : new Error('File download interrupted'))
+              return
+            }
+            if (!pending.has(url)) return
+            assertOwner(entry.event)
+            entry.finish({ status: 'saved', path: item.getSavePath() })
+          } catch (error) { entry.finish(error instanceof Error ? error : new Error('File download unavailable')) }
+        })
+      } catch (error) {
+        item.cancel()
+        try { if (reserved !== undefined) rmSync(reserved, { force: true }) }
+        catch (cleanupError) {
+          entry.finish(new AggregateError([error, cleanupError], 'File download failed and its partial file could not be removed'))
+          return
+        }
+        entry.finish(error instanceof Error ? error : new Error('File download unavailable'))
       }
-      item.once('done', (_event, state) => {
-        try {
-          if (state !== 'completed') {
-            if (reserved !== undefined) rmSync(reserved, { force: true })
-            entry.finish(state === 'cancelled' ? { status: 'cancelled' } : new Error('File download interrupted'))
-            return
-          }
-          if (!pending.has(url)) return
-          assertOwner(entry.event)
-          entry.finish({ status: 'saved', path: item.getSavePath() })
-        } catch (error) { entry.finish(error instanceof Error ? error : new Error('File download unavailable')) }
-      })
-    } catch (error) {
-      item.cancel()
-      try { if (reserved !== undefined) rmSync(reserved, { force: true }) }
-      catch (cleanupError) {
-        entry.finish(new AggregateError([error, cleanupError], 'File download failed and its partial file could not be removed'))
-        return
-      }
-      entry.finish(error instanceof Error ? error : new Error('File download unavailable'))
-    }
-  })
+    })
+  }
+  enable(session.defaultSession)
   const downloadTimeoutMs = resolveDurationMs(process.env, 'DSH_DESKTOP_FILE_DOWNLOAD_TIMEOUT_MS', 300_000)
   ipcMain.handle(DESKTOP_IPC.fileSave, (event, value: unknown): Promise<FileSaveResult> => {
     const owner = assertOwner(event)
@@ -104,7 +110,7 @@ export function installFileActions(
     request.url.hash = `dsh-download=${randomUUID()}`
     const url = request.url.href
     return new Promise((resolve, reject) => {
-      const contents = owner.webContents
+      const contents = event.sender
       const finish = (result: FileSaveResult | Error): void => {
         if (!pending.delete(url)) return
         clearTimeout(timer)
@@ -148,7 +154,7 @@ export function installFileActions(
       return url
     }
     let url = checkedUrl(value)
-    const contents = owner.webContents
+    const contents = event.sender
     const lifetime = new AbortController()
     const abort = (): void => { lifetime.abort() }
     owner.once('closed', abort)
@@ -189,4 +195,5 @@ export function installFileActions(
       contents.removeListener('did-start-navigation', navigate)
     }
   })
+  return enable
 }

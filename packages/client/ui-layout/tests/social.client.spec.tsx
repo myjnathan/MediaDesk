@@ -70,7 +70,7 @@ it('checks only on request and lets the author read recent H5 work after access 
   expect(bridge).toHaveBeenCalledTimes(4)
 })
 
-it('keeps ordered Douyin images out of the video form and recovers a missing page before handoff', async () => {
+it('hands off ordered Douyin images only after rechecking a recovered page', async () => {
   const files = Array.from({ length: 8 }, (_, index) => 'MediaDesk-11111111-1111-4111-8111-11111111111' + String(index) + '.png')
   const work: Work = { channel: '抖音', id: 'post', revisions: [
     { title: '八幅风景', body: '北风', tags: '#初冬', version: 1, reviewed: true, media: files },
@@ -87,9 +87,8 @@ it('keeps ordered Douyin images out of the video form and recovers a missing pag
   const exit = vi.fn()
   const view = render(<Publish work={work} stamp={stamp} exit={exit} review={vi.fn()} materials={vi.fn()} />)
   expect(view.queryByText(/请选择一份 MP4/)).toBeNull()
-  expect(view.queryByRole('button', { name: '打开并填稿' })).toBeNull()
   await view.findByText(/未找到 1 份副本/)
-  const begin = view.getByRole('button', { name: '进入后台' }) as HTMLButtonElement
+  const begin = view.getByRole('button', { name: '打开并填稿' }) as HTMLButtonElement
   expect(begin.disabled).toBe(true)
   expect(bridge).not.toHaveBeenCalled()
   complete = true
@@ -108,7 +107,8 @@ it('keeps ordered Douyin images out of the video form and recovers a missing pag
   await waitFor(() => expect(begin.disabled).toBe(false))
   fireEvent.click(begin)
   await view.findByText('以官网为准')
-  expect(bridge.mock.calls).toEqual([[{ op: 'dashboard', platform: 'douyin' }]])
+  expect(bridge.mock.calls).toEqual([[{ op: 'compose', platform: 'douyin', workId: 'post', version: 1, reviewed: true,
+    title: '八幅风景', body: '北风\n\n#初冬', files }]])
   fireEvent.click(view.getByRole('button', { name: '返回文案' }))
   expect(exit).toHaveBeenCalledOnce()
   expect(readShelf().works[0]).toEqual(work)
@@ -126,6 +126,7 @@ it('preserves the order of oversized albums without requesting all original byte
   vi.stubGlobal('mediaDeskMedia', media)
   const view = render(<Publish work={work} stamp={base.stamp} exit={vi.fn()} review={vi.fn()} materials={vi.fn()} />)
   await view.findByText(/96.00 MiB/)
+  expect((view.getByRole('button', { name: '打开并填稿' }) as HTMLButtonElement).disabled).toBe(true)
   expect(media.mock.calls).toEqual([[{ op: 'list' }]])
   expect(view.getAllByRole('button', { name: /定位第 .* 张配图/ })).toHaveLength(8)
   const begin = view.getByRole('button', { name: '进入后台' }) as HTMLButtonElement
@@ -134,4 +135,72 @@ it('preserves the order of oversized albums without requesting all original byte
   fireEvent.click(begin)
   await view.findByText(/作品已更新/)
   expect(bridge).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['小红书', 'red', 'png'], ['小红书', 'red', 'mp4'], ['抖音', 'douyin', 'mp4'], ['快手', 'kuaishou', 'mp4'],
+  ['视频号', 'channels', 'mp4'], ['哔哩哔哩', 'bilibili', 'mp4'], ['公众号', 'wechat', 'png'],
+  ['TikTok', 'tiktok', 'mp4'], ['YouTube', 'youtube', 'mp4'], ['Instagram', 'instagram', 'png'], ['X 英文', 'x', 'png'],
+] as const)('checks a reviewed %s draft with %s and %s before handing off, never submits', async (channel, platform, suffix) => {
+  const file = 'MediaDesk-11111111-1111-4111-8111-111111111111.' + suffix
+  const work: Work = { channel, id: 'post', revisions: [
+    { title: '山间', body: '风景', tags: '#自然', version: 1, reviewed: true, media: [file] },
+  ] }
+  const { stamp } = persist(examples(), { works: [work], current: work.id, stamp: '' })
+  const bridge = vi.fn().mockResolvedValueOnce({ kind: 'manual', message: '请登录后再试' })
+    .mockResolvedValueOnce({ kind: 'handover', message: '请在官网核对' })
+  vi.stubGlobal('mediaDeskPlatforms', bridge)
+  vi.stubGlobal('mediaDeskMedia', vi.fn().mockResolvedValue({ ok: true, files: [{ file, size: 1000 }] }))
+  const view = render(<Publish work={work} stamp={stamp} exit={vi.fn()} review={vi.fn()} materials={vi.fn()} />)
+  const start = view.getByRole('button', { name: '打开并填稿' }) as HTMLButtonElement
+  await waitFor(() => expect(start.disabled).toBe(false))
+  expect(bridge).not.toHaveBeenCalled()
+  fireEvent.click(start)
+  await view.findByText('请登录后再试')
+  expect(bridge).toHaveBeenCalledOnce()
+  fireEvent.click(start)
+  await view.findByText('请在官网核对')
+  expect(bridge.mock.calls).toEqual(Array(2).fill([{ op: 'compose', platform, files: [file], title: '山间',
+    body: '风景\n\n#自然', workId: 'post', reviewed: true, version: 1 }]))
+  expect(view.queryByText(/已发布/)).toBeNull()
+})
+
+it('cannot dispatch if the revision changes during the final file check', async () => {
+  const file = 'MediaDesk-11111111-1111-4111-8111-111111111111.png'
+  const work: Work = { channel: '小红书', id: 'post', revisions: [
+    { title: '山间', body: '风景', tags: '', version: 1, reviewed: true, media: [file] },
+  ] }
+  const shelf = persist(examples(), { works: [work], current: work.id, stamp: '' })
+  const bridge = vi.fn()
+  vi.stubGlobal('mediaDeskPlatforms', bridge)
+  const result = { ok: true, files: [{ file, size: 100 }] }
+  const media = vi.fn().mockResolvedValue(result)
+  vi.stubGlobal('mediaDeskMedia', media)
+  const view = render(<Publish work={work} stamp={shelf.stamp} exit={vi.fn()} review={vi.fn()} materials={vi.fn()} />)
+  const start = view.getByRole('button', { name: '打开并填稿' }) as HTMLButtonElement
+  await waitFor(() => expect(start.disabled).toBe(false))
+  fireEvent.click(start)
+  persist(shelf, shelf)
+  await view.findByText(/作品已更新/)
+  expect(bridge).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['小红书', ''], ['抖音', ''], ['公众号', 'mp4'], ['YouTube', 'png'], ['快手', 'png'], ['视频号', 'png'],
+  ['TikTok', 'png'], ['哔哩哔哩', 'png'], ['Instagram', ''],
+] as const)('keeps the dashboard available without posting unsupported %s media (%s)', async (channel, suffix) => {
+  const files = suffix ? ['MediaDesk-11111111-1111-4111-8111-111111111111.' + suffix] : []
+  const work: Work = { channel, id: 'post', revisions: [
+    { title: '日出', body: '山间', tags: '', version: 1, reviewed: true, media: files },
+  ] }
+  const { stamp } = persist(examples(), { works: [work], current: work.id, stamp: '' })
+  const bridge = vi.fn().mockResolvedValue({ kind: 'opened', message: '核对账号' })
+  vi.stubGlobal('mediaDeskPlatforms', bridge)
+  vi.stubGlobal('mediaDeskMedia', vi.fn().mockResolvedValue({ ok: true, files: files.map(file => ({ file, size: 1 })) }))
+  const view = render(<Publish work={work} stamp={stamp} exit={vi.fn()} review={vi.fn()} materials={vi.fn()} />)
+  if (files.length) await view.findByText(/1 KiB/)
+  expect((view.getByRole('button', { name: '打开并填稿' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(view.getByRole('button', { name: '进入后台' }))
+  await view.findByText('核对账号')
+  expect(bridge.mock.calls).toEqual([[{ op: 'dashboard', platform: expect.any(String) }]])
 })

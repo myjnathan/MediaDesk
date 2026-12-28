@@ -2,7 +2,7 @@ import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 /** Local, profile-scoped works. A platform revision is immutable once committed. */
 export const mainChannels = ['小红书', 'X 英文', '抖音'] as const
 const overseas = ['TikTok', 'Instagram', 'YouTube'] as const
-/** Additional publishing destinations with a manual handoff. */
+/** Additional channels available in the destination picker. */
 export const moreChannels = ['哔哩哔哩', '快手', '视频号', '公众号', ...overseas] as const
 /** Destinations supported by the local work library. */
 export const platforms = [...mainChannels, ...moreChannels] as const

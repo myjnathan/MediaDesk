@@ -73,7 +73,7 @@ class ProgramModel extends LlmAdapter {
   }
 }
 
-async function setup(programs: readonly string[], platform = 'macos', selectorPid?: number, presetFree = false, heldInputState = false, timeoutMs = 30_000, disposeNative?: (state: { closedChannels: number }) => Promise<void>) {
+async function setup(programs: readonly string[], platform = 'macos', selectorPid?: number, presetFree = false, heldInputState = false, timeoutMs = 30_000, disposeNative?: (state: { closedChannels: number }) => Promise<void>, raw = false) {
   const directory = await mkdtemp(join(tmpdir(), 'dsh-cua-run-code-'))
   const ctx = new Context()
   onTestFinished(async () => {
@@ -131,7 +131,7 @@ async function setup(programs: readonly string[], platform = 'macos', selectorPi
     ...name === 'sandboxPolicy' ? { config: { mode: 'danger-full-access', workspaceRoot: directory } } : {},
     ...name === 'sharedRuntime' ? { config: { executionMode: 'per-call' } } : {},
     ...name === 'attachments' ? { config: { dshHome: directory } } : {},
-    ...name === 'cua' ? { config: { timeoutMs, allowedApps: [{ id: 'a'.repeat(64), name: 'Fixture', executablePath: '/fixture/app' }] } } : {},
+    ...name === 'cua' ? { config: { timeoutMs, ...raw ? { agentPreset: false } : {}, allowedApps: [{ id: 'a'.repeat(64), name: 'Fixture', executablePath: '/fixture/app' }] } } : {},
   }))
   const configPath = join(directory, 'cordis.yml')
   await writeFile(configPath, JSON.stringify(entries, null, 2) + '\n')
@@ -1045,4 +1045,44 @@ it('reports notice-write failure without treating confirmed native release as un
   f.model.restart([holdProgram])
   await f.run()
   expect(f.native.held.map(press => press.key)).toEqual(['w'])
+})
+
+it.each(['cua', 'cua_run_code'])('blocks MediaDesk authoring before %s can run a program or start a native channel', async (name) => {
+  vi.stubEnv('MEDIADESK_PREVIEW_HOST', '1')
+  onTestFinished(() => { vi.unstubAllEnvs() })
+  const f = await setup([], 'macos', undefined, false, false, 30_000, undefined, name === 'cua')
+  const processes = observeProgramProcesses(f.ctx)
+  const say = (text: string, automatic = false) => f.agent.session.append('user/message', createUserMessage({
+    content: [{ type: 'text', text }], source: automatic ? { kind: 'system-prompt' } : { kind: 'user' },
+  }), { surfaceOp: 'append' })
+  const args = name === 'cua' ? { method: 'getApp', params: { selector: 'test.fixture' } }
+    : { code: 'await cua.getApp("test.fixture")', description: 'Open the external editing application' }
+  let n = 0
+  const invoke = async () => {
+    const { results } = await f.ctx.agents.withInitiator(f.agent, () => f.ctx.tools.execute({
+      agent: f.agent, signal: new AbortController().signal,
+      calls: [{ type: 'tool-call', id: brandString<ToolCallId>('md-' + String(++n)), name, arguments: JSON.stringify(args) }],
+    }))
+    return results[0]!.result
+  }
+  const requests = ['新建一个项目，介绍腔镜手术机器人', '切换到我的工作室', '新项目：科普内容', '把这批配图导入当前作品',
+    '帮我填稿', '新建一个项目，介绍剪映的使用方法', '填写标题和正文', 'Create a project about robotics']
+  for (const message of requests) {
+    say('请在剪映打开我的视频')
+    say(message)
+    say('面向大众，发小红书')
+    say('继续')
+    say('打开剪映进行剪辑', true)
+    const result = await invoke()
+    expect(result.isError).toBe(true)
+    expect(JSON.stringify(result.content)).toContain('mediadesk_studio')
+  }
+  expect(processes).toEqual([])
+  expect(f.native.state.openedChannels).toBe(0)
+  say('请在剪映新建一个项目并导入素材')
+  expect((await invoke()).isError).toBe(false)
+  expect(f.native.state.openedChannels).toBe(1)
+  say('在 MediaDesk 新建项目并写入创作区')
+  expect((await invoke()).isError).toBe(true)
+  expect(f.native.calls.filter(call => call.method === 'getApp')).toHaveLength(1)
 })

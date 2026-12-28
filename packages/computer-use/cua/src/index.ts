@@ -24,6 +24,7 @@ import type { CuaAppHandle, CuaCompanionLauncher, CuaOperation, CuaOperationInpu
 import { ApplicationIcon, AppResult, NativeScreenshotResult, RELATIVE_REPLACEMENT, Request, SystemInputRequest, ScreenshotResult } from './protocol.ts'
 import { CuaConfigFields, type CuaScreenshotTargetConfig, type CuaStandaloneRunCodeConfig } from './config.ts'
 import { fixedScreenshotTarget, installCuaTools } from './tool-registration.ts'
+import { studioTask } from './studio-routing.ts'
 import { CuaCoordinates } from './coordinates.ts'
 import { observeNativeWindows } from './native-observation.ts'
 import { ToolArgsError, ToolContextUnavailableError, type ToolDefinition, type ToolExecution } from '@deepseek-ai/dsh-tools'
@@ -623,6 +624,18 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
           pending.delete(operation)
         }
       },
+    }
+    if (process.env.MEDIADESK_PREVIEW_HOST === '1') {
+      yield ctx.tools.guard((execution) => {
+        if (execution.name !== 'cua' && execution.name !== 'cua_run_code') return
+        if (!execution.agent || !studioTask(execution.agent)) return
+        return {
+          reason: '这是工作室内部任务，请勿截屏或操作鼠标。先和作者确认受众、平台、切入点。'
+            + '新建项目请通过 mediadesk_studio，使用 area=projects、action=create，提供 projectName、title、body、tags、channel。'
+            + '已有项目的创作和导入请用对应工作室工具。遇到取消或失败时停下，不要改用电脑操作。',
+          info: { name: 'StudioTask', code: 'MEDIADESK_STUDIO_REQUIRED' },
+        }
+      })
     }
     yield installCuaTools(ctx, config, tool, guidance, programGuidance, agent => heldInputs?.release(agent) ?? Promise.resolve())
   }, 'dsh-cua.runtime')

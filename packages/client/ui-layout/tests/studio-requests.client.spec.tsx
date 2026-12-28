@@ -25,8 +25,8 @@ function mounted() {
     return <StudioRequests layout={{ useSessions }} blocked={blocked} prepare={prepare}/>
   }
   const { rerender }=render(view())
-  const send=(requestId='x',sessionId='one')=>act(()=>{receive({ requestId,sessionId,expiresAt:Date.now()+1200,args:{} })})
-  return { prepare,reply,send,commit,cancel:()=>act(()=>{cancel('x')}),switchSession:()=>{rerender(view('two' as SessionId))} }
+  const send=(requestId='x',sessionId='one',args:unknown={})=>{ act(()=>{receive({ requestId,sessionId,expiresAt:Date.now()+1200,args })}) }
+  return { prepare,reply,send,commit,cancel:()=>{ act(()=>{cancel('x')}) },switchSession:()=>{rerender(view('two' as SessionId))} }
 }
 beforeEach(()=>{
   vi.useFakeTimers()
@@ -61,3 +61,16 @@ for(const mode of ['reject','escape','expire','switch','cancel']) {
     expect(screen.queryByRole('region',{ name:'确认工作室操作' })).toBeNull()
   })
 }
+it('reviews a new project without writing to the source workspace',()=>{
+  const a=mounted()
+  const seed={ area:'projects',action:'create',projectName:'手术机器人',channel:'小红书',title:'谁在操作？',body:'给读者的导语' }
+  a.send('new','one',seed)
+  expect(screen.getByText(/新建项目.*手术机器人/)).toBeTruthy()
+  expect(a.prepare).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button',{ name:'取消' }))
+  expect(a.reply).toHaveBeenCalledWith('new',expect.objectContaining({ ok:false }))
+  a.send('new2','one',seed)
+  fireEvent.click(screen.getByRole('button',{ name:'确认新建' }))
+  expect(a.reply).toHaveBeenCalledWith('new2',expect.objectContaining({ ok:true }))
+  expect(a.commit).not.toHaveBeenCalled()
+})

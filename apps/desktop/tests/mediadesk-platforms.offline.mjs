@@ -18,9 +18,21 @@ const file = 'MediaDesk-11111111-1111-4111-8111-111111111111'
 const png = file + '.png', movie = file + '.mp4'
 const sample = { op: 'compose', version: 3, workId: 'work-1', reviewed: true, title, body }
 let mode = 'empty'
+const paused = Promise.withResolvers()
+const resume = Promise.withResolvers()
 function fixture(platform, url) {
-  const field = platform === 'x' ? '<div data-testid="tweetTextarea_0" contenteditable="true"></div>'
-    : '<input placeholder="请输入标题"><div class="' + (platform === 'red' ? 'tiptap' : 'zone-container') + '" contenteditable="true"></div>'
+  const editors = {
+    bilibili: '<input placeholder="请输入标题"><div class="ql-editor" contenteditable="true"></div>',
+    douyin: '<input placeholder="添加作品标题"><div class="zone-container" contenteditable="true"><div data-line-wrapper="true"><br></div></div>',
+    kuaishou: '<div contenteditable="true" data-placeholder="添加作品描述"></div>',
+    channels: '<input placeholder="填写短标题"><div class="input-editor" contenteditable="true"></div>',
+    wechat: '<input id="title"><div class="ProseMirror" contenteditable="true"></div>',
+    tiktok: '<div class="public-DraftEditor-content" contenteditable="true"></div>',
+    instagram: '<div contenteditable="true" aria-label="Write a caption..."></div>',
+    youtube: '<div id="title-textarea"><input placeholder="标题"></div><div id="description-textarea"><div id="textbox" contenteditable="true"></div></div>',
+  }
+  const field = editors[platform] ?? (platform === 'x' ? '<div data-testid="tweetTextarea_0" contenteditable="true"></div>'
+    : '<input placeholder="请输入标题"><div class="' + (platform === 'red' ? 'tiptap' : 'zone-container') + '" contenteditable="true"></div>')
   const init = platform === 'x' ? "field.innerText = new URL(location.href).searchParams.get('text') || ''"
     : mode === 'occupied' ? "field.innerText = '官网原有草稿'" : ''
   if (mode === 'jump' && url.includes('/unavailable')) return '请重新登录'
@@ -31,7 +43,8 @@ function fixture(platform, url) {
     : mode === 'jump' ? '()=>{uploads++;location.replace("/unavailable")}' : '()=>uploads++'
   if (mode === 'login' && !url.includes('/login')) return '<script>location.replace("/login")</script>'
   if (mode === 'login') return '登录'
-  return '<!doctype html><meta charset=utf-8><body><h2>Offline creator fixture</h2><input type=file multiple accept="image/*,video/*">'
+  const wrap = mode === 'overlay' ? '<div class="login-mask">登录</div>' : platform === 'wechat' ? '<div id="js_editor">' : platform === 'youtube' ? '<ytcp-uploads-dialog>' : platform === 'instagram' ? '<div role="dialog">' : ''
+  return '<!doctype html><meta charset=utf-8><body><h2>Offline creator fixture</h2>' + wrap + '<input type=file multiple accept="image/*,video/*">'
     + field + '<button onclick="posted++">发布</button><script>let posted=0,uploads=0; const field=document.querySelector("[contenteditable]");'
     + 'document.querySelector("[type=file]").onchange=' + handler + ';' + init + ';' + intercept + '</script>'
 }
@@ -40,7 +53,13 @@ async function run() {
   const engine = new StudioPlatforms(root)
   for (const platform of ['red', 'x', 'douyin', 'bilibili', 'kuaishou', 'channels', 'wechat', 'tiktok', 'instagram', 'youtube']) {
     const profile = session.fromPartition('persist:mediadesk-creator-' + platform)
-    profile.protocol.handle('https', request => new Response(fixture(platform, request.url), { headers: { 'Content-Type': 'text/html; charset=utf-8' } }))
+    profile.protocol.handle('https', async request => {
+      if (mode === 'pause') {
+        paused.resolve()
+        await resume.promise
+      }
+      return new Response(fixture(platform, request.url), { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+    })
     assert(profile.protocol.isProtocolHandled('https'))
   }
   const owner = new BrowserWindow({ show: false })
@@ -50,8 +69,8 @@ async function run() {
   execFileSync('/opt/homebrew/bin/ffmpeg', ['-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=size=128x72:rate=15',
     '-t', '0.5', '-c:v', 'libx264', join(root, movie)])
   const current = () => BrowserWindow.getAllWindows().find(w => w !== owner)
-  const inspect = () => current().webContents.executeJavaScript("({title: document.querySelector('[placeholder]')?.value, text: field.innerText, posted, uploads, sizes: [...document.querySelector('input[type=file]').files].map(f=>f.size), bridge: typeof window.mediaDeskMedia, runtime: typeof window.require})")
-  for (const [platform, files] of [['red', [png]], ['douyin', [movie]], ['x', []]]) {
+  const inspect = () => current().webContents.executeJavaScript("({title: document.querySelector('input:not([type=file])')?.value, text: field.innerText, posted, uploads, sizes: [...document.querySelector('input[type=file]').files].map(f=>f.size), bridge: typeof window.mediaDeskMedia, runtime: typeof window.require})")
+  for (const [platform, files] of [['red', [png]], ['douyin', [movie]], ['douyin', [png]], ['x', []]]) {
     const req = { ...sample, platform, files }
     const status = await handle(req)
     assert.equal(status.kind, 'handover', platform + ': ' + status.message)
@@ -69,7 +88,7 @@ async function run() {
     assert.equal((await handle({ op: 'clear', platform })).kind, 'manual')
     current().destroy()
     assert.equal((await handle({ op: 'clear', platform })).kind, 'cleared')
-    console.log('PASS', platform, 'preparation, duplicate suppression, no post, isolated session')
+    console.log('PASS', platform, files[0]?.split('.').at(-1) ?? 'text', 'preparation, duplicate suppression, no post, isolated session')
   }
   const eight = Array.from({length:8}, (_,i) => {
     const name = file.slice(0,-1) + String(i) + '.png'
@@ -91,14 +110,15 @@ async function run() {
   mode = 'short'
   const incomplete = await handle(full)
   const short = await inspect()
-  assert.equal(short.text,body)
+  assert.equal(short.text,'')
+  assert.equal(short.title,'')
   assert.equal(short.sizes.length,7)
   assert.equal(short.posted,0)
   assert.equal(incomplete.kind,'manual')
   assert.equal((await handle(full)).kind,'manual')
   assert.deepEqual(await inspect(),short)
   current().destroy()
-  console.log('PASS eight ordered PNGs and title/body/tags, missing eighth file requires manual check despite matching text')
+  console.log('PASS eight ordered PNGs and title/body/tags, missing eighth file stops before writing copy')
   mode = 'occupied'
   const red = { ...sample, files: [png], platform: 'red' }
   assert.equal((await handle(red)).kind, 'manual')
@@ -117,8 +137,35 @@ async function run() {
     current().destroy()
   }
   console.log('PASS cancelled input, restored draft on beforeinput and embedded media')
+  mode = 'overlay'
+  assert.equal((await handle(red)).kind,'manual')
+  const overlay = await inspect()
+  assert.equal(overlay.uploads,0)
+  assert.equal(overlay.posted,0)
+  assert.equal(overlay.text,'')
+  current().destroy()
+  mode = 'pause'
+  const pending = handle(red)
+  await paused.promise
+  engine.suspend()
+  resume.resolve()
+  assert.equal((await pending).kind,'manual')
+  assert.equal(current().isVisible(),false)
+  const interrupted = await inspect()
+  assert.equal(interrupted.uploads,0)
+  assert.equal(interrupted.posted,0)
+  assert.equal(interrupted.text,'')
+  current().destroy()
+  console.log('PASS login overlay and switching project while page is loading block all writes')
   mode = 'login'
   assert.equal((await handle(red)).kind, 'manual')
+  mode = 'empty'
+  await current().loadURL('https://creator.xiaohongshu.com/publish/publish?target=image')
+  assert.equal((await handle(red)).kind,'handover')
+  const recovered = await inspect()
+  assert.equal(recovered.uploads,1)
+  assert.equal(recovered.text,body)
+  assert.equal(recovered.posted,0)
   current().destroy()
   console.log('PASS occupied field and login interruption')
   mode = 'jump'
@@ -133,8 +180,9 @@ async function run() {
   current().destroy()
   console.log('PASS no writes after an ambiguous upload')
   for (const platform of ['bilibili', 'kuaishou', 'channels', 'wechat', 'tiktok', 'instagram', 'youtube']) {
-    const request = { ...sample, platform, files: [png] }
-    assert.equal((await handle(request)).kind, 'error')
+    const files = ['instagram','wechat'].includes(platform) ? [png] : [movie]
+    const request = { ...sample, platform, files }
+    assert.equal((await handle({ ...request, reviewed:false })).kind, 'error')
     assert.equal((await handle({ ...request, op: 'dashboard' })).kind, 'opened')
     const observed = await inspect()
     assert.equal(observed.uploads, 0)
@@ -143,8 +191,33 @@ async function run() {
     assert.equal(observed.bridge, 'undefined')
     current().destroy()
     assert.equal((await handle({ op: 'clear', platform })).kind, 'cleared')
+    const editors = { wechat:'https://mp.weixin.qq.com/cgi-bin/appmsg?action=edit',
+      instagram:'https://www.instagram.com/create/select/', youtube:'https://studio.youtube.com/channel/UCsample/videos/upload' }
+    let outcome = await handle(request)
+    if (editors[platform]) {
+      assert.equal(outcome.kind,'manual')
+      assert.equal((await inspect()).uploads,0)
+      await current().loadURL(editors[platform])
+      outcome = await handle(request)
+    }
+    assert.equal(outcome.kind,'handover',platform + ': ' + outcome.message)
+    const after = await inspect()
+    assert.equal(after.uploads,1)
+    assert.equal(after.posted,0)
+    if (['kuaishou','instagram','tiktok'].includes(platform)) assert.equal(after.text,title+'\n\n'+body)
+    else {
+      assert.equal(after.title,title)
+      assert.equal(after.text,body)
+    }
+    assert.equal((await handle(request)).kind, 'manual')
+    assert.deepEqual(await inspect(),after)
+    engine.suspend()
+    assert.equal(current().isVisible(),false)
+    assert.equal((await handle({op:'focus',platform})).kind,'opened')
+    assert.equal(current().isVisible(),true)
+    current().destroy()
   }
-  console.log('PASS seven isolated dashboard-only platforms')
+  console.log('PASS seven editor handoffs, scoped recovery, no submission and switch isolation')
   assert.equal((await handle({ op: 'station-guide', platform: 'douyin' })).kind, 'opened')
   assert.equal(current().webContents.getURL(), 'https://creator.douyin.com/doubridge/portal/guide')
   assert.equal((await handle({ op: 'clear', platform: 'douyin' })).kind, 'manual')

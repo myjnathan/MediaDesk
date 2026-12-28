@@ -32,3 +32,16 @@ test('session inspection includes hidden projects and quit awaits in-flight open
  assert.deepEqual(closed.map(x=>x.name),['root','next'])
  await assert.rejects(pool.select('root'))
 })
+
+test('project switching never allocates another top-level window or unloads the document', async()=>{
+ const main=await readFile(script('main.ts'),'utf8')
+ const switcher=main.slice(main.indexOf('projectWindows = new ProjectWindows'),main.indexOf('if (typeof manifest',main.indexOf('projectWindows = new ProjectWindows')))
+ assert.equal(/createMainWindow\(|\.window\.hide\(|\.window\.show\(/.test(switcher),false)
+ assert.match(switcher,/WebContentsView/)
+})
+test('project approval exposes a direct native action and does not require desktop control',async()=>{
+ const native=await readFile(script('../scripts/mediadesk-studio.mjs'),'utf8')
+ assert.ok(native.includes("'projects'") && native.includes('projectName'))
+ const rules=await readFile(script('../scripts/muse-profile.ts'),'utf8')
+ assert.ok(rules.includes('area=projects') && rules.includes('先和作者'))
+})

@@ -29,7 +29,7 @@ function harness(root: string) {
   const assertOwner = vi.fn(() => owner as never)
   electron.app.getPath.mockReturnValue(root)
   installFileActions(assertOwner)
-  const event = {} as IpcMainInvokeEvent
+  const event = { sender: owner.webContents } as unknown as IpcMainInvokeEvent
   const invoke = async (channel: string, value: unknown): Promise<unknown> => {
     const handler = electron.ipcMain.handle.mock.calls.find(([name]) => name === channel)?.[1] as
       (event: IpcMainInvokeEvent, value: unknown) => Promise<unknown>
@@ -206,7 +206,7 @@ it('rejects redirects to the application Host', async () => {
     (event: IpcMainInvokeEvent, value: unknown) => Promise<unknown>
   const fetchImage = vi.fn(async () => new Response(null, { status: 302, headers: { location: 'http://localhost:19321/api/private' } }))
   vi.stubGlobal('fetch', fetchImage)
-  const event = {} as IpcMainInvokeEvent
+  const event = { sender: owner.webContents } as unknown as IpcMainInvokeEvent
   await expect(handler(DESKTOP_IPC.clipboardImageRead)(event, 'https://images.example/photo')).rejects.toThrow('Invalid image URL')
   expect(fetchImage).toHaveBeenCalledOnce()
   expect(await readdir(root)).toEqual([])

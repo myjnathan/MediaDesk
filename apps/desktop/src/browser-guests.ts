@@ -65,10 +65,11 @@ export class DesktopBrowserGuests {
   /**
    * Install attachment checks before the application document can create a webview.
    * @param window - primary application window.
+   * @param owner - Project page receiving the guest.
    * @param attachInput - attaches native input after guest ownership is verified and returns its disposer.
    */
-  bind(window: BrowserWindow, attachInput: (guest: WebContents, name: DesktopBrowserLeaseId) => () => void): void {
-    const owner = window.webContents
+  bind(window: BrowserWindow, attachInput: (guest: WebContents, name: DesktopBrowserLeaseId) => () => void,
+    owner = window.webContents): void {
     owner.on('will-attach-webview', (event, preferences, params) => {
       const id = typeof params.src === 'string' && params.src.startsWith('about:blank#')
         ? params.src.slice('about:blank#'.length) : ''

@@ -41,7 +41,7 @@ export interface DesktopSharedTextures {
  * @param window - Current product window, or undefined while none exists.
  * @returns The Host channel and the cleanup operations.
  */
-export function createDesktopSharedTextures(appPath: string, window: () => BrowserWindow | undefined): DesktopSharedTextures {
+export function createDesktopSharedTextures(appPath: string, window: () => Pick<BrowserWindow, 'webContents' | 'isDestroyed'> | undefined): DesktopSharedTextures {
   const presenter = new DesktopSharedTexturePresenter(window, sharedTextureHopAddonPath(appPath),
     () => loadSharedTextureIngressBindings(sharedTextureIngressAddonPath(appPath)))
   return {

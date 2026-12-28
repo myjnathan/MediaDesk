@@ -1,6 +1,6 @@
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
-import { StudioChannel } from './studio-channel.ts'
+import { StudioChannel, type FirstDraft } from './studio-channel.ts'
 import { projects } from './studio-projects.ts'
 import { ProjectWindows } from './studio-windows.ts'
 import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url'
 import {
   app,
   BrowserWindow,
+  WebContentsView,
   clipboard,
   dialog,
   ipcMain,
@@ -560,7 +561,9 @@ async function main(): Promise<void> {
   let hostUrl: string | undefined
   let hostCookie: string | undefined
   type ProjectPane = {
-    window: BrowserWindow
+    contents: Electron.WebContents
+    view?: WebContentsView
+    mounted?: () => void
     id: string
     home: string
     platforms: StudioPlatforms
@@ -574,7 +577,15 @@ async function main(): Promise<void> {
   const registry = mediaDeskPreview ? projects(app.getPath('userData')) : undefined
   let projectWindows: ProjectWindows<ProjectPane> | undefined
   const panes = new Map<Electron.WebContents, ProjectPane>()
-  function currentPane() { return mainWindow && panes.get(mainWindow.webContents) }
+  function currentPane() { return projectWindows?.active }
+  function foreground() { return mainWindow && (currentPane()?.contents ?? mainWindow.webContents) }
+  // Boot reads are scoped to the requesting page. Only the foreground project may mutate state.
+  function projectSender(event: IpcMainInvokeEvent) {
+    assertDesktopSender(event, ['app'])
+    const pane = panes.get(event.sender)
+    if (!pane || pane.failed || event.senderFrame !== event.sender.mainFrame) throw Error('项目页面已失效。')
+    return pane
+  }
   function projectHost() { return currentPane()?.host ?? backend.host }
   const browserGuests = new DesktopBrowserGuests(() => currentPane()?.ready?.url ?? hostUrl)
   let injections: readonly unknown[] = []
@@ -594,8 +605,8 @@ async function main(): Promise<void> {
   let previousAccountStatus: string | undefined
   const assertProductSender = (event: IpcMainInvokeEvent): BrowserWindow => {
     assertDesktopSender(event, ['app'])
-    if (mainWindow === undefined || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents
-      || event.senderFrame === null || event.senderFrame !== mainWindow.webContents.mainFrame) {
+    if (mainWindow === undefined || mainWindow.isDestroyed() || event.sender !== foreground()
+      || event.senderFrame === null || event.senderFrame !== event.sender.mainFrame) {
       throw new Error('dsh desktop: rejected IPC from an unowned renderer')
     }
     return mainWindow
@@ -603,15 +614,31 @@ async function main(): Promise<void> {
   const studioChannel = mediaDeskPreview ? new StudioChannel(() =>
     quitting || shuttingDown || !mainWindow || mainWindow.isDestroyed() || currentPane()?.host
       ? undefined : mainWindow.webContents) : undefined
+  const initialDrafts = new Map<string, FirstDraft>()
   if (studioChannel) {
     ipcMain.handle(DESKTOP_IPC.studioReply, (event, id: unknown, result: unknown) => {
-      const owner = assertProductSender(event)
-      panes.get(owner.webContents)?.channel.reply(owner.webContents, id, result)
+      assertProductSender(event)
+      projectSender(event).channel.reply(event.sender, id, result, async ({ name, draft }) => {
+        if (!registry || !projectWindows || quitting || shuttingDown || projectWindows.busy) {
+          return { ok: false, message: '工作室正在切换，请稍后再试。' }
+        }
+        let created: string
+        try { created = registry.create(name).id }
+        catch { return { ok: false, message: '无法新建，请检查名称是否重复或包含路径。原项目未变。' } }
+        if (draft) initialDrafts.set(created, draft)
+        try {
+          await projectWindows.select(created)
+          if (initialDrafts.has(created)) return { ok: false, message: '项目已建，初稿尚未写入。请核对后继续。' }
+          return { ok: true, message: draft ? '新项目已打开，文案已在右侧暂存，尚未配图或发布。' : '已新建空项目。',
+            data: { projectName: name, channel: draft?.channel, mediaCount: 0 } }
+        } catch { return { ok: false, message: '已创建项目，打开失败。请从左栏重试，不要重复创建。' } }
+      })
     })
   }
   if (registry) {
     const owned = (event: IpcMainInvokeEvent) => {
-      const pane = panes.get(assertProductSender(event).webContents)
+      assertProductSender(event)
+      const pane = panes.get(event.sender)
       if (!pane) throw Error('项目窗口已关闭。')
       return pane
     }
@@ -619,9 +646,15 @@ async function main(): Promise<void> {
       return extensions(payload, join(owned(event).home, 'Studio', 'Exports'))
     })
     ipcMain.handle(DESKTOP_IPC.studioProjects, async (event, payload: unknown) => {
-      const sender = owned(event)
       if (!payload || typeof payload !== 'object') return { ok: false }
       const { op, id, name } = payload as Record<string, unknown>
+      const sender = op === 'list' || op === 'initialDraft' || op === 'mounted' ? projectSender(event) : owned(event)
+      if (op === 'initialDraft') return initialDrafts.get(sender.id)
+      if (op === 'mounted') {
+        if ('imported' in payload && payload.imported === true) initialDrafts.delete(sender.id)
+        sender.mounted?.()
+        return { ok: true }
+      }
       try {
         let created: string | undefined
         if (op === 'create') created = registry.create(name).id
@@ -996,7 +1029,7 @@ async function main(): Promise<void> {
     window.once('closed', () => { resolve() })
   })
 
-  type HostRoute = { url: string; cookie: string; owner: BrowserWindow | undefined }
+  type HostRoute = { url: string; cookie: string; owner: Electron.WebContents | undefined }
   function bindTransport(storage: Electron.Session, target: () => HostRoute | undefined) {
     storage.protocol.handle(SCHEME, (request) => {
       const url = new URL(request.url)
@@ -1019,7 +1052,7 @@ async function main(): Promise<void> {
 
     storage.webRequest.onBeforeSendHeaders({ urls: ['ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, callback) => {
       const route = target()
-      if (!route || details.webContentsId !== route.owner?.webContents.id) {
+      if (!route || details.webContentsId !== route.owner?.id) {
         callback({})
         return
       }
@@ -1033,20 +1066,20 @@ async function main(): Promise<void> {
 
   }
   bindTransport(session.defaultSession, () => backend.host && hostUrl && hostCookie
-    ? { url: hostUrl, cookie: hostCookie, owner: mediaDeskPreview ? initialWindow : mainWindow } : undefined)
+    ? { url: hostUrl, cookie: hostCookie, owner: (mediaDeskPreview ? initialWindow : mainWindow)?.webContents } : undefined)
 
-  installDesktopDirectoryPicker(() => mainWindow)
-  installMicrophonePermissions(session.defaultSession, () => mainWindow?.webContents)
+  installDesktopDirectoryPicker(() => mainWindow, foreground)
+  installMicrophonePermissions(session.defaultSession, () => currentPane()?.view ? undefined : mainWindow?.webContents)
   const shortcuts = installDesktopShortcuts(() => mainWindow, app.getPath('userData'),
     process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux', () => { refreshApplicationMenu() }, window => updateOverlays.input(window),
-    process.platform === 'linux' ? (window) => { dismissLinuxWindow(window, () => false) } : undefined)
+    process.platform === 'linux' ? (window) => { dismissLinuxWindow(window, () => false) } : undefined, foreground)
   app.on('will-quit', () => { shortcuts.dispose() })
 
   ipcMain.handle(DESKTOP_IPC.boot, async (event) => {
     assertDesktopSender(event, ['app'])
     const pane = panes.get(event.sender)
     if (pane?.ready) {
-      if (pane.failed || event.senderFrame !== pane.window.webContents.mainFrame) throw Error('项目连接已不可用。')
+      if (pane.failed || event.senderFrame !== pane.contents.mainFrame) throw Error('项目连接已不可用。')
       return { injections: pane.ready.injections, streamBaseUrl: new URL(pane.ready.url).origin }
     }
     if (mediaDeskPreview && event.sender !== initialWindow.webContents) throw Error('工作室窗口不匹配。')
@@ -1057,7 +1090,7 @@ async function main(): Promise<void> {
 
   ipcMain.handle(DESKTOP_IPC.bootFailed, (event, message: unknown) => {
     assertDesktopSender(event, ['app'])
-    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+    if (event.sender !== foreground() || event.senderFrame !== event.sender.mainFrame) {
       throw new Error('dsh desktop: rejected startup failure from a non-primary frame')
     }
     if (typeof message !== 'string') throw new Error('dsh desktop: startup failure must be text')
@@ -1076,11 +1109,11 @@ async function main(): Promise<void> {
 
   const assertMainApplication = (event: IpcMainInvokeEvent): BrowserWindow => {
     const owner = mainWindow
-    if (owner === undefined || event.sender !== owner.webContents || event.senderFrame !== owner.webContents.mainFrame
+    if (owner === undefined || event.sender !== foreground() || event.senderFrame !== event.sender.mainFrame
       || !event.senderFrame.url.startsWith('dsh-app://app/')) throw new Error('Rejected Platform command')
     return owner
   }
-  installFileActions(assertMainApplication, () => currentPane()?.ready?.url ?? hostUrl)
+  const enableDownloads = installFileActions(assertMainApplication, () => currentPane()?.ready?.url ?? hostUrl)
   ipcMain.on(PLATFORM_IPC.bootstrap, (event) => {
     try { event.returnValue = platformView.bootstrap(event) }
     catch { event.returnValue = null }
@@ -1097,14 +1130,14 @@ async function main(): Promise<void> {
   ipcMain.handle(PLATFORM_IPC.close, (event) => { assertMainApplication(event); platformView.close() })
   // Only the main window may synchronize its palette with the native material.
   ipcMain.on(DESKTOP_IPC.nativeThemeSet, (event, source: unknown) => {
-    if (mainWindow === undefined || event.sender !== mainWindow.webContents
-      || event.senderFrame !== mainWindow.webContents.mainFrame
+    if (mainWindow === undefined || event.sender !== foreground()
+      || event.senderFrame !== event.sender.mainFrame
       || !event.senderFrame.url.startsWith(`${SCHEME}://app/`)) return
     if (source !== 'light' && source !== 'dark' && source !== 'system') return
     nativeTheme.themeSource = source
   })
   ipcMain.handle(DESKTOP_IPC.localeBootstrap, async (event) => {
-    if (event.sender !== mainWindow?.webContents || event.senderFrame !== mainWindow.webContents.mainFrame
+    if ((event.sender !== foreground() && !panes.has(event.sender)) || event.senderFrame !== event.sender.mainFrame
       || new URL(event.senderFrame.url).origin !== new URL(applicationUrl).origin) {
       throw new Error('desktop welcome: rejected locale request from an unowned frame')
     }
@@ -1113,7 +1146,7 @@ async function main(): Promise<void> {
   })
   ipcMain.on(DESKTOP_IPC.localeChanged, (event, next: unknown) => {
     const window = mainWindow
-    if (window === undefined || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame
+    if (window === undefined || event.sender !== foreground() || event.senderFrame !== event.sender.mainFrame
       || typeof next !== 'string') return
     const current = shellLocale(resolveDesktopStartupLocale(next, systemLanguages))
     writeDesktopLocaleCache(app.getPath('userData'), current.id)
@@ -1195,8 +1228,8 @@ async function main(): Promise<void> {
   })
   const fromProductDocument = (event: IpcMainEvent): boolean => {
     const window = mainWindow
-    return window !== undefined && !window.isDestroyed() && event.sender === window.webContents
-      && event.senderFrame === window.webContents.mainFrame && event.senderFrame.url.startsWith(`${SCHEME}://app/`)
+    return window !== undefined && !window.isDestroyed() && event.sender === foreground()
+      && event.senderFrame === event.sender.mainFrame && event.senderFrame.url.startsWith(`${SCHEME}://app/`)
   }
   ipcMain.on(DESKTOP_IPC.onboardingActive, (event, active: unknown) => {
     const window = mainWindow
@@ -1559,8 +1592,8 @@ async function main(): Promise<void> {
   if (process.platform === 'win32' || process.platform === 'linux') {
     ipcMain.handle(DESKTOP_IPC.windowsMenu, (event, name: unknown, x: unknown, y: unknown) => {
       assertDesktopSender(event, ['app'])
-      if (mainWindow === undefined || event.sender !== mainWindow.webContents
-        || event.senderFrame !== mainWindow.webContents.mainFrame) throw new Error('desktop menu: rejected sender')
+      if (mainWindow === undefined || event.sender !== foreground()
+        || event.senderFrame !== event.sender.mainFrame) throw new Error('desktop menu: rejected sender')
       if ((name !== 'application' && name !== 'edit' && !(name === 'terminal' && process.platform === 'linux'))
         || typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)
         || x < 0 || y < 0 || x > 100_000 || y > 100_000) throw new Error('desktop menu: invalid popup request')
@@ -1581,7 +1614,7 @@ async function main(): Promise<void> {
         items = [
           { role: 'copy', label: messages.copy },
           { role: 'paste', label: messages.paste },
-          { label: messages.selectAll, click: () => { window.webContents.send(DESKTOP_IPC.terminalSelectAll) } },
+          { label: messages.selectAll, click: () => { foreground()?.send(DESKTOP_IPC.terminalSelectAll) } },
         ]
       } else items = [
         editItem(messages.undo, 'Z', ['control'], 'Ctrl+Z'),
@@ -1596,7 +1629,7 @@ async function main(): Promise<void> {
         { type: 'separator' },
         editItem(messages.selectAll, 'A', ['control'], 'Ctrl+A'),
       ]
-      const zoom = mainWindow.webContents.getZoomFactor()
+      const zoom = event.sender.getZoomFactor()
       return new Promise<void>((resolve) => {
         Menu.buildFromTemplate(items).popup({ window, x: Math.round(x * zoom), y: Math.round(y * zoom), callback: resolve })
       })
@@ -1604,8 +1637,8 @@ async function main(): Promise<void> {
   }
   if (process.platform === 'win32') {
     ipcMain.on(DESKTOP_IPC.windowsAppearance, (event, color: unknown, symbolColor: unknown) => {
-      if (mainWindow === undefined || event.sender !== mainWindow.webContents
-        || event.senderFrame !== mainWindow.webContents.mainFrame) return
+      if (mainWindow === undefined || event.sender !== foreground()
+        || event.senderFrame !== event.sender.mainFrame) return
       if (!event.senderFrame.url.startsWith(`${SCHEME}://app/`)) return
       // Document lang starts as English before Host locale bootstrap; only localeChanged owns shell language.
       // Empty colors precede client stylesheet installation; only CSS color values cross IPC.
@@ -1656,8 +1689,8 @@ async function main(): Promise<void> {
       app.quit()
     })
     const caption = (event: Electron.IpcMainEvent, action: unknown): void => {
-      if (linuxCloseAllowed(businessClose) || window.isDestroyed() || event.sender !== window.webContents
-        || event.senderFrame !== window.webContents.mainFrame) return
+      if (linuxCloseAllowed(businessClose) || window.isDestroyed() || event.sender !== foreground()
+        || event.senderFrame !== event.sender.mainFrame) return
       if (action === 'maximize' && window === mainWindow) {
         if (window.isMaximized()) window.unmaximize()
         else window.maximize()
@@ -1669,9 +1702,10 @@ async function main(): Promise<void> {
     ipcMain.on(DESKTOP_IPC.linuxCaption, caption)
     window.once('closed', () => { ipcMain.removeListener(DESKTOP_IPC.linuxCaption, caption) })
   }
-  const createMainWindow = (store?: Electron.Session, presenter = textures): BrowserWindow => {
-    const window = createWindow(appPreload, false, true, store)
-    if (!store) mainWindow = window
+  const createMainWindow = (): BrowserWindow => {
+    const presenter = textures
+    const window = createWindow(appPreload, false, true)
+    mainWindow = window
     browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
     shortcuts.attach(window)
     window.on('focus', automaticCheck)
@@ -1934,6 +1968,7 @@ async function main(): Promise<void> {
     const items = await projectWindows?.drain() ?? []
     await Promise.all(items.map(async (item) => {
       if (!item.host) return
+      if (!item.contents.isDestroyed()) item.contents.close()
       try { await item.host.stop() } finally { await item.textures.dispose() }
     }))
   }
@@ -1942,9 +1977,18 @@ async function main(): Promise<void> {
   const initialWindow = mainWindow
   if (registry && studioChannel) {
     const initial = registry.get(registry.current)
-    const root: ProjectPane = { window: mainWindow, id: initial.id, home: initial.home, channel: studioChannel,
+    const root: ProjectPane = { contents: mainWindow.webContents, id: initial.id, home: initial.home, channel: studioChannel,
       platforms: new StudioPlatforms(join(initial.home, 'Studio', 'Exports')), account: null, textures }
     panes.set(mainWindow.webContents, root)
+    const resize = (view = currentPane()?.view) => {
+      if (!view || initialWindow.isDestroyed()) return
+      const { width, height } = initialWindow.getContentBounds()
+      view.setBounds({ x: 0, y: 0, width, height })
+    }
+    initialWindow.on('resize', () => { resize() })
+    const fullscreen = () => currentPane()?.view?.webContents.send(DESKTOP_IPC.windowFullscreen, initialWindow.isFullScreen())
+    initialWindow.on('enter-full-screen', fullscreen)
+    initialWindow.on('leave-full-screen', fullscreen)
     projectWindows = new ProjectWindows<ProjectPane>(initial.id, root, async (id) => {
       const row = registry.get(id)
       // Fail closed if a previous standalone installation is still using this profile.
@@ -1959,8 +2003,9 @@ async function main(): Promise<void> {
       await profileManager.applyRelease()
       if (quitting || shuttingDown) throw Error('正在退出工作室。')
       const store = session.fromPath(row.home)
-      let owner: BrowserWindow | undefined
-      const active = () => !quitting && !shuttingDown && owner && owner === mainWindow && !owner.isDestroyed() ? owner : undefined
+      let owner: WebContentsView | undefined
+      const active = () => !quitting && !shuttingDown && owner && owner.webContents === foreground() && !owner.webContents.isDestroyed()
+        ? { webContents: owner.webContents, isDestroyed: () => initialWindow.isDestroyed() } : undefined
       const channel = new StudioChannel(() => active()?.webContents)
       const presenter = createDesktopSharedTextures(app.getAppPath(), active)
       let account: PlatformSession | null = null
@@ -1983,39 +2028,62 @@ async function main(): Promise<void> {
       try {
         const ready = await host.start()
         if (!ready.injections || quitting || shuttingDown) throw Error('无法载入项目。')
-        owner = createMainWindow(store, presenter)
-        const window = owner
-        const contents = window.webContents
-        pane = { id, window, home: row.home, host, ready, channel, account, textures: presenter,
-          platforms: new StudioPlatforms(join(row.home, 'Studio', 'Exports'), row.id) }
+        owner = new WebContentsView({ webPreferences: {
+          session: store, preload: appPreload, additionalArguments: ['--mediadesk-preview'],
+          nodeIntegration: false, sandbox: true, contextIsolation: true, webSecurity: true, webviewTag: true,
+        } })
+        owner.setBackgroundColor('#f1f5fa')
+        resize(owner)
+        const contents = owner.webContents
+        const mounted = Promise.withResolvers<void>()
+        pane = { id, view: owner, contents, home: row.home, host, ready, channel, account, textures: presenter,
+          mounted: mounted.resolve, platforms: new StudioPlatforms(join(row.home, 'Studio', 'Exports'), row.id) }
         panes.set(contents, pane)
-        bindTransport(store, () => window.isDestroyed() || pane?.failed ? undefined :
-          { url: ready.url, cookie: ready.authenticationCookie, owner: window })
+        contents.setWindowOpenHandler(({ url }) => {
+          if (active() && ['http:', 'https:'].includes(new URL(url).protocol)) void shell.openExternal(url)
+          return { action: 'deny' }
+        })
+        contents.on('render-process-gone', () => {
+          if (pane) pane.failed = true
+          mounted.resolve()
+        })
+        contents.on('did-navigate', () => { void presenter.reset().catch(() => undefined) })
+        browserGuests.bind(initialWindow, (guest, name) => shortcuts.attachGuest(initialWindow, guest, name), contents)
+        shortcuts.attach(initialWindow, contents)
+        enableDownloads(store)
+        bindTransport(store, () => contents.isDestroyed() || pane?.failed ? undefined :
+          { url: ready.url, cookie: ready.authenticationCookie, owner: contents })
         bound = true
         installMicrophonePermissions(store, () => active()?.webContents)
-        await window.loadURL(applicationUrl)
-        if (window.isDestroyed() || pane.failed || isQuitting()) throw Error('项目未能正常启动。')
+        // Leave the previous editor on screen until React has actually mounted the next studio.
+        const timer = setTimeout(() => { mounted.reject(Error('项目载入超时，原稿已保留。请重试。')) }, 30000)
+        try { await Promise.all([contents.loadURL(applicationUrl), mounted.promise]) }
+        finally { clearTimeout(timer); delete pane.mounted }
+        if (contents.isDestroyed() || pane.failed || isQuitting()) throw Error('项目未能正常启动。')
         return pane
       } catch (error) {
-        if (owner && !owner.isDestroyed()) {
+        if (owner) {
           panes.delete(owner.webContents)
-          owner.destroy()
+          if (!owner.webContents.isDestroyed()) owner.webContents.close()
         }
         if (bound) store.protocol.unhandle(SCHEME)
-        await host.stop().finally(() => presenter.dispose())
+        try { await host.stop() } finally { await presenter.dispose() }
         throw error
       }
     }, (old, next) => {
-      if (quitting || shuttingDown || next.window.isDestroyed() || next.failed) throw Error('项目已停止，请重启工作室。')
-      const bounds = old.window.getNormalBounds()
+      if (quitting || shuttingDown || initialWindow.isDestroyed() || next.contents.isDestroyed() || next.failed) {
+        throw Error('项目连接中断，请重试。')
+      }
       platformView.close()
+      old.platforms.suspend()
       platformView.setSession(next.host ? next.account : primaryAccount)
-      next.window.setBounds(bounds)
-      mainWindow = next.window
-      navigation = undefined
-      old.window.hide()
-      next.window.show()
-      next.window.focus()
+      if (next.view) {
+        resize(next.view)
+        initialWindow.contentView.addChildView(next.view)
+      }
+      if (old.view) initialWindow.contentView.removeChildView(old.view)
+      next.contents.send(DESKTOP_IPC.windowFullscreen, initialWindow.isFullScreen())
+      next.contents.focus()
     })
   }
 

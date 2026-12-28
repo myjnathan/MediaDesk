@@ -1,15 +1,3 @@
 .works { padding-inline-start: 20px; overflow-wrap: anywhere; }
 .works li { margin-block: 6px; }
 .works small { margin-inline-start: 6px; }
-.album { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 8px; }
-.album button { display: grid; padding: 0; overflow: hidden; aspect-ratio: 3 / 4; max-width: 90px; position: relative; }
-.album button img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
-.album button span {
-  position: absolute;
-  inset-inline-start: 4px;
-  bottom: 4px;
-  padding: 1px 5px;
-  border-radius: var(--dsw-radius-sm);
-  color: var(--desk-ink);
-  background: var(--desk-paper);
-}

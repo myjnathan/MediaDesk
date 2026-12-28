@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { StudioChange, StudioResult } from './studio-contract.ts'
 import type { AppFrameProps } from './AppFrame.tsx'
 import { focusReview, ImageBatch } from './ImageBatch.tsx'
+import { platforms } from './studio-store.ts'
 import css from './Studio.module.css'
 
 type Request = { requestId: string; sessionId: string; args: unknown; expiresAt: number }
@@ -18,6 +19,18 @@ type Review = {
   finish: (allow: boolean, reason?: string, copies?: string[]) => void
 }
 const failure = (message: string): StudioResult => ({ ok:false, code:'declined', message })
+
+function projectReview(value: unknown): StudioChange | StudioResult | undefined {
+  if (!value || typeof value !== 'object' || !('area' in value) || value.area !== 'projects') return
+  const { action, projectName, channel, title, body, tags } = value as Record<string, unknown>
+  if (action !== 'create' || typeof projectName !== 'string' || !projectName.trim()) return failure('请先确认项目名。')
+  if (channel !== undefined && (!platforms.some(name => name === channel) || typeof title !== 'string' || typeof body !== 'string')) {
+    return failure('请核对平台、标题与正文。')
+  }
+  return { title: '新建项目「' + projectName + '」',
+    detail: channel ? [channel, title, body, tags, '文案将填入新项目右侧，保留当前稿件。'].filter(Boolean).join('\n\n') : '打开空白项目，当前稿件会保留。',
+    commit: () => ({ ok: true, message: '作者已确认。' }) }
+}
 
 /** Both manual and assistant approvals belong to the same foreground session and directory. */
 export function useStudioSession(layout: Pick<AppFrameProps,'useSessions'>) {
@@ -54,7 +67,7 @@ export function StudioRequests({ layout, prepare, blocked, onReview }: {
       const valid = () => current === request.sessionId && request.expiresAt > Date.now() && !latest.current.blocked
       if (!valid() || active) { respond(failure('当前会话不可写、请求过期或上个操作仍在等待确认。')); return }
       try {
-        const plan = latest.current.prepare(request.args)
+        const plan = projectReview(request.args) ?? latest.current.prepare(request.args)
         if (!('commit' in plan)) { respond(plan); return }
         const timer = window.setTimeout(() => { finish(false,'确认已超时。') }, request.expiresAt - Date.now())
         function finish(allow: boolean, reason = '作者取消了操作。', copies?: string[]) {

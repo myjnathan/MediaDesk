@@ -28,3 +28,8 @@ it('accepts large albums for manual handoff while still refusing missing, invali
     expect(preflight(['a'], [{ file: 'a', size, modified: 1 }], 'manual').ready).toBe(false)
   }
 })
+
+it('identifies the missing page and actual oversized selection before assisted handoff', () => {
+  expect(preflight(['b', 'c'], files).message).toContain('第 2 份')
+  expect(preflight(['a', 'b'], files).message).toContain('32.00 MiB')
+})

@@ -4,7 +4,10 @@ import type { WebContents } from 'electron'
 import type { DesktopHostChannel, DesktopHostChild } from './host-process.ts'
 import { DESKTOP_IPC, SCHEME } from './ipc.ts'
 
+export type FirstDraft = { title: string; body: string; channel: string; tags: string }
+type Project = { name: string; draft?: FirstDraft }
 type Pending = {
+  project?: Project
   owner: WebContents
   child: DesktopHostChild
   expiresAt: number
@@ -24,7 +27,22 @@ function limited(value: unknown, bytes: number) {
   catch { return false }
 }
 
+function newProject(args: unknown): Project | undefined {
+  if (!record(args) || args.area !== 'projects' || args.action !== 'create'
+    || Object.keys(args).some(key => !['area', 'action', 'projectName', 'channel', 'title', 'body', 'tags'].includes(key))) return
+  const { projectName, title, body, channel, tags = '' } = args
+  if (typeof projectName !== 'string' || !projectName.trim() || projectName.length > 32) return
+  const name = projectName.trim()
+  if (title === undefined && body === undefined && channel === undefined && tags === '') return { name }
+  if (typeof title !== 'string' || !title.trim() || title.length > 120 || /[\r\n\0]/.test(title)
+    || typeof body !== 'string' || !body.trim() || body.length > 32000 || body.includes('\0')
+    || typeof channel !== 'string' || !channel.trim() || channel.length > 32
+    || typeof tags !== 'string' || tags.length > 240 || tags.includes('\0')) return
+  return { name, draft: { title, body, channel, tags } }
+}
+
 function validArgs(args: unknown) {
+  if (record(args) && args.area === 'projects') return !!newProject(args)
   if (!record(args) || !Object.entries(args).every(([key, value]) =>
     key === 'cards' ? args.images === undefined && (args.area === 'creation' || args.area === 'works')
       && (args.action === 'create' || args.action === 'update') && Array.isArray(value) && value.length > 0 && value.length <= 12
@@ -103,7 +121,9 @@ export class StudioChannel implements DesktopHostChannel {
       owner.on('did-start-navigation', navigation)
       owner.once('destroyed', cancel)
       owner.once('render-process-gone', cancel)
+      const project = newProject(args)
       this.pending.set(requestId, {
+        ...(project ? { project } : {}),
         child, owner, expiresAt,
         live: () => live() && owned(owner) && owner.mainFrame === frame && this.current() === owner,
         dispose: () => {
@@ -120,7 +140,7 @@ export class StudioChannel implements DesktopHostChannel {
   }
 
   /** Main checks sender frame and origin before handing replies here. */
-  reply(owner: WebContents, id: unknown, result: unknown): void {
+  reply(owner: WebContents, id: unknown, result: unknown, create?: (project: Project) => Promise<unknown>): void {
     if (typeof id !== 'string') return
     const item = this.pending.get(id)
     if (!item || item.owner !== owner) return
@@ -131,6 +151,13 @@ export class StudioChannel implements DesktopHostChannel {
       || (result.code !== undefined && typeof result.code !== 'string') || !limited(result, 1024 * 1024)) {
       send(item.child, id, failure('工作室回执无效或过大。请先核对最新状态。'))
     } else {
+      if (item.project && result.ok) {
+        // Only the exact, reviewed payload from the Host may seed a brand-new profile.
+        if (!create) { send(item.child, id, failure('项目接口尚未就绪。')); return }
+        void create(item.project).then((value) => { send(item.child, id, value) },
+          () => { send(item.child, id, failure('请核对项目列表，勿重复创建。')) })
+        return
+      }
       const { ok, code, message, data } = result
       send(item.child, id, { ok, code, message, data })
     }

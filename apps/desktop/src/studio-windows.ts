@@ -1,4 +1,4 @@
-/** One desktop process owns the project windows. Never redirect an existing renderer to another project. */
+/** One desktop process owns the retained project views. Never redirect an existing renderer to another project. */
 export class ProjectWindows<T> {
   private readonly entries = new Map<string,T>()
   private selected: string
@@ -14,6 +14,7 @@ export class ProjectWindows<T> {
     this.show = show
   }
 
+  get busy() { return this.closing || this.pending !== undefined }
   get current() { return this.selected }
   get active(): T { return this.entries.get(this.selected) as T }
   get all(): T[] { return [...this.entries.values()] }
@@ -34,7 +35,7 @@ export class ProjectWindows<T> {
     } finally { this.pending = undefined }
   }
 
-  /** Include all projects, even a hidden window whose startup finishes during shutdown. */
+  /** Include all projects, even a background view whose startup finishes during shutdown. */
   async drain(): Promise<T[]> {
     this.closing = true
     await this.pending?.catch(() => undefined)

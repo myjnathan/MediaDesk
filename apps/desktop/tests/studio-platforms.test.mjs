@@ -31,12 +31,12 @@ test('X opens only the official intent with UTF-8 text, never leaks the local ti
 })
 
 test('do not deliver a partial, unreviewed or mixed revision', () => {
-  for (const patch of [{ platform: 'toString' }, { platform: 'red', files: [] }, { platform: 'douyin', files: [image] },
+  for (const patch of [{ platform: 'toString' }, { platform: 'red', files: [] }, { platform: 'douyin', files: [] },
     { files: ['../../source.png'] }, { files: [image, image] }, { files: [image, movie] }, { files: [movie.replace('mp4', 'docx')] },
     { files: [null] }, { reviewed: false }, { version: -3 }, { workId: '' }, { body: '    ' }, { body: 'a'.repeat(281) }]) {
     assert.throws(() => parseHandoff({ ...request, ...patch }))
   }
-  for (const [platform, file] of [['red', image], ['douyin', movie], ['x', image]]) {
+  for (const [platform, file] of [['red', image], ['douyin', movie], ['douyin', image], ['x', image]]) {
     const plan = parseHandoff({ ...request, platform, files: [file] })
     assert.deepEqual(plan.files, [file])
     const script = fillScript(plan, 'check')
@@ -44,7 +44,7 @@ test('do not deliver a partial, unreviewed or mixed revision', () => {
   }
 })
 
-test('dashboard-only platforms receive no text, files or form scripts', () => {
+test('dashboard requests still discard content and do not match editors', () => {
   const extras = { bilibili: 'member.bilibili.com', kuaishou: 'cp.kuaishou.com', channels: 'channels.weixin.qq.com', wechat: 'mp.weixin.qq.com' }
   for (const [platform, host] of Object.entries(extras)) {
     const dashboard = parseHandoff({ ...request, platform, op: 'dashboard', url: 'https://example.com', files: [image] })
@@ -54,7 +54,34 @@ test('dashboard-only platforms receive no text, files or form scripts', () => {
     assert(!allowedPage(platform, 'https://' + host + '.example.com/'))
     assert(!eligibleEditor(platform, destination(dashboard)))
     assert(!eligibleEditor(platform, 'https://' + host + '/publish/publish'))
-    assert.throws(() => parseHandoff({ ...request, platform, files: [image] }))
-    assert.throws(() => fillScript({ ...request, platform, files: [] }, 'write'))
   }
+})
+
+test('an approved media draft opens a fixed creator route, never a submit action', () => {
+  const cases = {
+    red: [image, 'https://creator.xiaohongshu.com/publish/publish?target=image'],
+    douyin: [image, 'https://creator.douyin.com/creator-micro/content/upload?default-tab=3'],
+    bilibili: [movie, 'https://member.bilibili.com/platform/upload/video/frame'],
+    kuaishou: [movie, 'https://cp.kuaishou.com/article/publish/video'],
+    channels: [movie, 'https://channels.weixin.qq.com/platform/post/create'],
+    tiktok: [movie, 'https://www.tiktok.com/tiktokstudio/upload'],
+    wechat: [image, 'https://mp.weixin.qq.com/'],
+    youtube: [movie, 'https://studio.youtube.com/'],
+    instagram: [image, 'https://www.instagram.com/'],
+  }
+  for (const [platform, [file, target]] of Object.entries(cases)) {
+    const plan = parseHandoff({ ...request, platform, files: [file] })
+    assert.equal(destination(plan), target)
+    assert.equal(eligibleEditor(platform, target), !['wechat','instagram','youtube'].includes(platform))
+    assert(!eligibleEditor(platform, new URL('/invalid/path', target).href))
+    assert.doesNotMatch(fillScript(plan, 'write'), /\.click\(|\.submit\(|requestSubmit|clipboard|document\.cookie/)
+    assert.throws(() => parseHandoff({ ...request, reviewed: false, platform, files: [file] }))
+    if (file === movie) assert.throws(() => parseHandoff({ ...request, platform, files: [image] }))
+  }
+  assert.equal(destination(parseHandoff({ ...request, platform:'douyin',files:[movie] })), 'https://creator.douyin.com/creator-micro/content/upload')
+  assert.throws(() => parseHandoff({ ...request, platform:'wechat', files:[movie] }))
+  assert(eligibleEditor('wechat','https://mp.weixin.qq.com/cgi-bin/appmsg?action=edit'))
+  assert(!eligibleEditor('wechat','https://mp.weixin.qq.com/cgi-bin/appmsg?action=masssend'))
+  assert(!eligibleEditor('youtube','https://studio.youtube.com/video/old/edit'))
+  assert(!eligibleEditor('instagram','https://www.instagram.com/direct/inbox'))
 })

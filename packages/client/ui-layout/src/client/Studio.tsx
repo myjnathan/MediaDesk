@@ -420,7 +420,26 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
     setDraft({ ...resume(note, work), ...(draft && { previous: draft.work.id }) })
     markResumed(false); allowLearning(false)
     end(); retain(undefined); enlarge(false); select('view'); fail(''); report(''); back()
+    return true
   })
+  useEffect(() => {
+    const project = (window as Window & { mediaDeskProjects?: (args: object) => Promise<unknown> }).mediaDeskProjects
+    if (!project) return
+    let live = true
+    // A retained project has its own conversation. Avoid flashing the empty shell during its first boot.
+    const mount = () => { void project({ op: 'initialDraft' }).then((seed) => {
+      if (!live) return
+      let imported = false
+      if (seed && typeof seed === 'object' && 'channel' in seed && platforms.some(item => item === seed.channel)
+        && 'title' in seed && typeof seed.title === 'string' && 'body' in seed && typeof seed.body === 'string'
+        && 'tags' in seed && typeof seed.tags === 'string' && !cache.current.entries.length) {
+        imported = importDraft(seed as DraftSource) === true
+      }
+      return project({ op: 'mounted', imported })
+    }).catch(() => { if (live) fail('项目载入中断，请重试。') }) }
+    const timer = window.setTimeout(mount, session ? 0 : 3000)
+    return () => { live = false; window.clearTimeout(timer) }
+  }, [importDraft, session])
   const fromText = useStudioEvent((copy: Copy) => { importDraft({ ...copy, channel: active }) })
   const useInEditor = useCallback((file: string) => { transfer({ file }) }, [])
   const exitPanel = useCallback(() => { enlarge(false); select('view') }, [])

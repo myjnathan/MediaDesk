@@ -14,7 +14,13 @@ type Entry = { win: BrowserWindow; fingerprint: string; selected: boolean; fille
 type Feedback = { kind: 'error' | 'manual' | 'handover' | 'opened' | 'cleared'; message: string }
 const feedback = (kind: Feedback['kind'], message: string): Feedback => ({ kind, message })
 const manual = (message: string) => feedback('manual', message)
-const unavailable = () => manual('请在官网完成登录或切到发布页，再回来继续。未能确认填稿状态。')
+function unavailable(platform?: Platform) {
+  const step = platform === 'wechat' ? '请登录公众号，打开新建图文页。'
+    : platform === 'youtube' ? '请登录 YouTube 工作室，选择创建、上传视频。'
+      : platform === 'instagram' ? '请登录 Instagram 并新建帖子。'
+        : '请在官网完成登录或切到发布页。'
+  return manual(step + '请回到工作室重试同一稿件。若仍不能识别，请手动填写，最后由你发布。')
+}
 const totalLimit = 32 * 1024 * 1024
 
 async function assets(draft: Draft, root: string): Promise<Attachment[]> {
@@ -51,12 +57,12 @@ function isolate(platform: Platform, profile: Session) {
   })
 }
 
-async function fill(entry: Entry, draft: Draft, copies: Attachment[]): Promise<Feedback> {
+async function fill(entry: Entry, draft: Draft, copies: Attachment[], active: () => boolean): Promise<Feedback> {
   const { win } = entry
   const expected = copies.map(item => createHash('sha256').update(item.bytes,'base64').digest('hex'))
   const run = async (step: Step): Promise<Progress> => {
-    if (win.isDestroyed() || !eligibleEditor(draft.platform, win.webContents.getURL())) return 'unavailable'
-    const code = fillScript(draft, step, step === 'select' ? copies : [], step === 'verify' ? expected : [])
+    if (!active() || win.isDestroyed() || !win.isVisible() || !eligibleEditor(draft.platform, win.webContents.getURL())) return 'unavailable'
+    const code = fillScript(draft, step, step === 'select' ? copies : [], step === 'verify' || step === 'write' ? expected : [])
     const result: unknown = await win.webContents.executeJavaScriptInIsolatedWorld(1005, [{ code }])
     if (typeof result === 'string' && ['wait', 'occupied', 'ready', 'selected', 'written', 'matched'].includes(result)) return result as Progress
     return 'unavailable'
@@ -75,14 +81,14 @@ async function fill(entry: Entry, draft: Draft, copies: Attachment[]): Promise<F
   if (copies.length) {
     const check = await waitFor('check')
     if (check === 'occupied') return conflict()
-    if (check !== 'ready') return unavailable()
+    if (check !== 'ready') return unavailable(draft.platform)
     // A navigation error after dispatch is ambiguous. Never repeat an attachment automatically.
     entry.selected = true
     if (await run('select') !== 'selected') return manual('无法确认素材是否已进入页面。请检查官网，避免重复上传。')
   }
   const result = await waitFor(draft.platform === 'x' ? 'verify' : 'write')
   if (result === 'occupied') return conflict()
-  if (result === 'unavailable') return entry.selected ? manual('未能核对全部附件。请在官网检查数量和顺序，不要重复上传。') : unavailable()
+  if (result === 'unavailable') return entry.selected ? manual('未能核对全部附件。请在官网检查数量和顺序，不要重复上传。') : unavailable(draft.platform)
   if (result === 'written' || result === 'matched') {
     await delay(480)
     if (await run('verify') === 'matched') {
@@ -103,6 +109,17 @@ export class StudioPlatforms {
   private readonly root: string
 
   private readonly projectId: string | undefined
+  private epoch = 0
+  private readonly stationReads = new Set<AbortController>()
+
+  /** Hide this project's account windows and invalidate in-flight attempts before switching projects. */
+  suspend() {
+    this.epoch++
+    for (const controller of this.stationReads) controller.abort()
+    for (const { win } of this.windows.values()) {
+      if (!win.isDestroyed()) win.hide()
+    }
+  }
 
   /** @param root - Profile-specific export location.
    * @param projectId - Default profile uses the existing named partition.
@@ -153,17 +170,20 @@ export class StudioPlatforms {
     try { req = parseHandoff(payload) }
     catch (error) { return feedback('error', error instanceof Error ? error.message : '请检查交接内容。') }
     const { platform, op } = req
+    const started = this.epoch
+    const active = () => started === this.epoch && !owner.isDestroyed()
     if (this.busy.has(platform)) return manual('正在准备该平台，请等待本次结果。')
     this.busy.add(platform)
     try {
-      if (owner.isDestroyed()) return unavailable()
+      if (!active()) return unavailable()
       if (op === 'station-check' || op === 'station-list') {
         const controller = new AbortController()
+        this.stationReads.add(controller)
         const cancel = () => { controller.abort() }
         owner.once('closed', cancel)
         owner.once('hide', cancel)
         try { return await queryStation(op, controller.signal) }
-        finally { owner.off('closed', cancel); owner.off('hide', cancel) }
+        finally { this.stationReads.delete(controller); owner.off('closed', cancel); owner.off('hide', cancel) }
       }
       if (op === 'browser') {
         await shell.openExternal(destination(req))
@@ -198,11 +218,12 @@ export class StudioPlatforms {
         try { copies = await assets(req, this.root) }
         catch (reason) { return feedback('error', reason instanceof Error && !('code' in reason) ? reason.message : '无法读取导出副本。') }
       }
-      if (owner.isDestroyed()) return unavailable()
+      if (!active()) return unavailable()
       const entry = old ?? this.create(owner, req, key)
       entry.win.show()
       if (!old) await entry.win.loadURL(destination(req))
-      if (req.op === 'compose') return await fill(entry, req, copies)
+      if (!active()) return manual('已切换项目，本次交接已中止。')
+      if (req.op === 'compose') return await fill(entry, req, copies, active)
       if (op === 'station-guide') return feedback('opened', '已打开小站官方指引。请按需自行安装和授权。')
       return feedback('opened', '已打开独立后台，登录和账号状态以官网为准。')
     } catch { return manual('未能确认官网状态。请核对网络和页面，不会自动重试。') }

@@ -103,7 +103,19 @@ async function launch(profile=primary) {
       assert.equal(Number(processes[0].trim().split(' ')[0]),child.pid)
       console.log('project',name,'app pid',child.pid,'renderers',pages)
     }
+    const windowId = () => execFileSync('/usr/bin/swift',['-e',`
+      import CoreGraphics
+      import Foundation
+      let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String:Any]] ?? []
+      for row in rows where row["kCGWindowOwnerPID"] as? Int == ${child.pid} && row["kCGWindowLayer"] as? Int == 0 {
+        if let rect = row["kCGWindowBounds"] as? [String:Any], let w = rect["Width"] as? Double, w > 500 {
+          print(row["kCGWindowNumber"]!)
+        }
+      }`], {encoding:'utf8'}).trim()
     await check(first,'我的工作室',1)
+    const original = windowId()
+    assert.match(original,/^\d+$/)
+    const firstTime = await first.evaluate(()=>performance.timeOrigin)
     await typing(first).fill(notes[0])
     await action('新项目').click()
     await page.getByLabel('项目名称').fill(project)
@@ -112,6 +124,8 @@ async function launch(profile=primary) {
     second.setDefaultTimeout(16000)
     page=second
     await check(second,project,2)
+    const secondTime = await second.evaluate(()=>performance.timeOrigin)
+    assert.equal(windowId(),original,'Switch replaced the native workspace')
     await typing(second).waitFor()
     assert(!(await typing(second).innerText()).includes(notes[0]))
     await typing(second).fill(notes[1])
@@ -124,7 +138,10 @@ async function launch(profile=primary) {
       await check(second,project,2)
       assert.equal((await typing(second).innerText()).trim(),notes[1])
     }
-    console.log('PASS no second app, both windows reused, distinct unsent input')
+    assert.equal(windowId(),original)
+    assert.equal(await first.evaluate(()=>performance.timeOrigin),firstTime)
+    assert.equal(await second.evaluate(()=>performance.timeOrigin),secondTime)
+    console.log('PASS one native window',original,'both documents retained, distinct unsent input')
 
   } catch (error) {
     if (page && !page.isClosed()) await inspect(page, 'failure')

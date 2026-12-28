@@ -121,6 +121,10 @@ async function interact(key,prompt,args,accept,title=args.title,tool,links) {
     },'commit images')
   }
   const result=await until(()=>phase.result,'tool result '+key)
+  if (args.area==='projects' && accept) {
+    assert.equal(result.failed,false,result.text)
+    return result
+  }
   await page.getByText(phase.marker,{exact:false}).first().waitFor()
   await capture(key+'-after')
   if (accept!==undefined) {
@@ -138,6 +142,31 @@ try {
   assert(existsSync(join(profile,'harness/profiles/desktop')))
   assert(!existsSync(join(root,'unrelated')))
   await capture('home')
+  if (process.env.M8_SOURCE==='project') {
+    const args={area:'projects',action:'create',projectName:'腔镜手术机器人',channel:'小红书',
+      title:'手术室里谁在操作？',body:'我们从读者关心的问题讲起。',tags:'#科普'}
+    const before=page
+    const source=async()=>Promise.all(['标题','正文','话题'].map(name=>before.getByRole('textbox',{name,exact:true}).inputValue()))
+    const original=await source()
+    const early=await interact('early','新建一个项目，介绍腔镜手术机器人',args)
+    assert.equal(early.failed,true)
+    assert.match(early.text,/先和作者沟通/)
+    await interact('decline','给普通读者，小红书，聚焦谁在操作。',args,false)
+    assert.equal(browser.contexts().flatMap(c=>c.pages()).filter(p=>p.url().startsWith('dsh-app://app/')).length,1)
+    const result=await interact('approve','确认按这个选题创建并带入第一版文案。',args,true)
+    assert.match(result.text,/文案已在右侧暂存/)
+    page=await until(()=>browser.contexts().flatMap(c=>c.pages()).find(p=>p!==before&&p.url().startsWith('dsh-app://app/')),'new project')
+    await page.getByRole('textbox',{name:'正文',exact:true}).waitFor({timeout:10000})
+    for(const [name,key] of [['标题','title'],['正文','body'],['话题','tags']]) {
+      assert.equal(await page.getByRole('textbox',{name,exact:true}).inputValue(),args[key])
+    }
+    await page.locator('[data-composer-input][contenteditable=true]:visible').first().waitFor()
+    await capture('native-project')
+    await page.getByRole('button',{name:'我的工作室',exact:true}).click()
+    await before.getByText('已收到工作室回执 approve',{exact:false}).first().waitFor()
+    assert.deepEqual(await source(),original)
+    console.log('PASS first turn refused, brief, decline, new project approval, exact editable seed, source intact')
+  } else {
   const cwd=projectFolder(profile)
   assert(!existsSync(join(cwd,'cards')))
   const images=Array.from({length:8},(_,i)=>'cards/0'+String(i+1)+'.png')
@@ -248,6 +277,7 @@ try {
   } else {
     await manualChecks(cwd,images,folder)
     await updateExistingWork(args,folder)
+  }
   }
   assert.equal(mock.state.telemetry,0)
 } catch (error) {

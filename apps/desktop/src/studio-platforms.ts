@@ -1,16 +1,20 @@
 /** Platform handover is intentionally separate from account credentials and from publishing. */
-const manual = (name: string, home: string) => ({ name, home, editor: home, routes: [] as string[] })
+function creator(name: string, home: string, path: string | null, ...other: string[]) {
+  return { name, home, editor: path ? new URL(path, home).href : home, routes: path ? [path, ...other] : other }
+}
 export const sites = {
-  bilibili: manual('哔哩哔哩', 'https://member.bilibili.com/platform/home'),
-  kuaishou: manual('快手', 'https://cp.kuaishou.com/'),
-  channels: manual('视频号', 'https://channels.weixin.qq.com/platform/'),
-  wechat: manual('公众号', 'https://mp.weixin.qq.com/'),
-  tiktok: manual('TikTok', 'https://www.tiktok.com/tiktokstudio'),
-  instagram: manual('Instagram', 'https://www.instagram.com/'),
-  youtube: manual('YouTube', 'https://studio.youtube.com/'),
-  red: { name: '小红书', home: 'https://creator.xiaohongshu.com/', editor: 'https://creator.xiaohongshu.com/publish/publish', routes: ['/publish/publish'] },
-  douyin: { name: '抖音', home: 'https://creator.douyin.com/', editor: 'https://creator.douyin.com/creator-micro/content/upload', routes: ['/creator-micro/content/upload', '/creator-micro/content/post/video', '/creator-micro/content/post'] },
-  x: { name: 'X', home: 'https://x.com/home', editor: 'https://x.com/intent/tweet', routes: ['/intent/tweet', '/intent/post', '/compose/post', '/compose/tweet'] },
+  bilibili: creator('哔哩哔哩', 'https://member.bilibili.com/platform/home', '/platform/upload/video/frame', '/platform/upload/video/submission'),
+  kuaishou: creator('快手', 'https://cp.kuaishou.com/', '/article/publish/video'),
+  channels: creator('视频号', 'https://channels.weixin.qq.com/platform/', '/platform/post/create'),
+  tiktok: creator('TikTok', 'https://www.tiktok.com/tiktokstudio', '/tiktokstudio/upload', '/creator-center/upload'),
+  // These editors depend on the author's signed-in channel. Never invent a channel id or token.
+  wechat: creator('公众号', 'https://mp.weixin.qq.com/', null, '/cgi-bin/appmsg'),
+  instagram: creator('Instagram', 'https://www.instagram.com/', null, '/create/select', '/create/style', '/create/details'),
+  youtube: creator('YouTube', 'https://studio.youtube.com/', null, '/channel/:id/videos/upload'),
+  red: creator('小红书', 'https://creator.xiaohongshu.com/', '/publish/publish'),
+  douyin: creator('抖音', 'https://creator.douyin.com/', '/creator-micro/content/upload',
+    '/creator-micro/content/post/video', '/creator-micro/content/post/image', '/creator-micro/content/post'),
+  x: creator('X', 'https://x.com/home', '/intent/tweet', '/intent/post', '/compose/post', '/compose/tweet'),
 }
 export type Platform = keyof typeof sites
 export type Draft = {
@@ -50,7 +54,6 @@ export function parseHandoff(payload: unknown): Handoff {
     return { op, platform }
   }
   if (op === 'dashboard' || op === 'clear' || op === 'focus') return { op, platform }
-  insist(sites[platform].routes.length, '此平台仅支持在官网手动发布。')
   insist(op === 'compose' && typeof workId === 'string' && /^[\w-]{1,80}$/.test(workId)
     && typeof version === 'number' && Number.isSafeInteger(version) && version > 0 && reviewed === true, '请确认当前版本已审阅。')
   insist(typeof title === 'string' && title.trim() && title.length <= 120 && typeof body === 'string' && body.trim() && body.length <= 50250, '请检查标题和正文。')
@@ -60,8 +63,10 @@ export function parseHandoff(payload: unknown): Handoff {
   const movies = files.filter((f: string) => f.endsWith('.mp4')).length
   insist(!movies || files.length === 1, '视频请单独交接，每次一条。')
   insist(platform !== 'x' || files.length <= 4, '本次 X 交接支持最多四张图片。')
-  insist(platform !== 'red' || files.length > 0, '请先添加小红书所需的图片或视频副本。')
-  insist(platform !== 'douyin' || movies === 1, '抖音视频交接需要一份 MP4 副本。')
+  if (platform === 'wechat') insist(!movies, '公众号只交接正文与图片，请手动插入视频。')
+  else if (platform === 'red' || platform === 'douyin' || platform === 'instagram') {
+    insist(files.length > 0, '请先添加图片或一条视频。')
+  } else if (platform !== 'x') insist(movies === 1, sites[platform].name + '交接需要一份 MP4 副本。')
   return { op, platform, workId, version, title, body, files: files as string[] }
 }
 
@@ -74,6 +79,7 @@ export function destination(req: Handoff) {
   const url = new URL(site.editor)
   if (req.platform === 'x') url.searchParams.set('text', req.body)
   if (req.platform === 'red' && req.files[0]?.endsWith('.png')) url.searchParams.set('target', 'image')
+  if (req.platform === 'douyin' && req.files[0]?.endsWith('.png')) url.searchParams.set('default-tab', '3')
   return url.href
 }
 
@@ -86,40 +92,70 @@ export function allowedPage(platform: Platform, value: string) {
 
 /** @param platform - Target site. @param value - Current URL. @returns Whether the form can be inspected for this site. */
 export function eligibleEditor(platform: Platform, value: string) {
-  return allowedPage(platform, value) && sites[platform].routes.includes(new URL(value).pathname.replace(/\/$/, ''))
+  return allowedPage(platform, value) && editorRoute(platform, sites[platform].routes, new URL(value))
+}
+
+// Shared by the host and isolated renderer so a navigation between checks cannot relax the route.
+function editorRoute(platform: Platform, routes: string[], page: Pick<Location, 'pathname' | 'search'>) {
+  const path = page.pathname.replace(/\/$/, '')
+  if (platform === 'youtube') return /^\/channel\/UC[\w-]+\/videos\/upload$/.test(path)
+  if (!routes.includes(path)) return false
+  const query = new URLSearchParams(page.search)
+  return platform !== 'wechat' || (query.get('action') === 'edit' && !query.has('appmsgid'))
 }
 
 // This function runs in an isolated JS world. No closures, DOM snippets from the author,
 // parent IPC, cookie access, synthetic button clicks, keyboard shortcuts or form submission.
-async function editorStep(origin: string, routes: string[], platform: Platform, title: string, body: string,
+async function editorStep(onRoute: typeof editorRoute, origin: string, routes: string[], platform: Platform, title: string, body: string,
   kinds: string[], step: Step, attachments: Attachment[], expected: string[]): Promise<Progress> {
-  if (location.origin !== origin || !routes.includes(location.pathname.replace(/\/$/, '')) || window.top !== window) return 'unavailable'
-  const unique = (selector: string) => {
-    const nodes = Array.from(document.querySelectorAll<HTMLElement>(selector))
-      .filter(node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible'
-        && !node.matches('[disabled],[readonly],[aria-disabled=true]'))
-    return nodes.length === 1 ? nodes[0] : undefined
+  if (location.origin !== origin || !onRoute(platform, routes, location) || window.top !== window) return 'unavailable'
+  const visible = (node: HTMLElement) => node.getClientRects().length && getComputedStyle(node).visibility === 'visible'
+    && !node.closest('[hidden],[inert],[aria-hidden=true]')
+  if (Array.from(document.querySelectorAll<HTMLElement>('input[type=password],.login-mask,.login-modal,[role=dialog][aria-label*="登录"]')).some(visible)) return 'unavailable'
+  const scope = platform === 'youtube' ? document.querySelector('ytcp-uploads-dialog')
+    : platform === 'instagram' ? document.querySelector('[role=dialog]') : document
+  if (!scope || (scope instanceof HTMLElement && !visible(scope))) return 'wait'
+  const fieldsFor = (selector: string) => Array.from(scope.querySelectorAll<HTMLElement>(selector)).filter(visible)
+  const titles = platform === 'youtube' ? '#title-textarea #textbox[contenteditable=true],#title-textarea input'
+    : platform === 'wechat' ? '#title,#js_title,input[placeholder*="标题"]'
+      : 'input[placeholder*="标题"],textarea[placeholder*="标题"],input[aria-label*="标题"]'
+  const descriptions: Record<Platform, string> = {
+    red: '.tiptap[contenteditable=true],.ql-editor[contenteditable=true],textarea[placeholder*="正文"],[contenteditable=true][data-placeholder*="正文"],.ProseMirror[contenteditable=true]',
+    douyin: '.zone-container[contenteditable=true],.editor-kit-container [contenteditable=true],[contenteditable=true][data-placeholder*="描述"],textarea[placeholder*="描述"],[contenteditable=true]:has(>[data-line-wrapper=true])',
+    x: '[data-testid="tweetTextarea_0"][contenteditable=true]',
+    bilibili: '.ql-editor[contenteditable=true],.ProseMirror[contenteditable=true],textarea[placeholder*="简介"]',
+    kuaishou: '[contenteditable=true][data-placeholder*="描述"],textarea[placeholder*="描述"],.editor [contenteditable=true]',
+    channels: '.input-editor[contenteditable=true],[contenteditable=true][data-placeholder*="描述"],textarea[placeholder*="描述"]',
+    wechat: '.ProseMirror[contenteditable=true],#js_editor [contenteditable=true]',
+    instagram: '[contenteditable=true][aria-label*="caption" i],[contenteditable=true][aria-label*="说明"],textarea[aria-label*="caption" i]',
+    tiktok: '.public-DraftEditor-content[contenteditable=true],[data-e2e="caption-container"] [contenteditable=true]',
+    youtube: '#description-textarea #textbox[contenteditable=true]',
   }
-  const headline = platform === 'x' ? undefined : unique('input[placeholder*="标题"],textarea[placeholder*="标题"]')
-  const editor = unique(platform === 'x' ? '[data-testid="tweetTextarea_0"][contenteditable=true]'
-    : platform === 'red'
-      ? '.tiptap[contenteditable=true],.ql-editor[contenteditable=true],textarea[placeholder*="正文"],[contenteditable=true][data-placeholder*="正文"]'
-      : '.zone-container[contenteditable=true],.editor-kit-container [contenteditable=true],[contenteditable=true][data-placeholder*="描述"],textarea[placeholder*="描述"]')
+  const headings = platform === 'x' ? [] : fieldsFor(titles)
+  const editors = fieldsFor(descriptions[platform])
+  if (headings.length > 1 || editors.length > 1) return 'unavailable'
+  const headline = headings[0]
+  const editor = editors[0]
+  if (headline?.matches('[disabled],[readonly],[aria-disabled=true]') || editor?.matches('[disabled],[readonly],[aria-disabled=true]')) return 'unavailable'
+  const caption = !headline && ['kuaishou','channels','instagram','tiktok'].includes(platform)
   const plain = (node: HTMLElement) => (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement
     ? node.value : node.innerText).replace(/\r\n/g, '\n').trim()
   const empty = (node: HTMLElement) => !plain(node) && (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement
     || (!node.textContent.trim() && !node.querySelector(':not(p,br,div,span),[contenteditable=false],[data-mention]')))
   const fields: [HTMLElement, string][] = []
   if (headline) fields.push([headline, title])
-  if (editor) fields.push([editor, body])
+  if (editor) fields.push([editor, caption ? title + '\n\n' + body : body])
+  if (fields.some(([node, value]) => (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)
+    && node.maxLength >= 0 && value.length > node.maxLength)) return 'unavailable'
   if (fields.some(([node, text]) => !empty(node) && plain(node) !== text.trim())) return 'occupied'
-  const complete = editor && (platform === 'x' || headline)
+  const complete = editor && (platform === 'x' || headline || caption)
   const matched = complete && fields.every(([node, text]) => plain(node) === text.trim())
-  if (step === 'verify') {
-    if (!matched) return 'wait'
-    if (!kinds.length) return 'matched'
-    // Some sites empty their input after accepting files. We cannot infer upload success from that.
-    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[type=file]')).filter(i => i.files?.length)
+  if (step === 'verify' && !matched) return 'wait'
+  if (step === 'verify' && !kinds.length) return 'matched'
+  // Refuse a known partial/reordered selection before writing copy. Sites that clear the input
+  // during processing cannot be verified and always require final manual review.
+  const inputs = Array.from(scope.querySelectorAll<HTMLInputElement>('input[type=file]')).filter(i => i.files?.length)
+  if (step === 'verify' || (step === 'write' && inputs.length && complete)) {
     const input = inputs[0]
     if (inputs.length !== 1 || !input?.files || input.files.length !== kinds.length || expected.length !== kinds.length) return 'unavailable'
     const selected = input.files
@@ -129,19 +165,25 @@ async function editorStep(origin: string, routes: string[], platform: Platform, 
       const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
       if (Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2,'0')).join('') !== expected[i]) return 'unavailable'
     }
-    return input.isConnected && input.files === selected
-      && fields.every(([node, text]) => node.isConnected && plain(node) === text.trim()) ? 'matched' : 'unavailable'
+    if (!input.isConnected || input.files !== selected || !onRoute(platform, routes, location)
+      || document.visibilityState !== 'visible') return 'unavailable'
+    if (step === 'verify') return fields.every(([node, text]) => node.isConnected && plain(node) === text.trim()) ? 'matched' : 'unavailable'
   }
   if (step === 'check' || step === 'select') {
     if (!kinds.length) return matched ? 'matched' : complete ? 'ready' : 'wait'
-    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[type=file]')).filter((input) => {
+    if (inputs.length) return 'occupied'
+    const choices = Array.from(scope.querySelectorAll<HTMLInputElement>('input[type=file]'))
+    // Never treat e.g. an article cover or watermark control as a body-media slot.
+    const matches = choices.filter((input) => {
+      if (platform === 'wechat' && !input.closest('#js_editor,.ProseMirror')) return false
       const accept = input.accept.toLowerCase()
+      if (input.closest('[inert],[aria-disabled=true],.cover-upload,.avatar-upload')) return false
       return !input.disabled && (kinds.length === 1 || input.multiple)
         && kinds.every(ext => ext === 'png' ? /image\/(\*|png)|\.png/.test(accept) : /video\/(\*|mp4)|\.mp4/.test(accept))
     })
-    const input = inputs[0]
-    if (inputs.length !== 1 || !input) return 'wait'
-    if (input.files?.length || document.querySelector('[data-testid="attachments"] img,.upload-list .upload-item,.upload-success,.video-preview video')) return 'occupied'
+    const input = matches[0]
+    if (matches.length !== 1 || !input) return 'wait'
+    if (scope.querySelector('[data-testid="attachments"] img,.upload-list .upload-item,.upload-success,.video-preview video')) return 'occupied'
     if (step === 'check') return 'ready'
     if (attachments.length !== kinds.length) return 'unavailable'
     const transfer = new DataTransfer()
@@ -198,5 +240,5 @@ export function fillScript(draft: Draft, step: Step, attachments: Attachment[] =
   insist(site.routes.length, '此平台不支持页面填稿。')
   const args = [new URL(site.home).origin, site.routes, draft.platform, draft.platform === 'x' ? '' : draft.title,
     draft.body, draft.files.map(f => f.endsWith('.mp4') ? 'mp4' : 'png'), step, attachments, expected]
-  return '(' + editorStep.toString() + ')(...' + JSON.stringify(args) + ')'
+  return '(' + editorStep.toString() + ')((' + editorRoute.toString() + '),...' + JSON.stringify(args) + ')'
 }
