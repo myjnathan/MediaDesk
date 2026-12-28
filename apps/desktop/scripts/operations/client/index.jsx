@@ -30,7 +30,7 @@ const NAV = [
 
 const VIEWS = { xdesk: XDesk, accounts: AccountProfileView, home: HomeView, content: ContentView, schedule: ScheduleView, insights: InsightsView, style: StyleView }
 
-function CaptureDialog() {
+function CaptureNote() {
   const capture = useDesk(s => s.capture)
   const [tab, setTab] = React.useState('text')
   const [text, setText] = React.useState('')
@@ -54,15 +54,19 @@ function CaptureDialog() {
     } else if (tab === 'quote' || tab === 'text') {
       const value = text.trim()
       if (value) {
-        await dispatchOps([{ op: 'add_item', kind: tab === 'quote' ? 'quote' : 'note', title: tab === 'quote' ? value : value.split(/[。！？\n]|[.!?](?=\s|$)/)[0].slice(0, 40), body: tab === 'quote' ? '' : value }], { label: t('记下灵感'), accountId:capture.accountId })
-        close()
+        const result = await dispatchOps([{ op: 'add_item', kind: tab === 'quote' ? 'quote' : 'note', title: tab === 'quote' ? value : value.split(/[。！？\n]|[.!?](?=\s|$)/)[0].slice(0, 40), body: tab === 'quote' ? '' : value }], { label: t('记下灵感'), accountId:capture.accountId })
+        if (result && !result.errors?.length) close()
       }
     }
     setBusy(false)
   }
   const tabs = [['text', t('笔记')], ['quote', t('金句')], ['link', t('链接')], ['file', t('图片/视频')]]
   return (
-    <Dialog title={t('记下一个灵感')} onClose={close} width={480}>
+    <section className="md-capture-inline" aria-label={t('记下一个灵感')}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && !event.nativeEvent.isComposing && !busy) { event.preventDefault(); close() }
+      }}>
+      <header><h2>{t('记下一个灵感')}</h2><button type="button" disabled={busy} className="md-btn" onClick={close}>{t('关闭')}</button></header>
       <div className="md-capture-tabs" role="tablist">
         {tabs.map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={tab === id} className={tab === id ? 'is-on' : ''} onClick={() => setTab(id)}>{label}</button>)}
       </div>
@@ -83,18 +87,18 @@ function CaptureDialog() {
         ) : (
           <label className="md-field">
             <span>{tab === 'quote' ? t('这句话') : t('想法')}</span>
-            <textarea rows={4} required value={text} onChange={e => setText(e.target.value)} placeholder={tab === 'quote' ? t('好的选题不是想出来的……') : t('想到什么就写什么，之后再让助手补全。')} />
+            <textarea rows={4} autoFocus required value={text} onChange={e => setText(e.target.value)} placeholder={tab === 'quote' ? t('好的选题不是想出来的……') : t('想到什么就写什么，之后再让助手补全。')} />
           </label>
         )}
         {tab === 'file' ? null : (
           <div className="md-form-foot">
             <span style={{ flex: 1 }} />
-            <button type="button" className="md-btn" onClick={close}>{t('取消')}</button>
+            <button type="button" className="md-btn" disabled={busy} onClick={close}>{t('取消')}</button>
             <button type="submit" className="md-btn is-primary" disabled={busy}>{busy ? t('保存中…') : t('放到灵感墙')}</button>
           </div>
         )}
       </form>
-    </Dialog>
+    </section>
   )
 }
 
@@ -188,6 +192,7 @@ export function Desk({ source, onDraft }) {
             {(!account || account.platform === 'X') && <button type="button" className={view === 'xdesk' ? 'is-on' : ''} aria-current={view === 'xdesk' ? 'page' : undefined} onClick={() => setDesk({ view: 'xdesk', focusId: null })}>X</button>}
           </nav> : null}
         </header>
+        {ready && workspaceEntered && !focused ? <CaptureNote /> : null}
         <main className="md-content" hidden={focused} key={`${view}:${String(accountId)}:${workspaceRevision}`}>
           {error ? (
             <div className="md-page"><p className="md-muted">{t('工作台加载失败：{error}', { error })}</p><button type="button" className="md-btn" onClick={loadDesk}>{t('重试')}</button></div>
@@ -198,7 +203,6 @@ export function Desk({ source, onDraft }) {
         {ready && workspaceEntered ? <Studio onDraft={onDraft} /> : null}
       </div>
       {ready && showDock ? <ChatDock /> : null}
-      {ready && workspaceEntered ? <CaptureDialog /> : null}
       {ask ? <Dialog width={420} title="启用联网与模型" onClose={() => setAsk(false)}>
         <div className="md-form">
           <p>仅本次进入运营区有效。使用采集、同步、助手或生图时，会向你指定的网站、数据接口或模型发送所选资料及相关账号内容，服务商可能计费。不会自动发布。</p>

@@ -120,3 +120,20 @@ it('edits text in the right pane, remembers a draft and retries a failed copy wi
   expect(await screen.findByDisplayValue('山风')).toBeTruthy()
   expect(screen.queryByDisplayValue('一路听风')).toBeNull()
 })
+
+it('opens references inside the same editable pane and returns to its list without a dialog', async () => {
+  const read = vi.fn(async ({ op }: { op: string }) => op === 'list'
+    ? { ok:true, files:[{ file:'参考.md', size:12, modified:10 }] }
+    : file('参考.md','原始文字'))
+  vi.stubGlobal('mediaDeskMedia', read)
+  render(<section><MusePreview layout={layout()} /></section>)
+  fireEvent(window, new Event('mediadesk:references'))
+  fireEvent.click(await screen.findByRole('button',{ name:/参考.md/ }))
+  const input = await screen.findByRole('textbox',{ name:'文件内容' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.change(input,{ target:{ value:'局部修改' } })
+  fireEvent.keyDown(window,{ key:'Escape' })
+  fireEvent.click(await screen.findByRole('button',{ name:/参考.md/ }))
+  expect((await screen.findByRole('textbox',{ name:'文件内容' }) as HTMLTextAreaElement).value).toBe('局部修改')
+  expect(read).toHaveBeenCalledWith({ op:'read',file:'参考.md' })
+})

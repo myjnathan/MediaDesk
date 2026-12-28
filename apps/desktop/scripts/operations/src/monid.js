@@ -459,7 +459,9 @@ export function importPosts(draft, { account, profile, posts, accountId, collect
   for (const post of posts) {
     const externalId = `${platform}:${post.id}`
     const publishedAt = collectionTimestamp(post.publishedAt)
-    let item = draft.items.find(entry => entry.externalId === externalId && (!entry.accountId || entry.accountId === row.id))
+    // Attribution may change after import. Keep the originating profile distinct from the local owner.
+    let item = draft.items.find(entry => entry.externalId === externalId &&
+      (entry.importOrigin ? entry.importOrigin === key : !entry.accountId || entry.accountId === row.id))
     if (!item) {
       item = {
         id: newId('it'), accountId: row.id, kind: 'web', title: post.title, body: post.body, tags: [], status: 'published', personaIds: [], drafts: {},
@@ -468,6 +470,7 @@ export function importPosts(draft, { account, profile, posts, accountId, collect
       draft.items.push(item)
       added += 1
     }
+    item.importOrigin = key
     if (item.accountId === undefined || item.accountId === null) item.accountId = row.id
     if (covers.has(post.id)) item.media = { src: covers.get(post.id) }
     const numbers = Object.fromEntries(COUNTERS.map(key => [key, count(post[key])]))

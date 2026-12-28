@@ -7,7 +7,6 @@ import { readCopy } from './studio-media.ts'
 import { MusePreview } from './MusePreview.tsx'
 import { DeskTask } from './DeskTask.tsx'
 import { ProjectStrip } from './ProjectStrip.tsx'
-import { ProjectReference } from './ProjectReference.tsx'
 import { ExtensionCenter } from './ExtensionCenter.tsx'
 import { StudioIcon } from './StudioIcon.tsx'
 import { Operations } from './Operations.tsx'
@@ -130,7 +129,6 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
     </header>
     <Studio page={page} agenda={tasks} materials={materials} back={back}
       running={running} layout={layout}>{(workspace, source, onDraft) => <div className={css.body}>
-        <ProjectReference layout={layout} />
         <ExtensionCenter onOpenArtifact={openArtifact}/>
         {rail && <><button type="button" aria-label="关闭侧栏" className={css.shade} onClick={dismiss}/>
           <ProjectStrip session={title} dismiss={dismiss} /></>}

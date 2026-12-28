@@ -77,3 +77,22 @@ test('missing CLI or absent authorization never returns a confirmation ticket', 
     assert.doesNotMatch(JSON.stringify(checked), /private/)
   }
 })
+
+test('a reassigned post keeps its owner and prior observation when the original author reimports', async () => {
+  const { importPosts } = await import('../scripts/operations/src/monid.js')
+  const state = { accounts: [], items: [], metrics: [] }
+  const data = {
+    account: { platform: '抖音', id: 'a', url: 'https://www.douyin.com/user/a' },
+    posts: [{ id: 'p', title: '旅途', body: '第一站', views: 10 }], profile: { nickname: '行走' },
+    now: '2026-01-01T08:00:00Z',
+  }
+  const source = importPosts(state, data)
+  state.accounts.push({ id: 'b', platform: '抖音' })
+  state.items[0].accountId = 'b'
+  state.items[0].body = '作者编辑'
+  const update = importPosts(state, { ...data, now: '2026-01-02T08:00:00Z' })
+  assert.equal(update.added, 0)
+  assert.equal(state.items.length, 1)
+  assert.equal(state.items[0].body, '作者编辑')
+  assert.deepEqual(state.metrics.map(entry => entry.accountId), [source.accountId, 'b'])
+})
