@@ -4,7 +4,7 @@
 .library h2 small { font-size: 15px; margin-left: 4px; }
 .actions { display: flex; gap: 5px; align-items: center; }
 .actions button.create { color: var(--desk-paper); background: var(--desk-tint); }
-.filters { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+.filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .filters input, .filters select {
   color: var(--desk-ink);
   border: 1px solid var(--desk-glass);
@@ -41,8 +41,7 @@
   .actions button.create:hover { color: var(--desk-paper); background: var(--desk-tint); filter: brightness(.95); }
 }
 @container (max-width: 480px) {
-  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .filters input { grid-column: 1 / -1; }
+  .filters { grid-template-columns: minmax(0, 1fr); }
   .library article { display: block; padding: 0; }
   .library article .actions { justify-content: flex-end; padding: 0 10px 8px; }
 }

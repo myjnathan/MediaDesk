@@ -2055,3 +2055,49 @@ it.each([true, false])('M10-S recovers an unavailable saved history unless a new
   expect(JSON.parse(saved.get('dsh.sessions.current')!)).toEqual({ sessionId: switchAway ? 'other' : 'created-a' })
   expect(b.sessions.create).toHaveBeenCalledTimes(switchAway ? 0 : 1)
 })
+
+it('M11-P loads the first alternate visible history without selecting it and releases it on first switch', async () => {
+  vi.stubGlobal('window', { mediaDeskPreview: true })
+  const saved = persistSelection({ sessionId: sid('active') })
+  const rows = [
+    summary('active', { updatedAt: 6 }), summary('blank', { blank: true, updatedAt: 5 }),
+    summary('archived', { updatedAt: 4 }), summary('side', { origin: 'side', updatedAt: 3 }),
+    summary('older', { updatedAt: 1 }), summary('other', { updatedAt: 2 }),
+  ]
+  const b = bench({
+    workspaces: workspaceState([workspace('a', rows.map(row => row.id))], [sid('archived')]),
+    sessions: sessionState(rows),
+  })
+  await setImmediate()
+  expect(b.sessions.retain.mock.calls).toEqual([
+    [sid('active'), { source: 'mainView', facets: { conversation: true } }],
+    [sid('other'), { source: 'recentViews' }],
+  ])
+  expect(JSON.parse(saved.get('dsh.sessions.current')!)).toEqual({ sessionId: 'active' })
+  expect(b.sessions.create).not.toHaveBeenCalled()
+  b.uiWorkspace.openSession(sid('other'))
+  expect(b.sessions.retained[1]?.release).toHaveBeenCalledOnce()
+  expect(JSON.parse(saved.get('dsh.sessions.current')!)).toEqual({ sessionId: 'other' })
+  b.uiWorkspace.openSession(sid('active'))
+  expect(JSON.parse(saved.get('dsh.sessions.current')!)).toEqual({ sessionId: 'active' })
+})
+
+it('M11-P starts a second history while the restored editor is still reading', async () => {
+  vi.stubGlobal('window', { mediaDeskPreview: true })
+  const saved = persistSelection({ sessionId: sid('old') })
+  const opened = Promise.withResolvers<SessionReference['binding']>()
+  const b = bench({
+    workspaces: workspaceState([workspace('a', [sid('old'), sid('other')])]),
+    sessions: sessionState([summary('old', { cwd: '/w/a' }), summary('other')]),
+    configureSessions: (sessions) => {
+      const retain = sessions.retain.getMockImplementation()!
+      sessions.retain.mockImplementationOnce((id, opts) => ({ ...retain(id, opts), ready: opened.promise }))
+    },
+  })
+  await setImmediate()
+  expect(b.sessions.retain).toHaveBeenCalledWith(sid('other'), { source: 'recentViews' })
+  b.uiWorkspace.openSession(sid('other'))
+  opened.reject(new Error('late response from old session'))
+  await setImmediate()
+  expect(JSON.parse(saved.get('dsh.sessions.current')!)).toEqual({ sessionId: 'other' })
+})

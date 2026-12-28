@@ -10,7 +10,7 @@ export const platforms = [...mainChannels, ...moreChannels] as const
 export type Channel = typeof platforms[number]
 /** Editable text shared by revisions and unsaved suggestions. */
 export type Copy = { title: string; body: string; tags: string }
-/** One saved version and its review status and ordered media references. */
+/** Saved content with ordered media. Keep the legacy reviewed field for M10 readers only. */
 export type Revision = Copy & { version: number; reviewed: boolean; media?: string[] }
 /** A destination-specific piece with the most recent revision first. */
 export type Work = {
@@ -81,7 +81,7 @@ export function matchesTarget(shelf: Shelf, target: WorkTarget): boolean {
  * @param shelf - Current state.
  * @param target - Original position and identity.
  * @param file - Newly exported copy.
- * @returns One new unreviewed revision on exact match. No alteration to the historical row.
+ * @returns One new revision on exact match. No alteration to the historical row.
  */
 export function replaceAt(shelf: Shelf, target: WorkTarget, file: string): Work | undefined {
   if (!matchesTarget(shelf, target) || !owned.test(file)) return
@@ -170,7 +170,7 @@ export function selectWork(shelf: Shelf, work: Work): Shelf {
 }
 
 /**
- * Save changed content as a new unreviewed revision.
+ * Save changed content as a new revision.
  * @param original - Current work or new work with no saved revisions.
  * @param copy - Text selected by its author.
  * @returns The next work. Restoring old text is also a new revision.
@@ -204,7 +204,7 @@ export function variant(shelf: Shelf, source: Work, channel: Channel): Work | un
  * Start an uncommitted platform draft from another work.
  * @param source - Active work.
  * @param channel - Destination.
- * @returns An unsaved draft with immutable references and fresh review history.
+ * @returns An unsaved draft with immutable references and no version history.
  */
 export function derivative(source: Work, channel: Channel): { work: Work; text: Copy & { media: string[] } } {
   const { title, body, tags, media, version } = latest(source)
@@ -231,7 +231,7 @@ export function reorderMedia(media: string[], index: number, delta: -1 | 1): str
  * @param source - Active work.
  * @param index - Selected item.
  * @param delta - One adjacent position.
- * @returns A new, unreviewed version or the unchanged original at either boundary.
+ * @returns A new version or the unchanged original at either boundary.
  */
 export function moveMedia(source: Work, index: number, delta: -1 | 1): Work {
   const before = pagesOf(source)

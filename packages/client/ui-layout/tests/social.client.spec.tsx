@@ -94,7 +94,7 @@ it('hands off ordered Douyin images only after rechecking a recovered page', asy
   vi.stubGlobal('mediaDeskPlatforms', bridge)
   vi.stubGlobal('mediaDeskMedia', media)
   const exit = vi.fn()
-  const view = render(<Publish work={work} stamp={stamp} exit={exit} review={vi.fn()} materials={vi.fn()} />)
+  const view = render(<Publish work={work} stamp={stamp} exit={exit} materials={vi.fn()} />)
   expect(view.queryByText(/请选择一份 MP4/)).toBeNull()
   await view.findByText(/未找到 1 份副本/)
   const begin = view.getByRole('button', { name: '打开并填稿' }) as HTMLButtonElement
@@ -116,7 +116,7 @@ it('hands off ordered Douyin images only after rechecking a recovered page', asy
   await waitFor(() => expect(begin.disabled).toBe(false))
   fireEvent.click(begin)
   await view.findByText('以官网为准')
-  expect(bridge.mock.calls).toEqual([[{ op: 'compose', platform: 'douyin', dock, workId: 'post', version: 1, reviewed: true,
+  expect(bridge.mock.calls).toEqual([[{ op: 'compose', platform: 'douyin', dock, workId: 'post', version: 1,
     title: '八幅风景', body: '北风\n\n#初冬', files }]])
   fireEvent.click(view.getByRole('button', { name: '返回文案' }))
   expect(exit).toHaveBeenCalledOnce()
@@ -133,7 +133,7 @@ it('preserves the order of oversized albums without requesting all original byte
   const media = vi.fn(async () => ({ ok: true, files: files.map(file => ({ file, size: 12 * 1024 * 1024 })) }))
   vi.stubGlobal('mediaDeskPlatforms', bridge)
   vi.stubGlobal('mediaDeskMedia', media)
-  const view = render(<Publish work={work} stamp={base.stamp} exit={vi.fn()} review={vi.fn()} materials={vi.fn()} />)
+  const view = render(<Publish work={work} stamp={base.stamp} exit={vi.fn()} materials={vi.fn()} />)
   await view.findByText(/96.00 MiB/)
   expect((view.getByRole('button', { name: '打开并填稿' }) as HTMLButtonElement).disabled).toBe(true)
   expect(media.mock.calls).toEqual([[{ op: 'list' }]])
@@ -150,10 +150,10 @@ it.each([
   ['小红书', 'red', 'png'], ['小红书', 'red', 'mp4'], ['抖音', 'douyin', 'mp4'], ['快手', 'kuaishou', 'mp4'],
   ['视频号', 'channels', 'mp4'], ['哔哩哔哩', 'bilibili', 'mp4'], ['公众号', 'wechat', 'png'],
   ['TikTok', 'tiktok', 'mp4'], ['YouTube', 'youtube', 'mp4'], ['Instagram', 'instagram', 'png'], ['X 英文', 'x', 'png'],
-] as const)('checks a reviewed %s draft with %s and %s before handing off, never submits', async (channel, platform, suffix) => {
+] as const)('checks a saved %s draft with %s and %s before handing off, never submits', async (channel, platform, suffix) => {
   const file = 'MediaDesk-11111111-1111-4111-8111-111111111111.' + suffix
   const work: Work = { channel, id: 'post', revisions: [
-    { title: '山间', body: '风景', tags: '#自然', version: 1, reviewed: true, media: [file] },
+    { title: '山间', body: '风景', tags: '#自然', version: 1, reviewed: false, media: [file] },
   ] }
   const { stamp } = persist(examples(), { works: [work], current: work.id, stamp: '' })
   const bridge = vi.fn().mockResolvedValueOnce({ kind: 'manual', message: '请登录后再试' })
@@ -161,7 +161,7 @@ it.each([
     .mockResolvedValue({ kind: 'opened', message: '' })
   vi.stubGlobal('mediaDeskPlatforms', bridge)
   vi.stubGlobal('mediaDeskMedia', vi.fn().mockResolvedValue({ ok: true, files: [{ file, size: 1000 }] }))
-  const view = render(<Publish work={work} stamp={stamp} exit={vi.fn()} review={vi.fn()} materials={vi.fn()} />)
+  const view = render(<Publish work={work} stamp={stamp} exit={vi.fn()} materials={vi.fn()} />)
   const start = view.getByRole('button', { name: '打开并填稿' }) as HTMLButtonElement
   await waitFor(() => expect(start.disabled).toBe(false))
   expect(bridge).not.toHaveBeenCalled()
@@ -171,7 +171,7 @@ it.each([
   fireEvent.click(view.getByRole('button', { name: '打开并填稿' }))
   await view.findByText('请在官网核对')
   expect(bridge.mock.calls).toEqual(Array(2).fill([{ op: 'compose', platform, ...(['red','douyin'].includes(platform) ? { dock } : {}), files: [file], title: '山间',
-    body: '风景\n\n#自然', workId: 'post', reviewed: true, version: 1 }]))
+    body: '风景\n\n#自然', workId: 'post', version: 1 }]))
   expect(view.queryByText(/已发布/)).toBeNull()
 })
 
@@ -186,7 +186,7 @@ it('cannot dispatch if the revision changes during the final file check', async 
   const result = { ok: true, files: [{ file, size: 100 }] }
   const media = vi.fn().mockResolvedValue(result)
   vi.stubGlobal('mediaDeskMedia', media)
-  const view = render(<Publish work={work} stamp={shelf.stamp} exit={vi.fn()} review={vi.fn()} materials={vi.fn()} />)
+  const view = render(<Publish work={work} stamp={shelf.stamp} exit={vi.fn()} materials={vi.fn()} />)
   const start = view.getByRole('button', { name: '打开并填稿' }) as HTMLButtonElement
   await waitFor(() => expect(start.disabled).toBe(false))
   fireEvent.click(start)
@@ -207,7 +207,7 @@ it.each([
   const bridge = vi.fn().mockResolvedValue({ kind: 'opened', message: '核对账号' })
   vi.stubGlobal('mediaDeskPlatforms', bridge)
   vi.stubGlobal('mediaDeskMedia', vi.fn().mockResolvedValue({ ok: true, files: files.map(file => ({ file, size: 1 })) }))
-  const view = render(<Publish work={work} stamp={stamp} exit={vi.fn()} review={vi.fn()} materials={vi.fn()} />)
+  const view = render(<Publish work={work} stamp={stamp} exit={vi.fn()} materials={vi.fn()} />)
   if (files.length) await view.findByText(/1 KiB/)
   expect((view.getByRole('button', { name: '打开并填稿' }) as HTMLButtonElement).disabled).toBe(true)
   fireEvent.click(view.getByRole('button', { name: '进入后台' }))
@@ -249,7 +249,7 @@ it('retains an outstanding official page across hide, focus and resize without r
     .mockResolvedValue({ kind: 'opened', message: '已打开' })
   vi.stubGlobal('mediaDeskPlatforms', bridge)
   vi.stubGlobal('mediaDeskMedia', vi.fn().mockResolvedValue({ ok: true, files: [{ file, size: 1000 }] }))
-  const view = render(<div data-site-area=""><Publish work={work} stamp={stamp} exit={vi.fn()} review={vi.fn()} materials={vi.fn()} /></div>)
+  const view = render(<div data-site-area=""><Publish work={work} stamp={stamp} exit={vi.fn()} materials={vi.fn()} /></div>)
   const click = (name: string) => fireEvent.click(view.getByRole('button', { name }))
   await view.findByText(/1 KiB/)
   click('打开并填稿')
@@ -350,7 +350,7 @@ it('leaving an open editor during a retry file check never dispatches a second c
   const media = vi.fn(async ({ op }) => op === 'list' && ++lists === 3 ? late.promise : files)
   vi.stubGlobal('mediaDeskPlatforms', bridge)
   vi.stubGlobal('mediaDeskMedia', media)
-  const view = render(<Publish work={work} stamp={stamp} exit={vi.fn()} review={vi.fn()} materials={vi.fn()} />)
+  const view = render(<Publish work={work} stamp={stamp} exit={vi.fn()} materials={vi.fn()} />)
   const click = (name: string) => fireEvent.click(view.getByRole('button', { name }))
   await view.findByText(/1 KiB/)
   click('打开并填稿')

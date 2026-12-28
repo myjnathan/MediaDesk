@@ -104,6 +104,12 @@ async function clip(req: Payload, root: string, file: string) {
   } finally { await rm(temp, { recursive: true, force: true }) }
 }
 
+/** @returns Whether a loading project may read this local album image before activation. */
+export function isAlbumRead(payload: unknown): boolean {
+  return !!payload && typeof payload === 'object' && 'op' in payload && payload.op === 'read'
+    && 'file' in payload && typeof payload.file === 'string' && payload.file.endsWith('.png') && identifier.test(payload.file)
+}
+
 /** @param root - Profile export directory. @param file - Opaque generated name. @returns Verified regular media location. */
 export async function mediaPath(root: string, file: unknown): Promise<string> {
   requireMedia(typeof file === 'string' && identifier.test(file), '素材标识无效。')
@@ -129,7 +135,7 @@ export async function processMedia(
     const req = payload as Payload
     if (req.op === 'unpack') return { ok: true, entries: await unpackArchive(data(req.bytes, 64 * 1024 * 1024)) }
     if (req.op === 'preview') return { ok: true, ...await previewFile(root, req.cwd, req.path, req.sessionId, authorize) }
-    await mkdir(root, { recursive: true, mode: 0o700 })
+    if (req.op !== 'read') await mkdir(root, { recursive: true, mode: 0o700 })
     requireMedia((await lstat(root)).isDirectory(), '导出文件夹不可用。')
     if (req.op === 'firstCue') {
       const text = req.source === 'subtitle'

@@ -218,6 +218,9 @@ export function ConversationContent(props: ConversationContentProps) {
       {renderSlot('conversation.hero.frame', { hero: hero && props.variant !== 'embedded' }, {
         children: (
           <div className={css.scrollBody} data-conversation-scroll="">
+            {studio && phase === 'settling' && <div role="status" className={css.studioPending}>
+              {inert || blocked ? '正在载入对话…' : '正在载入对话，可以先输入…'}
+            </div>}
             {sessionId === undefined ? null : <Views />}
             {composerSeat}
           </div>

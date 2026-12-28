@@ -41,7 +41,7 @@ function insist(ok: unknown, message: string): asserts ok {
 /** @param payload - Only explicit author-selected fields. @returns Validated request with no arbitrary destinations. */
 export function parseHandoff(payload: unknown): Handoff {
   insist(payload && typeof payload === 'object' && !Array.isArray(payload), '请选择目标平台。')
-  const { platform, op, workId, version, title, body, files, reviewed } = payload as Record<string, unknown>
+  const { platform, op, workId, version, title, body, files } = payload as Record<string, unknown>
   insist(platform === 'red' || platform === 'x' || platform === 'douyin' || platform === 'bilibili'
     || platform === 'kuaishou' || platform === 'channels' || platform === 'wechat'
     || platform === 'tiktok' || platform === 'instagram' || platform === 'youtube', '平台不可用。')
@@ -56,7 +56,7 @@ export function parseHandoff(payload: unknown): Handoff {
   }
   if (op === 'dashboard' || op === 'clear' || op === 'focus') return { op, platform }
   insist(op === 'compose' && typeof workId === 'string' && /^[\w-]{1,80}$/.test(workId)
-    && typeof version === 'number' && Number.isSafeInteger(version) && version > 0 && reviewed === true, '请确认当前版本已审阅。')
+    && typeof version === 'number' && Number.isSafeInteger(version) && version > 0, '请先保存当前作品版本。')
   insist(typeof title === 'string' && title.trim() && title.length <= 120 && typeof body === 'string' && body.trim() && body.length <= 50250, '请检查标题和正文。')
   insist(platform !== 'x' || Array.from(body).length <= 280, 'X 预填内容超过 280 字符，请精简正文和话题。')
   insist(Array.isArray(files) && files.length <= 12 && new Set(files).size === files.length
@@ -319,7 +319,7 @@ async function editorStep(onRoute: typeof editorRoute, origin: string, routes: s
   return 'written'
 }
 
-/** @param draft - Frozen reviewed content. @param step - One bounded operation. @param attachments - Only selected copies.
+/** @param draft - Saved content selected by the author. @param step - One bounded operation. @param attachments - Only selected copies.
  * @param expected - Byte digests in approved file order for final verification.
  * @param lease - Optional revocable deadline in the embedded isolated world.
  * @returns A closure-free isolated script with JSON arguments.

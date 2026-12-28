@@ -822,3 +822,10 @@
   opacity: .92;
 }
 :global([data-muse-compact]) .composerHero { gap: 6px; }
+
+.studioPending {
+  padding: 20px 24px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}

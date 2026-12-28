@@ -143,3 +143,23 @@ test('cut captions render only inside the intended segment. SRT uses the retimed
   assert.deepEqual(await readFile(input), bytes)
   assert.equal((await readdir(root)).length, 4)
 })
+
+test('preparing a project can read only its own exported PNG without creating a missing export folder', async t => {
+  const { root, run } = await setup(t)
+  const { writeFile, stat } = await import('node:fs/promises')
+  const file = 'MediaDesk-12345678-1234-1234-1234-123456789abc.png'
+  const request = { op: 'read', file }
+  await writeFile(join(root, file), Buffer.from([1, 2]))
+  assert.deepEqual((await run(request)).bytes, Buffer.from([1, 2]))
+  const missing = join(root, 'other')
+  assert.equal((await processMedia(request, missing)).ok, false)
+  await assert.rejects(stat(missing), { code: 'ENOENT' })
+  const { isAlbumRead } = await import('../src/studio-media.ts')
+  assert.equal(isAlbumRead(request), true)
+  for (const op of ['preview', 'reveal', 'list', 'write', 'firstCue', 'unpack']) {
+    assert.equal(isAlbumRead({ op, file }), false)
+  }
+  for (const name of ['../' + file, join(root, file), file.replace('.png', '.md'), undefined]) {
+    assert.equal(isAlbumRead({ op: 'read', file: name }), false)
+  }
+})

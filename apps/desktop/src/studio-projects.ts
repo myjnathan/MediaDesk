@@ -94,6 +94,31 @@ export function projects(userData: string) {
     const id = restore(recent)
     if (id !== current) return id
   }
+  // The default Host always runs. Limit background startup to two established child profiles,
+  // including the one being restored. Never initialize an unopened project's Host on speculation.
+  function warmProjects(lastId = restore()): string[] {
+    const first = previous()
+    if (!first || nested) return []
+    const warm = []
+    if (first !== lastId) warm.push(first)
+    if (lastId !== current && warm.length) return warm
+    let alternate: { id: string; time: number } | undefined
+    try {
+      for (const { id, home } of list()) {
+        if (id === current || id === first || id === lastId) continue
+        try {
+          const harness = directory(join(home, 'harness'))
+          const profiles = directory(join(harness, 'profiles'))
+          directory(join(profiles, 'desktop'))
+          const local = directory(join(home, 'Local Storage'))
+          const time = lstatSync(local).mtimeMs
+          if (!alternate || time > alternate.time) alternate = { id, time }
+        } catch { /* No usable prior renderer and Host for this profile. */ }
+      }
+    } catch { return warm }
+    if (alternate) warm.push(alternate.id)
+    return warm
+  }
   function save(file: string, id: string) {
     const temp = join(main, randomUUID() + '.tmp')
     writeFileSync(temp, id, { flag: 'wx', mode: 0o600 })
@@ -106,5 +131,5 @@ export function projects(userData: string) {
     save(last, project.id)
     if (project.id !== current) save(recent, project.id)
   }
-  return { current, get, list, create, rename, restore: () => restore(), previous, remember }
+  return { current, get, list, create, rename, restore: () => restore(), previous, warmProjects, remember }
 }

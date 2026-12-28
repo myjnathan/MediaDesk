@@ -683,6 +683,15 @@ describe('ConversationRoot resident composer', () => {
     expect(b.view.queryByText('探索未至之境')).toBeNull()
   })
 
+  it('M11-P keeps Studio typing available while the selected history is loading', () => {
+    vi.stubGlobal('mediaDeskPreview', true)
+    const b = mount(sessionSnapshotOf({ blank: true, openState: 'loading' }))
+    const root = b.view.container.querySelector('[data-phase]')
+    expect(root?.getAttribute('data-phase')).toBe('active')
+    expect(b.view.getByText('正在载入对话，可以先输入…')).toBeTruthy()
+    expect(b.view.getByRole('textbox')).toBeTruthy()
+  })
+
   it('settling phase: a summary that does not prove the session blank hides the composer while it opens', () => {
     const b = mount(sessionSnapshotOf({ blank: true, openState: 'loading' }))
     const root = b.view.container.querySelector('[data-phase]')

@@ -609,7 +609,9 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     if (direct !== undefined) {
       try {
         this.replaceMain(direct, navigation, 'preserve')
-        await this.mainReference?.ready
+        const ready = this.mainReference?.ready
+        if (!navigation.aborted) this.recentViews.prepareNext()
+        await ready
         return
       } catch {
         if (navigation.aborted) return
@@ -638,6 +640,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     if (sessionId === undefined && target !== undefined) sessionId = await this.connectWorkspace(target)
     if (sessionId !== undefined && !navigation.aborted) {
       this.replaceMain(sessionId, navigation, 'preserve')
+      if (studio && direct === undefined && !navigation.aborted) this.recentViews.prepareNext()
     }
   }
 

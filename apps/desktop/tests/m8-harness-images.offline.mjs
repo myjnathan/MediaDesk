@@ -91,7 +91,7 @@ async function interact(key,prompt,args,accept,title=args.title,tool,links) {
       await until(async()=>{
         const error=dialog.locator('[role=alert]')
         if(await error.count()) throw Error(await error.first().innerText())
-        return await choice.isVisible()
+        return await choice.isVisible() && await dialog.getByRole('button',{name:/第 .* 张配图/}).count()===8
       },'read authorized images')
       assert.equal(await dialog.getByRole('button',{name:/第 .* 张配图/}).count(),8)
       assert((await dialog.innerText()).includes('小红书 · 图文'))
@@ -268,11 +268,9 @@ try {
   console.log('PASS loopback model, cancellation, one version with ordered PNG bytes, reload, read-back and 8/8 preflight')
   if (cards) {
     assert(!existsSync(join(cwd,'cards')))
-    await section.getByRole('button',{name:'审阅成品',exact:true}).click()
-    await control('标为已审阅').click()
-    await control('发布准备').click()
+    assert.equal(await section.getByRole('button',{name:'审阅成品',exact:true}).count(), 0)
     await until(()=>control('打开并填稿').isEnabled(),'native images ready for author handoff')
-    await capture('native-reviewed')
+    await capture('native-prepared')
     console.log('PASS no pre-existing image files, native 1080x1440 PNGs match eight distinct approved thumbnails in order')
   } else {
     await manualChecks(cwd,images,folder)
@@ -504,11 +502,9 @@ async function manualChecks(cwd,images,folder) {
   await cancel.click()
   assert.equal(fileCount(),count+8)
   await button('发布准备').click()
-  await button('审阅成品').click()
-  await button('标为已审阅').click()
-  await button('发布准备').click()
+  assert.equal(await button('审阅成品').count(), 0)
   await until(()=>button('打开并填稿').isEnabled(),'8 PNG ready without uploading')
-  await capture('manual-reviewed')
+  await capture('manual-prepared')
   await button('返回文案').click()
   await button('＋ 新建').click()
   await text('标题').fill('资料页 ZIP')

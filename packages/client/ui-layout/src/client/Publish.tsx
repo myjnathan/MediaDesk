@@ -168,17 +168,17 @@ export function CreatorSites({ works }: { works: Work[] }) {
   </div>
 }
 
-type Props = { work: Work; stamp: string; exit: () => void; materials: () => void; review: () => void }
+type Props = { work: Work; stamp: string; exit: () => void; materials: () => void }
 
 async function exportsListing() {
   try { return (await media({ op: 'list' })).files ?? null }
   catch { return null }
 }
 
-/** @param props - The exact revision being reviewed. @returns Transfer summary, exclusions and fallbacks. */
-export function Publish({ work, stamp, exit, materials, review }: Props) {
+/** @param props - The saved revision selected by the author. @returns Transfer summary, exclusions and fallbacks. */
+export function Publish({ work, stamp, exit, materials }: Props) {
   const target = destinations[work.channel]
-  const { title, body, tags, version, reviewed, media: files = [] } = latest(work)
+  const { title, body, tags, version, media: files = [] } = latest(work)
   const { names } = useMediaNames()
   const post = [body, tags].filter(Boolean).join('\n\n')
   const examples = files.some(file => file.startsWith('Sample-'))
@@ -215,7 +215,6 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
   const video = chosen.filter(f => suffix(f) === 'mp4').length
   const length = Array.from(post).length
   function refusal() {
-    if (!reviewed) return t.unreviewed
     if (target.id === 'x' && length > 280) return '正文和话题超过 280 个字符，请精简。'
     if (target.id === 'x' && chosen.length > 4) return '本次最多选 4 张图片。'
     if (target.format === 'album' && !chosen.length) return t.mediaRequired
@@ -250,7 +249,7 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
       if (!checked.ready) { if (state.dock.slot) show(failed(checked.message)); return }
       if (!current()) return
     }
-    const result = await invoke({ op: 'compose', workId: work.id, platform: target.id, version, reviewed,
+    const result = await invoke({ op: 'compose', workId: work.id, platform: target.id, version,
       title, body: post, files: chosen }, current)
     if (result?.kind !== 'handover' && result?.kind !== 'manual') return
     try {
@@ -280,7 +279,7 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
       <button type="button" onClick={exit}>返回文案</button></div>
     <h2>{target.id === 'x' ? '帖子预览' : title}</h2>
     <p className={css.post}>{post}</p>
-    <p>{length} 字符 · {reviewed ? '已审阅' : '待审阅'} · 已选 {chosen.length} / {available.length} 份素材（{chosen.length - video} 张图片，{video} 条视频）</p>
+    <p>{length} 字符 · 已选 {chosen.length} / {available.length} 份素材（{chosen.length - video} 张图片，{video} 条视频）</p>
     {!available.length && <p>示例图和参考文档不会自动交接。</p>}
     {examples}
     {album ? <div className={css.photos}>
@@ -306,7 +305,6 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
     {requested && retry}
     {reason && <p role="status">{reason}</p>}
     <div className={css.row}>
-      {!reviewed && <button type="button" onClick={review}>审阅成品</button>}
       <button type="button" disabled={blocked} onClick={materials}>选择素材</button>
     </div>
     <div className={css.handoff}>

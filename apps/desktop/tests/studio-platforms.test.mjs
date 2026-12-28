@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseHandoff, destination, allowedPage, eligibleEditor, fillScript } from '../src/studio-platforms.ts'
 const request = {
-  op: 'compose', platform: 'x', version: 2, workId: 'sample-1', reviewed: true,
+  op: 'compose', platform: 'x', version: 2, workId: 'sample-1',
   title: 'title', body: '春天\n>&text=“你好”\n</script> #摄影', files: [],
 }
 const image = 'MediaDesk-11111111-1111-4111-8111-111111111111.png'
 const movie = image.replace('.png', '.mp4')
 
-// A paste transaction may carry only the reviewed text in a fresh in-memory
+// A paste transaction may carry only the selected text in a fresh in-memory
 // DataTransfer. The system clipboard and submission APIs remain off limits.
 function assertIsolated(script) {
   const transaction = "new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true, composed: true })"
@@ -52,10 +52,10 @@ test('X opens only the official intent with UTF-8 text, never leaks the local ti
   assert(!eligibleEditor('red', 'https://creator.xiaohongshu.com/publish/publish-fake'))
 })
 
-test('do not deliver a partial, unreviewed or mixed revision', () => {
+test('do not deliver a partial, invalid or mixed revision', () => {
   for (const patch of [{ platform: 'toString' }, { platform: 'red', files: [] }, { platform: 'douyin', files: [] },
     { files: ['../../source.png'] }, { files: [image, image] }, { files: [image, movie] }, { files: [movie.replace('mp4', 'docx')] },
-    { files: [null] }, { reviewed: false }, { version: -3 }, { workId: '' }, { body: '    ' }, { body: 'a'.repeat(281) }]) {
+    { files: [null] }, { version: 0 }, { version: -3 }, { workId: '' }, { body: '    ' }, { body: 'a'.repeat(281) }]) {
     assert.throws(() => parseHandoff({ ...request, ...patch }))
   }
   for (const [platform, file] of [['red', image], ['douyin', movie], ['douyin', image], ['x', image]]) {
@@ -79,7 +79,7 @@ test('dashboard requests still discard content and do not match editors', () => 
   }
 })
 
-test('an approved media draft opens a fixed creator route, never a submit action', () => {
+test('a saved media draft opens a fixed creator route, never a submit action', () => {
   const cases = {
     red: [image, 'https://creator.xiaohongshu.com/publish/publish?target=image'],
     douyin: [image, 'https://creator.douyin.com/creator-micro/content/upload?default-tab=3'],
@@ -97,7 +97,10 @@ test('an approved media draft opens a fixed creator route, never a submit action
     assert.equal(eligibleEditor(platform, target), !['wechat','instagram','youtube'].includes(platform))
     assert(!eligibleEditor(platform, new URL('/invalid/path', target).href))
     assertIsolated(fillScript(plan, 'write'))
-    assert.throws(() => parseHandoff({ ...request, reviewed: false, platform, files: [file] }))
+    for (const reviewed of [true, false]) {
+      assert.deepEqual(parseHandoff({ ...request, reviewed, platform, files: [file] }), plan)
+    }
+    assert.throws(() => parseHandoff({ ...request, platform, files: [file], op: 'publish' }))
     if (file === movie) assert.throws(() => parseHandoff({ ...request, platform, files: [image] }))
   }
   assert.equal(destination(parseHandoff({ ...request, platform:'douyin',files:[movie] })), 'https://creator.douyin.com/creator-micro/content/upload')

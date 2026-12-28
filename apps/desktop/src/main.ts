@@ -9,7 +9,7 @@ import type { DesktopHostReady } from './host-process.ts'
 import { extensions } from './studio-extensions.ts'
 import { editorTarget, openEditorCopy } from './studio-editor.ts'
 import { StudioPlatforms } from './studio-platform-windows.ts'
-import { processMedia, mediaPath } from './studio-media.ts'
+import { isAlbumRead, processMedia, mediaPath } from './studio-media.ts'
 import { previewLocale } from './preview-locale.ts'
 import { installFileActions } from './file-actions.ts'
 import { configurationFailure, channelSaveFailure, configurationMessage } from './update-configuration.ts'
@@ -725,7 +725,9 @@ async function main(): Promise<void> {
     const officePython = join(process.resourcesPath, 'runtime', 'primary-runtime', 'dependencies', 'python', 'bin', 'python3')
     let exporting = false
     ipcMain.handle(DESKTOP_IPC.studioMedia, async (event, payload: unknown) => {
-      const studioExports = join(owned(event).home, 'Studio', 'Exports')
+      // An album mounts before its project becomes visible. Resolve the sender's own export folder.
+      const pane = isAlbumRead(payload) ? projectSender(event) : owned(event)
+      const studioExports = join(pane.home, 'Studio', 'Exports')
       if (payload && typeof payload === 'object' && 'op' in payload && payload.op === 'reveal' && 'file' in payload) {
         try { shell.showItemInFolder(await mediaPath(studioExports, payload.file)); return { ok: true } }
         catch { return { ok: false, error: '找不到此副本，请重新导出。' } }
@@ -944,17 +946,18 @@ async function main(): Promise<void> {
       await backend.start(async () => {
         await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
         const last = registry?.restore()
-        if (last === 'default' && projectWindows && !isQuitting()) {
-          const recent = registry?.previous()
-          if (recent) void projectWindows.prepare(recent).catch(() => {
-            // The optional warm-up may fail. A later explicit click retries from the source editor.
-          })
-        }
         if (projectWindows && last && last !== projectWindows.current && !isQuitting()) {
           // Start both Hosts in parallel. Never expose the default editor as the restored project.
           restoring = projectWindows.select(last).then(() => {}, () => {
             if (!isQuitting()) console.warn('MediaDesk could not reopen the last project. Using the default workspace.')
           })
+        }
+        if (registry && projectWindows && !isQuitting()) {
+          for (const id of registry.warmProjects(last)) {
+            void projectWindows.prepare(id).catch(() => {
+              // Failed speculative startup must not block restoration or prevent a later explicit retry.
+            })
+          }
         }
       })
       if (backend.host !== undefined) await openInitialWindow()
