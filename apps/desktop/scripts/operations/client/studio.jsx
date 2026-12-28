@@ -2,7 +2,7 @@ import { AccountAssignment } from './accounts.jsx'
 // 点开灵感后的工作区：左边对话，右边是一张稿面。稿面的格子一开始就排好，同时开工，一点点长满。
 import React from 'react'
 import { Materials } from './materials.jsx'
-import { creationFormat } from '../src/workflow.js'
+import { creationFormat, productionFor } from '../src/workflow.js'
 import { ArticleWorkflow } from './article-workflow.jsx'
 import { DeleteContentButton } from './item-actions.jsx'
 import { VersionHistory } from './versions.jsx'
@@ -374,15 +374,28 @@ export function ArticleTile({ item, live, open, onToggle, onView, tileRef }) {
         <span className="md-grow" />
         {article ? (
           <>
-            {editing ? <><button type="button" className="md-btn is-small" onMouseDown={event => event.preventDefault()} onClick={save}><Icon name="check" size={13} />{t('完成')}</button><button type="button" className="md-btn is-small" onMouseDown={event => event.preventDefault()} onClick={cancel}>{t('取消')}</button></> : <IconButton icon="edit" label={t('直接修改')} onClick={() => { setEditor(setArticleEditing(item.id, true)); setEditing(true) }} />}
-            <IconButton icon="copy" label={isArticle ? t('复制文章') : t('复制脚本')} onClick={copy} />
+            {editing ? <><button type="button" className="md-btn is-small" onMouseDown={event => event.preventDefault()} onClick={save}><Icon name="check" size={13} />{t('完成')}</button><button type="button" className="md-btn is-small" onMouseDown={event => event.preventDefault()} onClick={cancel}>{t('取消')}</button></> : null}
+            <IconButton icon="copy" label={isArticle ? t('复制文章') : t('复制脚本')} onClick={copy} disabled={editing} />
             <IconButton icon={open ? 'close' : 'expand'} label={open ? t('收起') : t('放大阅读')} onClick={onToggle} />
           </>
         ) : null}
       </header>
       {saving ? <p className="md-article-save-notice" role="status">{t('保存请求仍在处理中；取消编辑不会撤回已发送的保存。')}</p> : null}
-      {editing ? (
-        <textarea className="md-article-edit" aria-label={name} value={draft} onChange={e => { touchArticleEditor(editor); setDraft(e.target.value) }} onBlur={save} />
+      {article && !running ? (
+        <textarea className="md-article-edit" aria-label={name} value={editing ? draft : article}
+          onChange={event => {
+            const owner = editor || setArticleEditing(item.id, true)
+            if (!editor) { setEditor(owner); setEditing(true) }
+            touchArticleEditor(owner)
+            setDraft(event.target.value)
+          }}
+          onMouseUp={event => {
+            const field = event.currentTarget
+            const selected = field.value.slice(field.selectionStart,field.selectionEnd).trim()
+            if (editing || selected.length < 4) return setPicked(null)
+            const rect = tileRef.current.getBoundingClientRect()
+            setPicked({ text: selected, x: Math.max(70, Math.min(rect.width-70, event.clientX-rect.left)), y: event.clientY-rect.top })
+          }} onBlur={save} />
       ) : text ? (
         <div className="md-article-scroll" ref={scroller} onMouseUp={onMouseUp} onScroll={() => setPicked(null)}>
           <h1 className="md-article-title">{heading}</h1>
@@ -423,7 +436,7 @@ function ShotsTile({ item, live, count, open, onToggle, onView }) {
         <span className="md-grow" />
         {shots.length ? (
           <>
-            <IconButton icon="copy" label={t('复制分镜脚本')} onClick={copy} />
+            <IconButton icon="copy" label={t('复制分镜脚本')} onClick={copy} disabled={editing} />
             <IconButton icon={open ? 'close' : 'expand'} label={open ? t('收起') : t('放大')} onClick={onToggle} />
           </>
         ) : null}
@@ -460,7 +473,7 @@ function Viewer({ item, target, onChange, onClose }) {
   const ref = React.useRef(null)
   React.useEffect(() => {
     const onKey = (event) => {
-      if (event.defaultPrevented || !event.target?.closest?.(".md-root")) return
+      if (event.defaultPrevented || !event.target?.closest?.(".md-viewer")) return
       if (event.key === 'Escape') {
         event.preventDefault()
         onClose()
@@ -472,12 +485,14 @@ function Viewer({ item, target, onChange, onClose }) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [index, list, onChange, onClose])
   React.useLayoutEffect(() => {
+    ref.current?.parentElement?.focus({ preventScroll: true })
+    ref.current?.scrollIntoView({ block: 'nearest' })
     if (reducedMotion()) return
     ref.current?.animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: SPRING_SNAP.duration, easing: SPRING_SNAP.easing })
   }, [])
   if (!current) return null
   return (
-    <div className="md-viewer" role="dialog" aria-label={current.label} onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+    <div className="md-viewer" role="region" aria-label={current.label} tabIndex={-1}>
       <div className="md-viewer-card" ref={ref}>
         <div className={`md-viewer-image ${current.paper ? 'is-paper' : ''}`}>
           {current.asset.src ? <img key={current.asset.src} src={current.asset.src} alt={current.label} /> : null}
@@ -560,6 +575,7 @@ function Sheet({ item, live }) {
   })
   return (
     <div className="md-sheet">
+      {viewing ? <Viewer item={item} target={viewing} onChange={setViewing} onClose={() => setViewing(null)} /> : null}
       <VersionHistory key={item.id} item={item} />
       <div className={`md-bento ${open ? 'has-open' : ''}`} ref={bento}>
         <HeroTile item={item} live={live} onView={setViewing} />
@@ -570,7 +586,6 @@ function Sheet({ item, live }) {
           <ShotsTile item={item} live={live} count={settings?.shotCount ?? 6} open={open === 'shots'} onToggle={() => toggle('shots')} onView={setViewing} />
         </section>
       </div>
-      {viewing ? <Viewer item={item} target={viewing} onChange={setViewing} onClose={() => setViewing(null)} /> : null}
     </div>
   )
 }
@@ -599,7 +614,6 @@ export function Studio({ onDraft }) {
   const studioRevision = useDesk(s => s.studioRevision)
   const item = useDesk(s => s.state?.items.find(i => i.id === s.focusId))
   const channel = useDesk(s => s.allState?.accounts?.find(a => a.id === item?.accountId)?.platform)
-  const origin = useDesk(s => s.sheetOrigin)
   const live = useDesk(s => s.live[s.focusId])
   const settings = useDesk(s => s.settings)
   const draftFormat = useDesk(s => s.allState?.accounts?.find(a => a.id === item?.accountId)?.draftFormat ?? s.state?.draftFormat)
@@ -616,6 +630,8 @@ export function Studio({ onDraft }) {
   const ref = React.useRef(null)
   const production = item?.production
   const format = creationFormat(item, draftFormat)
+  const currentText = productionFor(item, format)
+  const scriptEditing = useDesk(s => Boolean(s.articleEditing?.[id]))
   const running = production?.status === 'running'
   const watching = running || [production?.cover, ...(production?.images ?? []), ...(format === 'article' ? [] : production?.shots ?? [])].some(isBusy)
 
@@ -624,19 +640,8 @@ export function Studio({ onDraft }) {
     return undefined
   }, [id, watching, format])
 
-  // 从卡片的位置展开成整个工作区
   React.useLayoutEffect(() => {
-    const el = ref.current
-    if (!id || !el || reducedMotion()) return
-    if (origin) {
-      const box = el.getBoundingClientRect()
-      const inset = `inset(${origin.y - box.top}px ${box.right - origin.x - origin.w}px ${box.bottom - origin.y - origin.h}px ${origin.x - box.left}px round 20px)`
-      el.animate([{ clipPath: inset }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: SPRING_SOFT.duration, easing: SPRING_SOFT.easing })
-    } else {
-      el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out' })
-    }
-    // 只在切换灵感时播放
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (id) ref.current?.focus({ preventScroll: true })
   }, [id])
 
   React.useEffect(() => {
@@ -659,7 +664,7 @@ export function Studio({ onDraft }) {
     articleComposer.current?.focus()
   }
   return (
-    <div className={`md-studio ${chatOpen ? 'chat-open' : ''}`} ref={ref} role="dialog" aria-label={t('灵感')}>
+    <div className={`md-studio ${chatOpen ? 'chat-open' : ''}`} ref={ref} tabIndex={-1} role="region" aria-label={t('灵感')}>
       <div className="md-studio-chat">
         <ChatPanel
           itemId={item.id}
@@ -683,13 +688,14 @@ export function Studio({ onDraft }) {
       <button type="button" className="md-chat-toggle" aria-label={t('打开对话')} onClick={() => setDesk(s => ({ studioDock: !s.studioDock }))}><Icon name="chat" size={16} /></button>
       <div className="md-studio-main">
         <div className="md-studio-actions">
-          {onDraft && <button type="button" className="md-btn is-small" disabled={articleDirty || running || deleting || Boolean(articleBusy) || articleRemoteBusy}
+          <button type="button" className="md-btn is-small" onClick={closeItem}>返回灵感墙</button>
+          {onDraft && <button type="button" className="md-btn is-small" disabled={articleDirty || scriptEditing || running || deleting || Boolean(articleBusy) || articleRemoteBusy}
             title={articleDirty ? '请先保存修改' : '带回当前已保存的文字'}
             onClick={() => {
               const platform = channel || item.platform || item.source
               onDraft({
-                title: production?.title || item.title || '',
-                body: production?.article || item.drafts?.[format]?.text || item.body || '',
+                title: currentText?.title || item.title || '',
+                body: currentText?.article || item.drafts?.[format]?.text || item.body || '',
                 tags: (item.tags ?? []).map(tag => '#' + tag).join(' '),
                 channel: ({ X: 'X 英文', 'B站': '哔哩哔哩' })[platform] || platform || '',
               })

@@ -114,10 +114,10 @@ export function Desk({ source, onDraft }) {
     setCopying(true)
     try {
       const result = await dispatchOps([{
-        op: 'add_item', kind: 'note', title, body, source: channel || '创作稿',
+        op: 'add_item', kind: 'note', creationFormat: 'article', title, body, source: channel || '创作稿',
         tags: tags.split(/[\s,，#]+/).filter(Boolean),
       }], { accountId: accountId ?? null, label: '收为灵感' })
-      if (result?.creativeWriteCurrent && !result.errors?.length) setDesk({ view: 'home', focusId: null })
+      if (result?.creativeWriteCurrent && !result.errors?.length) setDesk({ view: 'home', focusId: null, mode: 'feed' })
     } finally { setCopying(false) }
   }
   // 切换语言时整棵树重新渲染
@@ -133,7 +133,7 @@ export function Desk({ source, onDraft }) {
   const canUndo = useDesk(s => s.canUndo)
   const rootRef = React.useRef(null)
   const [width, setWidth] = React.useState(1600)
-  const narrow = width < 1020
+  const narrow = width < 1190
 
   React.useEffect(() => { loadDesk() }, [])
   // 窗口窄的时候对话栏会盖住内容，默认收起，需要时再打开
@@ -170,7 +170,7 @@ export function Desk({ source, onDraft }) {
       <style>{css}</style>
       <div className="md-ambient" aria-hidden="true"><i /><i /><i /></div>
       <div className="md-main">
-        <header className="md-topbar" data-window-drag="">
+        <header className="md-topbar" hidden={focused} data-window-drag="">
           <div className="md-account-context-row">
             {workspaceEntered ? <><button type="button" className="md-btn" onClick={leaveAccounts}>{t('账号列表')}</button><span aria-hidden="true">/</span>{account ? <AccountAvatar account={account} size={28} /> : null}<strong className="md-account-context" title={context}>{context}</strong></> : <strong>{t('账号')}</strong>}
             <span style={{ flex: 1 }} />
@@ -188,7 +188,7 @@ export function Desk({ source, onDraft }) {
             {(!account || account.platform === 'X') && <button type="button" className={view === 'xdesk' ? 'is-on' : ''} aria-current={view === 'xdesk' ? 'page' : undefined} onClick={() => setDesk({ view: 'xdesk', focusId: null })}>X</button>}
           </nav> : null}
         </header>
-        <main className="md-content" key={`${view}:${String(accountId)}:${workspaceRevision}`}>
+        <main className="md-content" hidden={focused} key={`${view}:${String(accountId)}:${workspaceRevision}`}>
           {error ? (
             <div className="md-page"><p className="md-muted">{t('工作台加载失败：{error}', { error })}</p><button type="button" className="md-btn" onClick={loadDesk}>{t('重试')}</button></div>
           ) : ready ? (

@@ -2,7 +2,15 @@
 import React from 'react'
 import { articleAction, selectAccount, dispatchOps, openItem, runProduce, setDesk, useDesk, watchProduction } from './desk.js'
 import { lang, t } from './i18n.js'
-import { Dialog } from './ui.jsx'
+function InlineTools({ title, onClose, children }) {
+  const ref = React.useRef(null)
+  React.useLayoutEffect(() => { ref.current?.focus() }, [])
+  return <section ref={ref} tabIndex={-1} className="md-manage-inline" aria-label={title}
+    onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); onClose() } }}>
+    <header><strong>{title}</strong><button type="button" className="md-btn" onClick={onClose}>收起</button></header>
+    {children}
+  </section>
+}
 import { platformChoices } from './util.js'
 
 function Pictures({ item, settings, close }) {
@@ -48,7 +56,7 @@ function Pictures({ item, settings, close }) {
   }
   const shots = Math.max(settings?.shotCount ?? 0, production?.shots?.length ?? 0,
     ...Object.keys(pinned).filter(k => k.startsWith('shot:')).map(k => Number(k.slice(5)) + 1))
-  return <Dialog title={t('自带图片')} onClose={() => { if (!busy) close() }} width={500}>
+  return <InlineTools title={t('自带图片')} onClose={() => { if (!busy) close() }} width={500}>
     <div className="md-form">
       <p className="md-muted">{t('可用 JPG、PNG、WebP 或 GIF。重新成稿会保留原图，这些位置不再调用生图服务。')}</p>
       <input hidden ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => {
@@ -63,7 +71,7 @@ function Pictures({ item, settings, close }) {
       {error ? <p role="alert" className="md-idea-hint is-error">{error}</p> : null}
       <button type="button" className="md-btn is-primary" disabled={busy} onClick={close}>{busy ? t('保存中…') : t('完成')}</button>
     </div>
-  </Dialog>
+  </InlineTools>
 }
 
 function Versions({ item, close }) {
@@ -94,7 +102,7 @@ function Versions({ item, close }) {
       }
     }
   }
-  return <Dialog title={t('新建平台版本')} onClose={() => { if (!busy) close() }} width={480}>
+  return <InlineTools title={t('新建平台版本')} onClose={() => { if (!busy) close() }} width={480}>
     <div className="md-form">
       {family.length > 1 ? <div className="md-field"><span>{t('切换已有版本')}</span>
         <div className="md-presets">{family.map(row => <button type="button" key={row.id} disabled={busy || row.id === item.id}
@@ -111,7 +119,7 @@ function Versions({ item, close }) {
         {generate ? t('生成 {n} 篇文字稿', { n: chosen.length }) : t('创建 {n} 个版本', { n: chosen.length })}
       </button>
     </div>
-  </Dialog>
+  </InlineTools>
 }
 
 export function Materials({ item, settings, mode, close }) {

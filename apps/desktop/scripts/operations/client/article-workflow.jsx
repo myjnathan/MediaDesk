@@ -10,10 +10,13 @@ const clone = value => JSON.parse(JSON.stringify(value))
 const NOOP = () => {}
 
 /** 背景状态刷新只更新未编辑的字段，不覆盖用户正在改的正文或表单。 */
-function useEditable(incoming) {
-  const [value, setValue] = React.useState(() => clone(incoming))
-  const [dirty, setDirty] = React.useState(false)
-  const editing = React.useRef(false)
+// Per renderer only. A workspace switch opens a separate project renderer.
+const edits = new Map()
+function useEditable(incoming, id) {
+  const previous = edits.get(id)
+  const [value, setValue] = React.useState(() => clone(previous?.value ?? incoming))
+  const [dirty, setDirty] = React.useState(!!previous)
+  const editing = React.useRef(!!previous)
   const serialized = JSON.stringify(incoming)
   const seen = React.useRef(serialized)
   React.useEffect(() => {
@@ -22,7 +25,7 @@ function useEditable(incoming) {
     if (!editing.current) setValue(clone(incoming))
   }, [serialized])
   const change = next => { editing.current = true; setDirty(true); setValue(next) }
-  const accept = next => { editing.current = false; setDirty(false); setValue(clone(next)) }
+  const accept = next => { edits.delete(id); editing.current = false; setDirty(false); setValue(clone(next)) }
   return { value, change, accept, dirty }
 }
 
@@ -32,10 +35,11 @@ function Field({ label, value, onChange, multiline = false, disabled = false, ..
 }
 
 function ImageList({ production }) {
+  const [large, zoom] = React.useState(null)
   const pictures = [production?.cover ? { ...production.cover, role: 'cover' } : null, ...(production?.images || [])].filter(Boolean)
   if (!pictures.length) return null
   return <div className="md-aw-images">{pictures.map((image, index) => <figure key={`${image.role || 'image'}-${index}`}>
-    {image.src ? <a href={image.src} target="_blank" rel="noreferrer"><img src={image.src} alt={image.alt || image.caption || t('文章封面')} /></a> : <div className="md-aw-image-empty"><Icon name="image" size={24} /><span>{image.status === 'failed' ? t('图片生成失败，可重试') : image.status === 'running' || image.status === 'pending' ? t('正在生成图片……') : t('等待生成图片')}</span></div>}
+    {image.src ? <button type="button" className="md-zoom-inline" aria-pressed={large === index} onClick={() => zoom(large === index ? null : index)}><img src={image.src} alt={image.alt || image.caption || t('文章封面')} /></button> : <div className="md-aw-image-empty"><Icon name="image" size={24} /><span>{image.status === 'failed' ? t('图片生成失败，可重试') : image.status === 'running' || image.status === 'pending' ? t('正在生成图片……') : t('等待生成图片')}</span></div>}
     <figcaption><b>{image.role === 'cover' ? t('文章封面') : image.caption || t('配图 {n}', { n: index })}</b>{image.anchor ? <span>{image.anchor}</span> : null}{image.prompt ? <p>{image.prompt}</p> : null}{image.error ? <p className="md-aw-error">{image.error}</p> : null}</figcaption>
   </figure>)}</div>
 }
@@ -73,7 +77,7 @@ export function ArticleWorkflow({ item, onDirty = NOOP, onBusy = NOOP, controlle
   const settings = useDesk(state => state.settings)
   const serverAction = useDesk(state => state.articleBusy?.[item.id])
   const deleting = useDesk(state => Boolean(state.deletingItems?.[item.id]))
-  const draft = useEditable({ title: production?.title ?? item.title ?? '', text: production?.article ?? '' })
+  const draft = useEditable({ title: production?.title ?? item.title ?? '', text: production?.article ?? item.body ?? '' }, item.id)
   const [busy, setBusy] = React.useState('')
   const [remoteBusy, setRemoteBusy] = React.useState(false)
   const [failed, setFailed] = React.useState(false)
@@ -86,7 +90,7 @@ export function ArticleWorkflow({ item, onDirty = NOOP, onBusy = NOOP, controlle
   const editor = React.useRef(null)
   const composing = React.useRef(false)
   const editVersion = React.useRef(0)
-  const editBase = React.useRef(null)
+  const editBase = React.useRef(edits.get(item.id)?.base ?? null)
   const liveDraft = React.useRef(draft.value)
   liveDraft.current = draft.value
   const api = React.useRef(null)
@@ -99,7 +103,7 @@ export function ArticleWorkflow({ item, onDirty = NOOP, onBusy = NOOP, controlle
   const handled = candidates.filter(candidate => candidate.status !== 'pending')
   const earlier = item.articleWorkflow
   const hasEarlier = earlier && (earlier.sources?.some(source => source.text || source.title || source.url) || earlier.point?.thesis || earlier.point?.audience || earlier.point?.boundary || earlier.outline?.title || earlier.outline?.text)
-  const serverText = JSON.stringify({ title: production?.title ?? item.title ?? '', text: production?.article ?? '' })
+  const serverText = JSON.stringify({ title: production?.title ?? item.title ?? '', text: production?.article ?? item.body ?? '' })
   const conflict = draft.dirty && editBase.current && workspace.revision !== editBase.current.revision && serverText !== editBase.current.text
   const clearSelection = () => {
     setSelection(null)
@@ -135,6 +139,7 @@ export function ArticleWorkflow({ item, onDirty = NOOP, onBusy = NOOP, controlle
     editVersion.current += 1
     const next = { ...liveDraft.current, ...patch }
     liveDraft.current = next
+    edits.set(item.id, { value: next, base: editBase.current })
     draft.change(next)
     if ('text' in patch) clearSelection()
   }
@@ -213,16 +218,17 @@ export function ArticleWorkflow({ item, onDirty = NOOP, onBusy = NOOP, controlle
       <button type="button" className="md-pill" disabled={!draft.dirty || waiting} onClick={() => run('save_draft', { data: { ...liveDraft.current } })}>{t('保存正文')}</button>
       <button type="button" className="md-pill" disabled={!hasText} onClick={copy}>{t('复制文章')}</button>
       <button type="button" className="md-pill" disabled={!hasText || draft.dirty || waiting} onClick={async () => { if (lock.current) return; lock.current = true; setBusy('export'); try { await saveProduced(item.id) } finally { lock.current = false; if (alive.current) setBusy('') } }}>{t('保存到文件夹')}</button>
-      <button type="button" className="md-pill" onClick={() => { setPreview(value => !value); clearSelection() }}>{preview ? t('编辑正文') : t('预览正文')}</button>
+      <button type="button" className="md-pill" onClick={() => { setPreview(value => !value); clearSelection() }}>{preview ? t('收起排版') : t('查看排版')}</button>
     </div></header>
     {failed ? <p className="md-aw-error" role="alert">{t('本次操作未完成，输入已保留，可重试。')}</p> : null}
     {conflict ? <p className="md-aw-error" role="alert">{t('其他窗口已修改正文。本地输入已保留，请复制后与最新内容合并。')}</p> : null}
-    {waiting ? <p className="md-aw-notice" role="status">{deleting ? t('正在删除……') : t('正在生成建议，你可以继续编辑正文。')}</p> : null}
+    {waiting ? <p className="md-aw-notice" role="status">{deleting ? t('正在删除……') : t('正在生成建议，你可以继续收起排版。')}</p> : null}
     {draft.dirty ? <p className="md-aw-dirty" role="status">{t('有未保存的修改')}</p> : null}
     <div className="md-aw-panel md-document-paper" ref={editor}>
       <Field label="文章标题" value={draft.value.title} disabled={deleting} onChange={value => updateDraft({ title: value })} />
-      {preview ? <div className="md-prose md-aw-preview" dangerouslySetInnerHTML={{ __html: renderMarkdown(draft.value.text) }} /> : <label className="md-aw-field md-document-body"><span>{t('文章正文')}</span><textarea ref={input} aria-label={t('文章正文')} rows={22} value={draft.value.text} disabled={deleting} placeholder={t('在这里写下或粘贴你的文章……')} onChange={event => updateDraft({ text: event.target.value })} onSelect={captureSelection} onMouseUp={captureSelection} onKeyUp={captureSelection} onCompositionStart={() => { composing.current = true; clearSelection() }} onCompositionEnd={event => { composing.current = false; captureSelection(event) }} /></label>}
-      {selection && !preview ? <div className="md-selection-tools" role="toolbar" aria-label={t('选中文字操作')} style={{ left: position.x, top: position.y }} onMouseDown={event => event.preventDefault()}>
+      <label className="md-aw-field md-document-body"><span>{t('文章正文')}</span><textarea ref={input} aria-label={t('文章正文')} rows={22} value={draft.value.text} disabled={deleting} placeholder={t('在这里写下或粘贴你的文章……')} onChange={event => updateDraft({ text: event.target.value })} onSelect={captureSelection} onMouseUp={captureSelection} onKeyUp={captureSelection} onCompositionStart={() => { composing.current = true; clearSelection() }} onCompositionEnd={event => { composing.current = false; captureSelection(event) }} /></label>
+      {preview && <div className="md-prose md-aw-preview" dangerouslySetInnerHTML={{ __html: renderMarkdown(draft.value.text) }} />}
+      {selection ? <div className="md-selection-tools" role="toolbar" aria-label={t('选中文字操作')} style={{ left: position.x, top: position.y }} onMouseDown={event => event.preventDefault()}>
         <button type="button" disabled={waiting} onClick={() => onAsk()}>{t('让 AI 修改')}</button><button type="button" disabled={waiting} onClick={() => onAsk(t('简化这段文字'))}>{t('简化')}</button><button type="button" disabled={waiting} onClick={() => onAsk(t('扩写这段文字'))}>{t('扩写')}</button><button type="button" disabled={waiting} onClick={() => onAsk(t('润色这段文字'))}>{t('润色')}</button><button type="button" aria-label={t('清除选区')} onClick={clearSelection}>×</button>
       </div> : null}
     </div>

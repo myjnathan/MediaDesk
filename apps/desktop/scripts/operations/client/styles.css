@@ -1044,3 +1044,19 @@ button.md-receipt:hover { transform: translateX(2px); }
 .md-studio-actions .md-versions[open] { flex-basis: 100%; max-height: 38vh; overflow-y: auto; }
 .md-studio-actions .md-versions { margin-block: 6px; }
 .md-xdesk textarea, .md-xdesk input { min-width: 0; background: var(--card); border-color: var(--line); }
+
+/* Keep the project rail in place while the idea and its attachments use the working pane. */
+.md-main > [hidden] { display:none }
+.md-main > .md-studio { position:relative; flex:1; min-height:0; overflow:hidden; will-change:auto; outline:none }
+.md-studio .md-studio-actions { padding:10px; gap:6px }
+.md-studio:has(> .md-manage-inline) .md-studio-main { display:none }
+.md-manage-inline { flex:1; padding:18px; overflow:auto; min-width:0; background:var(--bg); outline:none }
+.md-manage-inline header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px }
+.md-sheet > .md-viewer { position:relative; padding:0 0 12px; background:none; backdrop-filter:none; animation:none; outline:none }
+.md-sheet .md-viewer-card { max-height:90cqh; box-shadow:none }
+.md-zoom-inline { display:block; width:100%; padding:0; border:0; cursor:zoom-in; background:none }
+.md-aw-images figure:has(.md-zoom-inline[aria-pressed=true]) { grid-column:1/-1; width:100% }
+.md-aw-images .md-zoom-inline[aria-pressed=true] img { object-fit:contain; height:auto; width:100%; cursor:zoom-out; max-height:62vh }
+.md-studio .md-article-edit { line-height:1.75; resize:none }
+.md-root.is-compact .md-studio .md-studio-actions { padding-left:40px }
+.md-root .md-aw-preview { border-top:1px solid var(--line); margin-top:16px; padding:16px 0 }
