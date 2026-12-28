@@ -3,7 +3,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 import { latest, type Work } from './studio-store.ts'
 
 type Index = { pinned: string[]; archived: string[] }
-type Filter = { keywords: string; review: string; channel: string; archive: boolean }
+type Filter = { keywords: string; channel: string; archive: boolean }
 const key = 'mediadesk.work-index.v1'
 const initial: Index = { pinned: [], archived: [] }
 const changed = 'mediadesk-work-index-changed'
@@ -23,7 +23,6 @@ export function findWorks(works: Work[], index: Index, filter: Filter): Work[] {
   return works.filter((w) => {
     if (archived.has(w.id) !== filter.archive || filter.channel && w.channel !== filter.channel) return false
     const current = latest(w)
-    if (filter.review && filter.review !== (current.reviewed ? '已审阅' : '待审阅')) return false
     if (!keywords.length) return true
     const text = normalize([current.title, current.body, current.tags].join('\n'))
     return keywords.every(term => text.includes(term))
@@ -51,7 +50,7 @@ function subscribe(callback: () => void) {
 }
 
 /**
- * Track organizational changes without writing the work shelf or changing review status.
+ * Track organizational changes without writing the work shelf or changing revisions.
  * @returns A snapshot and a guarded toggle for a single saved work.
  */
 export function useWorkIndex(): { index: Index; error: string; toggle: (field: keyof Index, id: string) => void } {

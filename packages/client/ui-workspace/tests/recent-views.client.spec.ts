@@ -232,3 +232,33 @@ describe('recent view configuration', () => {
     expect(b.retained()).toHaveLength(3)
   })
 })
+
+describe('M11-P first alternate history', () => {
+  it('respects a zero history limit even for a running alternate', () => {
+    const b = bench([sid('active'), sid('running')], 0)
+    b.update(sid('running'), { running: true })
+    b.recent.show(sid('active'))
+    b.recent.prepareNext()
+    expect(b.retain).not.toHaveBeenCalled()
+    b.stop()
+  })
+
+  it('drops a failed warm reference and lets explicit navigation retain the same Session again', async () => {
+    const b = bench([sid('active'), sid('alternate')])
+    b.recent.show(sid('active'))
+    const retain = b.retain.getMockImplementation()!
+    b.retain.mockImplementationOnce((id, options) => ({
+      ...retain(id, options), ready: Promise.reject(new Error('history unavailable')),
+    }))
+    b.recent.prepareNext()
+    expect(b.retained()).toEqual([sid('alternate')])
+    await Promise.resolve()
+    expect(b.retained()).toEqual([])
+    b.recent.show(sid('alternate'))
+    expect(b.retained()).toEqual([sid('active')])
+    b.recent.show(sid('active'))
+    expect(b.retained()).toEqual([sid('alternate')])
+    b.stop()
+    expect(b.retained()).toEqual([])
+  })
+})

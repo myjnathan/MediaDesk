@@ -161,8 +161,8 @@ export function StudioWelcome({ blank }: PropsRuntime<'studio.welcome'>) {
     {blank && <div className={css.intro}>
       <small>{draft ? '正在编辑' : sample ? '一起看一篇示例' : '继续上次的创作'}</small>
       <h2>{memory?.name.trim() ? memory.name.trim() + '，' : ''}{draft ? '写好这一段，我来帮你检查。' : sample ? '今天，想从哪里开始？' : '我们接着写吧。'}</h2>
-      <p>{draft ? '先保存版本，再和我一起审稿。' : sample ? advice[Math.min(ctx.index, 2)]
-        : current.reviewed ? '这版已审阅。发布前，再核对一下平台和素材。' : '这版还没审阅。先检查文案，或逐页看看配图的顺序。'}</p>
+      <p>{draft ? '可以直接改文案，保存版本后再准备发布。' : sample ? advice[Math.min(ctx.index, 2)]
+        : '随时可以改文案或调整配图顺序。准备好后，点击「发布准备」选择素材。'}</p>
       <button type="button" className={css.work} onClick={ctx.open}>
         {!ctx.editing && work.id.startsWith('sample-') && !current.media?.length && <img src={galleryFor(work)[ctx.index]?.[0] ?? galleryFor(work)[0][0]} alt="" />}
         <span><b>{ctx.editing ? ctx.editing.title || '未命名' : current.title}</b>

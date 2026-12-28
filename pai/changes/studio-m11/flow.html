@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MediaDesk · 从创作到发布准备</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1100px;padding:48px 32px;background:#f5f7f9;color:#162e40;font:16px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}small{color:#597182;font-size:13px}header{display:flex;align-items:center;justify-content:space-between}h1{font-size:clamp(28px,4vw,42px);letter-spacing:-1px;margin:16px 0 2px}h2{font-size:19px;margin:30px 0 12px}p{margin:4px 0;color:#51677a}section{border:1px solid #dce5eb;background:white;border-radius:20px;padding:26px;margin:14px 0}ol{display:flex;align-items:stretch;list-style:none;padding:0;gap:25px;margin:20px 0}li{position:relative;flex:1;border:1px solid #ccdce6;background:#f6f9fb;border-radius:13px;padding:15px}li+li:before{content:"→";position:absolute;left:-21px;top:36%;color:#557085}li span{display:block;color:#1772ad;font-size:12px;font-weight:600;letter-spacing:1px}li b{display:block;font-size:17px;margin:6px 0}li small{display:block}.focus{background:#e3f1ff;border-color:#b1d9fb}.end{background:#e6f5ef;border-color:#bce6d8}del{color:#934526;background:#fceddf;padding:5px 9px;border-radius:6px}button{background:#e8eef3;color:#254258;border:0;border-radius:9px;padding:10px 15px;cursor:pointer;font:inherit;font-size:14px}button[aria-pressed=true]{background:#166bbb;color:white}nav{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}aside{border-left:3px solid #5a9bcf;padding:4px 15px;background:#f6faff}a{color:#156796;text-underline-offset:4px}footer{font-size:14px}summary{cursor:pointer;color:#446477}details{padding:10px 0}#hint{font-size:14px} @media(max-width:760px){body{padding:23px 16px}ol{flex-direction:column}li+li:before{content:"↓";left:50%;top:-27px}section{padding:17px}}@media print{body{padding:0}}
+</style>
+<header><b>MediaDesk　/　创作工作室</b><small>M11　·　流程对照</small></header>
+<h1>改好这一稿，直接准备发布</h1>
+<p>个人创作只维护一份可编辑的本地稿。检查、选图和官网交接都围绕同一个版本。</p>
+<h2>原来需要在两条路径间来回</h2>
+<section>保存版本　→　<del>审阅成品 → 标为已审阅</del>　→　返回文案　→　发布准备　→　选择素材
+<p>旧版允许先进入发布准备，但未审阅时无法继续填稿。重新编辑又会重置标记。</p></section>
+<h2>现在按当前稿件选择下一步</h2>
+<section><nav><button aria-pressed="true">正在编辑</button><button aria-pressed="false">已有版本</button><button aria-pressed="false">图片加载失败</button><button aria-pressed="false">版本冲突</button></nav>
+<ol id="steps"></ol><aside id="hint" aria-live="polite"></aside></section>
+<h2>哪些操作仍然由你决定</h2>
+<section><b>本地保存</b><p>可以只保存版本，继续修改。对话里涉及覆盖已有作品、移除等操作，仍保留相应的授权和校验。</p>
+<br><b>进入官网</b><p>打开本地准备页不会自动上传。选择要带入的图文，核对目标账号后才交给右侧的网站。最终发布由本人操作。</p></section>
+<footer>设计参考　<a href="https://support.buffer.com/en-us/articles/managing-and-approving-draft-posts-57li7M8tDA">Buffer 的角色与审批</a>　·　<a href="https://help.hootsuite.com/s/article/preview">Hootsuite 的分平台实时预览</a>　·　<a href="https://help.later.com/en/articles/14718209">Later 的团队权限</a><p>本页仅演示流程，所有切换都在本地完成。</p></footer>
+<script>
+const scenarios=[
+[['编辑图文','右侧直接修改文案和配图'],['保存并准备','保存成功才进入下一步'],['发布准备','核对版本、平台与素材'],['右侧官网','本人操作后才填稿'],'随时可以只保存版本。进入准备页不会向平台发送内容。'],
+[['打开作品','保留原有图文顺序'],['发布准备','不检查旧审阅标记'],['选择素材','修改内容可返回创作'],['右侧官网','核对账号和图文'],'已保存的作品直接进入发布准备。历史版本可继续查看。'],
+[['读取配图','从本项目读取原件'],['重新加载配图','重试主图和缩略图'],['核对顺序','检查总页数与每张内容'],['发布准备','原件有效才可交接'],'重试仍失败时检查本机原件或重新添加。不会自动改用示例图。'],
+[['编辑图文','另一个操作保存了新版本'],['停止保存','不覆盖较新版本'],['保留输入','仍停留在当前稿件'],['核对再保存','成功后再进入准备页'],'保存失败时不跳转，不向官网填稿。']]
+function render(k){document.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===k));let s=scenarios[k];document.querySelector('#steps').innerHTML=s.slice(0,4).map(([title,text],i)=>'<li class="'+(i===1?'focus':i===3?'end':'')+'"><span>0'+(i+1)+'</span><b>'+title+'</b><small>'+text+'</small></li>').join('');document.querySelector('#hint').textContent=s[4]}
+document.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>render(i));render(0)
+</script></html>

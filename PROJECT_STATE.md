@@ -9,12 +9,16 @@ next_review: 2026-12-31
 approved_baseline: a8b9253a87c3e7f3250676aef1041d67467b859c
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M10 跟踪长期登录保持与旧账号显式共享，保留用户数据，不发布。"
+next_action: "M11 跟踪冷启动与首次正文耗时、旧项目账号显式共享及长期登录保持，不发布。"
 ---
 
 # MediaDesk on DSH Desktop 项目状态
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
+
+## M11 首次切换、配图与个人稿流程 · 2026-12-28
+
+本机已安装 M11 增量包。[设计与范围](pai/changes/studio-m11/design.md) · [流程对照](pai/changes/studio-m11/flow.html) · [工作包](pai/changes/studio-m11/tasks.md) · [专项复验](pai/changes/studio-m11/acceptance.md)。本次覆盖真实并行会话、原项目重启复用、跨项目账号差异和右侧图片。保留写入确认与账号隔离。仍需跟踪冷启动和历史加载，未对外发布，未作全产品验收。
 
 ## M10 连续创作 · 2026-12-28
 

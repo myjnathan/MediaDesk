@@ -136,7 +136,7 @@ export function Agenda({ work, works, choose }: { work: Work; works: Work[]; cho
   }}>
     <p>{works.find(w => w.id === editing.work)?.revisions[0]?.title} · 版本 {editing.version}</p>
     <label>要做什么<input maxLength={120} required value={editing.title}
-      onChange={(e) => { edit({ ...editing, title: e.target.value }) }} placeholder="例如，审阅封面和第一段"/></label>
+      onChange={(e) => { edit({ ...editing, title: e.target.value }) }} placeholder="例如，调整封面和第一段"/></label>
     <label>计划时间<input type="datetime-local" required value={Number.isFinite(editing.at) ? local(editing.at) : ''}
       onChange={(e) => { edit({ ...editing, at: new Date(e.target.value).getTime() }) }} /></label>
     <div className={css.line}><button type="button" onClick={() => { edit(undefined); report('') }}>取消</button>

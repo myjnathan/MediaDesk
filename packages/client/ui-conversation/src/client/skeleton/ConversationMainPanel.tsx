@@ -26,11 +26,14 @@ export function ConversationMainPanel(props: ConversationSlotProps) {
   const settling = sessionId !== undefined && shellPhase === 'blank' && openState === 'loading' && summaryBlank !== true
   const hero = sessionId === undefined
     || (shellPhase === 'blank' && (openState === 'open' || summaryBlank === true))
+  const studio = typeof window !== 'undefined' && 'mediaDeskPreview' in window && window.mediaDeskPreview === true
+  // Studio docks the same editor in both layouts, including while history is loading.
+  const layoutPhase = studio && settling ? 'active' : undefined
   const phase = settling ? 'settling' : hero ? 'hero' : 'active'
 
   return (
-    <div className={css.root} data-phase={phase}>
-      {!(typeof window !== 'undefined' && 'mediaDeskPreview' in window && window.mediaDeskPreview === true) && renderSlot('conversation.header', {})}
+    <div className={css.root} data-phase={layoutPhase ?? phase}>
+      {!studio && renderSlot('conversation.header', {})}
       {renderFactorySlot('conversation.content', {
         variant: 'main',
         phase,

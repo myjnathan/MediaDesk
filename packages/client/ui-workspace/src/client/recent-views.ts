@@ -6,12 +6,13 @@ import type { IWorkspaces, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-worksp
 import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { orderByRecency, visibleSessionIds } from './tree.ts'
 
 /**
- * Attention-ordered retention of non-blank Sessions left by the main view.
+ * Attention-ordered retention of non-blank Sessions outside the main view.
  *
- * The state records only what the user did: the order in which Sessions left the main view and the Session it
- * shows now. {@link RecentSessionViews.sync} derives the Sessions to hold from that state and the current Session,
+ * The candidate order starts with at most one visible alternate history in Studio, then follows the order
+ * in which Sessions left the main view. {@link RecentSessionViews.sync} derives the Sessions to hold from that state and the current Session,
  * Workspace, and status snapshots, then retains the missing ones before releasing the rest. Each held Session has
  * one `recentViews` reference without facets, so its history stays loaded but nothing is derived from it.
  *
@@ -21,7 +22,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
  * leaves it again.
  */
 export class RecentSessionViews {
-  /** Sessions the main view left that are still candidates, most recently left first. */
+  /** Candidates in most-recent-first order. */
   private order: SessionId[] = []
   private current: SessionId | undefined
   private readonly held = new Map<SessionId, SessionReference>()
@@ -56,6 +57,26 @@ export class RecentSessionViews {
     if (sessionId !== undefined) this.order = this.order.filter(id => id !== sessionId)
     this.current = sessionId
     this.sync()
+  }
+
+  /** Prepare one alternate history on Studio startup without opening its editor or changing selection. */
+  prepareNext(): void {
+    if (!this.current || this.order.length || !this.limit.getSnapshot()) return
+    const list = this.sessions.list.getSnapshot()
+    const workspace = this.workspaces.list.getSnapshot()
+    if (list.phase !== 'ready' || workspace.phase !== 'ready') return
+    const visible = visibleSessionIds(list, workspace.archivedSessionIds, 'default')
+    const next = orderByRecency(visible, list.byId).find(id => id !== this.current && !list.byId[id]?.blank)
+    if (!next) return
+    this.order.push(next)
+    this.sync()
+    const reference = this.held.get(next)
+    if (!reference) return
+    void reference.ready.catch(() => {
+      if (this.held.get(next) !== reference) return
+      this.order = this.order.filter(id => id !== next)
+      this.sync()
+    })
   }
 
   /**

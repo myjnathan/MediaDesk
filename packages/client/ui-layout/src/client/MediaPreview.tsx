@@ -27,7 +27,13 @@ function Preview({ file, layout }: { file: string; layout: AppFrameProps }) {
 
 type Picture = { url: string } | { file: string }
 
-export function Photo({ picture, main }: { picture: Picture; main?: boolean }) {
+export function Photo({ picture, main, onRetry, enlarge, large }: {
+  picture: Picture
+  main?: boolean
+  onRetry?: () => void
+  enlarge?: ((on: boolean) => void) | undefined
+  large?: boolean | undefined
+}) {
   const file = 'url' in picture ? undefined : picture.file
   const [url,setUrl] = useState('')
   const [broken,fail] = useState(false)
@@ -41,8 +47,15 @@ export function Photo({ picture, main }: { picture: Picture; main?: boolean }) {
     return () => { live = false; if (src) URL.revokeObjectURL(src) }
   },[file])
   const src = 'url' in picture ? picture.url : url
-  if (broken) return main ? <span role="alert">这张配图无法显示，请检查本机文件。</span> : null
-  return src ? <img alt={main ? '作品配图' : ''} src={src} onError={() => { fail(true) }} /> : null
+  if (broken) return main ? <div role="alert">
+    <p>暂时无法读取这张配图，请检查本机文件。</p>
+    {onRetry && <button type="button" onClick={onRetry}>重新加载配图</button>}
+  </div> : null
+  if (!src) return main ? <span role="status">正在加载配图…</span> : null
+  const image = <img alt={main ? '作品配图' : ''} src={src} onError={() => { fail(true) }} />
+  if (!enlarge) return image
+  return <button type="button" className={css.zoom} aria-label={large ? '显示配文' : '放大看图'}
+    onClick={() => { enlarge(!large) }}>{image}</button>
 }
 
 /** @returns The same ordered photo view for local approval and the editable work. */
@@ -55,6 +68,7 @@ export function Album({ pictures, index, pick, large, enlarge, children }: {
   children?: ReactNode
 }) {
   const strip = useRef<HTMLDivElement>(null)
+  const [attempt, retry] = useState(0)
   useEffect(() => {
     const row = strip.current
     const active = row?.children.item(index)
@@ -65,17 +79,17 @@ export function Album({ pictures, index, pick, large, enlarge, children }: {
   },[index,pictures.length])
   const current = pictures[index]
   if (!current) return null
-  const key = (item: Picture) => 'url' in item ? item.url : item.file
+  const key = (item: Picture) => String(attempt) + ':' + ('url' in item ? item.url : item.file)
   const flip = (delta: number) => { pick((index + delta + pictures.length) % pictures.length) }
-  const photo = <Photo key={key(current)} picture={current} main />
+  const photo = <Photo key={key(current)} picture={current} main onRetry={() => { retry(n => n + 1) }}
+    enlarge={enlarge} large={large} />
   return <section className={css.album} aria-label="图文配图" onKeyDown={(event) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
     event.preventDefault()
     flip(event.key === 'ArrowLeft' ? -1 : 1)
   }}>
     <div className={css.hero}>
-      {enlarge ? <button type="button" className={css.zoom} aria-label={large ? '显示配文' : '放大看图'}
-        onClick={() => { enlarge(!large) }}>{photo}</button> : photo}
+      {photo}
     </div>
     <div className={css.paging}>
       {pictures.length > 1 && <button type="button" aria-label="上一张" onClick={() => { flip(-1) }}>‹</button>}

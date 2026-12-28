@@ -8,21 +8,22 @@ import { findWorks, useWorkIndex } from '../src/client/work-library.ts'
 const key = 'mediadesk.work-index.v1'
 const items = examples().works
 const clean = { pinned: [], archived: [] }
-const query = { keywords: '', channel: '', review: '', archive: false }
+const query = { keywords: '', channel: '', archive: false }
 const ids = (works: Work[]) => works.map(w => w.id)
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.removeItem(key) })
 
-it('searches the latest text only, with multiple terms, channel, tags and review state', () => {
+it('searches the latest text only, with multiple terms, channel and tags independent of legacy review state', () => {
   const en = items[1]
   if (!en) throw Error('Missing fixture')
   const copy = reviseWork(en, { title: 'Ａ quiet morning', body: 'Moon', tags: '#Trip' })
   latest(copy).reviewed = true
   const library = [...items.filter(w => w.id !== copy.id), copy]
-  const filters = { ...query, channel: 'X 英文', review: '已审阅' }
+  const filters = { ...query, channel: 'X 英文' }
   expect(findWorks(library, clean, { ...filters, keywords: 'a   morning  #TRIP moon' })).toEqual([copy])
   expect(findWorks(library, clean, { ...filters, keywords: 'mist' })).toEqual([])
-  expect(findWorks(library, clean, { ...filters, review: '待审阅' })).toEqual([])
-  expect(findWorks(library, clean, { ...filters, channel: '小红书' })).toEqual([])
+  latest(copy).reviewed = false
+  expect(findWorks(library, clean, filters)).toEqual([copy])
+  expect(findWorks(library, clean, { ...filters, channel: '小红书' })).toEqual([items[0]])
 })
 
 it('keeps pins on archived items, preserves ordering of other items and saves no text', () => {

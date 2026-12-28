@@ -1,7 +1,7 @@
 /** Local studio. The conversation is a sibling, so browsing never moves its editor. */
 import { emptyJournal, readJournal, restoreAttachments, writeJournal, type Note, type Snapshot } from './draft-journal.ts'
 import { collectStyle } from './style-notebook.ts'
-import { WorkLibrary, PendingWorks } from './WorkLibrary.tsx'
+import { WorkLibrary } from './WorkLibrary.tsx'
 import { useStudioEvent } from './useStudioEvent.ts'
 import { latest } from './studio-store.ts'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
@@ -93,7 +93,7 @@ function load() {
 
 /**
  * @param props - Current destination and shell integration.
- * @returns Creator documents, version history, and a local review step.
+ * @returns Creator documents, version history, and explicit platform handoff.
  */
 export function Studio({ page, back, running, layout, materials, agenda, children }: Props) {
   const picker = useRef<HTMLInputElement>(null)
@@ -138,7 +138,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
     return resume(note, base)
   })
   const [resumed, markResumed] = useState(!!draft)
-  const [mode, select] = useState<'view' | 'history' | 'review' | 'check' | 'publish'>('view')
+  const [mode, select] = useState<'view' | 'history' | 'check' | 'publish'>('view')
   const [positions, remember] = useState<Record<string, number>>(recovery.snapshot.positions)
   const [large, enlarge] = useState(false)
   const work = shelf.works.find(w => w.id === shelf.current)
@@ -242,7 +242,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
   const message = (reason: unknown) => {
     fail(reason instanceof Error && !(reason instanceof DOMException) ? reason.message : '未能写入本机，请保留编辑内容并检查可用空间。')
   }
-  const save = (next: Work, text: string) => {
+  const save = (next: Work, text: string, destination: 'view' | 'publish' = 'view') => {
     try {
       const result = persist(shelf, selectWork(shelf, next))
       setShelf(result)
@@ -259,12 +259,17 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
         setDraft(undefined); markResumed(false); allowLearning(false)
       }
       report(text)
-      select('view')
+      select(destination)
       fail('')
       enlarge(false)
       back()
       return true
     } catch (reason) { message(reason); return false }
+  }
+  const saveDraft = (destination: 'view' | 'publish') => {
+    if (!draft) return
+    try { save(reviseWork(draft.work, draft.text), '已保存到本机', destination) }
+    catch (reason) { message(reason) }
   }
   const familyOf = (item: Work) => item.origin?.family ?? (item.id.startsWith('sample-') ? 'sample' : item.id)
   const browse = (base: Work, target: Channel) => {
@@ -376,7 +381,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
       || batch.stamp !== readShelf().stamp || batch.token !== readJournal(localStorage).token) {
       throw Error('稿件已变化，请重新核对后添加。')
     }
-    const summary = '已加入 ' + String(ids.length) + ' 张配图' + (draft ? '，已暂存，请保存版本。' : '，请重新审阅新版本。')
+    const summary = '已加入 ' + String(ids.length) + ' 张配图' + (draft ? '，已暂存，请保存版本。' : '，已保存新版本。')
     if (!append(ids,summary)) throw Error('配图未加入稿件，请核对本机存储和版本。')
     setBatch(undefined)
   })
@@ -401,7 +406,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
   const substitute = (target: WorkTarget, file: string) => {
     const next = replaceAt(shelf, target, file)
     if (draft || !next) { back(); fail('作品已有变化。新副本仍在资料中，请重新选择。'); return false }
-    const saved = save(next, '已替换第 ' + String(target.position + 1) + ' 页 · 请重新审阅')
+    const saved = save(next, '已替换第 ' + String(target.position + 1) + ' 页 · 已保存新版本')
     if (saved) pick(target.position)
     else back()
     return saved
@@ -467,7 +472,6 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
   const fromText = useStudioEvent((copy: Copy) => { importDraft({ ...copy, channel: active }) })
   const useInEditor = useCallback((file: string) => { transfer({ file }) }, [])
   const exitPanel = useCallback(() => { enlarge(false); select('view') }, [])
-  const reviewWork = useCallback(() => { select('review') }, [])
   const move = useStudioEvent((delta: -1 | 1) => {
     if (draft) {
       const media = reorderMedia(gallery ? pagesOf(work) : files, index, delta)
@@ -516,8 +520,8 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
               <button type="button" disabled={blocked} onClick={() => { reopen(d) }}>继续编辑</button></p>)}
           </details>}
           {page === '任务' && <Agenda work={work} works={shelf.works} choose={selectTarget} />}
-          {page === '任务' ? <PendingWorks works={shelf.works} current={work.id} choose={selectTarget} running={running} />
-            : <WorkLibrary works={shelf.works} current={work.id} choose={selectTarget} create={createHere} />}
+          {page === '任务' && running > 0 && <p>Muse 进行中 · {running}</p>}
+          {page === '作品' && <WorkLibrary works={shelf.works} current={work.id} choose={selectTarget} create={createHere} />}
           {page === '任务' && <RemovedTasks />}
           {page === '作品' && (!!shelf.removed?.length || !!cache.current.removed.length) &&
             <details className={ui.removed}><summary>已移除 · 可恢复</summary>
@@ -567,7 +571,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
               }}>采纳修改</button>
             </div>
           </> : !draft && mode === 'publish' ? <Publish key={work.id + '-' + String(current.version)} work={work} stamp={shelf.stamp}
-            exit={exitPanel} materials={materials} review={reviewWork} />
+            exit={exitPanel} materials={materials} />
             : !draft && mode === 'history' ? <>
               <div className={ui.line}><strong>版本记录</strong><button type="button" onClick={() => { select('view') }}>返回文案</button></div>
               <p>当前版本 {current.version}。恢复旧稿会另存一个版本。</p>
@@ -577,9 +581,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
               {current.version === 1 && <p>暂时没有历史版本。</p>}
             </> : <form className={ui.manuscript} onSubmit={(e) => {
               e.preventDefault()
-              if (!draft) return
-              try { save(reviseWork(draft.work, draft.text), '已保存到本机') }
-              catch (reason) { message(reason) }
+              saveDraft('view')
             }} onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
                 e.preventDefault()
@@ -588,7 +590,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
             }}>
               <div className={ui.line}>
                 <strong>{draft ? resumed ? '已恢复上次暂存的修改' : storageError ? '尚未暂存' : '已在本机暂存'
-                  : mode === 'review' ? '审阅成品' : album ? active + ' · 图文' : isSample ? '示例作品 · 配文' : '发布文案'}</strong>
+                  : album ? active + ' · 图文' : isSample ? '示例作品 · 配文' : '发布文案'}</strong>
                 <button type="button" aria-label="复制" title="复制" onClick={() => { void copy() }}><StudioIcon name="copy" /></button>
               </div>
               <textarea className={ui.headline} aria-label="标题" placeholder="标题" rows={1} maxLength={120}
@@ -609,27 +611,23 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
                 {!!draft.work.revisions.length && <label className={ui.learn}><input type="checkbox" checked={consent}
                   onChange={(e) => { allowLearning(e.target.checked) }} />允许分身从这次改稿学习</label>}
                 <div className={ui.line}><button type="button" onClick={discard}>取消</button>
-                  <button type="submit" className={ui.primary}>保存版本</button></div>
-              </> : mode === 'review' ? <>
-                <p>本版含 {files.length} 份附件。仅记录当前版本的审阅状态，不会发布。</p>
-                <div className={ui.line}><button type="button" onClick={() => { select('view') }}>返回文案</button>
-                  <button type="button" className={ui.primary} onClick={() => save({ ...work,
-                    revisions: [{ ...current, reviewed: true }, ...work.revisions.slice(1)] }, '已审阅 · 未发布')}>标为已审阅</button></div>
+                  <button type="submit">保存版本</button>
+                  <button type="button" className={ui.primary} onClick={() => { saveDraft('publish') }}>保存并准备</button>
+                </div>
               </> : <>
                 <div className={ui.actions}>
                   <button type="button" aria-pressed={mode === 'check'} onClick={() => { select(mode === 'check' ? 'view' : 'check') } } aria-label="发布前检查"><StudioIcon name="check" />检查</button>
-                  <button type="button" onClick={() => { select('publish'); report('') }} aria-label="发布准备" title="发布准备"><StudioIcon name="export" />发布准备</button>
                 </div>
                 {mode === 'check' && <div className={ui.check}>
                   <b>正文 {Array.from(current.body).length} 字符 · {gallery ? String(artwork.length) + ' 张示例图' : String(files.length) + ' 份素材'} · {current.tags.match(/#[^\s#]+/g)?.length ?? 0} 个话题</b>
                   <p>{gallery || files.some(file => file.startsWith('Sample-')) ? '示例图片仅供练习，发布前请换上自己的素材。'
                     : files.some(file => !/\.(mp4|png)$/.test(file)) ? '参考文档仅供校对，交接时不附带。'
                       : files.length ? '请核对导出副本和排列顺序。' : '目前是纯文字稿，检查目标平台是否需要配图或视频。'}</p>
-                  {layout.renderSlot('shell.prompt', { label: '请 Muse 审稿', prompt: '请审阅以下' + work.channel + '草稿，只提建议，不发布。\n' + publishText,
+                  {layout.renderSlot('shell.prompt', { label: '请 Muse 检查', prompt: '请检查以下' + work.channel + '草稿，只提建议，不发布。\n' + publishText,
                     completed: (ok) => { report(ok ? '已加入对话，尚未发送' : '当前会话不可写') } })}
                 </div>}
                 <div className={ui.line}><button type="button" onClick={() => { select('history'); report('') }}><StudioIcon name="history" />版本 {current.version}</button>
-                  <button type="button" className={ui.primary} onClick={() => { select('review') }}><StudioIcon name="next" />{current.reviewed ? '已审阅' : '审阅成品'}</button></div>
+                  <button type="button" className={ui.primary} onClick={() => { select('publish'); report('') }}><StudioIcon name="next" />发布准备</button></div>
               </>}
             </form>}
           {storageError && <div role="alert" className={ui.error}>{storageError}</div>}
@@ -650,7 +648,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
     {batch && <ImageBatch source={batch.files} preselected={batch.selected} existing={files}
       commit={commitBatch} cancel={cancelBatch}
       title={'添加配图到' + (draft ? '临时稿' : '作品') + '「' + (draft ? draft.text.title || '未命名' : current.title) + '」'}
-      detail={(draft?.work.channel ?? work.channel) + (draft ? ' · 保留当前编辑，配图将随稿件暂存。' : ' · 保留原稿，生成一个待审阅的新版本。')} />}
+      detail={(draft?.work.channel ?? work.channel) + (draft ? ' · 保留当前编辑，配图将随稿件暂存。' : ' · 保留原稿，另存新版本。')} />}
     <StudioRequests layout={layout} prepare={prepare} blocked={blocked || !!batch} onReview={showReview} />
   </>
   return <CreatorContext.Provider value={{ agenda, handoff, fromDocument: fromText, work, scope, run, invoke, end, layout, pages, index,

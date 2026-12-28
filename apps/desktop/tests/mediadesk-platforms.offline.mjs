@@ -17,7 +17,7 @@ const body = '雨后的云，还有 <b>光</b>\n#测试'
 const title = '这一秒的风'
 const file = 'MediaDesk-11111111-1111-4111-8111-111111111111'
 const png = file + '.png', movie = file + '.mp4'
-const sample = { op: 'compose', version: 3, workId: 'work-1', reviewed: true, title, body }
+const sample = { op: 'compose', version: 3, workId: 'work-1', title, body }
 let mode = 'empty'
 const paused = Promise.withResolvers()
 const resume = Promise.withResolvers()
@@ -277,7 +277,7 @@ async function run() {
   for (const platform of ['bilibili', 'kuaishou', 'channels', 'wechat', 'tiktok', 'instagram', 'youtube']) {
     const files = ['instagram','wechat'].includes(platform) ? [png] : [movie]
     const request = { ...sample, platform, files }
-    assert.equal((await handle({ ...request, reviewed:false })).kind, 'error')
+    assert.equal((await handle({ ...request, version:0 })).kind, 'error')
     assert.equal((await handle({ ...request, op: 'dashboard' })).kind, 'opened')
     const observed = await inspect()
     assert.equal(observed.uploads, 0)

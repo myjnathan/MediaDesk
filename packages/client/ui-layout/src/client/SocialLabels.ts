@@ -41,7 +41,6 @@ export const socialLabels = {
   consent: '将本版文案和所选素材交给官网。请核对账号、内容和上传结果，最后由你发布。',
   copyHelp: '如需手动填写，可复制文案并在访达定位素材。',
   locate: (n: number) => '定位第 ' + String(n) + ' 张配图',
-  unreviewed: '请先审阅当前版本。',
   sourceChanged: '作品已更新，请重新打开最新版本。',
   verifyFailed: '无法确认本机版本，已停止交接。',
   refresh: '重新核对附件',
