@@ -35,3 +35,17 @@ The desktop MUST distinguish editable content, local preparation, authorization 
 
 - **WHEN** 作者查看抖音小站或其他平台工具而本地工具或账号尚未就绪
 - **THEN** 显示所需条件和下一步，保留当前内容，不执行发帖或默装软件
+
+### Requirement: 同窗口项目与审阅交接
+
+The studio MUST preserve a single native workspace and never submit a post.
+
+#### Scenario: 项目来回切换
+
+- **WHEN** 作者在 A 写入草稿后新建或切入 B 再回来
+- **THEN** 原窗口不变，A 页面未重新加载，两个项目分别保留未发送输入，不能读到彼此的文件或平台
+
+#### Scenario: 准备十站内容
+
+- **WHEN** 作者审阅对应的稿件并主动确认交接
+- **THEN** 在站点编辑器只处理支持的素材与空字段，核对后将最后点击交给作者。登录、错误页面、原有内容、缺附件和无法回读均停止并提供恢复方式

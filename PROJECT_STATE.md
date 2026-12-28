@@ -6,10 +6,10 @@ phase: build
 lifecycle: active
 updated: 2026-12-28
 next_review: 2026-12-31
-approved_baseline: 60cb0357bc9a0649529fc94daa575b2f27d43a3c
+approved_baseline: d19753943ef640d93f3072b79d10123016fe2f07
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "续做 M9-A、M9-I、M9-V，完成原位编辑、内联核对及运营能力，独立验收通过后推送覆盖安装。"
+next_action: "M92-W、P、U、V 同窗切换、十站交稿与真实客户端验收到最终发布前，禁止发布。"
 ---
 
 # MediaDesk on DSH Desktop 项目状态
