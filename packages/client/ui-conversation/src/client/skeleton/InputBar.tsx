@@ -22,6 +22,7 @@ import type {} from '@deepseek-ai/dsh-goal/client'
 // api-remotes import already places it in every client program.
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComposerBarProps, inputBarChildren } from '../contract/slots.ts'
+import { MediaComposer } from './MediaComposer.tsx'
 import { MuseCaptions } from './MuseCaptions.tsx'
 import readerStyle from './MuseCaptions.module.css'
 import { DraftEditor } from '../input/editor/DraftEditor.tsx'
@@ -434,6 +435,14 @@ export const InputBar = memo(function InputBar({
     return translated !== hintKey ? translated : rawHint
   })()
 
+  const transferToChat = useCallback((text: string) => {
+    if (disabled || machineBusy || !inputActions || !keyboard) return false
+    const previous = keyboard.snapshot.draft
+    const span = inputActions.captureInsertion()
+    const end = previous.length
+    return inputActions.insertText((previous ? '\n' : '') + text, { ...span, start: end, end })
+  }, [disabled, machineBusy, inputActions, keyboard])
+
   const placeholderText = placeholder ?? (disabled
     ? t('placeholder.unavailable')
   // The steer hint deliberately outranks the plan placeholder:
@@ -441,10 +450,10 @@ export const InputBar = memo(function InputBar({
   // (the gate never consults plan mode), so the actionable hint wins.
     : canSteerQueue
       ? t('placeholder.steerQueue')
-      : planActive ? t('placeholder.plan') : studio ? '继续和 Muse 讨论这篇作品' : t('placeholder.default'))
+      : planActive ? t('placeholder.plan') : studio ? '继续和小雀讨论这篇作品' : t('placeholder.default'))
 
   return (
-    <div className={clsx(css.root, variant === 'hero' && css.hero)} onKeyDownCapture={studio ? event => {
+    <div className={clsx(css.root, variant === 'hero' && css.hero)} onKeyDownCapture={studio ? (event) => {
       if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
       if (event.target !== editor?.getRootElement()) return
       if (event.key === '/' && !draft.trim() || event.key === 'Enter' && !event.shiftKey && commandDraft) {
@@ -453,6 +462,9 @@ export const InputBar = memo(function InputBar({
         showSkills()
       }
     } : undefined}>
+      {studio && sessionId && !promptDenied && !removed && !inert && <MediaComposer key={sessionId}
+        sessionId={sessionId} busy={machineBusy || running || reader === sessionId} writing={!empty}
+        transfer={transferToChat} />}
       {commandDraft && <button type="button" className={readerStyle.suggest} onClick={showSkills}>
         内部命令不会发送。选择创作技能，或移除开头的斜线
       </button>}

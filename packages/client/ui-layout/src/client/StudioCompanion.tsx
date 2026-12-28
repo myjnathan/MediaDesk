@@ -12,9 +12,11 @@ import css from './StudioCompanion.module.css'
 
 export type ToolRun = { id: string; scope: string }
 type Lens = {
+  related?: React.ReactNode
   work: Work
   scope: string
   draft: boolean
+  mediaPreview?: { steps: string[]; label: string; rendering: boolean } | undefined
   unsaved?: boolean
   editing?: { channel: Work['channel']; title: string } | undefined
   index: number
@@ -41,7 +43,10 @@ export function StudioAdd({ captions, commands, commandDisabled, files, filesDis
   const popup = useRef<HTMLDivElement>(null)
   const [open, show] = useState(false)
   if (!ctx) return <button type="button" disabled={commandDisabled} onClick={commands}>＋</button>
-  const close = () => popup.current?.hidePopover?.()
+  const close = () => {
+    const menu = popup.current
+    if (menu && 'hidePopover' in menu) menu.hidePopover()
+  }
   const manage = (page: Parameters<typeof openExtensions>[0]) => { close(); openExtensions(page) }
   const call = (id: string) => { close(); ctx.invoke(id) }
   return <>
@@ -148,7 +153,7 @@ export function StudioWelcome({ blank }: PropsRuntime<'studio.welcome'>) {
   const { state, error } = usePreferences()
   const { state: { memory } } = useAgenda()
   if (!ctx) return null
-  const { work, draft, run, scope } = ctx
+  const { work, draft, run, scope, mediaPreview } = ctx
   const current = latest(work)
   const pins = pinnedTools(state)
   const sample = work.id.startsWith('sample-') && current.version === 1
@@ -158,7 +163,7 @@ export function StudioWelcome({ blank }: PropsRuntime<'studio.welcome'>) {
     '前面已经交代了画面，这一页可以给读者一个下次拍照就能试的小方法。',
   ]
   return <div className={css.companion}>
-    {blank && <div className={css.intro}>
+    {blank && <div className={css.intro} data-adjusting={!!mediaPreview || undefined}>
       <small>{draft ? '正在编辑' : sample ? '一起看一篇示例' : '继续上次的创作'}</small>
       <h2>{memory?.name.trim() ? memory.name.trim() + '，' : ''}{draft ? '写好这一段，我来帮你检查。' : sample ? '今天，想从哪里开始？' : '我们接着写吧。'}</h2>
       <p>{draft ? '可以直接改文案，保存版本后再准备发布。' : sample ? advice[Math.min(ctx.index, 2)]
@@ -168,12 +173,19 @@ export function StudioWelcome({ blank }: PropsRuntime<'studio.welcome'>) {
         <span><b>{ctx.editing ? ctx.editing.title || '未命名' : current.title}</b>
           <small>{ctx.editing ? ctx.editing.channel + ' · 临时稿' : work.channel + ' · 版本 ' + String(current.version)}{ctx.pages.length ? ' · 第 ' + String(ctx.index + 1) + ' 页' : ''}</small></span>›
       </button>
+      {ctx.related}
       {!draft && <div className={css.new}><button type="button" onClick={ctx.create}>新写一篇</button>
         <button type="button" onClick={ctx.materials}>处理素材</button></div>}
     </div>}
+    {!blank && ctx.related}
+    {mediaPreview && <div className={css.changes} aria-label="小雀的本地修改记录" role="status">
+      {mediaPreview.steps.slice(blank ? -3 : -1).map((step, i) => <p key={i}>{step}</p>)}
+      <small>小雀 · 本地预览</small>
+      <div>{mediaPreview.label} · {mediaPreview.rendering ? '正在生成副本' : '原稿未改动，可在右侧对比后采用。'}</div>
+    </div>}
     {error && <p role="alert">{error}</p>}
     {run && scope === run.scope && <Result key={scope + run.id} ctx={ctx} />}
-    <div className={css.pins}>
+    <div className={css.pins} data-writing-tools>
       {pins.map((id) => {
         const tool = resolveTool(state, id)
         if (!tool) return null

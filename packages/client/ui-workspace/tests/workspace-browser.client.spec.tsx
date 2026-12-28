@@ -3108,7 +3108,7 @@ it('M10-S collects a local draft immediately, keeps it on navigation and retries
   expect(screen.queryByRole('textbox')).toBeNull()
   create()
   await act(async () => { first.resolve(false) })
-  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('只发往新对话')
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe('只发往新对话')
   expect(await begin.mock.calls[1]![1]()).toBe('只发往新对话')
   await act(async () => { second.resolve(true) })
   expect(drafting).toHaveBeenLastCalledWith(false)
@@ -3136,4 +3136,28 @@ it('M10-S coalesces repeated new chat gestures and waits for confirmed IME text'
   expect(begin.mock.calls[0]![0].aborted).toBe(true)
   await act(async () => { reply.resolve(true) })
   expect(screen.queryByRole('textbox')).toBeNull()
+})
+
+it('M12-W returns to the exact startup blank without creating a new chat or surfacing unseen blanks', () => {
+  const rows = [summary('first', 1, { blank: true }), summary('other', 3, { blank: true }), summary('旧会话', 2)]
+  const main = (id: string) => hook(sessionState(rows, { main: sid(id) }))
+  const { props, view } = mount({
+    recent: true, useSessions: main('first'),
+    useWorkspaces: hook(workspaceState([workspace('one', ['first', 'other', '旧会话'])])),
+  }, StudioHistory)
+  const rail = within(screen.getByRole('region', { name: '最近对话' }))
+  const draft = () => rail.getByRole('button', { name: '新对话草稿' })
+  expect(draft().getAttribute('aria-current')).toBe('true')
+  fireEvent.click(rail.getByText('旧会话'))
+  view.rerender(<StudioHistory {...props} useSessions={main('旧会话')} />)
+  expect(draft().hasAttribute('aria-current')).toBe(false)
+  fireEvent.click(draft())
+  expect(vi.mocked(props.open).mock.calls).toEqual([['旧会话'], ['first']])
+  expect(props.startSession).not.toHaveBeenCalled()
+  view.rerender(<StudioHistory {...props} useSessions={main('first')} />)
+  expect(draft().getAttribute('aria-current')).toBe('true')
+  view.rerender(<StudioHistory {...props} useSessions={main('旧会话')} useWorkspaces={hook(workspaceState([
+    workspace('one', ['first', 'other']), workspace('two', ['旧会话']),
+  ]))} />)
+  expect(rail.queryByText('新对话草稿')).toBeNull()
 })

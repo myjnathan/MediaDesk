@@ -14,6 +14,7 @@ import { DESKTOP_IPC, assertDesktopSender } from './ipc.ts'
  * @param updateMenu - rebuild the application menu when a menu shortcut accelerator or availability changes.
  * @param overlayInput - Current shell-owned input blocking state for the product window.
  * @param foreground - Active project page in the shared window.
+ * @param checkProject - Verify the owner of a retained project during read-only startup.
  * @param closeWindow - Window action after the renderer finds no page to close.
  * @returns menu construction, editor key delivery, window attachment, and teardown operations.
  */
@@ -22,6 +23,7 @@ export function installDesktopShortcuts(
   overlayInput: (window: BrowserWindow) => { readonly revision: number; readonly blocked: boolean },
   closeWindow: (window: BrowserWindow) => void = (window) => { window.close() },
   foreground: () => WebContents | undefined = () => getWindow()?.webContents,
+  checkProject?: (event: IpcMainInvokeEvent) => void,
 ): {
   fileMenu(labels: { fileMenu: string; closePage: string }): MenuItemConstructorOptions
   settingsMenuItem(label: string, available?: boolean, focusWindow?: () => void): MenuItemConstructorOptions
@@ -32,6 +34,8 @@ export function installDesktopShortcuts(
    */
   sendEditingKey(keyCode: string, modifiers: Array<'control'>): void
   attach(window: BrowserWindow, page?: WebContents): void
+  /** Rebind menus after the selected project is committed. */
+  activate(): void
   /**
    * Intercept an approved browser guest's keys until its lease ends.
    * @param window - owning product window.
@@ -43,6 +47,8 @@ export function installDesktopShortcuts(
   dispose(): void
 } {
   let definitions: readonly ShortcutDefinition[] = []
+  const catalogs = new WeakMap<WebContents, readonly ShortcutDefinition[]>()
+  let currentSnapshot: ShortcutConfigSnapshot | undefined
   let recording = false
   let revision: ShortcutRevision | undefined
   let closeBinding: NormalizedBinding | null = null
@@ -62,6 +68,7 @@ export function installDesktopShortcuts(
   }
   let keys = new Set<string>()
   const publish = (snapshot: ShortcutConfigSnapshot): void => {
+    currentSnapshot = snapshot
     const wasCloseEnabled = revision !== undefined
     const wasSettingsEnabled = settingsEnabled
     const previousClose = menuAccelerator(closeBinding)
@@ -95,8 +102,17 @@ export function installDesktopShortcuts(
     return window
   }
   ipcMain.handle(DESKTOP_IPC.shortcutsGet, async (event, input: unknown) => {
+    if (checkProject && event.sender !== foreground()) {
+      const window = getWindow()
+      if (!window || window.isDestroyed() || event.senderFrame !== event.sender.mainFrame) throw new Error('desktop shortcuts: rejected sender')
+      checkProject(event)
+      assertDesktopSender(event, ['app'])
+      catalogs.set(event.sender, parseShortcutDefinitions(input))
+      return currentSnapshot && currentSnapshot.status !== 'loading' ? currentSnapshot : persistence.readCurrent()
+    }
     assertSender(event)
     definitions = parseShortcutDefinitions(input)
+    catalogs.set(event.sender, definitions)
     persistence.setDefinitions(definitions)
     return persistence.readCurrent()
   })
@@ -136,6 +152,8 @@ export function installDesktopShortcuts(
     const clear = (): void => {
       resetInput()
       if (guestName !== undefined) return
+      catalogs.delete(contents)
+      if (foreground() !== contents) return
       definitions = []; keys.clear(); recording = false; settingsEnabled = false
       persistence.setDefinitions(null)
     }
@@ -294,6 +312,15 @@ export function installDesktopShortcuts(
       }
     },
     attach(window, page) { attachInput(window, page ?? foreground() ?? window.webContents) },
+    activate() {
+      const page = foreground()
+      if (!page || page.isDestroyed()) return
+      recording = false
+      page.setIgnoreMenuShortcuts(false)
+      const next = catalogs.get(page)
+      definitions = next ?? []
+      persistence.setDefinitions(next ?? null)
+    },
     attachGuest: attachInput,
     dispose() {
       for (const dispose of disposers) dispose()

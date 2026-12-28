@@ -68,7 +68,7 @@ export function MuseFrame({ renderSlot, useSessions, usePanelInfo, actions }: Ap
   }, [covered, drafting])
 
   return <div className={css.museFrame}>
-    <DocumentTitle productTitle="MediaDesk Preview" useSessions={useSessions} usePanelInfo={usePanelInfo} />
+    <DocumentTitle productTitle="Alca" useSessions={useSessions} usePanelInfo={usePanelInfo} />
     <div ref={conversation} className={css.museConversation} data-history={covered || undefined}
       {...covered ? { inert: 'inert' } as object : {}}>
       {renderSlot('main', {}, { entryKey: 'conversation' })}

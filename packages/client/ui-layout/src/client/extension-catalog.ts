@@ -31,7 +31,7 @@ function status(enabled: boolean) {
  */
 export function catalog(state: Preferences): CatalogItem[] {
   const items: CatalogItem[] = []
-  const origin = 'MediaDesk · 内置'
+  const origin = 'Alca · 内置'
   for (const kit of state.kits) {
     const absent = missing(state, kit)
     const steps: string[] = kit.steps.map(id => skills[id][0])
@@ -76,7 +76,7 @@ export function searchCatalog(rows: CatalogItem[], query: string): CatalogItem[]
   for (const item of rows) {
     const title = fold(item.name)
     const words = fold([item.id, item.origin, sectionNames[item.page], item.status, item.summary, item.blocked].join(' '))
-    const ranks = terms.map(term => {
+    const ranks = terms.map((term) => {
       if (title.startsWith(term)) return 0
       if (title.includes(term)) return 1
       let index = 0
@@ -99,7 +99,7 @@ export function searchCatalog(rows: CatalogItem[], query: string): CatalogItem[]
  */
 export function trial(work: Work, pages: string[], tool: NonNullable<ReturnType<typeof resolveTool>>): string {
   const current = latest(work)
-  const results: string[] = tool.kit.steps.map(id => {
+  const results: string[] = tool.kit.steps.map((id) => {
     if (id === 'short') return proposal(work, id).body
     if (id === 'title') return proposal(work, id).title
     if (id === 'check') return '正文 ' + Array.from(current.body).length + ' 字符 · ' + pages.length + ' 份素材 · ' + (current.tags.match(/#[^\s#]+/g)?.length ?? 0) + ' 个话题'

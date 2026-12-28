@@ -23,8 +23,8 @@ describe('BootPage', () => {
     vi.stubGlobal('mediaDeskPreview', true)
     try {
       const { el, page } = mount()
-      expect(document.title).toBe('MediaDesk Preview')
-      expect(el.textContent).toContain('MediaDesk')
+      expect(document.title).toBe('Alca')
+      expect(el.textContent).toContain('Alca')
       expect(el.textContent).toContain('正在打开工作室')
       expect(el.textContent).not.toMatch(/HARNESS|Loading plugins/)
       const spinner = el.querySelector('[data-dsh-boot-spinner]')

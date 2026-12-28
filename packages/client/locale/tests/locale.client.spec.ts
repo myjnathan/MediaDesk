@@ -425,7 +425,7 @@ it('rebrands preview templates before interpolation without changing authored ma
   expect(t('instruction', params)).toContain('Restart DeepSeek Harness / DSH.')
   vi.stubGlobal('mediaDeskPreview', true)
   try {
-    expect(t('instruction', params)).toBe('Restart MediaDesk / MediaDesk. DSH and DeepSeek Harness are quoted here. DSH_HOME ~/.dsh/DSH DSH-CLI')
+    expect(t('instruction', params)).toBe('Restart Alca / Alca. DSH and DeepSeek Harness are quoted here. DSH_HOME ~/.dsh/DSH DSH-CLI')
     expect(t('DSH')).toBe('DSH')
   } finally { vi.unstubAllGlobals() }
 })

@@ -35,8 +35,8 @@ export class BootPage {
     this.root = div(css.boot)
     this.root.dataset.dshBoot = ''
     this.card = div(css.card)
-    if (this.studio) container.ownerDocument.title = 'MediaDesk Preview'
-    this.wordmark = div(css.wordmark, this.studio ? 'MediaDesk' : 'HARNESS')
+    if (this.studio) container.ownerDocument.title = 'Alca'
+    this.wordmark = div(css.wordmark, this.studio ? 'Alca' : 'HARNESS')
     this.spinner = div(css.spinner)
     this.spinner.dataset.dshBootSpinner = ''
     this.hint = div(css.hint, this.studio ? '正在打开工作室…' : 'Loading plugins…')

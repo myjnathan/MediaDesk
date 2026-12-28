@@ -513,3 +513,17 @@ it('closes captured pane tabs and rechecks tabs moved or closed while their menu
   expect(instance.getSnapshot().bySession[SESSION]!.layout.tabs[fresh.id]).toBeUndefined()
   instance.clearPersisted()
 })
+
+it('M12-F keeps native split and fullscreen commands registered in the creator desktop', async () => {
+  vi.stubGlobal('window', { mediaDeskPreview: true })
+  const commands = new Map<string, ShortcutCommand>()
+  try {
+    const h = await boot({ runtime: 'desktop',
+      register: (command) => { commands.set(command.id, command); return () => { commands.delete(command.id) } },
+    })
+    try {
+      expect(commands.has('pane.split')).toBe(true)
+      expect(commands.has('pane.fullscreen.toggle')).toBe(true)
+    } finally { await h.ctx.fiber.dispose() }
+  } finally { vi.unstubAllGlobals() }
+})

@@ -39,12 +39,12 @@
 
 .photos { display:grid; grid-template-columns:repeat(auto-fit,minmax(48px,1fr)); gap:6px; }
 .prepare .photos > div { display: grid; max-width: 72px; }
-.prepare .photos label { display: block; width: 100%; position:relative; aspect-ratio:3/4; max-width:72px; overflow:hidden; border-radius:7px;
+.prepare .photos label { display: block; width: 100%; position:relative; aspect-ratio:3/4; max-width:72px; overflow:hidden; border-radius:var(--dsw-radius-sm);
   cursor:pointer; border:2px solid transparent; margin:0; }
 .prepare .photos label[data-selected=true] { border-color:var(--desk-tint); }
 .photos img { height:100%; width:100%; object-fit:cover; opacity:.45; }
 .photos label[data-selected=true] img { opacity:1; }
-.photos small { position:absolute; bottom:2px; left:2px; background:#102032aa; color:white; padding:0 4px; border-radius:5px; }
+.photos small { position:absolute; bottom:2px; left:2px; background:color-mix(in srgb, var(--desk-ink) 80%, transparent); color:var(--desk-paper); padding:0 4px; border-radius:var(--dsw-radius-xs); }
 .photos input[type=checkbox] { position:absolute; top:3px; right:3px; margin:0; width:14px; height:14px; accent-color:var(--desk-tint); }
 .prepare p.post { max-height:10.5em; overflow:auto; }
 .prepare .photos button { padding: 4px 0; color: var(--desk-tint); background: transparent; border: none; font-size: 12px; }

@@ -5,6 +5,7 @@ import type { Shape } from './studio-cuts.ts'
 export type PictureEdit = {
   turns: number
   shape: Shape
+  warm?: number
   light: number
   zoom: number
   x: number
@@ -145,5 +146,13 @@ export function paint(canvas: HTMLCanvasElement, image: HTMLImageElement, edit: 
   context.filter = 'brightness(' + String(edit.light) + '%) contrast(' + String(edit.contrast) + '%) saturate(' + String(edit.saturation) + '%)'
   context.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2)
   context.restore()
+  if (edit.warm) {
+    context.save()
+    context.globalCompositeOperation = 'source-atop'
+    context.globalAlpha = Math.abs(edit.warm) / 200
+    context.fillStyle = edit.warm > 0 ? 'rgb(255,160,48)' : 'rgb(48,156,255)'
+    context.fillRect(0, 0, width, height)
+    context.restore()
+  }
   letter(context, edit)
 }

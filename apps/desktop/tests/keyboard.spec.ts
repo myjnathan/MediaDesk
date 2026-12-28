@@ -52,7 +52,7 @@ type WindowFixture = EventEmitter & Pick<BrowserWindow, 'isDestroyed' | 'isFocus
 }
 type InvokeFixture = { sender: object; senderFrame: object | null }
 type KeyboardFixture = Omit<ReturnType<typeof installDesktopShortcuts>, 'attach' | 'attachGuest'> & {
-  attach(window: WindowFixture): void
+  attach(window: WindowFixture, page?: ContentsFixture): void
   attachGuest(window: WindowFixture, guest: ContentsFixture, name: DesktopBrowserLeaseId): () => void
 }
 // Electron is substituted at module load; fixtures implement the native members exercised by this installer.
@@ -60,6 +60,7 @@ const installFixture = installDesktopShortcuts as (
   getWindow: () => WindowFixture | undefined, userData: string,
   platform: Parameters<typeof installDesktopShortcuts>[2], updateMenu: () => void,
   overlayInput: (window: WindowFixture) => { readonly revision: number; readonly blocked: boolean },
+  close?: undefined, foreground?: () => ContentsFixture | undefined, checkProject?: (event: InvokeFixture) => void,
 ) => KeyboardFixture
 type GuestsFixture = {
   acquire(owner: ContentsFixture, workspace: unknown): DesktopBrowserReservation
@@ -93,7 +94,12 @@ async function fixture(platform: 'macos' | 'windows' | 'linux' = 'macos') {
   let current: WindowFixture | undefined = window
   const updateMenu = vi.fn()
   const updateOverlays = new DesktopUpdateOverlays()
-  const keyboard = installFixture(() => current, root, platform, updateMenu, window => updateOverlays.input(window))
+  let active: ContentsFixture = contents
+  const projects = new Set<object>()
+  const keyboard = installFixture(() => current, root, platform, updateMenu, window => updateOverlays.input(window),
+    undefined, () => active, (event) => {
+      if (!projects.has(event.sender)) throw new Error('desktop shortcuts: rejected sender')
+    })
   keyboard.attach(current)
   onTestFinished(() => { keyboard.dispose() })
   const handlers = new Map<string, (event: InvokeFixture, ...args: unknown[]) => unknown>(
@@ -104,7 +110,7 @@ async function fixture(platform: 'macos' | 'windows' | 'linux' = 'macos') {
     { id: 'sidebar.left.toggle' as ShortcutCommandId, defaults: desktopDefaults({ code: 'KeyB', modifiers: ['primary'] }) },
   ]
   return { keyboard, window, updateOverlays, contents, frame, event, handlers, call, definitions, updateMenu,
-    detach: () => { current = undefined } }
+    projects, select: (page: ContentsFixture) => { active = page }, detach: () => { current = undefined } }
 }
 
 function updateOverlayFixture(f: Awaited<ReturnType<typeof fixture>>) {
@@ -924,4 +930,34 @@ it.each([
 
   await f.call<ShortcutConfigSnapshot>(DESKTOP_IPC.shortcutsGet, f.definitions)
   expect(f.keyboard.settingsMenuItem('Settings…').enabled).toBe(false)
+})
+
+
+it('warms registered project shortcuts without changing foreground bindings or accepting hidden edits', async () => {
+  const f = await fixture()
+  const hiddenFrame = { ...f.frame }
+  const other = Object.assign(new EventEmitter(), {
+    mainFrame: hiddenFrame, focusedFrame: hiddenFrame, isDestroyed: () => false, isFocused: () => false,
+    setIgnoreMenuShortcuts: vi.fn(), focus: vi.fn(), sendInputEvent: vi.fn(), send: vi.fn(),
+  })
+  const event = { sender: other, senderFrame: hiddenFrame }
+  const get = f.handlers.get(DESKTOP_IPC.shortcutsGet)!
+  const ready = await f.call<ShortcutConfigSnapshot>(DESKTOP_IPC.shortcutsGet, f.definitions)
+  const settings = [{ id: 'settings.open', defaults: desktopDefaults({ code: 'Comma', modifiers: ['primary'] }) }]
+  const enabled = () => f.keyboard.settingsMenuItem('Settings').enabled
+  f.keyboard.attach(f.window, other)
+  other.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  await expect(get(event, settings)).rejects.toThrow('rejected sender')
+  f.projects.add(other)
+  await expect(get({ ...event, senderFrame: {} }, settings)).rejects.toThrow('rejected sender')
+  await expect(get(event, settings)).resolves.toMatchObject({ revision: ready.revision })
+  expect(enabled()).toBe(false)
+  await expect(f.handlers.get(DESKTOP_IPC.shortcutsEdit)!(event, { type: 'reset-all' }, ready.revision)).rejects.toThrow('rejected sender')
+  expect(() => f.handlers.get(DESKTOP_IPC.shortcutsCloseWindow)!(event, ready.revision)).toThrow('rejected sender')
+  f.select(other)
+  f.keyboard.activate()
+  expect(enabled()).toBe(true)
+  f.select(f.contents)
+  f.keyboard.activate()
+  expect(enabled()).toBe(false)
 })

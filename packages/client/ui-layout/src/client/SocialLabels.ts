@@ -16,7 +16,7 @@ export const socialLabels = {
   desktop: '请在桌面客户端中检测小站连接',
   browser: '用浏览器打开',
   browserInfo: '若官网要求跨站登录，可用系统浏览器打开。浏览器使用自己的账号。',
-  clearing: '只清除 MediaDesk 内的网页登录数据，浏览器和小站 CLI 授权不受影响。请先保存官网草稿。',
+  clearing: '只清除 Alca 内的网页登录数据，浏览器和小站 CLI 授权不受影响。请先保存官网草稿。',
   formats: {
     album: '图文或视频',
     video: '视频',

@@ -16,6 +16,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { createSnapshotStore, type BoundActions } from '@deepseek-ai/dsh-client-store'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import { FILES_ID, FILES_KIND, filesDefinition } from './definition.tsx'
 import { canOpenOf, createList, createWatch, filesFace, type FilesInjected } from './face.ts'
 import { createSearch } from './search-workspace.ts'
@@ -84,7 +85,7 @@ export const inject = ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight', 'r
  * @param ctx - client root context carrying the registry, the slots, and the Remote face.
  */
 export function apply(ctx: ClientContext): void {
-  // Reuse the host-backed files service without requiring a mounted DSH right sidebar.
+  // Route studio requests to the active dock only. Reference imports still use the host-backed picker.
   if (typeof window !== 'undefined' && 'mediaDeskPreview' in window && window.mediaDeskPreview === true) {
     ctx.inject(['sessions'], ctx => ctx.effect(() => {
       const list = createList(ctx.remote)
@@ -122,8 +123,33 @@ export function apply(ctx: ClientContext): void {
         void run().then((result) => { if (!signal.aborted) complete(visible() ? result : undefined) },
           () => { if (!signal.aborted) complete() })
       }
-      window.addEventListener('mediadesk:workspace-files',read)
-      return () => { window.removeEventListener('mediadesk:workspace-files',read) }
+      const open = (event: Event) => {
+        if (!(event instanceof CustomEvent) || event.defaultPrevented || !event.cancelable || !event.detail) return
+        const { sessionId, cwd, path } = event.detail as { sessionId: SessionId; cwd?: string; path?: string }
+        const target = ctx.sidebarRight.commandTarget(null)
+        if (!target || target.sessionId !== sessionId) return
+        const owners = Object.values(ctx.sessions.list.getSnapshot().byId).filter(s => (s.retainedBy.mainView ?? 0) > 0)
+        const owner = owners[0]
+        if (owners.length !== 1 || !owner || owner.id !== sessionId) return
+        const projected = owner.projectionValues?.workingDirectory
+        const directory = typeof projected === 'string' ? projected : owner.cwd
+        if (cwd && cwd !== directory) return
+        if (path === undefined) ctx.sidebarRight.openTabFromTarget(FILES_KIND, target)
+        else if (typeof path === 'string' && path) ctx.sidebarRight.openResource(fileAddressFor(sessionId, directory, path))
+        else return
+        event.preventDefault()
+      }
+      const dismiss = () => {
+        if (ctx.sidebarRight.commandTarget(null) && ctx.sidebarRight.isExpanded()) ctx.sidebarRight.toggleExpanded()
+      }
+      window.addEventListener('mediadesk:workspace-files', read)
+      window.addEventListener('alca:open-native', open)
+      window.addEventListener('mediadesk:preview-dismiss', dismiss)
+      return () => {
+        window.removeEventListener('mediadesk:workspace-files', read)
+        window.removeEventListener('alca:open-native', open)
+        window.removeEventListener('mediadesk:preview-dismiss', dismiss)
+      }
     }))
   }
   const t = ctx.locale.bind(NS)
@@ -197,9 +223,6 @@ export function apply(ctx: ClientContext): void {
       /* jscpd:ignore-start */
       regions: ['page', 'editable', 'terminal'], modals: [],
       resolve: ({ target: element }) => {
-        if (typeof window !== 'undefined' && 'mediaDeskPreview' in window && window.mediaDeskPreview === true) {
-          return { status: 'handled', run: () => { window.dispatchEvent(new CustomEvent('mediadesk:files')) } }
-        }
         const target = ctx.sidebarRight.commandTarget(element)
         if (target === undefined) return { status: 'blocked', reason: t('shortcut.noSession') }
         /* jscpd:ignore-end */

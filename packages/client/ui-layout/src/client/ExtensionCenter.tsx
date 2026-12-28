@@ -1,5 +1,5 @@
 /** The modal and its history stay inside the existing creator context. */
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { CreatorContext } from './StudioCompanion.tsx'
 import { CreatorSettings } from './CreatorSettings.tsx'
 import { pinnedTools, pinTool, resolveTool, usePreferences, writingRequest } from './creator-tools.ts'
@@ -66,16 +66,16 @@ function LocalDetail({ item, navigate, close }: { item: CatalogItem; navigate: N
         {checking && <FactCheck/>}
       </>}
       <details open={!!resolved.personal}><summary>核对将加入对话的全部文字</summary><pre>{ask}</pre></details>
-      {resolved.personal && <label><input type="checkbox" checked={review === ask} onChange={e => {
+      {resolved.personal && <label><input type="checkbox" checked={review === ask} onChange={(e) => {
         confirm(e.target.checked && ask ? ask : '')
       }} />已核对写作指令和原文</label>}
       <div className={css.actions}>
         {ctx.layout.renderSlot('shell.prompt', { label: '加入对话', prompt: allowed && ask !== sent ? ask : '',
-          completed: ok => {
+          completed: (ok) => {
             if (ok && ask) staged(ask)
             tell(ok ? '已加入草稿，尚未发送。' : '当前对话不可写，请稍后重试。')
           } })}
-        <button type="button" onClick={() => { close(); ctx.invoke(item.id) }}>在 Muse 中查看</button>
+        <button type="button" onClick={() => { close(); ctx.invoke(item.id) }}>在小雀中查看</button>
       </div>
     </>}
     {notice && <p role="status">{notice}</p>}
@@ -100,9 +100,9 @@ function Center({ initial, dismiss, onOpenArtifact }: Preview & { initial: Secti
   const [section, select] = useState<Section>(initial)
   const [stack, setStack] = useState<string[]>([])
   const [query, search] = useState('')
-  const inspect = (id: string) => { setStack(previous => [...previous, id]) }
+  const inspect = useCallback((id: string) => { setStack(previous => [...previous, id]) }, [])
   const back = () => { setStack(previous => previous.slice(0, -1)) }
-  const navigate: Navigate = page => { select(page); setStack([]); search('') }
+  const navigate: Navigate = useCallback((page: Section) => { select(page); setStack([]); search('') }, [])
   const items = [...local, ...studio.items]
   const id = stack.at(-1)
   const item = items.find(row => row.id === id)
@@ -117,10 +117,11 @@ function Center({ initial, dismiss, onOpenArtifact }: Preview & { initial: Secti
     node.showModal()
     return () => { node.close() }
   }, [])
-  const close = () => { dialog.current?.close(); dismiss() }
+  const close = useCallback(() => { dialog.current?.close(); dismiss() }, [dismiss])
+  const openFile = useCallback((file: string) => { close(); onOpenArtifact?.(file) }, [close, onOpenArtifact])
   return <dialog ref={dialog} aria-label="扩展中心" data-shortcut-modal="extensions" className={css.dialog}
-    onClick={event => { if (event.target === event.currentTarget) close() }}
-    onCancel={event => { event.preventDefault(); if (id) back(); else close() }}>
+    onClick={(event) => { if (event.target === event.currentTarget) close() }}
+    onCancel={(event) => { event.preventDefault(); if (id) back(); else close() }}>
     <div className={css.content}>
       <header className={css.header}>
         {id && <button type="button" onClick={back}>返回</button>}
@@ -131,7 +132,7 @@ function Center({ initial, dismiss, onOpenArtifact }: Preview & { initial: Secti
         <nav aria-label="扩展分类" className={css.nav}>
           {filters.map(page => <button key={page} type="button" aria-current={section === page ? 'page' : undefined}
             onClick={() => { navigate(page) }}><StudioIcon name={icons[page]} />{sectionNames[page]}</button>)}
-          <small>常用工具最多固定三项，可从 Muse 输入栏直接使用。</small>
+          <small>常用工具最多固定三项，可从小雀输入栏直接使用。</small>
         </nav>
         <div className={css.main} key={id ?? section}>
           {error && <p role="alert">{error}</p>}
@@ -141,13 +142,14 @@ function Center({ initial, dismiss, onOpenArtifact }: Preview & { initial: Secti
             <h2>{item.name}</h2>
             <p>{item.summary}</p>
             {studio.items.includes(item)
-              ? <StudioToolDetail onOpenArtifact={onOpenArtifact ? file => { close(); onOpenArtifact(file) } : undefined} key={ctx?.scope} item={item} catalog={studio} inspect={inspect} navigate={navigate} />
+              ? <StudioToolDetail onOpenArtifact={onOpenArtifact ? openFile : undefined}
+                key={ctx?.scope} item={item} catalog={studio} inspect={inspect} navigate={navigate} />
               : <LocalDetail key={ctx?.scope} item={item} navigate={navigate} close={close} />}
           </section>}
           {!id && <>
             <div className={css.search}>
               <input type="search" placeholder="搜索套件、技能、连接器和插件" aria-label="搜索套件、技能、连接器和插件"
-                value={query} onChange={event => { search(event.target.value) }} />
+                value={query} onChange={(event) => { search(event.target.value) }} />
               {query && <button type="button" onClick={() => { search('') }}>清除搜索</button>}
             </div>
             {searching && <>
@@ -203,5 +205,6 @@ export function ExtensionCenter({ onOpenArtifact }: Preview = {}) {
     window.addEventListener('mediadesk:extensions', open)
     return () => { window.removeEventListener('mediadesk:extensions', open) }
   }, [])
-  return page ? <Center onOpenArtifact={onOpenArtifact} key={page} initial={page} dismiss={() => { change(undefined) }} /> : null
+  const dismiss = useCallback(() => { change(undefined) }, [])
+  return page ? <Center onOpenArtifact={onOpenArtifact} key={page} initial={page} dismiss={dismiss} /> : null
 }

@@ -1,8 +1,43 @@
 /** Switch retained projects in one workspace window. */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { AppFrameProps } from './AppFrame.tsx'
+import { draftCount, pageLabels, pages, type Page } from './alca-navigation.ts'
+import { useAgenda } from './creator-plans.ts'
+import { notesStamp, readNotes, subscribeNotes } from './studio-auxiliary.ts'
 import { StudioIcon } from './StudioIcon.tsx'
 import css from './ProjectStrip.module.css'
+
+const icons = {
+  创作: 'studio', 资料: 'books', 暂存作品: 'drafts', 作品: 'layers', 运营日历: 'calendar', 任务: 'tasks',
+} as const
+
+type StudioInfo = { works: number; drafts: number; create: () => void }
+type Navigation = { page?: Page | undefined; navigate: (destination: Page) => void; studio?: StudioInfo | undefined }
+
+function WorkspaceRoutes({ page, navigate, studio }: Navigation) {
+  const raw = useSyncExternalStore(subscribeNotes, notesStamp)
+  const notes = useMemo(() => {
+    try { return readNotes(raw).filter(note => !note.removed).length }
+    catch { return undefined } // The index reports read failures. Never present an unreadable collection as empty.
+  }, [raw])
+  const agenda = useAgenda()
+  const counts: Partial<Record<Page, number | undefined>> = {
+    资料: notes,
+    暂存作品: draftCount(studio?.drafts, agenda.error ? undefined : (agenda.state.pending?.length ?? 0)),
+    作品: studio?.works,
+    运营日历: agenda.error ? undefined : agenda.state.plans.length,
+  }
+  return <nav className={css.routes} aria-label="工作空间">
+    {pages.map((key) => {
+      const count = counts[key]
+      const description = key === '资料' ? '项目笔记' : pageLabels[key]
+      return <button type="button" key={key} aria-label={pageLabels[key]} data-count={count}
+        aria-description={count === undefined ? undefined : description + ' ' + String(count)}
+        aria-current={key === page ? 'page' : undefined}
+        onClick={() => { navigate(key) }}><StudioIcon name={icons[key]} />{pageLabels[key]}</button>
+    })}
+  </nav>
+}
 
 type Entry = { id: string; name: string }
 type Snapshot = { current: string; rows: Entry[]; created?: string; opening?: string }
@@ -12,7 +47,13 @@ const bridge = () => (window as Bridge).mediaDeskProjects
 /** @param props - Use the recent conversation slot when available, otherwise show the current title.
  * @returns Project and conversation navigation.
  */
-export function ProjectStrip({ session, dismiss, recent }: {
+export function ProjectStrip({ session, dismiss, recent, page, navigate, onProject, studio, operations, manage }: {
+  page?: Page | undefined
+  navigate?: (destination: Page) => void
+  onProject?: (title: string) => void
+  studio?: StudioInfo
+  operations?: boolean
+  manage?: () => void
   session?: string | undefined
   dismiss?: () => void
   recent?: Pick<AppFrameProps, 'renderSlot'>
@@ -38,6 +79,7 @@ export function ProjectStrip({ session, dismiss, recent }: {
         if (!alive || request !== generation.current) return
         if (r.ok) {
           setData(r)
+          onProject?.(r.rows.find(row => row.id === r.current)?.name ?? '')
           if ('opening' in r) {
             // A newly approved first draft can supersede this page's own pending switch.
             if (r.opening && r.opening !== selection.current?.id) selection.current = undefined
@@ -54,7 +96,7 @@ export function ProjectStrip({ session, dismiss, recent }: {
       window.removeEventListener('focus', refresh)
       window.removeEventListener('mediadesk:projects-changed', refresh)
     }
-  }, [])
+  }, [onProject])
   useEffect(() => {
     if (!notice || dialog.current?.open) return
     const timer = window.setTimeout(() => { setNotice('') }, 5000)
@@ -62,7 +104,8 @@ export function ProjectStrip({ session, dismiss, recent }: {
   }, [notice])
   const tabs = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    tabs.current?.querySelector('[data-current]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
+    const current = tabs.current?.querySelector('[data-current]')
+    if (typeof current?.scrollIntoView === 'function') current.scrollIntoView({ inline: 'nearest', block: 'nearest' })
   }, [data?.current])
   const ask = (row?: Entry) => {
     setEdit(row?.id); setName(row?.name ?? ''); setNotice('')
@@ -80,7 +123,7 @@ export function ProjectStrip({ session, dismiss, recent }: {
       const result = await call({ op: 'open', id })
       if (request !== selection.current) return
       // A retained renderer always keeps its own identity.
-      if (!result?.ok) setNotice(result?.error || '项目未能打开，请重试。')
+      if (!result.ok) setNotice(result.error || '项目未能打开，请重试。')
     } catch {
       if (request === selection.current) setNotice('未能打开项目，请重试。')
     } finally {
@@ -101,6 +144,7 @@ export function ProjectStrip({ session, dismiss, recent }: {
       if (!result?.ok) { setNotice(result?.error ?? '未完成，请重试。'); return }
       generation.current++
       setData(result)
+      onProject?.(result.rows.find(row => row.id === result.current)?.name ?? '')
       dialog.current?.close()
       if (result.created) void open(result.created)
     } catch { setNotice('未能核实操作结果，请刷新项目列表后重试。') }
@@ -109,17 +153,22 @@ export function ProjectStrip({ session, dismiss, recent }: {
   return <nav aria-label="我的项目" className={css.strip} onClickCapture={(event) => {
     if (event.target instanceof Element && !event.target.closest('[data-select-project]')) stay()
   }}>
-    <button type="button" onClick={() => { send('new-chat') }}><StudioIcon name="edit"/>新建对话</button>
-    <button type="button" onClick={() => { send('history') }}><StudioIcon name="proof"/>搜索对话</button>
+    <div className={css.launch}>
+      {studio && <button type="button" onClick={studio.create}><StudioIcon name="edit"/>新建作品</button>}
+      <button type="button" aria-label="搜索对话" title="搜索对话 ⌘K" onClick={() => { send('history') }}><StudioIcon name="search"/></button>
+    </div>
+    {navigate && <WorkspaceRoutes page={page} navigate={navigate} studio={studio} />}
     <div className={css.label}><strong>我的项目</strong>
       <button type="button" title="新建项目" aria-label="新项目" onClick={() => { ask() }} disabled={saving}><StudioIcon name="plus" /></button></div>
     <span role="status" className={css.progress}>{opening && '正在打开项目 ' + opening.name}</span>
     <div className={css.tabs} ref={tabs}>
-      {data?.rows.map(row => <div key={row.id} className={css.project} data-current={row.id === data.current || undefined}>
+      {data?.rows.map(row => <div key={row.id} role="group" aria-label={row.name} className={css.project} data-current={row.id === data.current || undefined}>
         <button type="button" title={row.name} aria-label={row.name} aria-current={row.id === data.current || undefined}
-          data-select-project="" aria-busy={row === opening || undefined} onClick={() => { void open(row.id) }}>{row === opening ? <span className={css.spinner} aria-hidden="true" /> : <StudioIcon name="folder" />}
+          data-select-project="" aria-busy={row === opening || undefined} onClick={() => { void open(row.id) }}>
+          {row === opening && <span className={css.spinner} aria-hidden="true" />}
+          {row !== opening && <StudioIcon name={row.id === data.current ? 'folderOpen' : 'folder'} />}
           <span>{row.name}</span></button>
-        {row.id !== 'default' && <button type="button" aria-label={'重命名 ' + row.name}
+        {row.id !== 'default' && <button type="button" title={'重命名 ' + row.name} aria-label={'重命名 ' + row.name}
           disabled={saving} onClick={() => { ask(row) }}><StudioIcon name="edit" /></button>}
         {row.id === data.current && recent && <div className={css.recent}>
           {recent.renderSlot('sidebar', { collapsed: false, drawer: false, animating: false, width: 0, recent: true })}
@@ -127,18 +176,23 @@ export function ProjectStrip({ session, dismiss, recent }: {
         {row.id === data.current && !recent && <button type="button" className={css.topic} title={session || '当前对话'} onClick={() => { send('conversation') }}>
           <span>{session || '当前对话'}</span>
         </button>}
+        {row.id === data.current && <button type="button" className={css.newChat} onClick={() => { send('new-chat') }}>
+          <StudioIcon name="plus"/>新建对话
+        </button>}
       </div>)}
     </div>
-    <div className={css.label}><strong>当前项目</strong></div>
-    <button type="button" onClick={() => { send('files') }} title="查看会话文件" aria-label="项目文件夹"><StudioIcon name="folder" /><span>项目文件夹</span></button>
-    <button type="button" onClick={() => { send('references') }} aria-label="引用资料"><StudioIcon name="copy" /><span>引用资料</span></button>
-    <button type="button" onClick={() => { send('history') }}><StudioIcon name="history"/>对话历史</button>
-    <button type="button" onClick={() => { send('tasks') }}><StudioIcon name="check"/>发布与任务</button>
     <span className={css.fill} />
-    <button type="button" aria-label="扩展中心"  className={css.add} onClick={() => {
+    <div className={css.utilities}>
+      <button type="button" onClick={() => { send('files') }} title="项目文件夹" aria-label="项目文件夹"><StudioIcon name="folder" /></button>
+      <button type="button" onClick={() => { send('references') }} title="引用资料" aria-label="引用资料"><StudioIcon name="copy" /></button>
+      <button type="button" onClick={() => { send('history') }} title="对话历史" aria-label="对话历史"><StudioIcon name="history"/></button>
+      {manage && <button type="button" title="内容运营" aria-label="内容运营" aria-current={operations ? 'page' : undefined}
+        onClick={manage}><StudioIcon name="manage" /></button>}
+    </div>
+    <button type="button" aria-label="扩展中心" className={css.add} onClick={() => {
       dismiss?.()
       window.dispatchEvent(new CustomEvent('mediadesk:extensions', { detail: 'home' }))
-    }}><StudioIcon name="short" /><span>扩展中心</span></button>
+    }}><StudioIcon name="grid" /><span>扩展中心</span><StudioIcon name="arrow" /></button>
     {notice && !dialog.current?.open && <button className={css.toast} type="button" onClick={() => { setNotice('') }}>{notice} ×</button>}
     <dialog ref={dialog} className={css.dialog} aria-label={edit ? '重命名项目' : '新建项目'} onCancel={() => { setNotice('') }}>
       <form onSubmit={(e) => { e.preventDefault(); void save() }}>

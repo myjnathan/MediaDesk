@@ -16,7 +16,7 @@ type Page = 'entry' | 'key' | 'account'
  */
 export function Welcome({ api }: { api: WelcomeApi }) {
   const { messages: m } = api
-  const preview = m.welcomeBrand === 'MediaDesk'
+  const preview = m.welcomeBrand === 'Alca'
   const [notice, setNotice] = useState<WelcomeNotice>()
   const [page, setPage] = useState<Page>('entry')
   const pageRef = useRef<Page>('entry')

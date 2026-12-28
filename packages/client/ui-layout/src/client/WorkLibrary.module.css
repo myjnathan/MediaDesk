@@ -45,3 +45,30 @@
   .library article { display: block; padding: 0; }
   .library article .actions { justify-content: flex-end; padding: 0 10px 8px; }
 }
+
+.library button.resume {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  background: transparent;
+  padding: 10px 6px 16px;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--desk-muted) 20%, transparent);
+}
+.resume img, .resume b {
+  display: grid;
+  width: 52px;
+  height: 65px;
+  object-fit: cover;
+  border-radius: var(--dsw-radius-sm);
+  place-items: center;
+  font-weight: 500;
+  background: var(--desk-blue);
+}
+.resume span { display: grid; gap: 5px; white-space: normal; overflow-wrap: anywhere; }
+.resume strong { font-size: 15px; font-weight: 500; }
+.resume em { font-style: normal; padding: 4px 7px; background: var(--desk-blue); color: var(--desk-tint); border-radius: var(--dsw-radius-sm); }
+.resume:disabled { opacity: .6; cursor: default; }

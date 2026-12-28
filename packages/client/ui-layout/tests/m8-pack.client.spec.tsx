@@ -32,7 +32,7 @@ async function bridge(){
   ctx.provide('slots',{ inject:register,registerFactory:register,register } as never)
   ctx.provide('locale',{ bind:()=>()=>'',register } as never)
   ctx.provide('sidebarRightTabs',{ register,entries:()=>[] } as never)
-  ctx.provide('sidebarRight',{} as never)
+  ctx.provide('sidebarRight',{ commandTarget: () => undefined } as never)
   ctx.provide('remote',{ workspaceFiles:{ list,search } } as never)
   ctx.provide('remote:workspaceFiles',{ list,search } as never)
   vi.stubGlobal('mediaDeskPreview',true)

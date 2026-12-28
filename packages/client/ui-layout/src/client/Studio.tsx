@@ -1,11 +1,12 @@
 /** Local studio. The conversation is a sibling, so browsing never moves its editor. */
 import { emptyJournal, readJournal, restoreAttachments, writeJournal, type Note, type Snapshot } from './draft-journal.ts'
 import { collectStyle } from './style-notebook.ts'
-import { WorkLibrary } from './WorkLibrary.tsx'
+import { DraftShelf, WorkLibrary } from './WorkLibrary.tsx'
 import { useStudioEvent } from './useStudioEvent.ts'
-import { latest } from './studio-store.ts'
+import { familyOf, latest } from './studio-store.ts'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { CreatorSites, Publish } from './Publish.tsx'
+import { TopicPair } from './TopicPair.tsx'
 import { StudioIcon } from './StudioIcon.tsx'
 import { RemovedTasks } from './ProjectNotes.tsx'
 import { planStudio, projectDraft } from './studio-actions.ts'
@@ -14,6 +15,10 @@ import { ImageBatch } from './ImageBatch.tsx'
 import { StudioRequests, useStudioSession } from './StudioRequests.tsx'
 import { Agenda } from './CreatorAgenda.tsx'
 import { MediaEditor, type MediaControl } from './MediaEditor.tsx'
+import { movieCopy, saveAdjustment } from './media-render.ts'
+import { MediaAdjustment } from './MediaAdjustment.tsx'
+import { useMediaAdjustment } from './useMediaAdjustment.ts'
+import mediaCss from './MediaAdjustment.module.css'
 import { MediaPreview } from './MediaPreview.tsx'
 import { CreatorContext, type ToolRun } from './StudioCompanion.tsx'
 import { usePreferences, resolveTool } from './creator-tools.ts'
@@ -61,8 +66,10 @@ type Props = {
   agenda: () => void
   materials: () => void
   layout: AppFrameProps
+  mediaHidden?: boolean
   running: number
-  children: (workspace: ReactNode, source: DraftSource, onDraft: (text: DraftSource) => void) => ReactNode
+  children: (workspace: ReactNode, source: DraftSource, onDraft: (text: DraftSource) => void,
+    studio: { works:number; drafts:number; create:() => void }) => ReactNode
 }
 type Edit = { work: Work; text: Copy & { media?: string[] }; previous?: string }
 function openJournal() {
@@ -80,7 +87,9 @@ function resume(saved: Note, base: Work): Edit {
   const { title, body, tags } = note
   const text = { title, body, tags, ...(note.media ? { media:note.media } : {}) }
   if (note.kind === 'fresh' || base.id !== note.base || latest(base).version !== note.version) {
-    return { work: { id: note.kind === 'fresh' ? note.id : randomUUID(), channel: note.channel, revisions: [] }, text }
+    const id = note.kind === 'fresh' ? note.id : randomUUID()
+    const family = note.kind === 'fresh' ? note.family ?? id : id
+    return { work: { id, family, channel: note.channel, revisions: [] }, text }
   }
   if (note.kind === 'current') return { work: base, text }
   const derived = derivative(base, note.channel)
@@ -95,8 +104,16 @@ function load() {
  * @param props - Current destination and shell integration.
  * @returns Creator documents, version history, and explicit platform handoff.
  */
-export function Studio({ page, back, running, layout, materials, agenda, children }: Props) {
+export function Studio({ page, mediaHidden, back, running, layout, materials, agenda, children }: Props) {
   const picker = useRef<HTMLInputElement>(null)
+  const mixedPicker = useRef<HTMLInputElement>(null)
+  const moviePicker = useRef<HTMLInputElement>(null)
+  const [importing,setImporting] = useState(false)
+  const importOwner = useRef(false)
+  useEffect(() => {
+    importOwner.current = true
+    return () => { importOwner.current = false }
+  },[])
   const [reviewing, review] = useState(false)
   const { current: session, cwd } = useStudioSession(layout)
   const [batch, setBatch] = useState<{
@@ -197,6 +214,45 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
       return false
     }
   }
+  // Keep selection private to each live conversation. The library and journal remain shared.
+  const cursors = useRef(new Map<string, { work:string; active:string|null; index:number }>())
+  const owner = useRef<typeof session>(undefined)
+  useLayoutEffect(() => {
+    if (!session || blocked) return
+    const { entries, active, positions:pages } = cache.current
+    if (!owner.current || owner.current === session) {
+      owner.current = session
+      cursors.current.set(session, { work:work.id, active, index:pages[active ?? work.id] ?? 0 })
+      return
+    }
+    const cursor = cursors.current.get(session)
+    // An imported draft may have been saved in another conversation while this one was away.
+    const saved = shelf.works.find(w => w.id === cursor?.active)
+    const base = saved ?? shelf.works.find(w => w.id === cursor?.work) ?? work
+    const note = entries.find(d => d.base === base.id && d.id === cursor?.active)
+      ?? entries.find(d => d.base === base.id && d.kind === 'current' && d.id === base.id)
+    const next = note?.id ?? null
+    const id = next ?? base.id
+    const index = cursor && (cursor.active ?? cursor.work) === id ? cursor.index : pages[id] ?? 0
+    const updated = (pages[id] ?? 0) === index ? pages : { ...pages,[id]:index }
+    try {
+      const selected = base.id === work.id ? shelf : persist(shelf,selectWork(shelf,base))
+      if ((next !== active || updated !== pages) && !track(entries,next,updated)) {
+        if (selected !== shelf) setShelf(persist(selected,shelf))
+        return
+      }
+      if (selected !== shelf) setShelf(selected)
+      if (updated !== pages) remember(updated)
+    } catch (reason) { fail(reason instanceof Error ? reason.message : '切换作品失败'); return }
+    if (base.id !== work.id || active !== next) {
+      setDraft(note ? resume(note,base) : undefined)
+      markResumed(!!note)
+      allowLearning(false)
+    }
+    execute(undefined); preview(undefined); retain(undefined); select('view'); enlarge(false); report(''); fail('')
+    cursors.current.set(session, { work:base.id, active:next, index })
+    owner.current = session
+  })
   const record = (editor: Edit, base: Work, pages = cache.current.positions) => {
     const { title, body, tags } = editor.text
     const media = editor.text.media ?? editor.work.revisions[0]?.media
@@ -206,7 +262,8 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
       kind: editor.work.revisions.length ? 'current' : 'fresh',
     }
     if (editor.work.origin && !editor.work.revisions.length) note.kind = 'derived'
-    const keep = cache.current.entries.filter(d => d.id !== note.id && d.id !== cache.current.active)
+    if (note.kind === 'fresh') note.family = familyOf(editor.work)
+    const keep = cache.current.entries.filter(d => d.id !== note.id)
     return track([...keep, note], note.id, pages)
   }
   const edit = (editor: Edit, pages = cache.current.positions) => {
@@ -271,14 +328,15 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
     try { save(reviseWork(draft.work, draft.text), '已保存到本机', destination) }
     catch (reason) { message(reason) }
   }
-  const familyOf = (item: Work) => item.origin?.family ?? (item.id.startsWith('sample-') ? 'sample' : item.id)
   const browse = (base: Work, target: Channel) => {
     if (draft && !record(draft, work)) return
     const entries = cache.current.entries
     const prior = entries.find((d) => {
       if (d.channel !== target) return false
-      if (d.kind === 'current') return d.id === base.id
-      if (d.kind === 'fresh') return d.base === base.id
+      // An explicit library selection must never match an import anchored to this saved work.
+      if (target === base.channel) return d.kind === 'current' && d.id === base.id && d.base === base.id
+      if (d.kind === 'current') return false
+      if (d.kind === 'fresh') return (d.family ?? d.id) === familyOf(base)
       const source = shelf.works.find(x => x.id === d.base)
       return !!source && familyOf(source) === familyOf(base)
     })
@@ -299,7 +357,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
     back()
   }
   const choose = (next: Work) => { browse(next, next.channel) }
-  const reopen = (note: Note) => {
+  const reopen = useStudioEvent((note: Note) => {
     const base = shelf.works.find(w => w.id === note.base)
     if (!base) { fail('原作品已移除，请先恢复作品。'); return }
     if (draft && !record(draft,work)) return
@@ -309,7 +367,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
       setDraft(resume(note,base)); markResumed(true); allowLearning(false)
       execute(undefined); preview(undefined); select('view'); enlarge(false); fail(''); report(''); back()
     } catch (reason) { message(reason) }
-  }
+  })
   const create = (channel: Channel, text: Copy = { title: '', body: '', tags: '' }) => {
     if (draft) { back(); fail('请先处理当前草稿。'); return }
     edit({ work: { channel, id: randomUUID(), revisions: [] }, text })
@@ -318,11 +376,13 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
   const switchTo = (channel: Channel) => {
     if (channel === (draft?.work.channel ?? work.channel)) return
     if (draft && !draft.work.revisions.length && !draft.work.origin) {
-      // Keep related unsaved variants independent without dropping or silently saving the source.
+      const existing = variant(shelf, draft.work, channel)
+      if (existing) { browse(existing, channel); return }
       if (!record(draft,work)) return
+      const family = familyOf(draft.work)
       const saved = cache.current.entries
-      const prior = saved.find(d => d.kind === 'fresh' && d.base === work.id && d.channel === channel)
-      const next = prior ?? { id:randomUUID(), base:work.id, version:current.version, channel, kind:'fresh' as const,
+      const prior = saved.find(d => d.kind === 'fresh' && (d.family ?? d.id) === family && d.channel === channel)
+      const next = prior ?? { id:randomUUID(), family, base:work.id, version:current.version, channel, kind:'fresh' as const,
         title:draft.text.title, body:draft.text.body, tags:draft.text.tags, ...(draft.text.media ? { media:[...draft.text.media] } : {}) }
       if (track(prior ? saved : [...saved,next],next.id)) {
         setDraft(resume(next, work)); markResumed(!!prior); allowLearning(false); fail('')
@@ -418,8 +478,9 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
   const createHere = useStudioEvent(() => { create(work.channel) })
   const importDraft = useStudioEvent(({ title, body, tags, channel }: DraftSource, media?: string[]) => {
     if (blocked || batch || reviewing) { back(); fail('请先完成核对或解决暂存问题，再导入文案。'); return }
+    const id = randomUUID()
     const note: Note = {
-      id: randomUUID(), base: work.id, version: current.version, kind: 'fresh',
+      id, family:id, base: work.id, version: current.version, kind: 'fresh',
       channel: platforms.find(item => item === channel) ?? active, title, body, tags, ...(media?.length ? { media } : {}),
     }
     if (!track([...cache.current.entries, note], note.id)) { back(); return }
@@ -480,23 +541,109 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
       remember(next)
     } else if (save(moveMedia(work, index, delta), '已调整素材顺序，另存为新版本')) pick(index + delta)
   })
-  const visual = <>
+  const ordered = gallery ? pagesOf(draft?.work ?? work) : files
+  const journalToken = cache.current.token
+  const currentMediaOwner = useStudioEvent(() => JSON.stringify([session,cwd,page,visibleId,mode,mediaHidden,index]))
+  const startMovie = useStudioEvent(async (file:File,existing?:string) => {
+    if (importing || batch || reviewing || mediaHidden || blocked) return
+    const owner = currentMediaOwner()
+    setImporting(true)
+    fail('')
+    try {
+      const movie = await movieCopy(file,existing)
+      if (!importOwner.current) return
+      if (owner !== currentMediaOwner() || readShelf().stamp !== shelf.stamp || readJournal(localStorage).token !== journalToken) {
+        throw Error('已切换稿件或编辑内容，视频副本保留在资料中')
+      }
+      const title = file.name.replace(/\.[^.]*$/,'').slice(0,120)
+      importDraft({ channel:active, title, body:'', tags:'' },[movie])
+    } catch (reason) { message(reason) }
+    finally { setImporting(false) }
+  })
+  const importMedia = useStudioEvent((items:File[]) => {
+    if (items.some(file => /\.(?:mp4|mov|m4v)$/i.test(file.name))) {
+      if (items.length !== 1 || !items[0]) { fail('一次只能导入一条视频，请单独选择视频'); return }
+      void startMovie(items[0])
+    } else beginBatch(items)
+  })
+  const visibleMedia = page === '创作' && mode === 'view' && !batch && !reviewing && !pending
+  const adjustment = useMediaAdjustment({
+    scope:JSON.stringify([session,cwd,work.id,visibleId,active,current.version]),
+    sessionId:session, files:ordered, index, pick:selectPage,
+    enabled:visibleMedia && !mediaHidden && !blocked && !importing,
+    openPicker:() => { mixedPicker.current?.click() },
+    replace: (file,output) => {
+      if (readShelf().stamp !== shelf.stamp || readJournal(localStorage).token !== journalToken) {
+        throw Error('作品或暂存稿已变化，请重新打开后再试')
+      }
+      const media = [...ordered]
+      media[index] = file
+      const { title,body,tags } = text
+      const next:Edit = { ...draft, work:draft?.work ?? work, text:{ title,body,tags,media } }
+      if (output) saveAdjustment(output)
+      if (!record(next,work)) throw Error('暂存失败，请检查可用空间')
+      setDraft(next)
+      markResumed(false)
+      end()
+      fail('')
+      report('已更新暂存稿，原件和已保存版本保持不变')
+    },
+  })
+  const inEditor = adjustment.supported && (mode === 'view' && !pending)
+  const locked = importing || (inEditor && adjustment.locked)
+  const openTopic = useStudioEvent((id: string) => {
+    if (blocked || locked || adjustment.preview || visibleId === id) return
+    const note = cache.current.entries.find(item => item.id === id)
+    const target = shelf.works.find(item => item.id === (note?.base ?? id))
+    if (!target || (note && note.kind !== 'fresh' && latest(target).version !== note.version)) {
+      fail('同题稿的来源或版本已变化，请从暂存作品或作品库核对。')
+      return
+    }
+    if (note) reopen(note)
+    else choose(target)
+  })
+  const remove = (file:string) => {
+    const media = files.filter(item => item !== file)
+    if (draft) {
+      const next = { ...draft,text:{ ...draft.text,media } }
+      if (!record(next,work)) return
+      setDraft(next)
+    } else if (!save(reviseWork(work, { ...current, media }), '已从新版本移除，副本仍在资料中')) return
+    pick(Math.max(0, Math.min(index, media.length-1)))
+  }
+  const selected = ordered[index]
+  useLayoutEffect(() => {
+    if (large && !/\.(jpg|png)$/i.test(selected ?? '')) enlarge(false)
+  },[large,selected])
+  const movieTitle = inEditor && selected?.endsWith('.mp4')
+  const setTitle = useStudioEvent((title:string) => { change({ title }) })
+  const removeSelected = useStudioEvent(() => { if (selected) remove(selected) })
+  const editMovie = useStudioEvent((file:File,existing?:string) => { void startMovie(file,existing) })
+  const visual = inEditor ? <MediaAdjustment state={adjustment} files={ordered} title={text.title} setTitle={setTitle}
+    index={index} pick={selectPage} move={move} large={large} enlarge={enlarge} sample={gallery}
+    edit={draft ? undefined : editPage}
+    remove={gallery || !selected ? undefined : removeSelected}/> : <>
     {!!files.length && <MediaPreview layout={layout} large={large} enlarge={enlarge} files={files}
-      index={index} pick={selectPage} move={move} {...(draft ? {} : {
-        edit: editPage,
-        remove: (file: string) => {
-          if (save(reviseWork(work, { ...current, media: files.filter(item => item !== file) }), '已从新版本移除，副本仍在资料中')) {
-            pick(Math.max(0, Math.min(index, files.length - 2)))
-          }
-        },
-      })} />}
+      index={index} pick={selectPage} move={move} {...(draft ? {} : { edit:editPage, remove })} />}
     {gallery && <Gallery edit={draft ? undefined : editPage} sample={artwork} index={index}
       pick={selectPage} move={move} large={large} enlarge={enlarge} />}
   </>
   const album = !!files.length && files.every(item => /\.(?:png|jpg)$/i.test(item))
   const extra = moreChannels.find(channel => channel === active)
+  const saveControls = <div className={ui.line}>
+    <button type="button" disabled={locked} onClick={discard}>取消</button>
+    <button type="button" disabled={locked} onClick={() => { saveDraft('view') }}>保存版本</button>
+    <button type="button" className={ui.primary} disabled={locked} onClick={() => { saveDraft('publish') }}>保存并准备</button>
+  </div>
+  const checkControl = <button type="button" aria-pressed={mode === 'check'} aria-label="发布前检查" disabled={locked}
+    onClick={() => { select(mode === 'check' ? 'view' : 'check') }}><StudioIcon name="check" />检查</button>
+  const versionControls = <div className={ui.line}>
+    <button type="button" disabled={locked} onClick={() => { select('history'); report('') }}><StudioIcon name="history" />版本 {current.version}</button>
+    {inEditor && checkControl}
+    <button type="button" className={ui.primary} disabled={locked} onClick={() => { select('publish'); report('') }}>发布准备</button>
+  </div>
   const workspace = () => {
-    const editor = <MediaEditor startDraft={fromText} control={mediaControl} matches={matches} substitute={replacePage} layout={layout} visible={page === '资料'} onBack={back} attach={attachCopy} handoff={useInEditor} current={draft ? draft.text.title || '当前临时稿' : current.title}
+    const editor = <MediaEditor startDraft={fromText} startMovie={editMovie} importing={importing} control={mediaControl} matches={matches} substitute={replacePage} layout={layout} visible={page === '资料'} onBack={back} attach={attachCopy} handoff={useInEditor} current={draft ? draft.text.title || '当前临时稿' : current.title}
       samples={<><h3>示例作品 · 山水摄影</h3>
         <div className={ui.thumbs}>{sample.map(([src, title], n) => <button key={src} type="button"
           aria-label={title} onClick={() => {
@@ -508,26 +655,22 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
     if (page !== '创作') {
       return <>
         {editor}
-        <div className={css.row}><strong>{page}</strong>
-          {page === '任务' && <div className={ui.actions}>
+        {page === '任务' && <div className={css.row}><strong>{page}</strong>
+          <div className={ui.actions}>
             <button type="button" onClick={revealSites}>平台管理</button>
-          </div>}
-          <button type="button" onClick={back}>返回创作</button></div>
+          </div>
+          <button type="button" onClick={back}>返回创作</button></div>}
         <div ref={platformList} data-site-area="" className={ui.list}>
-          {page === '作品' && cache.current.entries.length > 0 && <details className={ui.removed} open>
-            <summary>临时稿 · {cache.current.entries.length}</summary>
-            {cache.current.entries.map(d => <p key={d.id}>{d.channel} · {d.title || '未命名'}
-              <button type="button" disabled={blocked} onClick={() => { reopen(d) }}>继续编辑</button></p>)}
-          </details>}
-          {page === '任务' && <Agenda work={work} works={shelf.works} choose={selectTarget} />}
-          {page === '任务' && running > 0 && <p>Muse 进行中 · {running}</p>}
+          {page === '暂存作品' && <DraftShelf entries={cache.current.entries} reopen={reopen} blocked={blocked} />}
+          {(page === '任务' || page === '运营日历') && <Agenda hasDraft={!!draft} key={page} tasks={page === '任务'} work={work} works={shelf.works} choose={selectTarget} />}
+          {page === '任务' && running > 0 && <p>小雀进行中 · {running}</p>}
           {page === '作品' && <WorkLibrary works={shelf.works} current={work.id} choose={selectTarget} create={createHere} />}
           {page === '任务' && <RemovedTasks />}
-          {page === '作品' && (!!shelf.removed?.length || !!cache.current.removed.length) &&
+          {((page === '作品' && !!shelf.removed?.length) || (page === '暂存作品' && !!cache.current.removed.length)) &&
             <details className={ui.removed}><summary>已移除 · 可恢复</summary>
-              {shelf.removed?.map(w => <p key={w.id}>作品 · {w.channel} · {latest(w).title}
+              {page === '作品' && shelf.removed?.map(w => <p key={w.id}>作品 · {w.channel} · {latest(w).title}
                 <button type="button" disabled={blocked} onClick={() => { recover(w.id,'works') }}>恢复作品</button></p>)}
-              {cache.current.removed.map(d => <p key={'draft-' + d.id}>临时稿 · {d.channel} · {d.title || '未命名'}
+              {page === '暂存作品' && cache.current.removed.map(d => <p key={'draft-' + d.id}>临时稿 · {d.channel} · {d.title || '未命名'}
                 <button type="button" disabled={blocked} onClick={() => { recover(d.id,'creation') }}>恢复临时稿</button></p>)}
             </details>}
           {page === '任务' && <CreatorSites works={shelf.works} />}
@@ -552,11 +695,14 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
           </select>
         </div>
         <div className={ui.line}>
-          <button type="button" onClick={() => { picker.current?.click() }} aria-description="选择一组图片或 ZIP 发布包">添加配图</button>
+          <button type="button" disabled={locked} onClick={() => { picker.current?.click() }} aria-description="选择一组图片或 ZIP 发布包">添加配图</button>
+          <button type="button" disabled={locked} onClick={() => { moviePicker.current?.click() }}>
+            {importing ? '正在创建短片…' : '导入视频'}</button>
           <button type="button" aria-label="导入素材" title="导入素材" onClick={materials}><StudioIcon name="folder" /></button>
           <button type="button" aria-label="＋ 新建" title="新建作品" disabled={!!draft} onClick={() => { create(work.channel) }}><StudioIcon name="plus" /></button></div>
       </div>
-      <div data-site-area="" className={[css.creation, (mode === 'publish' || album) && hasPreview ? ui.publish : gallery ? ui.starter : ''].join(' ')} data-large={large || !hasPreview || undefined}>
+      <div data-site-area="" data-media={inEditor ? selected?.split('.').pop() : undefined}
+        className={[css.creation, inEditor ? mediaCss.board : '', (mode === 'publish' || album) && hasPreview ? ui.publish : gallery ? ui.starter : ''].join(' ')} data-large={large || !hasPreview || undefined}>
         {visual}
         {!large && <aside className={[css.copy, ui.panel].join(' ')} data-text={!hasPreview || undefined}>
           {pending ? <>
@@ -581,7 +727,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
               {current.version === 1 && <p>暂时没有历史版本。</p>}
             </> : <form className={ui.manuscript} onSubmit={(e) => {
               e.preventDefault()
-              saveDraft('view')
+              if (!locked) saveDraft('view')
             }} onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
                 e.preventDefault()
@@ -593,8 +739,8 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
                   : album ? active + ' · 图文' : isSample ? '示例作品 · 配文' : '发布文案'}</strong>
                 <button type="button" aria-label="复制" title="复制" onClick={() => { void copy() }}><StudioIcon name="copy" /></button>
               </div>
-              <textarea className={ui.headline} aria-label="标题" placeholder="标题" rows={1} maxLength={120}
-                value={text.title} onChange={(e) => { change({ title: e.target.value }) }} />
+              {!movieTitle && <textarea className={ui.headline} aria-label="标题" placeholder="标题" rows={1} maxLength={120}
+                value={text.title} onChange={(e) => { change({ title: e.target.value }) }} />}
               {album && <small className={ui.albumStatus}>{files.length} 张配图 · {draft ? '临时稿' : '版本 ' + String(current.version)} · 本地稿</small>}
               <textarea className={ui.bodyText} aria-label="正文" placeholder="写下正文…" rows={hasPreview ? 7 : 12} maxLength={50000}
                 value={text.body} onChange={(e) => { change({ body: e.target.value }) }} />
@@ -603,31 +749,25 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
               {draft ? <>
                 {draft.work.origin && !draft.work.revisions.length && <div className={ui.check}>
                   来自{work.channel} · 版本 {current.version}。已带入原文和素材，保存后两端独立修改。
-                  {draft.work.channel === 'X 英文' && <p>尚未翻译。可自行调整，或请 Muse 准备英文稿。</p>}
-                  {layout.renderSlot('shell.prompt', { label: '请 Muse 改写', prompt: '请将下方内容改写为适合' + draft.work.channel
+                  {draft.work.channel === 'X 英文' && <p>尚未翻译。可自行调整，或请小雀准备英文稿。</p>}
+                  {layout.renderSlot('shell.prompt', { label: '请小雀改写', prompt: '请将下方内容改写为适合' + draft.work.channel
                     + '的文案，保留事实与语气，只返回建议，不发布。\n' + [draft.text.title, draft.text.body, draft.text.tags].join('\n'),
                   completed: (ok) => { report(ok ? '已加入对话草稿，尚未发送。' : '暂时无法写入对话。') } })}
                 </div>}
                 {!!draft.work.revisions.length && <label className={ui.learn}><input type="checkbox" checked={consent}
                   onChange={(e) => { allowLearning(e.target.checked) }} />允许分身从这次改稿学习</label>}
-                <div className={ui.line}><button type="button" onClick={discard}>取消</button>
-                  <button type="submit">保存版本</button>
-                  <button type="button" className={ui.primary} onClick={() => { saveDraft('publish') }}>保存并准备</button>
-                </div>
+                {!inEditor && saveControls}
               </> : <>
-                <div className={ui.actions}>
-                  <button type="button" aria-pressed={mode === 'check'} onClick={() => { select(mode === 'check' ? 'view' : 'check') } } aria-label="发布前检查"><StudioIcon name="check" />检查</button>
-                </div>
+                {!inEditor && <div className={ui.actions}>{checkControl}</div>}
                 {mode === 'check' && <div className={ui.check}>
                   <b>正文 {Array.from(current.body).length} 字符 · {gallery ? String(artwork.length) + ' 张示例图' : String(files.length) + ' 份素材'} · {current.tags.match(/#[^\s#]+/g)?.length ?? 0} 个话题</b>
                   <p>{gallery || files.some(file => file.startsWith('Sample-')) ? '示例图片仅供练习，发布前请换上自己的素材。'
                     : files.some(file => !/\.(mp4|png)$/.test(file)) ? '参考文档仅供校对，交接时不附带。'
                       : files.length ? '请核对导出副本和排列顺序。' : '目前是纯文字稿，检查目标平台是否需要配图或视频。'}</p>
-                  {layout.renderSlot('shell.prompt', { label: '请 Muse 检查', prompt: '请检查以下' + work.channel + '草稿，只提建议，不发布。\n' + publishText,
+                  {layout.renderSlot('shell.prompt', { label: '请小雀检查', prompt: '请检查以下' + work.channel + '草稿，只提建议，不发布。\n' + publishText,
                     completed: (ok) => { report(ok ? '已加入对话，尚未发送' : '当前会话不可写') } })}
                 </div>}
-                <div className={ui.line}><button type="button" onClick={() => { select('history'); report('') }}><StudioIcon name="history" />版本 {current.version}</button>
-                  <button type="button" className={ui.primary} onClick={() => { select('publish'); report('') }}><StudioIcon name="next" />发布准备</button></div>
+                {!inEditor && versionControls}
               </>}
             </form>}
           {storageError && <div role="alert" className={ui.error}>{storageError}</div>}
@@ -635,6 +775,9 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
             <button type="button" onClick={() => { const prev = work.revisions[1]; if (prev) save(reviseWork(work, prev), '已恢复修改前的内容') }}>撤销修改</button>}
           {note}
         </aside>}
+        {inEditor && !large && !adjustment.preview && !adjustment.busy && <footer className={mediaCss.footer}>
+          {draft ? saveControls : versionControls}
+        </footer>}
       </div>
     </>
   }
@@ -649,9 +792,15 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
       commit={commitBatch} cancel={cancelBatch}
       title={'添加配图到' + (draft ? '临时稿' : '作品') + '「' + (draft ? draft.text.title || '未命名' : current.title) + '」'}
       detail={(draft?.work.channel ?? work.channel) + (draft ? ' · 保留当前编辑，配图将随稿件暂存。' : ' · 保留原稿，另存新版本。')} />}
-    <StudioRequests layout={layout} prepare={prepare} blocked={blocked || !!batch} onReview={showReview} />
+    <StudioRequests layout={layout} prepare={prepare} blocked={blocked || !!batch || locked} onReview={showReview} />
   </>
   return <CreatorContext.Provider value={{ agenda, handoff, fromDocument: fromText, work, scope, run, invoke, end, layout, pages, index,
+    related: visibleMedia && !mediaHidden && <TopicPair current={visibleId} works={shelf.works} notes={cache.current.entries}
+      blocked={blocked || locked || !!adjustment.preview}
+      open={openTopic} />,
+    mediaPreview: visibleMedia && adjustment.enabled && adjustment.preview ? {
+      steps: adjustment.preview.steps, label: adjustment.label, rendering: adjustment.busy,
+    } : undefined,
     draft: !!draft, unsaved: !!storageError,
     editing: draft ? { channel: draft.work.channel, title: draft.text.title } : undefined,
     showPage: (n) => { back(); enlarge(false); select('view'); pick(n) }, materials, create: () => { create(work.channel) }, open: back,
@@ -659,7 +808,11 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
       if (!run || run.scope !== scope || draft || !resolveTool(tools, run.id)) return
       back(); enlarge(false); preview({ scope, id: run.id, copy })
     },
-  }}>{children(pane, source, importDraft)}
+  }}>{children(pane, source, importDraft, { works:shelf.works.length, drafts:cache.current.entries.length, create:createHere })}
+    <input type="file" ref={mixedPicker} multiple hidden aria-label="导入图片或视频" accept=".png,.jpg,.jpeg,.webp,.zip,.mp4,.m4v,.mov"
+      onChange={(e) => { const items = Array.from(e.target.files ?? []); e.target.value = ''; importMedia(items) }} />
+    <input type="file" ref={moviePicker} hidden aria-label="选择视频" accept=".mp4,.m4v,.mov"
+      onChange={(e) => { const items = Array.from(e.target.files ?? []); e.target.value = ''; importMedia(items) }} />
     <input type="file" ref={picker} multiple hidden aria-label="选择配图或图文包" accept=".png,.jpg,.jpeg,.webp,.zip"
       onChange={(e) => { const items = Array.from(e.target.files ?? []); e.target.value = ''; beginBatch(items) }} />
   </CreatorContext.Provider>

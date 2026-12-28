@@ -93,7 +93,7 @@ it('moves feedback immediately, ignores stale failures and cancels a pending swi
   expect(projects).toHaveBeenLastCalledWith({ op: 'open', id: 'one' })
   expect(screen.getByRole('status').textContent).toBe('')
   await act(async () => { next.resolve(source); fireEvent.click(button('旧项目')) })
-  expect(projects.mock.calls.some(([request]) => request.op === 'show')).toBe(false)
+  expect(projects).not.toHaveBeenCalledWith(expect.objectContaining({ op: 'show' }))
   expect(screen.getByRole('button', { current: true })).toBe(button('旧项目'))
 })
 
@@ -120,4 +120,19 @@ it('keeps progress for an approved project when an older manual selection fails'
   await act(async () => { first.resolve({ ok: false, error: '较早请求失败' }) })
   expect(screen.queryByText(/较早请求失败/)).toBeNull()
   expect(screen.getByRole('status').textContent).toContain('我的工作室')
+})
+
+it('M12-W scopes the new conversation action to the retained project, even during a switch', async () => {
+  const next = Promise.withResolvers<typeof source>()
+  const projects = vi.fn().mockResolvedValueOnce(source).mockReturnValueOnce(next.promise).mockResolvedValue(source)
+  vi.stubGlobal('mediaDeskProjects', projects)
+  await act(async () => { render(<ProjectStrip session="当前笔记" />) })
+  const current = screen.getByRole('group', { name: '旧项目' })
+  fireEvent.click(button('远方的公园'))
+  const start = button('新建对话')
+  expect(current.contains(start)).toBe(true)
+  await act(async () => { fireEvent.click(start) })
+  expect(projects).toHaveBeenLastCalledWith({ op: 'open', id: 'one' })
+  await act(async () => { next.resolve(source) })
+  expect(screen.getByRole('group', { name: '旧项目' }).contains(button('当前笔记'))).toBe(true)
 })

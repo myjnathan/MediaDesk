@@ -116,7 +116,7 @@ export class LayoutController implements ILayout {
 
   /** Report the right panel's track and fullscreen presentation. */
   openRightbar(track: boolean, fullscreen: boolean, instant?: boolean): void {
-    if (!studioPreview()) this.panels.openRightbar(track, fullscreen, instant)
+    this.panels.openRightbar(track, fullscreen, instant)
   }
 
   /** Report the right panel as hidden: no track, no handle. */

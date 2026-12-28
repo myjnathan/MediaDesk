@@ -1,5 +1,5 @@
 /** Browse conversation files while retaining the current work in its own grid cell. */
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { FileText, type FileEdits } from './FileText.tsx'
 import { MediaEditor } from './MediaEditor.tsx'
 import type { Copy } from './studio-store.ts'
@@ -196,7 +196,11 @@ function ReadingPane({ request, running, layout, close, submit, replace, edits }
  * @param props - Existing session selector and slots. The desktop workspace also requests a persistent file strip.
  * @returns Inline file navigation and the selected conversation output.
  */
-export function MusePreview({ layout, showShelf }: { layout: Layout; showShelf?: boolean }) {
+export function MusePreview({ layout, showShelf, children }: {
+  layout: Layout
+  showShelf?: boolean
+  children?: (files: ReactNode, preview: ReactNode) => ReactNode
+}) {
   const session = layout.useSessions((list) => {
     const owners = Object.values(list.byId).filter(item => (item.retainedBy.mainView ?? 0) > 0)
     return owners.length === 1 ? owners[0] : undefined
@@ -251,17 +255,27 @@ export function MusePreview({ layout, showShelf }: { layout: Layout; showShelf?:
       activeReview?.querySelector('button')?.focus()
       return !!activeReview
     }
+    const native = (path?: string) => {
+      if (!sessionId || (path && /\.(zip|mp4|webm|mov|mp3|wav|m4a|srt|vtt)$/i.test(path))) return false
+      const handled = !window.dispatchEvent(new CustomEvent('alca:open-native', {
+        cancelable: true, detail: { sessionId, cwd, path },
+      }))
+      if (handled && active) close()
+      return handled
+    }
     const files = (event: Event) => {
-      if (review()) return
+      if (review() || (event.type === 'mediadesk:files' && native())) return
+      if (!active) window.dispatchEvent(new Event('mediadesk:preview-dismiss'))
       reveal()
       select(undefined)
       browse({ sessionId,cwd,references:event.type === 'mediadesk:references' })
     }
     const open = (event: Event) => {
       if (!(event instanceof CustomEvent)) return
-      const source: Source = event.detail
+      const source = event.detail as Source | undefined
       if (!session || source?.sessionId !== session.id || typeof source.path !== 'string') return
-      if ((cwd && source.cwd && source.cwd !== cwd) || review()) return
+      if ((cwd && source.cwd && source.cwd !== cwd) || review() || native(source.path)) return
+      if (!active) window.dispatchEvent(new Event('mediadesk:preview-dismiss'))
       reveal()
       if (document.activeElement instanceof HTMLElement && shelf.current?.contains(document.activeElement)) {
         previous.current = document.activeElement
@@ -272,12 +286,14 @@ export function MusePreview({ layout, showShelf }: { layout: Layout; showShelf?:
     window.addEventListener('mediadesk:preview-file', open)
     window.addEventListener('mediadesk:files', files)
     window.addEventListener('mediadesk:references', files)
+    window.addEventListener('alca:pick-material', files)
     return () => {
       window.removeEventListener('mediadesk:preview-file', open)
       window.removeEventListener('mediadesk:files', files)
       window.removeEventListener('mediadesk:references', files)
+      window.removeEventListener('alca:pick-material', files)
     }
-  }, [active, session, sessionId, cwd])
+  }, [active, session, sessionId, cwd, close])
   const stale = (tree && (tree.sessionId !== sessionId || tree.cwd !== cwd))
     || (request && (request.source.sessionId !== sessionId || (!!cwd && !!request.source.cwd && request.source.cwd !== cwd)))
   useLayoutEffect(() => {
@@ -312,31 +328,30 @@ export function MusePreview({ layout, showShelf }: { layout: Layout; showShelf?:
   }, [active])
   const directory = tree?.references ? '引用资料' : '会话文件'
   const target = studio?.work.revisions[0]
-  return <>
-    {showShelf && <div ref={shelf} className={css.shelf} hidden={!!tree && !stale}>
-      <SessionShelf sessionId={sessionId} cwd={cwd} running={!!session?.running}
-        current={request && !stale && !request.selected && !request.reference ? request.source.path : undefined} />
+  const files = showShelf && <div ref={shelf} className={css.shelf} hidden={!!tree && !stale}>
+    <SessionShelf sessionId={sessionId} cwd={cwd} running={!!session?.running}
+      current={request && !stale && !request.selected && !request.reference ? request.source.path : undefined} />
+  </div>
+  const preview = active && !stale && <section ref={pane} aria-label={request ? '文件预览' : directory} className={css.panel}>
+    <header>
+      <button type="button" ref={back} onClick={close}>返回作品</button>
+      {tree && request && <button type="button" onClick={()=>{ select(undefined) }}>返回目录</button>}
+      <h2>{request?.name ?? directory}</h2>
+    </header>
+    <div className={css.origin}>
+      <span>{request?.selected ? '手动选择' : tree?.references ? '项目资料' : '来自本项目对话'} · {session?.title || '未命名对话'}</span>
+      {tree && !tree.references && !request && cwd && <span title={cwd}>{workspace}</span>}
+      {studio?.editing ? <span>临时稿 · {studio.editing.channel} · {studio.editing.title || '未命名作品'}</span> : studio && target && <span>当前稿 · {studio.work.channel} · {target.title || '未命名作品'} · 版本 {target.version}</span>}
+    </div>
+    {tree && <div className={css.browser} hidden={!!request}>
+      {tree.references
+        ? <ProjectReference collection={collection} collect={collect} pick={pickReference} copy={copy} />
+        : <SessionFiles sessionId={sessionId} cwd={cwd} submit={submit} running={!!session?.running} disabled={!!request}
+          open={openFile} pick={pickFile}/>}
     </div>}
-    {active && !stale && <section ref={pane} aria-label={request ? '文件预览' : directory} className={css.panel}>
-      <header>
-        <button type="button" ref={back} onClick={close}>返回作品</button>
-        {tree && request && <button type="button" onClick={()=>{ select(undefined) }}>返回目录</button>}
-        <h2>{request?.name ?? directory}</h2>
-      </header>
-      <div className={css.origin}>
-        <span>{request?.selected ? '手动选择' : tree?.references ? '项目资料' : '来自本项目对话'} · {session?.title || '未命名对话'}</span>
-        {tree && !tree.references && !request && cwd && <span title={cwd}>{workspace}</span>}
-        {studio?.editing ? <span>临时稿 · {studio.editing.channel} · {studio.editing.title || '未命名作品'}</span> : studio && target && <span>当前稿 · {studio.work.channel} · {target.title || '未命名作品'} · 版本 {target.version}</span>}
-      </div>
-      {tree && <div className={css.browser} hidden={!!request}>
-        {tree.references
-          ? <ProjectReference collection={collection} collect={collect} pick={pickReference} copy={copy} />
-          : <SessionFiles sessionId={sessionId} cwd={cwd} submit={submit} running={!!session?.running} disabled={!!request}
-            open={openFile} pick={pickFile}/>}
-      </div>}
-      {request && <ReadingPane edits={edits} key={sessionId + cwd + request.source.path + ':' + request.name} request={request}
-        running={!!session?.running && !request.selected} submit={submit}
-        layout={layout} close={close} replace={replaceFile} />}
-    </section>}
-  </>
+    {request && <ReadingPane edits={edits} key={sessionId + cwd + request.source.path + ':' + request.name} request={request}
+      running={!!session?.running && !request.selected} submit={submit}
+      layout={layout} close={close} replace={replaceFile} />}
+  </section>
+  return children ? children(files, preview) : <>{files}{preview}</>
 }

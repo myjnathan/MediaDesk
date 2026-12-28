@@ -6,6 +6,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>
 export type Note = Copy & {
   id: string
   base: string
+  family?: string
   media?: string[]
   version: number
   channel: Channel
@@ -28,6 +29,7 @@ function assertJournal(s: Journal) {
       || Object.values(s.positions).some(x => !Number.isSafeInteger(x) || x < 0)
       || [...s.entries, ...s.removed].some(d => !['current', 'fresh', 'derived'].includes(d.kind)
         || typeof d.id !== 'string' || !d.id || typeof d.base !== 'string' || !d.base
+        || d.family !== undefined && (typeof d.family !== 'string' || !d.family)
         || typeof d.channel !== 'string' || !Number.isSafeInteger(d.version) || d.version < 1
         || d.media !== undefined && (!Array.isArray(d.media) || d.media.length > 12 ||
           !d.media.every(f => typeof f === 'string' && /^(MediaDesk-[a-f0-9-]{36}\.(png|mp4|txt|md|docx|pptx|xlsx|pdf)|Sample-(zh-[0-4]|en-[0-3])\.jpg)$/.test(f)))

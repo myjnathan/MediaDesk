@@ -61,10 +61,10 @@ export function createElectronBuilderConfig(
   }
   const unsigned = env.DSH_DESKTOP_UNSIGNED === '1'
   const preview = env.MEDIADESK_LOCAL === '1'
-  if (preview && (!unsigned || target !== 'mac-arm64' || appId !== 'com.myjnathan.mediadesk.preview')) {
-    throw new Error('MediaDesk Preview requires the isolated unsigned mac-arm64 preset')
+  if (preview && (!unsigned || target !== 'mac-arm64' || appId !== 'com.myjnathan.alca.preview')) {
+    throw new Error('Alca requires the isolated unsigned mac-arm64 preset')
   }
-  const productName = preview ? 'MediaDesk Preview' : 'DeepSeek Harness'
+  const productName = preview ? 'Alca' : 'DeepSeek Harness'
   const skipNotarization = env.DSH_DESKTOP_MACOS_SKIP_NOTARIZATION === '1'
   if (env.DSH_DESKTOP_MACOS_SKIP_NOTARIZATION !== undefined && !['0', '1'].includes(env.DSH_DESKTOP_MACOS_SKIP_NOTARIZATION)) {
     throw new Error('desktop package: DSH_DESKTOP_MACOS_SKIP_NOTARIZATION must be 0 or 1')
@@ -122,7 +122,8 @@ export function createElectronBuilderConfig(
     appId,
     protocols: preview ? [] : [{ name: 'DeepSeek Harness', schemes: ['dsh'] }],
     extraMetadata: {
-      ...(preview ? { productName } : {}),
+      // Keep the test build separate from both M11 and the upstream keychain service.
+      ...(preview ? { productName: 'Alca' } : {}),
       dshDesktopAppId: appId,
       dshDesktopUpdateChannel: update?.channel ?? resolveDesktopUpdateChannel(env),
       ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),
@@ -180,7 +181,7 @@ export function createElectronBuilderConfig(
       ...(packagesWindows ? [{ from: fileURLToPath(new URL('../resources/tray-windows.ico', import.meta.url)), to: 'tray.ico' }] : []),
     ],
     mac: {
-      icon: fileURLToPath(new URL(preview ? '../resources/mediadesk.png' : '../resources/icon-macos.png', import.meta.url)),
+      icon: fileURLToPath(new URL(preview ? '../resources/alca.png' : '../resources/icon-macos.png', import.meta.url)),
       category: 'public.app-category.developer-tools',
       // macOS matches the application locale against this bundle, not Electron Framework resources.
       extendInfo: {

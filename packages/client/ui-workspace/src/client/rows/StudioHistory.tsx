@@ -1,9 +1,12 @@
 /** Project-local history, with the same search, access checks and Session actions as the workspace. */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { SessionNode } from '../tree.ts'
 import {
-  currentRowSessionId, deriveFlat, deriveSearchResults, orderByRecency, sessionMemberIds, sessionSearchIndex, visibleSessionIds,
+  currentRowSessionId, deriveFlat, deriveSearchResults, orderByRecency, owningGroupKey,
+  sessionMemberIds, sessionSearchIndex, visibleSessionIds,
 } from '../tree.ts'
 import { StudioNewChat } from './StudioNewChat.tsx'
 import css from './StudioHistory.module.css'
@@ -46,11 +49,41 @@ export function StudioHistory(props: WorkspaceBrowserProps) {
   </>
 }
 
+type Draft = { id: SessionNode['id']; owner: string }
+
+/**
+ * The standard browser deliberately excludes every inactive blank. Studio needs a
+ * return path to its own visited blank, never a list of unvisited placeholders.
+ * @param list - Current Host catalog and main-view owner.
+ * @param workspace - Live workspace membership and archive set.
+ * @param previous - Only the identity of the last selected blank in this mounted rail.
+ * @returns The original draft while the active conversation shares its workspace.
+ */
+export function studioDraft(list: SessionListState, workspace: WorkspaceSnapshot, previous?: Draft): Draft | undefined {
+  if (list.phase !== 'ready' || workspace.phase !== 'ready' || workspace.state === 'error') return
+  const current = currentRowSessionId(list)
+  if (!current || !list.ids.includes(current)) return
+  const id = list.byId[current]?.blank ? current : previous?.id
+  if (!id || !list.ids.includes(id) || workspace.archivedSessionIds.includes(id)) return
+  const row = list.byId[id]
+  if (!row?.blank || row.origin === 'subagent' || row.origin === 'side') return
+  const group = owningGroupKey(workspace.items, id)
+  const owner = group ? 'workspace:' + group : 'directory:' + (row.cwd ?? '')
+  if (current === id) return previous?.id === id && previous.owner === owner ? previous : { id, owner }
+  if (previous?.owner !== owner || owningGroupKey(workspace.items, current) !== group) return
+  if (!group && (!row.cwd || row.cwd !== list.byId[current]?.cwd)) return
+  return previous
+}
+
 function RecentChats({ useSessions, useSessionStatus, useWorkspaces, open, t }: WorkspaceBrowserProps) {
   const list = useSessions(state => state)
   const statuses = useSessionStatus(state => state)
-  const archived = useWorkspaces(state => state.archivedSessionIds)
+  const workspace = useWorkspaces(state => state)
+  const archived = workspace.archivedSessionIds
   const current = currentRowSessionId(list)
+  const [visited, remember] = useState<Draft>()
+  const draft = studioDraft(list, workspace, visited)
+  if (draft !== visited) remember(draft)
   const rows = useMemo(() => {
     const recent = orderByRecency(visibleSessionIds(list, archived, 'default'), list.byId).slice(0, 5)
     if (current && !recent.includes(current)) recent.push(current)
@@ -59,6 +92,10 @@ function RecentChats({ useSessions, useSessionStatus, useWorkspaces, open, t }: 
     }, statuses)
   }, [archived, current, list, statuses])
   return <section className={css.recent} aria-label={t('history.recent')}>
+    {draft && draft.id !== current && <button type="button" title={t('history.draft')}
+      onClick={() => { open(draft.id); returnToChat() }}>
+      <span>{t('history.draft')}</span>
+    </button>}
     {rows.map((row) => {
       const name = row.blank ? t('history.draft') : row.title || t('session.untitled')
       return <button type="button" key={row.id} title={name} aria-current={row.id === current || undefined}

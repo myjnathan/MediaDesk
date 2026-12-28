@@ -5,7 +5,7 @@ import { latest, readShelf, type Shelf } from './studio-store.ts'
 import type { StudioChange, StudioInput, StudioResult } from './studio-contract.ts'
 
 /** The author can remove and restore a note without touching the source file. */
-export type ProjectNote = {id:string; title:string; body:string; revision:string; removed:boolean}
+export type ProjectNote = { id:string; title:string; body:string; revision:string; removed:boolean }
 const notesKey = 'mediadesk.project-notes.v1'
 const notesChanged = 'mediadesk-notes-changed'
 const actions = { create:'新建',update:'修改',delete:'移除',restore:'恢复' }
@@ -19,8 +19,8 @@ function text(value:unknown, limit:number) {
   return value
 }
 
-function success(message:string,data:unknown):StudioResult { return {ok:true,message,data} }
-function failure(message:string):StudioResult { return {ok:false,message,code:message===changed ? 'conflict' : 'invalid'} }
+function success(message:string,data:unknown):StudioResult { return { ok:true,message,data } }
+function failure(message:string):StudioResult { return { ok:false,message,code:message===changed ? 'conflict' : 'invalid' } }
 
 /** @param observer - A note collection observer. @returns Subscription cleanup. */
 export function subscribeNotes(observer:()=>void) {
@@ -40,15 +40,15 @@ export function readNotes(raw=notesStamp()):ProjectNote[] {
   try {
     const stored=JSON.parse(raw) as ProjectNote[]
     if (!Array.isArray(stored) || new Set(stored.map(n=>n.id)).size!==stored.length) throw Error()
-    return stored.map(note=>{
-      const {id,removed,revision}=note
+    return stored.map((note)=>{
+      const { id,removed,revision }=note
       if (typeof id!=='string' || !id || typeof removed!=='boolean' || typeof revision!=='string' || !revision) throw Error()
-      return {id,removed,revision,title:title(note.title),body:text(note.body,32000)}
+      return { id,removed,revision,title:title(note.title),body:text(note.body,32000) }
     })
   } catch { throw Error('项目笔记无法读取，已保留原始数据。') }
 }
 
-function check(input:StudioInput,previous?:{revision:string;removed:boolean}) {
+function check(input:StudioInput,previous?:{ revision:string;removed:boolean }) {
   if (input.action==='create') {
     if (input.id!==undefined || input.revision!==undefined) throw Error('新建时请勿指定已有记录。')
     return
@@ -61,8 +61,8 @@ function check(input:StudioInput,previous?:{revision:string;removed:boolean}) {
 function notes(input:StudioInput):StudioResult|StudioChange {
   const stamp=notesStamp()
   const notes=readNotes(stamp)
-  const {action}=input
-  if (action==='list') return success('本项目的文字笔记。',notes.map(({id,title,revision,removed})=>({id,title,revision,removed})))
+  const { action }=input
+  if (action==='list') return success('本项目的文字笔记。',notes.map(({ id,title,revision,removed })=>({ id,title,revision,removed })))
   const previous=notes.find(n=>n.id===input.id)
   if (action==='get') return previous ? success('项目笔记。',previous) : failure('当前项目中没有这份笔记。')
   check(input,previous)
@@ -97,20 +97,21 @@ function instant(value:string) {
 }
 
 function describe(plan:Plan,removed:boolean,revision:string) {
-  return {id:plan.id,title:plan.title,workId:plan.work,version:plan.version,revision,removed,done:plan.done,at:new Date(plan.at).toISOString()}
+  return { id:plan.id,title:plan.title,workId:plan.work,version:plan.version,
+    revision,removed,done:plan.done,at:new Date(plan.at).toISOString() }
 }
 
 function tasks(input:StudioInput,shelf:Shelf):StudioResult|StudioChange {
   const agenda=agendaSnapshot()
-  const {state:{plans},removed,revision}=agenda
-  const {action}=input
+  const { state:{ plans },removed,revision }=agenda
+  const { action }=input
   if (action==='list') return success('本项目的任务。',[
     ...plans.map(row=>describe(row,false,revision)),...removed.map(row=>describe(row,true,revision)),
   ])
   const archived=removed.find(p=>p.id===input.id)
   const previous=archived ?? plans.find(p=>p.id===input.id)
   const current=previous && describe(previous,!!archived,revision)
-  if (action==='get') return current ? success('任务详情。',{...current,body:previous?.body ?? ''}) : failure('当前项目中没有这条任务。')
+  if (action==='get') return current ? success('任务详情。',{ ...current,body:previous?.body ?? '' }) : failure('当前项目中没有这条任务。')
   check(input,current)
   const writing=action==='create' || action==='update'
   const work=writing && input.workId!==undefined ? input.workId : previous?.work ?? shelf.current
@@ -119,7 +120,10 @@ function tasks(input:StudioInput,shelf:Shelf):StudioResult|StudioChange {
   if (input.done!==undefined && typeof input.done!=='boolean') throw Error('请明确任务是否完成。')
   const version=previous && (!writing || input.workId===undefined) ? previous.version : target && latest(target).version
   if (!version) throw Error('作品版本无效。')
+  if (previous?.edition && (previous.work!==work || previous.version!==version)) throw Error('已有平台副本，请在运营日历中另行安排新版。')
   const row:Plan={
+    ...(previous?.edition && { edition: previous.edition }),
+    ...(previous?.recap !== undefined && { recap: previous.recap }),
     id:previous?.id ?? randomUUID(),work,version,
     title:title(writing && input.title!==undefined ? input.title : previous?.title),
     at:writing && input.at!==undefined ? instant(input.at) : previous?.at ?? Math.floor((Date.now()+3600000)/60000)*60000,
@@ -134,13 +138,14 @@ function tasks(input:StudioInput,shelf:Shelf):StudioResult|StudioChange {
   const stamp=shelf.stamp
   const summary=(entry:Plan)=>[entry.title,entry.body,new Date(entry.at).toLocaleString('zh-CN'),entry.done?'已完成':'待办'].filter(Boolean).join(' · ')
   const detail=(action==='update' && previous?'原任务　'+summary(previous)+'\n修改为　':'')+summary(row)
-    +'\n关联作品　'+(target?latest(target).title:'原作品不可用')+' · 版本 '+version+(deleting?'\n可恢复移除，保留作品。':'')
-  return {title:verb+'任务《'+row.title+'》',detail,commit:()=>{
+    +'\n关联作品　'+(row.edition?.title ?? target?.revisions.find(item=>item.version===version)?.title ?? '原作品不可用')+' · 版本 '+version+(deleting?'\n可恢复移除，保留作品。':'')
+  return { title:verb+'任务《'+row.title+'》',detail,commit:()=>{
     if (readShelf().stamp!==stamp) throw Error('作品已变化，请重新核对。')
     const rest=plans.filter(p=>p.id!==row.id)
-    const next=agenda.save({plans:deleting?rest:[row,...rest]})
-    return success('已'+verb+'任务。',{...describe(row,deleting,next),body:row.body??''})
-  }}
+    const entry=action==='restore' && archived ? archived : row
+    const next=agenda.save({ plans: deleting ? rest : [entry, ...rest] })
+    return success('已'+verb+'任务。',{ ...describe(row,deleting,next),body:row.body??'' })
+  } }
 }
 
 /**

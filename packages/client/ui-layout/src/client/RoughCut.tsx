@@ -22,7 +22,7 @@ export function RoughCut({ file, duration, plan, accept }: {
   </div>
   return <section className={css.rough} aria-label="核对剪辑单">
     <strong>从粗剪建议中保留片段</strong>
-    <p>粘贴 Muse 的剪辑单，或使用下方编号手动填写。每行写开始秒数和结束秒数，例如 0.5 1.2。</p>
+    <p>粘贴小雀的剪辑单，或使用下方编号手动填写。每行写开始秒数和结束秒数，例如 0.5 1.2。</p>
     <code>剪辑单 {file}</code>
     <textarea aria-label="保留区间文本" rows={4} placeholder="首行写剪辑单和完整编号，之后每行一个保留区间"
       value={text} onChange={(e) => { write(e.target.value); confirm(undefined) }} />

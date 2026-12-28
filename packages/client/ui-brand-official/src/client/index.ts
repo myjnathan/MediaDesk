@@ -16,7 +16,7 @@ export const inject = ['slots', 'theme']
 export function apply(ctx: ClientContext): void {
   if (typeof window !== 'undefined' && 'mediaDeskPreview' in window && window.mediaDeskPreview === true) {
     ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({ name: 'sidebar.brand.mark' }, PreviewMark))
-    ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name' }, () => 'MediaDesk'))
+    ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name' }, () => 'Alca'))
     ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({ name: 'conversation.hero.brand.mark' }, PreviewMark))
     ctx.slots.inject('conversation.hero.headline', () => ctx.slots.register({
       name: 'conversation.hero.headline', id: 'mediadesk',

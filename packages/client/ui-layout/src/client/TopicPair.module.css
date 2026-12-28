@@ -1,0 +1,45 @@
+.pair {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 4px 8px;
+  margin-top: 5px;
+  color: var(--desk-muted);
+  font-size: 12px;
+}
+.pair select {
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px;
+  color: var(--desk-ink);
+  background: var(--desk-paper);
+  border: 1px solid var(--desk-blue);
+  border-radius: var(--dsw-radius-sm);
+  corner-shape: round;
+  font: inherit;
+}
+.pair > button[type="button"] {
+  color: var(--desk-muted);
+  background: transparent;
+  padding: 5px 4px;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.pair > button.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--desk-tint);
+}
+.link svg { flex: none; }
+.link span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pair button:disabled { cursor: default; opacity: .55; }
+.pair :focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
+@media (hover: hover) {
+  .pair button:hover:enabled { background: var(--desk-blue); }
+}

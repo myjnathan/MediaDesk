@@ -40,7 +40,7 @@ export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopL
     webPreferences: {
       preload: fileURLToPath(new URL('./preload-welcome.cjs', import.meta.url)),
       additionalArguments: [`--dsh-welcome-locale=${locale.id}`,
-        ...locale.messages.welcomeBrand === 'MediaDesk' ? ['--mediadesk-preview'] : []],
+        ...locale.messages.welcomeBrand === 'Alca' ? ['--mediadesk-preview'] : []],
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,

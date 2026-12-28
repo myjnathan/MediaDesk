@@ -226,7 +226,7 @@ export class StudioPlatforms {
     if (use.clearing) throw Error('正在清除登录数据。')
     const platform = req.platform
     const origin = new URL(sites[platform].home).host
-    const label = 'MediaDesk · ' + sites[platform].name + ' · ' + origin
+    const label = 'Alca · ' + sites[platform].name + ' · ' + origin
     const webPreferences = { session: profile, sandbox: true, contextIsolation: true,
       nodeIntegration: false, nodeIntegrationInSubFrames: false, webviewTag: false, webSecurity: true }
     const win = (platform === 'red' || platform === 'douyin') && req.op !== 'station-guide'

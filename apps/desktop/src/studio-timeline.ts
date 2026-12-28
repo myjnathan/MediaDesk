@@ -7,7 +7,42 @@ export function requireMedia(condition: unknown, message: string): asserts condi
 }
 
 type Caption = { text: string; position: '顶部' | '底部'; tone: '白色' | '暖黄' }
-type Cut = { start: number; end: number; speed: number; caption?: Caption }
+type Cut = { start: number; end: number; speed: number; caption?: Caption; grade?: Grade; muted?: boolean }
+
+type Grade = { light: number; warm: number; saturation: number; zoom: number }
+
+function parseGrade(value: unknown): Grade {
+  requireMedia(value && typeof value === 'object', '请检查调色参数。')
+  const bounded = (field: string, min: number, max: number) => {
+    const n = (value as Record<string, unknown>)[field]
+    requireMedia(typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max, '请在滑杆范围内调整画面。')
+    return n
+  }
+  return {
+    light: bounded('light', -50, 50), warm: bounded('warm', -60, 60),
+    saturation: bounded('saturation', -80, 80), zoom: bounded('zoom', 100, 180),
+  }
+}
+
+// Keep the output dimensions identical across differently framed cuts.
+function gradeFilter({ grade }: Cut) {
+  if (!grade) return ''
+  const { light, warm, saturation, zoom } = grade
+  let filter = ''
+  if (zoom !== 100) {
+    const a = seconds((1 - 100 / zoom) / 2)
+    const b = seconds((1 + 100 / zoom) / 2)
+    filter += `,perspective=W*${a}:H*${a}:W*${b}:H*${a}:W*${a}:H*${b}:W*${b}:H*${b}`
+  }
+  if (saturation) filter += ',eq=saturation=' + seconds(1 + saturation / 100)
+  if (warm || light) {
+    const opacity = Math.abs(warm) / 200
+    const tint = warm > 0 ? [255, 160, 48] : [48, 156, 255]
+    const rgb = tint.map(channel => 'val*' + seconds((1 + light / 100) * (1 - opacity)) + '+' + seconds(channel * opacity))
+    filter += `,lutrgb=r=${rgb[0]}:g=${rgb[1]}:b=${rgb[2]},format=yuv420p`
+  }
+  return filter
+}
 
 function parseCaption(value: unknown): Caption {
   requireMedia(value && typeof value === 'object', '请检查字幕。')
@@ -62,6 +97,11 @@ function parseCut(value: unknown): Cut {
     && start >= 0 && end - start >= 0.1 - 1e-8 && end <= 600, '请设置有效的起止时间，至少保留 0.1 秒。')
   requireMedia(typeof speed === 'number' && [0.5, 1, 1.5, 2].includes(speed), '请从可选倍速中选择。')
   const result: Cut = { start, end, speed }
+  if ('muted' in value) {
+    requireMedia(typeof value.muted === 'boolean', '请选择选段的原声状态。')
+    result.muted = value.muted
+  }
+  if ('grade' in value) result.grade = parseGrade(value.grade)
   if ('caption' in value) result.caption = parseCaption(value.caption)
   return result
 }
@@ -81,7 +121,7 @@ export function timeline(request: Record<string, unknown>) {
   const cuts = Array.from(segments, parseCut)
   const length = cuts.reduce((n, cut) => n + duration(cut), 0)
   requireMedia(length <= 600 && length >= 0.1 - 1e-8, '成片须在 0.1 秒到 10 分钟之间。')
-  return { cuts, mute, frame, length }
+  return { cuts, mute:mute || cuts.every(cut => cut.muted), frame, length }
 }
 
 function crop(frame: string) {
@@ -105,7 +145,7 @@ export function timelineArgs(plan: ReturnType<typeof timeline>, audio: boolean, 
   requireMedia(first, '请至少保留一个视频片段。')
   if (cuts.length === 1 && first.speed === 1) {
     return [...flags, '-ss', seconds(first.start), '-i', input, '-t', seconds(duration(first)), '-map', '0:v:0',
-      ...(withSound ? ['-map', '0:a:0', '-c:a', 'aac'] : ['-an']), '-vf', crop(frame) + captionFilter(first, 0)]
+      ...(withSound ? ['-map', '0:a:0', '-c:a', 'aac'] : ['-an']), '-vf', crop(frame) + gradeFilter(first) + captionFilter(first, 0)]
   }
   const args: string[] = []
   const filters: string[] = []
@@ -113,10 +153,10 @@ export function timelineArgs(plan: ReturnType<typeof timeline>, audio: boolean, 
   for (const [i, cut] of cuts.entries()) {
     const time = seconds(duration(cut))
     args.push(...flags, '-threads', '2', '-ss', seconds(cut.start), '-t', seconds(cut.end - cut.start), '-i', input)
-    filters.push(`[${i}:v:0]setpts=(PTS-STARTPTS)/${cut.speed},fps=30,${crop(frame)},tpad=stop_mode=clone:stop_duration=0.12,trim=duration=${time}${captionFilter(cut, i)}[v${i}]`)
+    filters.push(`[${i}:v:0]setpts=(PTS-STARTPTS)/${cut.speed},fps=30,${crop(frame)},tpad=stop_mode=clone:stop_duration=0.12,trim=duration=${time}${gradeFilter(cut)}${captionFilter(cut, i)}[v${i}]`)
     links.push(`[v${i}]`)
     if (withSound) {
-      filters.push(`[${i}:a:0]asetpts=PTS-STARTPTS,atempo=${cut.speed},apad,atrim=duration=${time}[a${i}]`)
+      filters.push(`[${i}:a:0]asetpts=PTS-STARTPTS,atempo=${cut.speed}${cut.muted ? ',volume=0' : ''},apad,atrim=duration=${time}[a${i}]`)
       links.push(`[a${i}]`)
     }
   }

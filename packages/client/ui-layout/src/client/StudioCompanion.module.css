@@ -140,7 +140,29 @@
 .pins button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .pins button svg { flex-shrink: 0; }
 
-.computer { display:flex; align-items:center; gap:6px; cursor:pointer; color:var(--desk-ink); background:none; border:none; border-radius:12px; font:inherit; font-size:12px; padding:7px; white-space:nowrap }
-.computer:hover { background:var(--desk-blue) }
+.computer { display:flex; align-items:center; gap:6px; cursor:pointer; color:var(--desk-ink); background:none; border:none; border-radius:var(--dsw-radius-md); font:inherit; font-size:12px; padding:7px; white-space:nowrap }
+@media (hover: hover) {
+  .computer:hover { background:var(--desk-blue) }
+}
 @media (max-width:1139px) { .computer span { display:none } }
 
+.intro[data-adjusting] { padding: 0; box-shadow: none; background: none; }
+.intro[data-adjusting] > :is(small, h2, p, .new) { display: none; }
+.changes {
+  margin: auto 0 2px;
+  padding: 4px 2px;
+  max-height: min(24vh, 225px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.changes p {
+  max-width: 84%;
+  width: fit-content;
+  background: var(--desk-blue);
+  padding: 8px 12px;
+  border-radius: var(--dsw-radius-lg);
+  margin: 0 0 7px auto;
+}
+.changes small { display: block; margin: 9px 0 3px; }

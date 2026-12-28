@@ -2427,3 +2427,84 @@ it('places context usage below the composer and hides it until the activity clos
   expect(view.getByRole('dialog', { name: '上下文已用' })).toBeTruthy()
   expect(view.getByRole('button', { name: '发送消息' })).toBeTruthy()
 })
+
+it('M12-M scopes local prompts to the current session and never silently submits a rejected edit as chat', () => {
+  vi.stubGlobal('mediaDeskPreview', true)
+  onTestFinished(() => { vi.unstubAllGlobals() })
+  const { view, sink, textarea } = bench()
+  const change = (sessionId: string, id: string) => {
+    act(() => { window.dispatchEvent(new CustomEvent('alca:media-target', {
+      detail: { sessionId, id, label: '第 3 张 · 共 8 张', kind: 'picture' },
+    })) })
+  }
+  change('other', 'stale')
+  expect(view.queryByText('调暖一点')).toBeNull()
+  change(SID, 'pic')
+  fireEvent.click(view.getByText('调暖一点'))
+  const edit = view.getByLabelText('给小雀留言') as HTMLTextAreaElement
+  fireEvent.keyDown(edit, { key: 'Enter', isComposing: true })
+  expect(view.queryByRole('alert')).toBeNull()
+  fireEvent.click(view.getByLabelText('预览修改'))
+  expect(edit.value).toBe('调暖一点')
+  expect(view.getByRole('alert').textContent).toContain('未应用')
+  const receive = vi.fn((event: Event) => {
+    expect((event as CustomEvent).detail).toEqual({ id: 'pic', prompt: '调暖一点' })
+    event.preventDefault()
+  })
+  window.addEventListener('alca:media-prompt', receive, { once: true })
+  fireEvent.keyDown(edit, { key: 'Enter' })
+  expect(receive).toHaveBeenCalledOnce()
+  expect(edit.value).toBe('')
+  expect(sink).not.toHaveBeenCalled()
+  fireEvent.click(view.getByText('改文案'))
+  expect(view.queryByLabelText('给小雀留言')).toBeNull()
+  expect(textarea.isConnected).toBe(true)
+  fireEvent.click(view.getByText('改图片'))
+  expect(view.getByLabelText('给小雀留言')).toBeTruthy()
+  change('other', 'next')
+  expect(view.queryByLabelText('给小雀留言')).toBeNull()
+})
+
+it('M12-M restores an unsent instruction after file browsing, never sharing it with another asset', () => {
+  vi.stubGlobal('mediaDeskPreview', true)
+  onTestFinished(() => { vi.unstubAllGlobals() })
+  const { view } = bench()
+  const select = (assetId?: string) => act(() => {
+    window.dispatchEvent(new CustomEvent('alca:media-target', { detail: assetId ? {
+      id: 'scope-' + assetId, assetId, sessionId: SID, kind: 'picture', label: assetId,
+    } : null }))
+  })
+  const editor = () => view.getByLabelText('给小雀留言') as HTMLTextAreaElement
+  select('A')
+  fireEvent.change(editor(), { target: { value: '保留这条指令' } })
+  select()
+  expect(view.queryByLabelText('给小雀留言')).toBeNull()
+  select('B')
+  expect(editor().value).toBe('')
+  select('A')
+  expect(editor().value).toBe('保留这条指令')
+  window.addEventListener('alca:media-prompt', (e) => { e.preventDefault() }, { once: true })
+  fireEvent.click(view.getByLabelText('预览修改'))
+  select()
+  select('A')
+  expect(editor().value).toBe('')
+})
+
+it('M12-M explicitly transfers a rejected command to chat without sending it or erasing an existing draft', () => {
+  vi.stubGlobal('mediaDeskPreview', true)
+  onTestFinished(() => { vi.unstubAllGlobals() })
+  const { view, shell, sink } = bench()
+  writeDraft(shell, '还有一件事')
+  act(() => {
+    window.dispatchEvent(new CustomEvent('alca:media-target', {
+      detail: { id: 'explicit', label: '第 1 张', kind: 'picture', sessionId: SID },
+    }))
+  })
+  fireEvent.click(view.getByText('改图片'))
+  fireEvent.change(view.getByLabelText('给小雀留言'), { target: { value: '介绍一下相机如何选择' } })
+  fireEvent.click(view.getByLabelText('预览修改'))
+  expect(shell.state.getSnapshot().draft).toBe('还有一件事')
+  fireEvent.click(view.getByText('带到对话'))
+  expect(shell.state.getSnapshot().draft).toBe('还有一件事\n介绍一下相机如何选择')
+  expect(sink).not.toHaveBeenCalled()
+})

@@ -25,6 +25,8 @@ type Selection = File | string | WorkTarget | null
 type Props = {
   inline?: Asset
   control: Ref<MediaControl>
+  startMovie?: (file:File,existing?:string) => void
+  importing?: boolean
   startDraft: (copy: Copy) => void
   matches: (target: WorkTarget) => boolean
   substitute: (target: WorkTarget, file: string) => boolean
@@ -43,7 +45,7 @@ function explain(error: unknown) {
 
 /** @param props - Stays local to the active profile. @returns A single-asset editor with a persistent copy library. */
 export function MediaEditor({
-  inline, control, startDraft, matches, substitute, layout, visible, onBack, samples, attach, handoff, current,
+  inline, control, startDraft, startMovie, importing, matches, substitute, layout, visible, onBack, samples, attach, handoff, current,
 }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -291,6 +293,9 @@ export function MediaEditor({
         </div>}
         <div className={css.controls}>
           <small>{dirty ? '修改尚未导出' : '原件保持不变'} · {asset.kind === 'movie' ? 'MP4' : asset.kind === 'picture' ? 'PNG' : suffix(asset.file.name).toUpperCase()}</small>
+          {asset.kind === 'movie' && startMovie && <button type="button" disabled={dirty || !!importing}
+            title={dirty ? '请先导出调整过的视频' : '保留当前稿件，另建短片暂存稿'}
+            onClick={() => { stop(); startMovie(asset.file,output || undefined) }}>{importing ? '正在创建短片…' : '剪辑为新作品'}</button>}
           <button type="button" onClick={() => { reset(asset) }}>重置</button>
           <button type="button" className={css.primary} disabled={!valid} onClick={() => { void save() }}>导出副本</button>
         </div>

@@ -284,7 +284,7 @@ export function apply(ctx: Context): void {
           // reuses the tab.
           openFile: async (path, options) => {
             const directory = session.workingDirectory()
-            if (inStudio()) {
+            if (inStudio() && (options?.line === undefined || ctx.sidebarRight.commandTarget(null)?.sessionId !== sessionId)) {
               window.dispatchEvent(new CustomEvent('mediadesk:preview-file', { detail: { sessionId, cwd: directory, path } }))
               return
             }

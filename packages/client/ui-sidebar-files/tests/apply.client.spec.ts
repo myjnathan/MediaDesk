@@ -40,8 +40,12 @@ interface Recorded {
 const SESSION = 'files-session' as SessionId
 const PANE = 'pane-1' as PaneId
 
-async function boot() {
+async function boot(studio = false) {
   const ctx = new Context()
+  if (studio) {
+    const current = { id: SESSION, cwd: '/studio', retainedBy: { mainView: 1 } }
+    ctx.provide('sessions', { list: { getSnapshot: () => ({ byId: { [SESSION]: current } }) } } as never)
+  }
   ctx.provide('contextMenus', { open: vi.fn() } as never)
   const tabs = new SidebarRightTabRegistry(ctx)
   const registered: Recorded[] = []
@@ -75,7 +79,7 @@ async function boot() {
   }
   const sidebar = {
     tabDomain: { occurrence: vi.fn(() => ({ navigation: source })) },
-    commandTarget: vi.fn(), openTabFromTarget: vi.fn(),
+    commandTarget: vi.fn(), openResource: vi.fn(), openTabFromTarget: vi.fn(),
     isExpanded: vi.fn(() => true), toggleExpanded: vi.fn(),
   }
   const commands: ShortcutCommand[] = []
@@ -288,4 +292,29 @@ it('carries the file tree path and pane into its menu gesture', async () => {
   try {
 
   } finally { await h.fiber.dispose() }
+})
+
+it('M12-F routes a file and its folder only to the matching mounted session and detaches cleanly', async () => {
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { mediaDeskPreview: true }))
+  onTestFinished(() => { vi.unstubAllGlobals() })
+  const h = await boot(true)
+  const target = { sessionId: SESSION, paneId: PANE, host: 'dock' }
+  const open = (path?: string, cwd = '/studio') => !window.dispatchEvent(new CustomEvent('alca:open-native', {
+    cancelable: true, detail: { sessionId: SESSION, cwd, path },
+  }))
+  try {
+    expect(open('missing.pdf')).toBe(false)
+    h.sidebar.commandTarget.mockReturnValue({ ...target, sessionId: 'other' })
+    expect(open('wrong.pdf')).toBe(false)
+    h.sidebar.commandTarget.mockReturnValue(target)
+    expect(open('stale.docx', '/other')).toBe(false)
+    expect(h.sidebar.openResource).not.toHaveBeenCalled()
+    expect(open()).toBe(true)
+    expect(h.sidebar.openTabFromTarget).toHaveBeenCalledWith('files', target)
+    expect(open('alca.pdf')).toBe(true)
+    expect(h.sidebar.openResource.mock.calls[0]?.[0]).toContain('alca.pdf')
+    window.dispatchEvent(new Event('mediadesk:preview-dismiss'))
+    expect(h.sidebar.toggleExpanded).toHaveBeenCalledOnce()
+  } finally { await h.fiber.dispose() }
+  expect(open('post-dispose.txt')).toBe(false)
 })

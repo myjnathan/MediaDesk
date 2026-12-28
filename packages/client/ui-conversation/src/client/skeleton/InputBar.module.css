@@ -474,3 +474,6 @@
 @media (max-width: 850px) {
   :global([data-muse-compact]) .scroll { max-height: clamp(45px, 8vh, 90px); }
 }
+
+/* Local edit commands have a separate draft and must never reach the host send path. */
+.root > [data-media-composer] ~ :is(.card, .dock) { display: none; }

@@ -175,7 +175,7 @@ function validate(edits: unknown): Change[] | null {
  * @returns A bounded outline or finished ZIP, never a path from a client.
  */
 export async function office(python: string | undefined, bytes: Buffer, format: string, edits: unknown) {
-  requireMedia(python, '请在包含文档处理环境的 MediaDesk 客户端中打开。')
+  requireMedia(python, '请在包含文档处理环境的 Alca 客户端中打开。')
   const header = JSON.stringify({ format, edits: validate(edits) }) + '\n'
   requireMedia(Buffer.byteLength(header) <= 4 * 1024 * 1024, '编辑内容过长。')
   const output = await new Promise<Buffer>((resolve, reject) => {

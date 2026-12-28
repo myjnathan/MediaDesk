@@ -103,3 +103,15 @@ describe('LayoutController', () => {
     service.dispose()
   })
 })
+
+it('M12-F reports the native dock visibility in Alca as well as in the standard shell', () => {
+  vi.stubGlobal('window', { mediaDeskPreview: true })
+  try {
+    const panels = fakePanels()
+    const service = new LayoutController(panels, () => true, createSnapshotStore({ activePanelId: null }))
+    service.openRightbar(true, false, true)
+    expect(panels.openRightbar).toHaveBeenCalledExactlyOnceWith(true, false, true)
+    service.closeRightbar()
+    expect(panels.closeRightbar).toHaveBeenCalledOnce()
+  } finally { vi.unstubAllGlobals() }
+})

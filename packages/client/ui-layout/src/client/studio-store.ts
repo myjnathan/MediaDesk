@@ -17,6 +17,8 @@ export type Work = {
   id: string
   channel: Channel
   revisions: Revision[]
+  /** Unsaved siblings can become independent works before their first source revision exists. */
+  family?: string
   origin?: { family: string; work: string; version: number }
 }
 /** Local library snapshot including the selected work and write guard. */
@@ -127,6 +129,7 @@ export function readShelf(): Shelf {
   const records = [...shelf.works, ...shelf.removed ?? []]
   if (typeof shelf.stamp !== 'string' || new Set(records.map(w => w.id)).size !== records.length || !shelf.stamp || !shelf.works.some(w => w.id === shelf.current)
       || !records.every(w => typeof w.id === 'string' && platforms.includes(w.channel) && w.revisions.length > 0
+        && (w.family === undefined || typeof w.family === 'string' && !!w.family)
         && (!w.origin || typeof w.origin.family === 'string' && !!w.origin.family && typeof w.origin.work === 'string'
           && !!w.origin.work && Number.isSafeInteger(w.origin.version) && w.origin.version > 0)
         && w.revisions.every(r => typeof r.title === 'string' && typeof r.body === 'string' && typeof r.tags === 'string'
@@ -185,8 +188,9 @@ export function reviseWork(original: Work, copy: Copy & { media?: string[] }): W
   return { ...original, revisions: [{ title, body, tags, version, reviewed: false, media }, ...original.revisions.slice(0, 12)] }
 }
 
-function family(work: Work) {
-  return work.origin?.family ?? (work.id.startsWith('sample-') ? 'sample' : work.id)
+/** @param work - Saved or fresh work. @returns Platform family, including pre-family profile data. */
+export function familyOf(work: Work) {
+  return work.origin?.family ?? work.family ?? (work.id.startsWith('sample-') ? 'sample' : work.id)
 }
 
 /**
@@ -197,7 +201,7 @@ function family(work: Work) {
  * @returns The sibling if it exists, regardless of most recently opened works on other topics.
  */
 export function variant(shelf: Shelf, source: Work, channel: Channel): Work | undefined {
-  return shelf.works.find(w => w.channel === channel && family(w) === family(source))
+  return shelf.works.find(w => w.channel === channel && familyOf(w) === familyOf(source))
 }
 
 /**
@@ -210,7 +214,7 @@ export function derivative(source: Work, channel: Channel): { work: Work; text: 
   const { title, body, tags, media, version } = latest(source)
   const work: Work = {
     id: randomUUID(), channel, revisions: [],
-    origin: { family: family(source), work: source.id, version },
+    origin: { family: familyOf(source), work: source.id, version },
   }
   return { work, text: { title, body, tags, media: [...media ?? []] } }
 }

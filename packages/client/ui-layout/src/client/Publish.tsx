@@ -1,31 +1,21 @@
 /** The author hands an immutable revision to an isolated official site. Publication remains on that site. */
+import { preparationDraft, useAgenda, type Plan } from './creator-plans.ts'
+import { Arrange } from './CreatorSchedule.tsx'
 import { Photo } from './MediaPreview.tsx'
 import { preflight, previewableImages } from './studio-delivery.ts'
 import { useMediaNames, copyLabel } from './media-names.ts'
 import { latest } from './studio-store.ts'
 import { useEffect, useRef, useState } from 'react'
 import { media, suffix, type MediaFile } from './studio-media.ts'
-import { readShelf, type Channel, type Work } from './studio-store.ts'
+import { readShelf, type Work } from './studio-store.ts'
 import css from './Publish.module.css'
 import { socialLabels as t } from './SocialLabels.ts'
 import { CreatorAccounts } from './CreatorAccounts.tsx'
 import { SocialStation } from './SocialStation.tsx'
 import { useStudioEvent } from './useStudioEvent.ts'
 import { useSiteDock } from './useSiteDock.ts'
+import { destinations, publicationRefusal, type ChannelInfo } from './PublishRules.ts'
 
-const destinations = {
-  小红书: { id: 'red', format: 'album', host: 'creator.xiaohongshu.com', name: '小红书' },
-  'X 英文': { id: 'x', format: 'tweet', host: 'x.com', name: 'X' },
-  抖音: { id: 'douyin', format: 'album', host: 'creator.douyin.com', name: '抖音' },
-  哔哩哔哩: { id: 'bilibili', format: 'video', host: 'member.bilibili.com', name: '哔哩哔哩' },
-  快手: { id: 'kuaishou', format: 'video', host: 'cp.kuaishou.com', name: '快手' },
-  视频号: { id: 'channels', format: 'video', host: 'channels.weixin.qq.com', name: '视频号' },
-  公众号: { id: 'wechat', format: 'text', host: 'mp.weixin.qq.com', name: '公众号' },
-  TikTok: { id: 'tiktok', format: 'video', host: 'www.tiktok.com', name: 'TikTok' },
-  Instagram: { id: 'instagram', format: 'album', host: 'www.instagram.com', name: 'Instagram' },
-  YouTube: { id: 'youtube', format: 'video', host: 'studio.youtube.com', name: 'YouTube' },
-} as const
-type ChannelInfo = typeof destinations[Channel]
 const browserOption = (target: ChannelInfo) => ['tiktok', 'instagram', 'youtube'].includes(target.id)
 type Receipt = { kind: 'error' | 'manual' | 'handover' | 'opened' | 'cleared'; message: string }
 type Bridge = { mediaDeskPlatforms?: (payload: object) => Promise<Receipt> }
@@ -185,7 +175,14 @@ export function Publish({ work, stamp, exit, materials }: Props) {
     ? <p>内置示例图片不会上传。请确认下面列出的素材是否齐全。</p> : null
   const available = files.filter(file => ['png', 'mp4'].includes(suffix(file)))
   const album = !!available.length && available.every(f => suffix(f) === 'png')
-  const [chosen, choose] = useState(available)
+  const [arranging, arrange] = useState(false)
+  const [scheduled, schedule] = useState<Plan>()
+  const { state: { pending } } = useAgenda()
+  const [restored] = useState(() => {
+    const draft = preparationDraft(pending, work)
+    return draft?.edition.checked ? draft.edition.media : undefined
+  })
+  const [chosen, choose] = useState(() => restored ? available.filter(file => restored.includes(file)) : available)
   const [listing, setListing] = useState<MediaFile[] | null>()
   const [attempt, count] = useState(0)
   const checking = useRef<AbortController | undefined>(undefined)
@@ -214,17 +211,7 @@ export function Publish({ work, stamp, exit, materials }: Props) {
   }
   const video = chosen.filter(f => suffix(f) === 'mp4').length
   const length = Array.from(post).length
-  function refusal() {
-    if (target.id === 'x' && length > 280) return '正文和话题超过 280 个字符，请精简。'
-    if (target.id === 'x' && chosen.length > 4) return '本次最多选 4 张图片。'
-    if (target.format === 'album' && !chosen.length) return t.mediaRequired
-    if (target.format === 'video' && video !== 1) return t.videoOnly
-    if (target.format === 'text' && video) return t.picturesOnly
-    if (chosen.length > 12) return t.tooMany
-    if (video && chosen.length > 1) return '图片和视频请分开交接，每次只选一条视频。'
-    return ''
-  }
-  const reason = refusal()
+  const reason = publicationRefusal(work.channel, chosen, length)
   const current = () => {
     try {
       if (readShelf().stamp === stamp) return true
@@ -270,16 +257,31 @@ export function Publish({ work, stamp, exit, materials }: Props) {
   const reveal = (file: string) => {
     void media({ op: 'reveal', file }).catch(() => { report(t.missing) })
   }
+  const finishArrangement = useStudioEvent((saved?: Plan) => {
+    arrange(false)
+    if (saved) schedule(saved)
+  })
   if (state.dock.slot) return <section className={css.webPanel} aria-label="发布准备">
     <Website site={target} state={state} exit={exit} retry={compose} />
     {hint && <p role="status">{hint}</p>}
   </section>
+  if (arranging) return <Arrange work={work} selection={chosen} close={finishArrangement} />
+  if (scheduled?.edition) return <section className={css.prepare} aria-label="本地计划">
+    <div className={css.row}><strong>已存到运营日历</strong><button type="button" onClick={exit}>返回文案</button></div>
+    <h2>{scheduled.edition.title}</h2>
+    <p>{scheduled.edition.channel} · {scheduled.edition.account?.name ?? '未指定账号'} · 版本 {scheduled.version}</p>
+    <p>{new Date(scheduled.at).toLocaleString('zh-CN')} · 本地提醒，不自动发布。</p>
+    <p className={css.post}>{scheduled.edition.body}</p>
+    <p>计划中的平台副本单独保存。回到运营日历可以查看和调整。</p>
+  </section>
   return <section className={css.prepare} aria-label="发布准备">
     <div className={css.row}><strong>{target.name} · 版本 {version}</strong>
+      <button type="button" disabled={blocked} onClick={() => { if (current()) arrange(true) }}>用这版安排</button>
       <button type="button" onClick={exit}>返回文案</button></div>
     <h2>{target.id === 'x' ? '帖子预览' : title}</h2>
     <p className={css.post}>{post}</p>
     <p>{length} 字符 · 已选 {chosen.length} / {available.length} 份素材（{chosen.length - video} 张图片，{video} 条视频）</p>
+    {restored && <p>已从本版本待安排的平台稿恢复素材勾选。这里仍显示原版文案。</p>}
     {!available.length && <p>示例图和参考文档不会自动交接。</p>}
     {examples}
     {album ? <div className={css.photos}>

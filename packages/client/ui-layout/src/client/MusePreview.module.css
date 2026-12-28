@@ -28,7 +28,7 @@
   cursor: pointer;
 }
 .panel button:disabled { opacity: .55; cursor: default; }
-.panel button:focus-visible { outline: 2px solid var(--desk-tint); outline-offset: 1px; }
+.panel button:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
 .origin, .panel small { color: var(--desk-muted); font-size: 12px; }
 .origin { display: grid; gap: 2px; }
 .panel .content {
@@ -76,11 +76,11 @@
 .fileText { display:flex; flex-direction:column; min-height:100%; gap:10px }
 .fileText textarea {
   display:block; width:100%; flex:1 1 auto; min-height:170px; box-sizing:border-box;
-  resize:none; padding:16px 19px; background:var(--desk-paper); color:inherit; border-radius:14px;
+  resize:none; padding:16px 19px; background:var(--desk-paper); color:inherit; border-radius:var(--dsw-radius-lg);
   border:1px solid color-mix(in srgb,var(--desk-muted) 16%,transparent); font:inherit; font-size:15px; line-height:1.8;
 }
-.fileText textarea:focus-visible { outline:2px solid var(--desk-tint); outline-offset:-1px }
+.fileText textarea:focus-visible { outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset:-1px }
 .fileBar { display:flex; gap:6px; align-items:center; flex-wrap:wrap }
 .fileBar small { margin-right:auto }
-.fileBar button.saveFile { background:var(--desk-tint); color:white }
+.fileBar button.saveFile { background:var(--desk-tint); color:var(--dsw-alias-label-primary-inverted) }
 .fileText [role=alert] { margin:0; color:var(--dsw-alias-state-error-primary) }

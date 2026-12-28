@@ -485,7 +485,7 @@ export class LocaleRuntime {
         // Substitute display copy only, before user content or diagnostic arguments are inserted.
         if (typeof window !== 'undefined' && 'mediaDeskPreview' in window && window.mediaDeskPreview === true
           && !/license|copyright|attribution|thirdParty/i.test(key)) {
-          return value.replace(/(?<![\w/\\.-])(?:DeepSeek Harness|DSH)(?![\w/\\-]|\.\w)/g, 'MediaDesk')
+          return value.replace(/(?<![\w/\\.-])(?:DeepSeek Harness|DSH)(?![\w/\\-]|\.\w)/g, 'Alca')
         }
         return value
       }

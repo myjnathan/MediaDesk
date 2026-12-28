@@ -26,10 +26,132 @@
 
 .identity { padding:14px; width:min(408px,calc(100vw - 72px)) }
 .identity section { border-top:1px solid color-mix(in srgb,var(--desk-muted) 18%,transparent); padding-top:15px; margin-top:18px }
-.identity form button,.identity button { font:inherit; font-size:13px; padding:7px 12px; border-radius:13px; color:var(--desk-tint); border:none; background:var(--desk-glass); cursor:pointer }
-.identity button:hover { background:var(--desk-blue) }
-.identity article { border-radius:14px; padding:11px; margin-top:10px; background:color-mix(in srgb,var(--desk-blue) 42%,transparent); overflow-wrap:anywhere }
+.identity form button,.identity button { font:inherit; font-size:13px; padding:7px 12px; border-radius:var(--dsw-radius-md); color:var(--desk-tint); border:none; background:var(--desk-glass); cursor:pointer }
+@media (hover: hover) {
+  .identity button:hover { background:var(--desk-blue) }
+}
+.identity article { border-radius:var(--dsw-radius-lg); padding:11px; margin-top:10px; background:color-mix(in srgb,var(--desk-blue) 42%,transparent); overflow-wrap:anywhere }
 .identity summary { cursor:pointer; margin-bottom:7px }
 .identity form button[type=submit] { color:var(--desk-paper); background:var(--desk-tint) }
 .identity form button:disabled { opacity:.55; cursor:default }
 
+
+.agenda {
+  --subtle: color-mix(in srgb, var(--desk-muted) 7%, var(--desk-paper));
+  --edge: color-mix(in srgb, var(--desk-muted) 18%, transparent);
+  container-type: inline-size;
+  min-width: 0;
+}
+.agenda h2 { font-size: 22px; margin: 0; }
+.agenda small { font-size: 12px; color: var(--desk-muted); }
+.agenda textarea, .agenda select, .agenda input {
+  font: inherit;
+  font-size: 13px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--desk-paper);
+  border: 1px solid var(--edge);
+  border-radius: var(--dsw-radius-md);
+  padding: 8px 10px;
+  color: var(--desk-ink);
+}
+.agenda textarea { resize: vertical; line-height: 1.6; user-select: text; width: 100%; }
+.agenda .line > *, .agenda .actions > * { min-width: 0; max-width: 100%; }
+.agenda :is(select, textarea, input, button):focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 14px 0 8px; }
+.agenda .week button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  background: var(--subtle);
+  padding: 9px 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-md);
+}
+.agenda .week button[aria-current=date] small { color: var(--desk-tint); }
+.agenda .week button[aria-current=date] { border-color: color-mix(in srgb, var(--desk-tint) 45%, transparent); }
+.agenda .week button[aria-pressed=true] { background: var(--desk-blue); border-color: var(--desk-tint); }
+.agenda .week strong { font-size: 19px; font-weight: 500; }
+.week span { height: 5px; width: 5px; border-radius: 50%; corner-shape: round; }
+.week span[data-planned] { background: var(--desk-tint); }
+.agenda button.plan {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 8px;
+  border: 0;
+  background: none;
+  border-bottom: 1px solid var(--edge);
+  border-radius: 0;
+  width: 100%;
+  text-align: left;
+}
+.plan img, .plan b {
+  display: grid;
+  place-items: center;
+  object-fit: cover;
+  border-radius: var(--dsw-radius-sm);
+  width: 42px;
+  height: 52px;
+  background: var(--desk-blue);
+  color: var(--desk-tint);
+  font-size: 12px;
+  font-weight: 500;
+}
+.plan span { font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+.plan small { display: block; margin-top: 3px; }
+.plan em { padding: 3px 6px; background: var(--subtle); border-radius: var(--dsw-radius-sm); font-size: 12px; font-style: normal; }
+.notebook, .agenda .arrange { margin-top: 20px; background: var(--subtle); border-radius: var(--dsw-radius-lg); padding: 16px; }
+.notebook label { margin-top: 0; }
+.agenda .snapshot { overflow-wrap: anywhere; border: 1px solid var(--edge); padding: 16px; border-radius: var(--dsw-radius-lg); }
+.agenda .snapshot p { color: var(--desk-ink); font-size: 14px; line-height: 1.75; white-space: pre-wrap; user-select: text; }
+.spread { display: grid; grid-template-columns: minmax(0, 42fr) minmax(0, 58fr); gap: 16px; align-items: center; }
+.pages { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 12px; }
+.pages span, .hero {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 42px;
+  aspect-ratio: 4 / 5;
+  border-radius: var(--dsw-radius-sm);
+  overflow: hidden;
+  background: var(--desk-blue);
+}
+.pages span img, .hero img { width: 100%; height: 100%; object-fit: cover; }
+.pages b { color: var(--desk-ink); background: var(--desk-glass); position: absolute; left: 2px; top: 2px; font-size: 10px; font-weight: 500; padding: 0 2px; }
+.hero { width: min(100%, 242px); margin-inline: auto; border-radius: var(--dsw-radius-lg); }
+.hero img { object-fit: contain; }
+.agenda [role=alert] { color: var(--dsw-alias-state-error-primary); }
+@media (hover: hover) {
+  .agenda .week button:hover, .agenda button.plan:hover { background: var(--desk-blue); }
+}
+@container (max-width: 530px) {
+  .spread { grid-template-columns: minmax(0, 1fr); }
+  .hero { width: min(100%, 144px); }
+  .week { gap: 3px; }
+  .agenda button.plan { gap: 8px; padding-inline: 0; }
+  .agenda article, .agenda .arrange { padding: 8px; }
+}
+.arrange fieldset { border: 0; min-width: 0; padding: 0; margin: 0; }
+.agenda .actions button.primary { background: var(--desk-tint); color: var(--desk-paper); }
+.arrange fieldset > .line:first-child label { display: flex; align-items: center; gap: 8px; margin-top: 0; }
+.arrange fieldset > .line:nth-child(2) > div:first-child { flex: 1 1 220px; }
+.arrange fieldset > .line label { margin-block: 4px; }
+.arrange .footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  position: sticky;
+  bottom: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--edge);
+  background: var(--subtle);
+}
+.arrange .footer .actions { margin-inline-start: auto; }
+.arrange :is(input, textarea, select) { scroll-margin-block-end: 95px; }
+.arrange .footer p { margin: 0; flex: 1 1 180px; }
+.arrange .pages { justify-content: center; }

@@ -122,7 +122,7 @@ export function DeskTask({ layout, hidden }: { layout: AppFrameProps; hidden: bo
     {!open && activity(false)}
     {result && <span role="status">{result}</span>}
     {open && <section className={css.card} aria-label="电脑操作">
-      <div className={css.line}><strong>让 Muse 协助剪辑</strong>
+      <div className={css.line}><strong>让小雀协助剪辑</strong>
         <button type="button" onClick={() => { setOpen(false) }} aria-label="收起电脑操作">×</button>
       </div>
       {activity(true)}
@@ -184,7 +184,7 @@ export function DeskTask({ layout, hidden }: { layout: AppFrameProps; hidden: bo
           : !receipt?.ok || !verified ? '请先打开并核对这份副本。只有文件名完全匹配的可见窗口才可操作。'
             : '只操作已授权的副本窗口。窗口或控件不唯一时自动停下。'}</p>
       </div> : <>
-        {goal === '粗剪副本' && file && <p>请 Muse 只读核对并给出剪辑单。回到资料，从副本库重新编辑这条 MP4，再导入剪辑单。</p>}
+        {goal === '粗剪副本' && file && <p>请小雀只读核对并给出剪辑单。回到资料，从副本库重新编辑这条 MP4，再导入剪辑单。</p>}
         <label>剪辑要求<textarea value={request} rows={2} maxLength={1200} placeholder="例如，预览第 3 到 8 秒，检查字幕和画面是否同步。" onChange={(e) => { change(e.target.value) }} /></label>
         <div className={css.options}>
           <button type="button" disabled={!!request.trim() || !!candidate}

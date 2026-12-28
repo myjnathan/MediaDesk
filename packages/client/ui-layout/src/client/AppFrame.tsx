@@ -275,7 +275,7 @@ export function HarnessFrame({
     actions.setRightbar(rightbarBase.current - dx)
   }, [actions])
   const productTitle = 'mediaDeskPreview' in window && window.mediaDeskPreview === true
-    ? 'MediaDesk Preview' : process.env.DSH_CLIENT_TITLE ?? t('brand.localBuild')
+    ? 'Alca' : process.env.DSH_CLIENT_TITLE ?? t('brand.localBuild')
   // The rendered template lets the grid solve the squeeze natively: the centre
   // declares its protected minimum and the right column bids up to the clamped
   // preference, so a window resize lands in the same layout pass as the frame

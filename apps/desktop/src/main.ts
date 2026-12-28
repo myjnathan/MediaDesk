@@ -97,7 +97,7 @@ function appImageDataHome(): string {
 }
 
 // The package metadata also gives Electron a distinct default userData directory.
-const mediaDeskPreview = app.isPackaged && app.name === 'MediaDesk Preview'
+const mediaDeskPreview = app.isPackaged && app.name === 'Alca'
 const previewHome = mediaDeskPreview ? join(app.getPath('userData'), 'harness') : undefined
 if (previewHome !== undefined) {
   process.env.DSH_HOME = previewHome
@@ -1126,7 +1126,8 @@ async function main(): Promise<void> {
   installMicrophonePermissions(session.defaultSession, () => currentPane()?.view ? undefined : mainWindow?.webContents)
   const shortcuts = installDesktopShortcuts(() => mainWindow, app.getPath('userData'),
     process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux', () => { refreshApplicationMenu() }, window => updateOverlays.input(window),
-    process.platform === 'linux' ? (window) => { dismissLinuxWindow(window, () => false) } : undefined, foreground)
+    process.platform === 'linux' ? (window) => { dismissLinuxWindow(window, () => false) } : undefined, foreground,
+    mediaDeskPreview ? projectSender : undefined)
   app.on('will-quit', () => { shortcuts.dispose() })
 
   ipcMain.handle(DESKTOP_IPC.boot, async (event) => {
@@ -1215,7 +1216,8 @@ async function main(): Promise<void> {
     refreshApplicationMenu()
   })
   ipcMain.handle(DESKTOP_IPC.updatesChannelGet, (event) => {
-    assertProductSender(event)
+    if (mediaDeskPreview) projectSender(event)
+    else assertProductSender(event)
     return channelState
   })
   let channelRequests = 0
@@ -1273,7 +1275,8 @@ async function main(): Promise<void> {
     return changeChannel('nightly', true)
   })
   ipcMain.handle(DESKTOP_IPC.updatesStatus, (event) => {
-    assertProductSender(event)
+    if (mediaDeskPreview) projectSender(event)
+    else assertProductSender(event)
     return updatePresentation(updates.state)
   })
   ipcMain.handle(DESKTOP_IPC.deviceInfo, (event) => {
@@ -1511,7 +1514,7 @@ async function main(): Promise<void> {
   const applicationIconPath = development ? join(app.getAppPath(), 'resources', 'icon-windows.png')
     : join(process.resourcesPath, 'icon.png')
   app.setAboutPanelOptions({
-    applicationName: mediaDeskPreview ? 'MediaDesk' : 'DeepSeek Harness',
+    applicationName: mediaDeskPreview ? 'Alca' : 'DeepSeek Harness',
     applicationVersion: app.getVersion(),
     // The release has no separate build number; omit Electron's bundle version.
     version: '',
@@ -1600,7 +1603,7 @@ async function main(): Promise<void> {
       // The hidden Quit menu item registers Ctrl+Q for the custom Linux caption.
       if (process.platform === 'linux') return [...windowsDevToolsShortcuts, { ...quitMenuItem(), visible: false }]
       return [{
-        label: darwin ? app.name : currentDesktopLocale().messages.application,
+        label: darwin ? (mediaDeskPreview ? 'Alca' : app.name) : currentDesktopLocale().messages.application,
         submenu: [...applicationItems(), devToolsF12Shortcut],
       }, ...platformMenus()]
     }
@@ -2150,6 +2153,8 @@ async function main(): Promise<void> {
       next.contents.send(DESKTOP_IPC.windowFullscreen, initialWindow.isFullScreen())
       refreshProjects(next.contents)
       next.contents.focus()
+      // ProjectWindows commits its active page synchronously after show returns.
+      queueMicrotask(() => { if (foreground() === next.contents) shortcuts.activate() })
       try { registry.remember(next.id) }
       catch { console.warn('MediaDesk could not save the last project selection.') }
     })

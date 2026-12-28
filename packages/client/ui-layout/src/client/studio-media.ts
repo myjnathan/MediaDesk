@@ -24,7 +24,7 @@ type MediaWindow = Window & { mediaDeskMedia?: (request: object) => Promise<Repl
  */
 export async function media(request: object): Promise<Reply> {
   const bridge = (window as MediaWindow).mediaDeskMedia
-  if (!bridge) throw Error('请在 MediaDesk 桌面客户端中处理素材。')
+  if (!bridge) throw Error('请在 Alca 桌面客户端中处理素材。')
   const result = await bridge(request).catch(() => { throw Error('本地素材服务未响应，请重试。') })
   if (!result.ok) throw Error(result.error || '未能完成操作。')
   return result

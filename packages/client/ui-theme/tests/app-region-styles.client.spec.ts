@@ -70,7 +70,25 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     file: 'client/ui-layout/src/client/MediaDesk.module.css',
     selector: '.header',
     markup: 'client/ui-layout/src/client/MediaDesk.tsx',
-    height: ['min-height', '64px'],
+    height: ['min-height', '60px'],
+  },
+  {
+    file: 'client/ui-layout/src/client/MediaDesk.module.css',
+    selector: '.railHead',
+    markup: 'client/ui-layout/src/client/MediaDesk.tsx',
+    height: ['min-height', '60px'],
+  },
+  {
+    file: 'client/ui-layout/src/client/MediaDesk.module.css',
+    selector: '.chatHead',
+    markup: 'client/ui-layout/src/client/MediaDesk.tsx',
+    height: ['min-height', '60px'],
+  },
+  {
+    file: 'client/ui-layout/src/client/AlcaRightPane.module.css',
+    selector: '.toolbar',
+    markup: 'client/ui-layout/src/client/AlcaRightPane.tsx',
+    height: ['min-height', '42px'],
   },
   {
     file: 'client/ui-settings-account/src/client/OnboardingSurface.module.css',

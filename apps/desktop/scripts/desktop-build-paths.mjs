@@ -112,7 +112,7 @@ export function unpackedDesktopPaths(artifacts, target, preview = false) {
     const windows = target.startsWith('win-')
     return { executable: join(directory, windows ? 'DeepSeek Harness.exe' : 'deepseek-harness'), resources: join(directory, 'resources') }
   }
-  const name = preview ? 'MediaDesk Preview' : 'DeepSeek Harness'
+  const name = preview ? 'Alca' : 'DeepSeek Harness'
   const root = join(directory, name + '.app', 'Contents')
   return { executable: join(root, 'MacOS', name), resources: join(root, 'Resources') }
 }

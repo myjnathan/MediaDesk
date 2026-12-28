@@ -81,7 +81,7 @@ export function CreatorSettings({ page, inspect, preset, close }: {
       {removing && <div className={css.row}>删除后无法恢复。
         <button type="button" onClick={() => { commit(() => ({ ...state, kits: state.kits.filter(k => k.id !== edit.id) })) }}>确认删除</button></div>}
     </form> : <>
-      <p>点击名称查看详情与试用，或从 Muse 输入框的「＋」调用。</p>
+      <p>点击名称查看详情与试用，或从小雀输入框的「＋」调用。</p>
       {state.kits.map((kit) => {
         const gap = missing(state, kit)
         return <article key={kit.id} className={css.row}>
@@ -126,7 +126,7 @@ export function CreatorSettings({ page, inspect, preset, close }: {
           const file = e.target.files?.[0]; e.target.value = ''; if (file) void importNote(file)
         }} />}
       </article>
-      <p>小红书、X、抖音的登录由「任务 → 创作者后台」分别管理。电脑操作可在 Muse 左下角检查系统权限。</p>
+      <p>小红书、X、抖音的登录由「任务 → 创作者后台」分别管理。电脑操作可在小雀输入栏的「电脑操作」中检查系统权限。</p>
     </>}
   </section>
 }

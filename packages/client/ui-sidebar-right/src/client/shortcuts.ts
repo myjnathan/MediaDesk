@@ -24,7 +24,6 @@ export function registerSidebarShortcuts(shortcuts: Pick<Shortcuts, 'register' |
     if (target.host === 'float') return t('command.float')
     return null
   }
-  const studio = typeof window !== 'undefined' && 'mediaDeskPreview' in window && window.mediaDeskPreview === true
   const disposers = [shortcuts.register({
     id: 'sidebar.right.toggle' as ShortcutCommandId, label: () => t('command.toggle'), aliases: ['right sidebar', 'toggle right panel'],
     defaults: {
@@ -36,13 +35,12 @@ export function registerSidebarShortcuts(shortcuts: Pick<Shortcuts, 'register' |
     },
     regions: ['page', 'editable', 'terminal'], modals: [],
     resolve: () => {
-      if (studio) return { status: 'handled', run: () => { window.dispatchEvent(new CustomEvent('mediadesk:files')) } }
       const target = sidebar.commandTarget(null)
       if (target === undefined) return { status: 'blocked', reason: t('command.noSession') }
       return { status: 'handled', run: () => { if (sidebar.isTargetCurrent(target)) sidebar.toggleExpanded() } }
     },
   })]
-  if (!studio) for (const kind of ['split', 'fullscreen'] as const) {
+  for (const kind of ['split', 'fullscreen'] as const) {
     const binding: ShortcutBinding = kind === 'split' ? { code: 'Backslash', modifiers: ['primary'] }
       : { code: 'Enter', modifiers: ['primary', 'alt'] }
     disposers.push(shortcuts.register({

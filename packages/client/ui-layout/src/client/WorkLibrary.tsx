@@ -1,5 +1,8 @@
 /** Local work navigation with a reversible archive independent of publication status. */
 import { useState } from 'react'
+import { PendingEditions } from './CreatorSchedule.tsx'
+import { useAgenda } from './creator-plans.ts'
+import type { Note } from './draft-journal.ts'
 import { latest, platforms, type Work } from './studio-store.ts'
 import { galleryFor, starterImage } from './studio-gallery.ts'
 import { findWorks, useWorkIndex } from './work-library.ts'
@@ -37,7 +40,7 @@ export function WorkLibrary({ works, choose, current, create }: Props) {
   }
   return <section className={css.library} aria-label="作品列表">
     <div className={ui.line}>
-      <h2>{archive ? '已归档' : '我的作品'} <small>{found.length}</small></h2>
+      <h2>{archive ? '已归档' : '作品库'} <small>{found.length}</small></h2>
       <div className={css.actions}>
         <button type="button" disabled={!!error} onClick={() => { browse(!archive); clear() }}>{archive ? '查看全部作品' : '查看归档'}</button>
         {!archive && <button type="button" className={css.create} onClick={create}>新建作品</button>}
@@ -67,6 +70,32 @@ export function WorkLibrary({ works, choose, current, create }: Props) {
           <button type="button" onClick={() => { change('archived', work.id) }}>{archive ? '恢复作品' : '归档'}</button>
         </div>}
       </article>
+    })}
+  </section>
+}
+
+/**
+ * @param props - The live journal and guarded editor resume action.
+ * @returns Only unfinished work. Saved versions and archived works stay in the library.
+ */
+export function DraftShelf({ entries, reopen, blocked }: { entries: Note[]; reopen: (entry: Note) => void; blocked: boolean }) {
+  const { state: { pending } } = useAgenda()
+  const count = entries.length + (pending?.length ?? 0)
+  return <section className={css.library} aria-label="临时稿">
+    <h2>暂存作品 <small>{count}</small></h2>
+    <small>{count ? '继续上次编辑。保存版本后可在作品库查看。' : '还没有暂存作品。编辑中的稿件会保留在这里。'}</small>
+    <PendingEditions blocked={blocked} />
+    {entries.map((entry) => {
+      const file = entry.media?.[0]
+      const cover = file && starterImage(file)
+      return <button className={css.resume} type="button" key={entry.id} disabled={blocked} onClick={() => { reopen(entry) }}>
+        {cover ? <img alt="" src={cover} /> : <b>{file?.split('.').at(-1)?.toUpperCase() ?? '文'}</b>}
+        <span><strong>{entry.title.trim() || '未命名'}</strong>
+          <small>{entry.channel} · {entry.kind === 'fresh' ? '新稿' : '从 v' + String(entry.version) + ' 继续修改'}
+            {!!entry.media?.length && ' · ' + String(entry.media.length) + ' 份素材'}</small>
+        </span>
+        <em>继续编辑</em>
+      </button>
     })}
   </section>
 }
