@@ -1,3 +1,4 @@
+import { MonidImport } from './connect.jsx'
 import React from 'react'
 import { accountCounts, allAccountCounts, applyAccountsCsv } from '../src/accounts.js'
 import { normalizeAccountAvatar } from '../src/avatar.js'
@@ -220,6 +221,7 @@ export function RootAccountsView() {
         <div><h1>{t('账号')}</h1><p className="md-page-sub">{t('按账号管理内容、排期、风格与复盘')}</p></div>
         <span style={{ flex: 1 }} />
         <button className="md-btn" onClick={loadDesk}>{t('刷新')}</button>
+        <MonidImport />
         <button className="md-btn" onClick={() => { setBulk(true); setErrors([]) }}>{t('批量添加')}</button>
         <button className="md-btn is-primary" onClick={() => setEditing({})}>{t('添加账号')}</button>
       </header>

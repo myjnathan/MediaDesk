@@ -200,7 +200,7 @@ export function ChatPanel({ itemId, head, top = null, suggestions, placeholder, 
           <div className="md-dock-intro">
             <h3>{t('说一句话，')}<br />{t('剩下的我来补全。')}</h3>
             <p>{t('选题、灵感、内容、排期、风格和写作标准，都可以直接说。每一步都能撤销。')}</p>
-            <p>{t('输入 @ 引用资料，输入 / 选择指令或 DSH Skill。')}</p>
+            <p>{t('输入 @ 引用资料，输入 / 选择指令或项目技能。')}</p>
           </div>
         ) : chat.map(message => <Message key={message.id} message={message} canUndoThis={message === lastBot && message.undoable} />)}
         {thinking ? <div className="md-msg is-bot"><span className="md-shimmer">{t('正在处理……')}</span></div> : null}
@@ -272,7 +272,7 @@ export function ChatPanel({ itemId, head, top = null, suggestions, placeholder, 
           onKeyDown={onKeyDown}
         />
         <button type="submit" className="md-send" aria-label={t('发送')} disabled={(!text.trim() && !picked.length) || thinking || disabled}><Icon name="send" size={15} /></button>
-        <span id={helpId} className="md-mention-status" role="status">{notice || (picked.length ? t('已选择 {n}/{max} 个引用或指令', { n: picked.length, max: maxMentions }) : t('输入 @ 引用资料，输入 / 选择指令或 DSH Skill。'))}</span>
+        <span id={helpId} className="md-mention-status" role="status">{notice || (picked.length ? t('已选择 {n}/{max} 个引用或指令', { n: picked.length, max: maxMentions }) : t('输入 @ 引用资料，输入 / 选择指令或项目技能。'))}</span>
       </form>
     </div>
   )
@@ -299,7 +299,7 @@ export function ChatDock() {
         head={(
           <>
             <h2>{t('助手')}</h2>
-            <span className={`md-engine ${!model ? '' : modelOk === false ? 'is-down' : 'is-live'}`} title={!model ? t('当前没有可用模型，只能处理常见说法') : modelOk === false ? `${t('模型 {model} 调用失败，现在只能处理常见说法。', { model })}${modelError ? `\n${modelError}` : ''}` : t('使用 DeepSeek Harness 当前模型 {model}', { model })}>
+            <span className={`md-engine ${!model ? '' : modelOk === false ? 'is-down' : 'is-live'}`} title={!model ? t('当前没有可用模型，只能处理常见说法') : modelOk === false ? `${t('模型 {model} 调用失败，现在只能处理常见说法。', { model })}${modelError ? `\n${modelError}` : ''}` : t('当前使用 {model}', { model })}>
               <i />{!model ? t('本地规则') : modelOk === false ? t('模型调用失败') : model}
             </span>
             <span style={{ flex: 1 }} />

@@ -1,5 +1,7 @@
 // 英文词典（core）。key 是中文原文，value 是英文。
 export const CORE = {
+  '请先在运营区顶部启用联网与模型。': 'Enable network and model access at the top of Operations first.',
+  '已检测到生图工具。试画前请确认账号和可用额度。': 'Image generation is available. Check your account and quota before testing.',
   // 侧栏和顶栏
   '自媒体工作台': 'Media Desk',
   '灵感、内容、排期、复盘、风格': 'Ideas, content, schedule, insights, styles',
@@ -60,7 +62,7 @@ export const CORE = {
   // 助手模型选择
   '助手模型': 'Assistant model',
   '跟随默认': 'Follow default',
-  '不指定时，助手跟随 DeepSeek Harness 的默认模型。': 'When unset, the assistant follows the DeepSeek Harness default model.',
+  '未指定时，助手使用项目的默认模型。': 'Leave this unset to use the project default model.',
   '正在读取可用模型…': 'Loading available models…',
   '还没有已接入的模型提供方。': 'No model providers are connected yet.',
   '助手模型已切换': 'Assistant model switched',

@@ -4,7 +4,7 @@ import { createReadStream } from 'node:fs'
 import { pipeline } from 'node:stream'
 import { execFile } from 'node:child_process'
 import { readFile, realpath, stat, writeFile, unlink } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { dirname, extname, isAbsolute, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assistantModelOverride, callModel, chatPrompts, defaultSelection, extractJson, modelLabel, modelInfo, modelStatus, setAssistantModel } from './ai.js'
@@ -16,6 +16,7 @@ import { generateImage, imageBuffer } from './images.js'
 import { generateToolImage, imageTool } from './image-tool.js'
 import { localIntent } from './intents.js'
 import { computeInsights, exportSkill, proposeRules } from './learn.js'
+import { createMonidRunner, fetchAccount, importPosts, monidStatus, postsToMaterial, requestCount, resolveAccount, saveCovers } from './monid.js'
 import { applyOps, newId } from './ops.js'
 import { applyRevision, Producer, setOriginal } from './produce.js'
 import { publicSettings, Settings, imageReady } from './settings.js'
@@ -359,6 +360,54 @@ async function styleFromMaterial(ctx, store, { material, name, source, sourceUrl
   })
 }
 
+export async function prepareImport(store, desk, body) {
+  if (body.own !== true || typeof body.text !== 'string' || body.text.length > 2048) {
+    throw Object.assign(new Error('仅支持导入本人账号。'), { status: 403 })
+  }
+  desk.pendingImport = null
+  const account = await resolveAccount(body.text)
+  validateImportTarget(await store.read(), account, body.accountId)
+  const status = await monidStatus(desk.monid)
+  if (status.state !== 'ready') return status
+  const ticket = randomUUID()
+  desk.pendingImport = { account, ticket, accountId: body.accountId, deadline: Date.now() + 120000 }
+  return { state: 'ready', ticket, platform: account.platform, url: account.url, calls: requestCount(account.platform) }
+}
+
+export async function importAccountRoute(ctx, store, desk, body) {
+  if (desk.importing) throw Object.assign(new Error(tr('上一个账号还在导入，等它结束再试')), { status: 409 })
+  desk.importing = true
+  try {
+    const pending = desk.pendingImport
+    if (!pending || pending.deadline <= Date.now() || pending.ticket !== body.ticket ||
+        pending.accountId !== body.accountId || body.acceptCharge !== true || body.own !== true) {
+      throw Object.assign(new Error('请核对本人账号并单次确认计费。'), { status: 403 })
+    }
+    // Consume the confirmation before awaiting anything, including a failed request.
+    desk.pendingImport = null
+    const { account } = pending
+    validateImportTarget(await store.read(),account,body.accountId)
+    const { posts, profile, cost, collectedAt } = await fetchAccount(account, desk.monid)
+    const covers = body.covers === true ? await saveCovers(posts, account.platform, await store.read(), store.filesDir) : new Map()
+    const imported = await store.mutate(tr('导入{platform}账号', { platform: platformName(account.platform) }), draft => importPosts(draft, { account, profile, posts, covers, collectedAt, accountId:body.accountId }))
+    const nickname = profile.nickname || platformName(account.platform)
+    let styleError = null
+    const material = postsToMaterial(posts)
+    if (body.style === true && material.length >= 80) {
+      try {
+        await styleFromMaterial(ctx, store, { material, name: nickname, source: tr('{platform}账号', { platform: platformName(account.platform) }), sourceUrls: [account.url], accountKey: `${account.platform}:${account.id}`, accountId:imported.accountId })
+      } catch (err) {
+        styleError = '已导入作品，风格提炼未完成。'
+      }
+    } else if (body.style === true) {
+      styleError = tr('这个账号的文字太少，提炼不出风格')
+    }
+    return { platform: account.platform, nickname, count: posts.length, added:imported.added, accountId:imported.accountId, cost, styleName: styleError || body.style !== true ? null : nickname, styleError, state: await store.read() }
+  } finally {
+    desk.importing = false
+  }
+}
+
 async function addFromUrl(ctx, store, body) {
   const url = String(body.url || '').trim()
   const info = await harvest(url, fetch, { article: true })
@@ -468,8 +517,6 @@ async function route(ctx, store, desk, req, res) {
       if (!item) return json(res, 404, { error: tr('找不到这条灵感') })
       return json(res, 200, { workflow: articleWorkspace(item), busy: desk.articles.isBusy(id) || desk.producer.anyAssetActive(id) })
     }
-    if (path === 'monid/status') return json(res, 200, { state: 'unavailable' })
-    if (path === 'version') return json(res, 200, { current: '2.9.0', updateAvailable: false })
     return json(res, 404, { error: tr('接口不存在') })
   }
   if (method !== 'POST') return json(res, 405, { error: tr('不支持的方法') })
@@ -508,7 +555,7 @@ async function route(ctx, store, desk, req, res) {
   }
   const body = await readJson(req)
   // Offline authoring, history and file imports never need a provider.
-  const remote = ['chat', 'produce', 'produce/regen', 'style/extract', 'settings/test', 'capture-url', 'account/refresh'].includes(path)
+  const remote = ['monid/prepare', 'monid/import', 'chat', 'produce', 'produce/regen', 'style/extract', 'settings/test', 'capture-url', 'account/refresh'].includes(path)
     || (path === 'creator' && ['connect', 'sync'].includes(body.action))
     || (path === 'article-workflow' && ['suggest_point', 'suggest_outline', 'generate_draft', 'write', 'rewrite_selection', 'plan_images', 'generate_images'].includes(body.action))
   if (remote && !online) return json(res, 403, { error: '请先在运营区顶部启用联网与模型。' })
@@ -626,7 +673,12 @@ async function route(ctx, store, desk, req, res) {
       return json(res, 200, { path })
     }
     case 'style/extract': return json(res, 200, await extractStyle(ctx, store, body))
-    case 'monid/import': return json(res, 403, { error: '此版本未接入付费采集服务。请在复盘中导入文件。' })
+    case 'monid/prepare': return json(res, 200, await prepareImport(store, desk, body))
+    case 'monid/import': return json(res, 200, await importAccountRoute(ctx, store, desk, body))
+    case 'monid/cancel': {
+      if (body.ticket === desk.pendingImport?.ticket) desk.pendingImport = null
+      return json(res, 200, { cancelled: true })
+    }
     case 'settings': {
       const before = modelInfo(ctx)
       const updated = await desk.settings.update(body)
@@ -638,7 +690,7 @@ async function route(ctx, store, desk, req, res) {
     }
     case 'settings/test': {
       const settings = await desk.settings.read()
-      if (!desk.producer.ready(settings)) return json(res, 400, { error: tr(settings.image.source === 'tool' ? '未找到订阅生图工具，或默认执行器不支持直接调用；请检查插件和执行器后刷新工作台' : '先填好接口地址、模型和密钥') })
+      if (!desk.producer.ready(settings)) return json(res, 400, { error: tr(settings.image.source === 'tool' ? '当前项目没有可用的订阅生图工具，请选择图片 API 或稍后再试' : '先填好接口地址、模型和密钥') })
       await store.read()
       const { buffer, ext } = await desk.producer.generate(settings.image, 'A single paper boat on calm water, black and white pencil line art sketch, plain white paper background, no text.')
       const name = `${newId('t')}${ext}`
@@ -691,7 +743,7 @@ export function apply(ctx, config) {
       renderAsset: (id, target) => producer.regenerate(id, target),
       ready: saved => producer.ready(saved),
     })
-    const desk = { settings, producer, articles, creator: creatorSync(store) }
+    const desk = { settings, producer, articles, monid: createMonidRunner(), creator: creatorSync(store) }
     // 启动时恢复用户在工作台里选过的助手模型
     const initialized = settings.read().then(saved => setAssistantModel(saved.assistant)).catch(() => setAssistantModel(null))
     ctx.effect(() => {

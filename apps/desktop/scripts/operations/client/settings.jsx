@@ -1,8 +1,7 @@
 // 设置：开放接入的生图模型和保存位置。
 import React from 'react'
 import { saveSettings, setDesk, testImage, useDesk } from './desk.js'
-import { t, lang, useLang } from './i18n.js'
-import { updateUrl, useVersionInfo } from './version.js'
+import { t, useLang } from './i18n.js'
 import { Dialog, Icon } from './ui.jsx'
 
 // 常见服务的 OpenAI 兼容地址，模型名以各家文档为准。label 是中文原文，显示时再翻译
@@ -21,7 +20,7 @@ const PRESETS = [
 
 // 中文和 English 各用自己的语言写，切错了也认得出来
 const LANGUAGES = [
-  { value: 'auto', label: () => t('跟随 DeepSeek Harness') },
+  { value: 'auto', label: () => t('跟随应用') },
   { value: 'zh', label: () => '中文' },
   { value: 'en', label: () => 'English' },
 ]
@@ -34,11 +33,10 @@ export function SettingsDialog() {
   const [testing, setTesting] = React.useState(false)
   const [sample, setSample] = React.useState(null)
   const [advanced, setAdvanced] = React.useState(false)
-  const version = useVersionInfo()
   React.useEffect(() => {
     if (!open || !settings) return
     const { image } = settings
-    setForm({ automation: settings.automation ?? 'off', timeoutSeconds: image.timeoutSeconds ?? 300, concurrency: image.concurrency ?? 3, source: image.source ?? 'http', protocol: image.protocol ?? 'openai', language: settings.language ?? 'auto', baseUrl: image.baseUrl, model: image.model, apiKey: '', size: image.size, quality: image.quality, toolSize: image.toolSize ?? '1536x1024', toolQuality: image.toolQuality ?? '', extra: image.extra, exportDir: settings.exportDir ?? '', generateImages: settings.generateImages !== false, imageCount: settings.imageCount, shotCount: settings.shotCount })
+    setForm({ timeoutSeconds: image.timeoutSeconds ?? 300, concurrency: image.concurrency ?? 3, source: image.source ?? 'http', protocol: image.protocol ?? 'openai', language: settings.language ?? 'auto', baseUrl: image.baseUrl, model: image.model, apiKey: '', size: image.size, quality: image.quality, toolSize: image.toolSize ?? '1536x1024', toolQuality: image.toolQuality ?? '', extra: image.extra, exportDir: settings.exportDir ?? '', generateImages: settings.generateImages !== false, imageCount: settings.imageCount, shotCount: settings.shotCount })
     setSample(null)
   }, [open, settings])
   if (!open || !form) return null
@@ -54,7 +52,7 @@ export function SettingsDialog() {
     <Dialog title={t('设置')} onClose={close} width={520}>
       <form className="md-form" onSubmit={async (event) => {
         event.preventDefault()
-        if (await saveSettings({ ...payload(), automation: form.automation })) close()
+        if (await saveSettings(payload())) close()
       }}>
         <div className="md-field">
           <span>{t('语言')}</span>
@@ -72,12 +70,12 @@ export function SettingsDialog() {
         <div className="md-field">
           <span>{t('生图来源')}</span>
           <div className="md-presets" role="radiogroup" aria-label={t('生图来源')}>
-            {[['http', '图片 API'], ['tool', 'DSH 生成工具']].map(([value, label]) => <button type="button" key={value} role="radio" aria-checked={form.source === value} className={form.source === value ? 'is-on' : ''} onClick={() => set('source', value)}>{t(label)}</button>)}
+            {[['http', '图片 API'], ['tool', '订阅生图工具']].map(([value, label]) => <button type="button" key={value} role="radio" aria-checked={form.source === value} className={form.source === value ? 'is-on' : ''} onClick={() => set('source', value)}>{t(label)}</button>)}
           </div>
           {form.source === 'tool' ? <>
-            <small>{t(settings.imageToolAvailable ? '已检测到生图工具；账号登录和额度以试画结果为准。' : '未找到订阅生图工具，或默认执行器不支持直接调用；请检查插件和执行器后刷新工作台。')}</small>
-            <small>{t('复用插件接入 DSH 的订阅生图能力。例如，插件已让你通过 ChatGPT（GPT）订阅在 DSH 中生成图片，工作台就可复用，无需另填图片 API Key。其他国内外服务的订阅也需由插件接入生图功能，并在工作台适配范围内；仅登录订阅或接入聊天模型并不代表支持生图。')}</small>
-            <small>{t('当前适配 dsh-plugin-subscriptions。使用的服务、账号及回退规则由该插件决定，工作台不会自动切换到图片 API。')}</small>
+            <small>{t(settings.imageToolAvailable ? '已检测到生图工具。试画前请确认账号和可用额度。' : '当前项目没有可用的订阅生图工具，请选择图片 API 或稍后再试。')}</small>
+            <small>{t('使用项目已连接的订阅生图服务，无需另填图片 API 密钥。聊天模型的订阅可能不含生图权限。')}</small>
+            <small>{t('生成失败时不会自动切换到图片 API。')}</small>
             <small>{t('试画和生成图片会消耗订阅账号的生图额度。')}</small>
           </> : null}
         </div>
@@ -160,19 +158,6 @@ export function SettingsDialog() {
           </>
         ) : null}
         {sample ? <img className="md-test-sample" src={sample} alt={t('测试图')} /> : null}
-        {settings.automationAvailable && <label className="md-field">
-          <span>{lang() === 'en' ? 'Local tools · CLI / MCP' : '本机外部工具 · CLI / MCP'}</span>
-          <select value={form.automation} onChange={e => set('automation', e.target.value)}>
-            <option value="off">{lang() === 'en' ? 'Off' : '关闭'}</option>
-            <option value="read">{lang() === 'en' ? 'Read only' : '只读'}</option>
-            <option value="write">{lang() === 'en' ? 'Read and write' : '允许读写'}</option>
-          </select>
-          <small>{lang() === 'en' ? 'Restart Harness after saving. Local tools can read all profiles. Write access also allows edits and paid model calls.' : '保存后完全退出并重启 Harness 生效。本机工具可读取所有账号的内容，允许读写还可改稿、排期和调用付费模型。'}</small>
-        </label>}
-        <div className="md-version">
-          <span>{t('版本')} {version?.current ? `v${version.current}` : '—'}</span>
-          {version?.updateAvailable ? <a href={updateUrl(version)} target="_blank" rel="noreferrer">{t('有新版本 ↑ v{version}', { version: version.latest })}</a> : null}
-        </div>
         <div className="md-form-foot">
           <button type="button" className="md-btn" disabled={testing} onClick={async () => {
             setTesting(true)

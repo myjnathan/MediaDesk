@@ -62,7 +62,7 @@ async function readGeneratedImage(path, signal) {
 export async function generateToolImage(ctx, image, prompt, { signal } = {}) {
   try {
     const selected = imageTool(ctx)
-    if (!selected) throw new Error(tr('未找到订阅生图工具，或默认执行器不支持直接调用；请检查插件和执行器后刷新工作台'))
+    if (!selected) throw new Error(tr('当前项目没有可用的订阅生图工具，请选择图片 API 或稍后再试'))
     const args = { prompt }
     if (image.toolSize !== undefined && image.toolSize !== '') {
       if (!SIZES.includes(image.toolSize)) throw new Error(tr('订阅生图工具不支持这个尺寸'))
@@ -81,7 +81,7 @@ export async function generateToolImage(ctx, image, prompt, { signal } = {}) {
     combined.throwIfAborted()
     const result = batch.results?.find(entry => entry.callId === id)?.result
     if (result?.isError) {
-      if (result.error?.info?.code === 'UNKNOWN_TOOL') throw new Error(tr('当前工具执行器不支持直接生图调用，请使用原生工具执行器或 HTTP 生图'))
+      if (result.error?.info?.code === 'UNKNOWN_TOOL') throw new Error(tr('当前项目不支持直接生图，请选择图片 API'))
       throw new Error(tr('生图工具失败：{reason}', { reason: String(result.error?.message ?? '').slice(0, 500) }))
     }
     const path = result?.value?.paths?.[0]

@@ -9,6 +9,7 @@ import { creationFormat } from '../src/workflow.js'
 
 const BASE = '/media-desk/'
 let online = false
+export const networkAllowed = () => online
 export function allowNetwork(allowed) {
   online = allowed
 }
@@ -523,26 +524,15 @@ export async function extractStyle(payload) {
   }
 }
 
-export async function monidStatus() {
-  try {
-    return await request('monid/status')
-  } catch (err) {
-    return { state: 'error', message: err.message }
-  }
-}
+export const prepareImport = payload => request('monid/prepare', payload)
+export const cancelImport = ticket => request('monid/cancel', { ticket }).catch(() => {})
 
 export async function importAccount(payload) {
-  try {
-    const data = await request('monid/import', { ...originScope(snapshot), ...payload })
-    setDesk({ state: data.state, canUndo: true })
-    const spent = data.cost ? t('，花费 ${cost}', { cost: data.cost.toFixed(3) }) : ''
-    const what = t(plural(data.count, '读到 {name} 的 1 条内容，新增 {added} 条', '读到 {name} 的 {count} 条内容，新增 {added} 条'), { name: data.nickname, count: data.count, added: data.added })
-    toast(data.styleError ? t('{what}{spent}。风格没提炼成：{error}', { what, spent, error: data.styleError }) : t('{what}，已提炼成风格{spent}', { what, spent }), { error: Boolean(data.styleError), undo: !data.styleError })
-    return true
-  } catch (err) {
-    report(err)
-    return false
-  }
+  const data = await request('monid/import', payload)
+  setDesk({ state: data.state, canUndo: true })
+  const cost = data.cost ? ' · 服务商已返回费用 $' + data.cost.toFixed(3) : ''
+  const style = data.styleName ? ' · 已提炼风格' : data.styleError ? ' · ' + data.styleError : ''
+  toast('读取 ' + data.count + ' 条作品，新增 ' + data.added + ' 条' + cost + style, { error: Boolean(data.styleError) })
 }
 
 export async function learnSkills() {

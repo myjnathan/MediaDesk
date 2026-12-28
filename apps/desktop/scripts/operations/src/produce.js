@@ -360,7 +360,7 @@ export class Producer {
           if (signal.aborted) throw err
           markdown = fallbackArticle(snapshot, item)
           job.text = markdown
-          notice = tr('没有连上文字模型，先给你一份结构草稿。可以到 DeepSeek Harness 设置里检查模型。')
+          notice = tr('没有连上文字模型，先给你一份结构草稿。请在助手模型中检查设置。')
         }
         const { article } = splitTitle(markdown, plan.title)
         await this.patch(id, (production) => {

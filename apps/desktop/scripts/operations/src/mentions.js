@@ -120,16 +120,16 @@ export async function listMentions(state, home) {
   for (const rule of state.skills || []) contexts.push({ id: `skill:${rule.id}`, name: rule.name || rule.id, group: byLang('写作规则', 'Writing rule'), hint: clip(rule.rule || '', 160), sample: Boolean(rule.sample) })
   for (const account of state.accounts || []) contexts.push({ id: `account:${account.id}`, name: `${account.platform || ''} ${account.handle || account.title || account.id}`.trim(), group: byLang('账号', 'Account'), sample: Boolean(account.sample) })
   try {
-    const root = await realpath(join(home, 'media-desk', 'files'))
+    const root = await realpath(join(home, 'files'))
     for (const entry of await readdir(root, { withFileTypes: true })) {
       if (!entry.isFile() || !validId(`file:${entry.name}`)) continue
       contexts.push({ id: `file:${entry.name}`, name: entry.name, group: byLang('上传文件', 'Uploaded file'), hint: byLang('仅文件信息，不会读取图片或视频内容', 'File metadata only; no image/video analysis') })
     }
   } catch { /* Uploads may not exist yet. */ }
   const skills = await listSkills(home)
-  for (const skill of skills) contexts.push({ id: `dsh-skill:${skill.name}`, name: skill.name, group: 'DSH Skill', hint: skill.description })
+  for (const skill of skills) contexts.push({ id: `dsh-skill:${skill.name}`, name: skill.name, group: byLang('项目技能', 'Project skill'), hint: skill.description })
   const commands = COMMANDS.map(command => ({ id: command.id, name: byLang(...command.name), hint: byLang(...command.hint), group: byLang('指令', 'Command') }))
-  commands.push(...skills.map(skill => ({ id: `dsh-skill:${skill.name}`, name: skill.name, group: 'DSH Skill', hint: skill.description })))
+  commands.push(...skills.map(skill => ({ id: `dsh-skill:${skill.name}`, name: skill.name, group: byLang('项目技能', 'Project skill'), hint: skill.description })))
   return { contexts: contexts.filter(row => validId(row.id)), commands, limits: { maxMentions: MAX_MENTIONS, maxChars: MAX_TOTAL } }
 }
 
@@ -199,7 +199,7 @@ export async function resolveMentions(state, mentions, home) {
       if (row) addMaterial(entry, kind, row)
     } else if (kind === 'file') {
       try {
-        const root = await realpath(join(home, 'media-desk', 'files')), file = await realpath(join(root, key))
+        const root = await realpath(join(home, 'files')), file = await realpath(join(root, key))
         if (!inside(root, file)) continue
         const info = await stat(file)
         if (info.isFile()) addMaterial(entry, 'file-metadata', { name: key, size: info.size, modifiedAt: info.mtime.toISOString(), contentAvailable: false })

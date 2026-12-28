@@ -1,5 +1,5 @@
 // 自我强化：从真实数据和你对草稿的修改里提炼规则，确认后才生效，并可导出成 DeepSeek Harness Skill。
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { activeStyle, styleToVoice } from './style.js'
 import { platformName, tr } from './i18n.js'
@@ -149,7 +149,7 @@ function slug(text, fallback) {
 }
 
 /**
- * 把生效中的规则写成一个 DeepSeek Harness 用户级 Skill（<home>/skills/<name>/SKILL.md）。
+ * 把生效中的规则写成一个 项目内的写作技能（<home>/skills/<name>/SKILL.md）。
  * 内容由用户在界面确认后点击导出才写入。
  * @param {object} state - 当前状态。
  * @param {string} home - DSH_HOME。
@@ -163,8 +163,7 @@ export async function exportSkill(state, home) {
   const name = state.accountId ? `media-desk-voice-${Buffer.from(state.accountId).toString('hex')}` : 'media-desk-voice'
   const dir = join(home, 'skills', name)
   if (!rules.length && !style) {
-    // 之前导出过的旧 Skill 不再代表现在的设置，撤掉它
-    await rm(dir, { recursive: true, force: true })
+    // Empty selections must never remove an earlier author export.
     throw Object.assign(new Error(tr('还没有你自己的风格或规则。示例规则和模板不会被导出')), { status: 400 })
   }
   await mkdir(dir, { recursive: true })

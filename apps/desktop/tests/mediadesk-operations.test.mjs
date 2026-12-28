@@ -1,6 +1,6 @@
 /** The private desktop preview owns the account workspace, with no public listener. */
 import assert from 'node:assert/strict'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -68,6 +68,9 @@ test('prepare a local authenticated account workspace and reject unowned request
 test('the same preview contains a runnable browser component and its license', async t => {
   const { web } = stage(t)
   assert.match(readFileSync(join(web, 'src/operations/LICENSE'), 'utf8'), /woniuniuniu/)
+  const browserSource = readFileSync(join(web, 'src/operations/workbench.mjs'), 'utf8')
+  assert.equal(browserSource.includes('DeepSeek Harness'), false)
+  assert.equal(browserSource.includes('DSH Skill'), false)
   const { createWorkbench } = await import(join(web, 'src/operations/workbench.mjs'))
   assert.equal(typeof createWorkbench, 'function')
 })
@@ -80,6 +83,13 @@ test('local revisions, schedule, creator CSV and network consent are separate ac
   assert.equal(initial.state.items.length, 0)
   assert.equal(initial.state.accounts.length, 0)
   assert.ok(initial.state.styles.length)
+  writeFileSync(join(root, 'offline/files/u_test.jpg'), 'reference')
+  assert.ok((await call('mentions')).contexts.some(row => row.id === 'file:u_test.jpg'))
+  const skill = join(root, 'offline/skills/media-desk-voice')
+  mkdirSync(skill, { recursive: true })
+  writeFileSync(join(skill, 'previous.md'), 'author notes')
+  assert.equal((await call('skills/export', {})).status, 400)
+  assert.equal(readFileSync(join(skill, 'previous.md'), 'utf8'), 'author notes')
   const accountId = (await call('ops', { ops: [{ op: 'add_account', handle: '江湖', platform: 'X' }] })).state.accounts[0].id
   const mutate = async op => {
     const reply = await call('ops', { ops: [op], accountId })
@@ -98,7 +108,7 @@ test('local revisions, schedule, creator CSV and network consent are separate ac
   assert.equal(imported.status, 200)
   assert.equal((await call('state')).state.metrics[0].views, 120)
   for (const [endpoint, action] of [
-    ['article-workflow', 'rewrite_selection'], ['creator', 'connect'], ['creator', 'sync'],
+    ['monid/prepare'], ['monid/import'], ['article-workflow', 'rewrite_selection'], ['creator', 'connect'], ['creator', 'sync'],
     ['capture-url'], ['chat'], ['settings/test'], ['produce'], ['account/refresh'], ['style/extract'],
   ]) {
     assert.equal((await call(endpoint, { id, accountId, action })).status, 403, endpoint)
@@ -109,7 +119,7 @@ test('mounted account workspace receives the native text and sends it back to th
   const { web, root } = stage(t)
   const { call, dispose } = await session(web, join(root, 'render'))
   t.after(dispose)
-  await call('ops', { ops: [{ op: 'add_account', handle: '海风', platform: 'X' }] })
+  await call('ops', { ops: [{ op: 'add_account', handle: '海风', platform: 'X', url: 'https://x.com/sample' }] })
   const { JSDOM } = await import('jsdom')
   const dom = new JSDOM('<!doctype html><html lang="zh"><body><div id="app"></div></body></html>', { pretendToBeVisual: true })
   dom.window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
@@ -127,6 +137,11 @@ test('mounted account workspace receives the native text and sends it back to th
     fetch: async (path, init) => {
       assert.match(path, /^\/?media-desk\//)
       requests.push({ path, allowed: init?.headers?.['x-mediadesk-allow'] })
+      if (path === '/media-desk/monid/prepare') {
+        assert.equal(init.headers['x-mediadesk-allow'], 'yes')
+        return Response.json({ ticket: 'simulation', platform: 'X', calls: 1, url: 'https://x.com/sample' })
+      }
+      if (path === '/media-desk/monid/import') assert.fail('cancel must not trigger a charge')
       const data = await call(path.replace(/^\/?media-desk\//, ''), init?.body ? JSON.parse(init.body) : undefined)
       return Response.json(data, { status: data.status })
     },
@@ -155,15 +170,36 @@ test('mounted account workspace receives the native text and sends it back to th
     }
     assert.fail(label + ' missing. Buttons ' + [...document.querySelectorAll('button')].map(el => el.textContent).join(' '))
   }
-  for (const name of ['海风', '排期', '复盘', '风格', 'X', '内容', '收为灵感']) {
-    const button = await find(name)
+  const open = await find('Monid 导入')
+  open.click()
+  const cancel = await find('取消')
+  assert.match(document.querySelector('[role="dialog"]').textContent, /启用联网与模型/)
+  assert.ok(!requests.some(req => req.path.includes('monid')))
+  cancel.click()
+  const click = async label => {
+    const button = await find(label)
     button.click()
     await new Promise(resolve => setTimeout(resolve, 24))
   }
+  for (const name of ['海风', '排期', '复盘']) await click(name)
+  await click('启用联网与模型')
+  await click('本次启用')
+  await click('Monid 导入')
+  const check = await find('检查连接与账号')
+  assert.equal(check.disabled, true)
+  document.querySelector('[role="dialog"] input[type="checkbox"]').click()
+  await click('检查连接与账号')
+  await find('确认本次付费导入')
+  assert.match(document.querySelector('[role="dialog"]').textContent, /最多调用 1 次计费接口/)
+  await click('取消')
+  assert.deepEqual(requests.filter(req => req.path.includes('monid')).map(req => req.path), ['/media-desk/monid/prepare', '/media-desk/monid/cancel'])
+  await click('关闭联网与模型')
+  const count = requests.length
+  for (const name of ['风格', 'X', '内容', '收为灵感']) await click(name)
   const card = await find('沙滩', '[role="button"]')
   card.click()
   const send = await find('带回创作')
   send.click()
   assert.deepEqual(returned, source)
-  assert.ok(!requests.some(req => req.allowed))
+  assert.ok(!requests.slice(count).some(req => req.allowed))
 })

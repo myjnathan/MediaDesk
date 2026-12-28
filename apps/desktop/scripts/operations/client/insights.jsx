@@ -1,3 +1,4 @@
+import { MonidImport } from './connect.jsx'
 // 数据复盘。
 import React from 'react'
 import { CreatorSync } from './creator.jsx'
@@ -213,6 +214,7 @@ export function InsightsView() {
   const kuaishou = (platform || accounts.find(account => account.id === accountId)?.platform) === '快手'
   const filters = (
     <div className="md-insights-filter">
+      <MonidImport />
       <CreatorSync />
       <label>{t('平台筛选')} <select aria-label={t('复盘平台筛选')} value={platform} onChange={event => setPlatform(event.target.value)}>
         <option value="">{t('全部平台')}</option>

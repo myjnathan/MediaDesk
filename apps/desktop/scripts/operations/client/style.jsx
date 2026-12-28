@@ -1,3 +1,4 @@
+import { MonidImport } from './connect.jsx'
 // 风格：按博主类型分板块的预设，加上从自己账号提炼的专属风格。选哪张，就按哪张写。
 import React from 'react'
 import { dispatchOps, getDesk, exportSkills, extractStyle, learnSkills, setDesk, useDesk } from './desk.js'
@@ -134,6 +135,7 @@ export function StyleView() {
               {active ? <>{t('现在按')} <span className="md-inline-emoji" aria-hidden="true">{styleIcon(active)}</span> <b>{active.name}</b> {t('的风格写。')}</> : <>{t('选一种预设直接开写，')}<br />{t('或者抓自己的账号，提炼你的风格。')}</>}
             </h1>
             <div className="md-hero-actions">
+              <MonidImport />
               <button type="button" className="md-pill" onClick={() => setAdding('text')}><Icon name="pen" size={14} />{t('贴内容')}</button>
               <button type="button" className="md-pill" onClick={() => setAdding('url')}><Icon name="link" size={14} />{t('贴链接')}</button>
             </div>

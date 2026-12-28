@@ -1,6 +1,6 @@
-// 助手模型选择：顶栏按钮 + 弹窗。不指定时跟随 DeepSeek Harness 默认模型。
+// 助手模型选择：顶栏按钮 + 弹窗。不指定时跟随应用 默认模型。
 import React from 'react'
-import { fetchModels, saveAssistant, setDesk, useDesk } from './desk.js'
+import { networkAllowed, fetchModels, saveAssistant, setDesk, useDesk } from './desk.js'
 import { t } from './i18n.js'
 import { Dialog, Icon } from './ui.jsx'
 
@@ -41,7 +41,7 @@ export function ModelPicker() {
               {t('跟随默认')}{data?.default?.model ? `（${data.default.model}）` : ''}
             </button>
           </div>
-          <small>{t('不指定时，助手跟随 DeepSeek Harness 的默认模型。')}</small>
+          <small>{t('未指定时，助手使用项目的默认模型。')}</small>
         </div>
         {!data ? <p className="md-muted"><span className="md-shimmer">{t('正在读取可用模型…')}</span></p> : null}
         {(data?.providers ?? []).map(p => (
@@ -54,7 +54,7 @@ export function ModelPicker() {
             </div>
           </div>
         ))}
-        {data && !data.providers.length ? <p className="md-muted">{t('还没有已接入的模型提供方。')}</p> : null}
+        {data && !data.providers.length ? <p className="md-muted">{networkAllowed() ? t('还没有已接入的模型提供方。') : t('请先在运营区顶部启用联网与模型。')}</p> : null}
       </div>
     </Dialog>
   )
