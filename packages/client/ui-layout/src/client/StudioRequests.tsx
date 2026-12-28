@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { StudioChange, StudioResult } from './studio-contract.ts'
 import type { AppFrameProps } from './AppFrame.tsx'
 import { focusReview, ImageBatch } from './ImageBatch.tsx'
-import { platforms } from './studio-store.ts'
+import { projectDraft } from './studio-actions.ts'
 import css from './Studio.module.css'
 
 type Request = { requestId: string; sessionId: string; args: unknown; expiresAt: number }
@@ -22,14 +22,19 @@ const failure = (message: string): StudioResult => ({ ok:false, code:'declined',
 
 function projectReview(value: unknown): StudioChange | StudioResult | undefined {
   if (!value || typeof value !== 'object' || !('area' in value) || value.area !== 'projects') return
-  const { action, projectName, channel, title, body, tags } = value as Record<string, unknown>
+  const { action, projectName } = value as Record<string, unknown>
   if (action !== 'create' || typeof projectName !== 'string' || !projectName.trim()) return failure('请先确认项目名。')
-  if (channel !== undefined && (!platforms.some(name => name === channel) || typeof title !== 'string' || typeof body !== 'string')) {
-    return failure('请核对平台、标题与正文。')
+  const title = '新建项目「' + projectName + '」'
+  const commit = () => ({ ok: true, message: '作者已确认。' })
+  if (Object.keys(value).every(key => ['area','action','projectName'].includes(key))) {
+    return { title, detail: '打开空白项目，当前稿件会保留。', commit }
   }
-  return { title: '新建项目「' + projectName + '」',
-    detail: channel ? [channel, title, body, tags, '文案将填入新项目右侧，保留当前稿件。'].filter(Boolean).join('\n\n') : '打开空白项目，当前稿件会保留。',
-    commit: () => ({ ok: true, message: '作者已确认。' }) }
+  const draft = projectDraft(value)
+  if (!draft) return failure('请核对平台、标题与正文。')
+  const { channel, cards, ...copy } = draft
+  return { title, commit,
+    detail: [channel, copy.title, copy.body, copy.tags, '文案将填入新项目右侧，保留当前稿件。'].filter(Boolean).join('\n\n'),
+    ...(cards ? { batch: { newProject: true, channel, copy, cards, paths: [], existing: [] } } : {}) }
 }
 
 /** Both manual and assistant approvals belong to the same foreground session and directory. */

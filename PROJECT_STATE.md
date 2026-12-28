@@ -9,12 +9,16 @@ next_review: 2026-12-31
 approved_baseline: d19753943ef640d93f3072b79d10123016fe2f07
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M92 本机独立复验及安装核对。其余八站与视频需分开验证线上编辑器，不发布。"
+next_action: "M93-V 真实 DeepSeek 对话建项目和知识卡实包回读，小红书与抖音仅核对到最终发布控件。其余八站与视频另验。"
 ---
 
 # MediaDesk on DSH Desktop 项目状态
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
+
+## M9.3 真实对话验收 · 2026-12-28
+
+b24ca506 的安装复验和备份已完成。本轮 M93-A/B/V 沿用本机工程验收范围。真实 DeepSeek 模型已复现第二轮含「核对新项目」被错当首次提问。作者要求真实模型生成图文到两站编辑器，明确不发布。此次修复限制在引导、项目工具、审批和新项目首稿接收链路。已批准的卡片由目标项目本地排版，禁止传源项目文件。真实结果另存本机验收目录，不把模型响应或账号信息提交到仓库。
 
 ## M9.2 本机联调记录 · 2026-12-28
 

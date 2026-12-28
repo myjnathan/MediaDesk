@@ -20,6 +20,13 @@ export type StudioResult = { ok: boolean; message: string; code?: string; data?:
 export type StudioChange = {
   title: string
   detail: string
-  batch?: { cards?: string[]; paths: string[]; existing: string[]; channel: string; copy: { title:string; body:string; tags:string } }
+  batch?: {
+    newProject?: true
+    cards?: string[]
+    paths: string[]
+    existing: string[]
+    channel: string
+    copy: { title:string; body:string; tags:string }
+  }
   commit: (copies?: string[]) => StudioResult
 }

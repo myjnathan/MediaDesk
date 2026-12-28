@@ -5,7 +5,7 @@ import type { GlobalStandardProps, RenderOpts } from '@deepseek-ai/dsh-client-ui
 import { allowAllAccess, bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { useContext } from 'react'
 import { CreatorContext } from '../src/client/StudioCompanion.tsx'
 import { readShelf, selectWork, persist, latest } from '../src/client/studio-store.ts'
@@ -1166,4 +1166,87 @@ it('retries the unsaved text when selecting another page after a storage failure
   expect(readJournal(localStorage).entries[0]?.body).toBe('留住未写入的正文')
   expect(view.queryByRole('alert')).toBeNull()
   localStorage.clear()
+})
+
+describe('new project first draft', () => {
+  const copy = { channel: '小红书', title: '谁在操作？', body: '给读者的导语', tags: '#科普' }
+  const cards = ['封面\n第一页', '分工\n第二页', '提问\n第三页']
+  const media = cards.map((_, i) => 'MediaDesk-01234567-1234-1234-1234-01234567890' + i + '.png')
+  beforeEach(async () => {
+    localStorage.clear()
+    vi.stubGlobal('mediaDeskPreview', true)
+    vi.stubGlobal('mediaDeskMedia', () => new Promise(() => {}))
+    const { File } = await import('node:buffer')
+    vi.stubGlobal('File', File)
+    vi.spyOn(await import('../src/client/render-card.ts'), 'renderCard').mockImplementation(async (_, index) =>
+      new globalThis.File([Uint8Array.of(index + 1)], 'card.png'))
+  })
+  afterEach(() => { localStorage.clear() })
+
+  function open(seed: object, save = async (index: number) => ({ ok: true, file: media[index] })) {
+    const project = vi.fn(async (request: { op: string; index: number }) => {
+      if (request.op === 'initialDraft') return seed
+      if (request.op === 'seedImage') return save(request.index)
+      return { ok: false }
+    })
+    vi.stubGlobal('mediaDeskProjects', project)
+    const view = mountFrame(1280)
+    const done = () => waitFor(() => { expect(project).toHaveBeenCalledWith(expect.objectContaining({ op: 'mounted' })) })
+    return { view, project, done }
+  }
+
+  it('attaches only ordered destination copies, then acknowledges the persisted draft', async () => {
+    const { view, project, done } = open({ ...copy, cards })
+    await done()
+    expect(readJournal(localStorage).entries).toEqual([expect.objectContaining({ ...copy, media })])
+    expect(project.mock.calls.filter(([r]) => r.op === 'seedImage')).toEqual(cards.map((_, index) =>
+      [{ op: 'seedImage', index, bytes: Uint8Array.of(index + 1) }]))
+    expect(project).toHaveBeenCalledWith({ op: 'mounted', imported: true, media })
+    expect(view.getByDisplayValue(copy.body)).toBeTruthy()
+    expect(view.getByRole('button', { name: '第 3 张配图' })).toBeTruthy()
+  })
+
+  it('does not claim a partial or text-only draft on failure', async () => {
+    const { project, done } = open({ ...copy, cards }, async index => ({ ok: index !== 1, file: media[index] }))
+    await done()
+    expect(readJournal(localStorage).entries).toEqual([])
+    expect(project.mock.calls.filter(([r]) => r.op === 'seedImage')).toHaveLength(2)
+    expect(project).toHaveBeenCalledWith(expect.objectContaining({ op: 'mounted', imported: false }))
+  })
+
+  it.each(['switch', 'edit', 'unmount'])('stops the in-flight batch after %s', async (event) => {
+    const pending = Promise.withResolvers<{ ok: boolean; file: string | undefined }>()
+    const { view, project, done } = open({ ...copy, cards }, () => pending.promise)
+    await waitFor(() => { expect(project).toHaveBeenCalledWith(expect.objectContaining({ op: 'seedImage' })) })
+    if (event === 'switch') {
+      selectedSession = 'second' as SessionId
+      view.rerenderFrame()
+    } else if (event === 'edit') {
+      fireEvent.change(view.getByLabelText('正文'), { target: { value: '刚刚补充的正文' } })
+    } else view.unmount()
+    const before = readJournal(localStorage)
+    await act(async () => { pending.resolve({ ok: true, file: media[0] }); await pending.promise })
+    if (event !== 'unmount') {
+      await done()
+      expect(project).toHaveBeenCalledWith({ op: 'mounted', imported: false, media: [] })
+    } else expect(project).not.toHaveBeenCalledWith(expect.objectContaining({ op: 'mounted' }))
+    expect(project.mock.calls.filter(([r]) => r.op === 'seedImage')).toHaveLength(1)
+    expect(project.mock.calls.filter(([r]) => r.op === 'initialDraft')).toHaveLength(1)
+    expect(readJournal(localStorage)).toEqual(before)
+  })
+
+  it('refuses duplicate destination receipts even when each write reports success', async () => {
+    const { project, done } = open({ ...copy, cards }, async () => ({ ok: true, file: media[0] }))
+    await done()
+    expect(readJournal(localStorage).entries).toEqual([])
+    expect(project).toHaveBeenCalledWith({ op: 'mounted', imported: false, media: [] })
+  })
+
+  it('keeps text-only drafts compatible', async () => {
+    const { project, done } = open(copy)
+    await done()
+    expect(readJournal(localStorage).entries).toEqual([expect.objectContaining(copy)])
+    expect(project).toHaveBeenCalledWith(expect.objectContaining({ op: 'mounted', imported: true }))
+    expect(project).not.toHaveBeenCalledWith(expect.objectContaining({ op: 'seedImage' }))
+  })
 })

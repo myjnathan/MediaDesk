@@ -8,7 +8,8 @@ import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { CreatorSites, Publish } from './Publish.tsx'
 import { StudioIcon } from './StudioIcon.tsx'
 import { RemovedTasks } from './ProjectNotes.tsx'
-import { planStudio } from './studio-actions.ts'
+import { planStudio, projectDraft } from './studio-actions.ts'
+import { renderCard } from './render-card.ts'
 import { ImageBatch } from './ImageBatch.tsx'
 import { StudioRequests, useStudioSession } from './StudioRequests.tsx'
 import { Agenda } from './CreatorAgenda.tsx'
@@ -410,11 +411,11 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
   const attachCopy = useStudioEvent(add)
   const selectTarget = useStudioEvent(choose)
   const createHere = useStudioEvent(() => { create(work.channel) })
-  const importDraft = useStudioEvent(({ title, body, tags, channel }: DraftSource) => {
+  const importDraft = useStudioEvent(({ title, body, tags, channel }: DraftSource, media?: string[]) => {
     if (blocked || batch || reviewing) { back(); fail('请先完成核对或解决暂存问题，再导入文案。'); return }
     const note: Note = {
       id: randomUUID(), base: work.id, version: current.version, kind: 'fresh',
-      channel: platforms.find(item => item === channel) ?? active, title, body, tags,
+      channel: platforms.find(item => item === channel) ?? active, title, body, tags, ...(media?.length ? { media } : {}),
     }
     if (!track([...cache.current.entries, note], note.id)) { back(); return }
     setDraft({ ...resume(note, work), ...(draft && { previous: draft.work.id }) })
@@ -422,24 +423,51 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
     end(); retain(undefined); enlarge(false); select('view'); fail(''); report(''); back()
     return true
   })
+  // The desktop mounts a project once, even if its first conversation arrives late.
+  const [projectReady, ready] = useState(false)
+  useEffect(() => {
+    if (projectReady) return
+    const timer = window.setTimeout(() => { ready(true) }, session ? 0 : 3000)
+    return () => { window.clearTimeout(timer) }
+  }, [projectReady, session])
+  const destination = useStudioEvent(() => ({ session, scope,
+    writable: !blocked && !batch && !reviewing && !cache.current.entries.length }))
   useEffect(() => {
     const project = (window as Window & { mediaDeskProjects?: (args: object) => Promise<unknown> }).mediaDeskProjects
-    if (!project) return
+    if (!projectReady || !project) return
     let live = true
-    // A retained project has its own conversation. Avoid flashing the empty shell during its first boot.
-    const mount = () => { void project({ op: 'initialDraft' }).then((seed) => {
-      if (!live) return
+    const start = destination()
+    const writable = () => {
+      const now = destination()
+      return live && start.writable && now.writable && start.scope === now.scope && (!start.session || start.session === now.session)
+    }
+    const mount = async () => {
+      const media: string[] = []
       let imported = false
-      if (seed && typeof seed === 'object' && 'channel' in seed && platforms.some(item => item === seed.channel)
-        && 'title' in seed && typeof seed.title === 'string' && 'body' in seed && typeof seed.body === 'string'
-        && 'tags' in seed && typeof seed.tags === 'string' && !cache.current.entries.length) {
-        imported = importDraft(seed as DraftSource) === true
+      try {
+        const seed = await project({ op: 'initialDraft' })
+        if (!seed || !writable()) return
+        const draft = projectDraft(seed)
+        if (!draft) return
+        const cards = draft.cards ?? []
+        for (const [index, card] of cards.entries()) {
+          const image = await renderCard(card, index, cards.length)
+          const bytes = new Uint8Array(await image.arrayBuffer())
+          if (!writable()) return
+          const result = await project({ op: 'seedImage', index, bytes })
+          if (!writable() || !result || typeof result !== 'object' || !('ok' in result) || result.ok !== true
+            || !('file' in result) || typeof result.file !== 'string' || !/^MediaDesk-[a-f0-9-]{36}\.png$/.test(result.file)
+            || media.includes(result.file)) return
+          media.push(result.file)
+        }
+        imported = importDraft(draft, media) === true
+      } finally {
+        if (live) await project({ op: 'mounted', imported, media: imported ? media : [] })
       }
-      return project({ op: 'mounted', imported })
-    }).catch(() => { if (live) fail('项目载入中断，请重试。') }) }
-    const timer = window.setTimeout(mount, session ? 0 : 3000)
-    return () => { live = false; window.clearTimeout(timer) }
-  }, [importDraft, session])
+    }
+    void mount().catch(() => { if (live) fail('项目载入中断，请重试。') })
+    return () => { live = false }
+  }, [destination, importDraft, projectReady])
   const fromText = useStudioEvent((copy: Copy) => { importDraft({ ...copy, channel: active }) })
   const useInEditor = useCallback((file: string) => { transfer({ file }) }, [])
   const exitPanel = useCallback(() => { enlarge(false); select('view') }, [])

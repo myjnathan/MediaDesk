@@ -51,6 +51,100 @@ class Renderer extends EventEmitter {
 }
 
 const sample = { area: 'works', action: 'update', id: 'draft-1', revision: 'v3', title: '晨间日记' }
+
+async function projectTool(t) {
+  const { apply } = await import(join(prepare(t), 'node_modules', pluginName))
+  const requests = []
+  const events = []
+  const session = { id: 'source', snapshotEvents: () => events }
+  const signal = new AbortController().signal
+  const host = new EventEmitter()
+  host.env = { MEDIADESK_PREVIEW_HOST: '1' }
+  host.connected = true
+  host.send = ({ request }) => {
+    requests.push(request.args)
+    host.emit('message', { type: 'mediadesk-studio:result', requestId: request.requestId, result: { ok: true } })
+  }
+  t.mock.getter(globalThis, 'process', () => host)
+  let tool
+  apply({ on: (_, stop) => t.after(stop), tools: { register: value => { tool = value } } })
+  return {
+    requests,
+    description: tool.description,
+    say(content) {
+      events.push({ seq: events.length + 1, type: 'user/message', data: { source: { kind: 'user' }, content } })
+    },
+    run: args => tool.execute(args, { agent: { session }, signal }),
+  }
+}
+
+const project = {
+  area: 'projects', action: 'create', projectName: '腔镜手术机器人', channel: '小红书',
+  title: '谁在操作？', body: '一起来看三个部分如何配合。', tags: '#科普 #机器人',
+}
+const topic = '新建一个项目，介绍腔镜手术机器人'
+const reply = '面向普通读者，先做小红书图文，再把同一篇带到抖音图文。项目名就叫「腔镜手术机器人」。从患者最关心的“谁在操作”切入，用三张知识卡讲清楚医生控制台、镜头、机械臂怎么配合。标题不超过18字，正文约150字，配两个话题。用通俗中文，不比较疗效，不给个体治疗建议。请直接生成并让我在工作室核对新项目，图文放到右侧，不要发布。'
+
+test('reviewing a new project continues the original brief exactly once', async t => {
+  const { say, run, requests } = await projectTool(t)
+  say(topic)
+  await assert.rejects(run(project), /先和作者沟通/)
+  say([{ type: 'text', text: reply }])
+  await assert.rejects(run(sample), /不要修改旧项目/)
+  await run(project)
+  await assert.rejects(run(project))
+  say('请核对新项目的内容。')
+  await assert.rejects(run(project))
+  say('再新建一个项目，介绍城市公园')
+  const second = { ...project, projectName: '城市公园', title: '公园里的秋天' }
+  await assert.rejects(run(second), /先和作者沟通/)
+  say('给居民看，小红书，讲散步路线。')
+  await run(second)
+  assert.deepEqual(requests, [project, second])
+})
+
+test('cancelling a project restores the previous draft and invalidates the brief', async t => {
+  const { say, run, requests } = await projectTool(t)
+  say(topic)
+  say('取消新建项目，改回原稿。')
+  await run(sample)
+  say('请把标题再改短一点。')
+  await assert.rejects(run(project))
+  say(topic)
+  say('取消。')
+  await assert.rejects(run(project))
+  assert.deepEqual(requests, [sample])
+})
+
+const cards = ['医生控制台\n谁在操作？', '镜头\n画面从哪里来？', '机械臂\n如何配合？']
+
+test('a new project accepts ordered card text together with the draft', async t => {
+  const { say, run, requests } = await projectTool(t)
+  const illustrated = { ...project, cards }
+  say(topic)
+  await assert.rejects(run(illustrated), /先和作者沟通/)
+  say(reply)
+  await run(illustrated)
+  assert.deepEqual(requests, [illustrated])
+})
+
+test('projects reject file references and malformed cards before requesting approval', async t => {
+  const { say, run, requests, description } = await projectTool(t)
+  say(topic)
+  say(reply)
+  for (const action of ['list', 'get']) {
+    await assert.rejects(run({ area: 'projects', action }), /projects.*create.*list\/get/)
+  }
+  for (const fields of [
+    { images: ['cards/01.png'] }, { id: 'source' }, { projectName: '../source' }, { path: '/tmp/draft' },
+    { cards, images: ['cards/01.png'] }, { cards: [] }, { cards: Array(13).fill(cards[0]) },
+    { cards: ['缺少换行'] }, { cards: ['标题\n '] }, { cards: ['标题\n说明\n多余'] },
+    { cards: ['长'.repeat(25) + '\n说明'] }, { cards: ['标题\n' + '长'.repeat(121)] },
+  ]) await assert.rejects(run({ ...project, ...fields }))
+  assert.deepEqual(requests, [])
+  assert.match(description, /projects.*不支持 list\/get.*cards/)
+})
+
 test('only the staged creative Host registers the native tool using the published export', { timeout: 6000 }, async t => {
   const temp = prepare(t)
   const child = fork(join(import.meta.dirname, 'fixtures/mediadesk-studio-host.mjs'), [pluginName], {

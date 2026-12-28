@@ -129,6 +129,8 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
   const active = () => live.current
   const submit = async () => {
     if (lock.current || !count || overflow || !active()) return
+    // Approval only. The destination project renders and stores its own copies.
+    if (post?.newProject) { commit([]); return }
     lock.current = true
     working(true); fail('')
     let saved = 0
@@ -172,6 +174,7 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
       if (active()) { working(false); report('') }
     }
   }
+  const submitLabel = model ? '确认保存' : '确认加入'
   return <section ref={focusReview} tabIndex={-1} className={css.batch} data-studio-review data-post={!!post || undefined}
     aria-label={model ? '确认工作室操作' : '核对配图'}
     onKeyDown={(e) => {
@@ -182,7 +185,7 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
     }}>
     {post ? <>
       <header className={css.heading}><b>{post.channel} · 图文</b>
-        <span>{title.startsWith('新建') ? '新建' : '更新'}{title.includes('临时稿《') ? '临时稿' : '作品'} · 仅保存到本机</span>
+        <span>{post.newProject ? title : <>{title.startsWith('新建') ? '新建' : '更新'}{title.includes('临时稿《') ? '临时稿' : '作品'}</>} · 仅保存到本机</span>
       </header>
       <div className={css.post} data-large={large || undefined}>
         {count ? <Album pictures={selected} index={index} pick={pick} large={large} enlarge={enlarge} /> : <div />}
@@ -210,7 +213,7 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
     {(error || overflow) && <p role="alert">{error || '每篇最多 12 份素材，请减少选择。'}</p>}
     <footer>{post && <small>保存后可继续调整，尚未发布。</small>}<button type="button" onClick={() => { cancel(error || undefined) }}>取消</button>
       <button type="button" disabled={busy || !count || overflow} onClick={() => { void submit() }}>
-        {model ? '确认保存' : '确认加入'}{count ? ' · ' + String(count) + ' 张' : ''}</button>
+        {post?.newProject ? '确认' + title.slice(0,2) : submitLabel}{count ? ' · ' + String(count) + ' 张' : ''}</button>
     </footer>
   </section>
 }

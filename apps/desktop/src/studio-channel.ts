@@ -2,9 +2,10 @@
 import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import type { DesktopHostChannel, DesktopHostChild } from './host-process.ts'
+import { processMedia } from './studio-media.ts'
 import { DESKTOP_IPC, SCHEME } from './ipc.ts'
 
-export type FirstDraft = { title: string; body: string; channel: string; tags: string }
+export type FirstDraft = { title: string; body: string; channel: string; tags: string; cards?: string[] }
 type Project = { name: string; draft?: FirstDraft }
 type Pending = {
   project?: Project
@@ -27,26 +28,69 @@ function limited(value: unknown, bytes: number) {
   catch { return false }
 }
 
+function validCards(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length > 0 && value.length <= 12 && value.every(card =>
+    typeof card === 'string' && /^[^\r\n\0]{1,24}\n[^\r\n\0]{1,120}$/u.test(card) && card.split('\n').every(line => line.trim()))
+}
+
+/** Created only after approval. Owns the ordered image receipts until the destination mounts. */
+export class ProjectSeed {
+  readonly draft: FirstDraft
+  private readonly files: string[] = []
+  private pending?: Promise<{ ok: true; file: string } | { ok: false; error: string }> | undefined
+
+  constructor(draft: FirstDraft) { this.draft = draft }
+
+  /** Store one card in the receiving project. Concurrent renders may retry the same slot. */
+  async save(folder: string, index: unknown, bytes: unknown) {
+    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= (this.draft.cards?.length ?? 0)
+      || index > this.files.length || !(bytes instanceof Uint8Array) || bytes.byteLength > 8 * 1024 * 1024) {
+      return { ok: false, error: '请核对新项目的配图数量、大小和顺序。' }
+    }
+    const file = this.files[index]
+    if (file) return { ok: true, file }
+    if (this.pending) return this.pending
+    this.pending = processMedia({ op:'image', bytes }, folder).then((result) => {
+      if (!result.ok) return result
+      if (!result.file) return { ok: false as const, error: '未生成配图。' }
+      this.files.push(result.file)
+      return { ok: true as const, file: result.file }
+    })
+    try { return await this.pending }
+    finally { this.pending = undefined }
+  }
+
+  /** Only acknowledge the exact sequence written by this project. */
+  matches(media: unknown) {
+    if (!this.draft.cards && media === undefined) return true
+    return Array.isArray(media) && this.files.length === (this.draft.cards?.length ?? 0)
+      && media.length === this.files.length && this.files.every((file, i) => file === media[i])
+  }
+
+  /** Copies of generated names, never model-supplied paths. */
+  get media() { return this.files.slice() }
+}
+
 function newProject(args: unknown): Project | undefined {
   if (!record(args) || args.area !== 'projects' || args.action !== 'create'
-    || Object.keys(args).some(key => !['area', 'action', 'projectName', 'channel', 'title', 'body', 'tags'].includes(key))) return
-  const { projectName, title, body, channel, tags = '' } = args
+    || Object.keys(args).some(key => !['area', 'action', 'projectName', 'channel', 'title', 'body', 'tags', 'cards'].includes(key))) return
+  const { projectName, title, body, channel, tags = '', cards } = args
+  if (cards !== undefined && !validCards(cards)) return
   if (typeof projectName !== 'string' || !projectName.trim() || projectName.length > 32) return
   const name = projectName.trim()
-  if (title === undefined && body === undefined && channel === undefined && tags === '') return { name }
+  if (title === undefined && body === undefined && channel === undefined && tags === '' && cards === undefined) return { name }
   if (typeof title !== 'string' || !title.trim() || title.length > 120 || /[\r\n\0]/.test(title)
     || typeof body !== 'string' || !body.trim() || body.length > 32000 || body.includes('\0')
     || typeof channel !== 'string' || !channel.trim() || channel.length > 32
     || typeof tags !== 'string' || tags.length > 240 || tags.includes('\0')) return
-  return { name, draft: { title, body, channel, tags } }
+  return { name, draft: { title, body, channel, tags, ...(cards ? { cards: cards.slice() } : {}) } }
 }
 
 function validArgs(args: unknown) {
   if (record(args) && args.area === 'projects') return !!newProject(args)
   if (!record(args) || !Object.entries(args).every(([key, value]) =>
     key === 'cards' ? args.images === undefined && (args.area === 'creation' || args.area === 'works')
-      && (args.action === 'create' || args.action === 'update') && Array.isArray(value) && value.length > 0 && value.length <= 12
-      && value.every(card => typeof card === 'string' && /^[^\r\n]{1,24}\n[^\r\n]{1,120}$/u.test(card))
+      && (args.action === 'create' || args.action === 'update') && validCards(value)
       : key === 'images' ? (args.area === 'creation' || args.area === 'works') &&
       (args.action === 'create' || args.action === 'update') && Array.isArray(value) && value.length > 0 && value.length <= 12 && new Set(value).size === value.length &&
       value.every(path => typeof path === 'string' && path.length <= 1024 && !/[\\:\u0000-\u001f]/u.test(path)

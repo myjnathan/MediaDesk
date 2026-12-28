@@ -74,3 +74,39 @@ it('reviews a new project without writing to the source workspace',()=>{
   expect(a.reply).toHaveBeenCalledWith('new2',expect.objectContaining({ ok:true }))
   expect(a.commit).not.toHaveBeenCalled()
 })
+
+const project = { area: 'projects', action: 'create', projectName: '手术机器人', channel: '小红书',
+  title: '谁在操作？', body: '给读者的导语', cards: ['封面\n第一页', '分工\n第二页', '提问\n第三页'] }
+
+it('rejects incomplete cards or source file requests without offering a text-only approval', () => {
+  const a = mounted()
+  for (const extra of [{ cards: [] }, { cards: ['标题'] }, { cards: Array(13).fill('标题\n说明') },
+    { images: ['secret.png'] }, { channel: undefined }]) {
+    a.send('new', 'one', { ...project, ...extra })
+    expect(screen.queryByRole('region')).toBeNull()
+    expect(a.reply).toHaveBeenLastCalledWith('new', expect.objectContaining({ ok: false }))
+  }
+})
+
+it('reviews the entire new project album without saving copies in the original project', async () => {
+  const media = vi.fn()
+  vi.stubGlobal('mediaDeskMedia', media)
+  vi.stubGlobal('URL', { createObjectURL: (file: File) => 'blob:' + file.name, revokeObjectURL: vi.fn() })
+  const cards = await import('../src/client/render-card.ts')
+  const draw = vi.spyOn(cards, 'renderCard').mockImplementation(async (_, i) => new File(['png'], i + '.png'))
+  const a = mounted()
+  for (const decision of ['取消', '确认新建']) {
+    await act(async () => { a.send(decision, 'one', project) })
+    expect(screen.getByText(/新建项目.*手术机器人/)).toBeTruthy()
+    expect(screen.getByText(project.body)).toBeTruthy()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(draw.mock.calls).toEqual(project.cards.map((card, index) => [card, index, 3]))
+    draw.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: '下一张' }))
+    expect(screen.getByText('2 / 3')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(decision) }))
+    expect(a.reply).toHaveBeenLastCalledWith(decision, expect.objectContaining({ ok: decision === '确认新建' }))
+  }
+  expect(media).not.toHaveBeenCalled()
+  expect(a.prepare).not.toHaveBeenCalled()
+})

@@ -21,10 +21,24 @@ const fail = (message: string, code = 'invalid'): StudioResult => ({ ok: false, 
 const ok = (message: string, data: unknown): StudioResult => ({ ok: true, message, data })
 const conflict = () => fail('内容已变化，请重新读取目标及版本。','conflict')
 
-function validCards(value: unknown) {
+function validCards(value: unknown): value is string[] {
   return Array.isArray(value) && value.length > 0 && value.length <= 12 &&
     value.every(card => typeof card === 'string' && !/[\u0000-\u0009\u000b-\u001f\u2028-\u202e\u2066-\u2069]/u.test(card)
       && /^[^\n]{1,24}\n[^\n]{1,120}$/u.test(card) && card.split('\n').every(line => line.trim()))
+}
+
+/**
+ * @param value - New project proposal or its confirmed initial draft.
+ * @returns Text and ordered card content only, never source project paths or media IDs.
+ */
+export function projectDraft(value: unknown) {
+  if (!value || typeof value !== 'object') return
+  const { channel, title, body, tags = '', cards } = value as Record<string, unknown>
+  if (Object.keys(value).some(key => !['area','action','projectName','channel','title','body','tags','cards'].includes(key))
+    || typeof channel !== 'string' || !platforms.some(name => name === channel)
+    || typeof title !== 'string' || !title.trim() || typeof body !== 'string' || !body.trim()
+    || typeof tags !== 'string' || (cards !== undefined && !validCards(cards))) return
+  return { channel, title, body, tags, cards }
 }
 
 function validImages(value: unknown) {

@@ -1,6 +1,6 @@
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
-import { StudioChannel, type FirstDraft } from './studio-channel.ts'
+import { StudioChannel, ProjectSeed } from './studio-channel.ts'
 import { projects } from './studio-projects.ts'
 import { ProjectWindows } from './studio-windows.ts'
 import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
@@ -614,7 +614,7 @@ async function main(): Promise<void> {
   const studioChannel = mediaDeskPreview ? new StudioChannel(() =>
     quitting || shuttingDown || !mainWindow || mainWindow.isDestroyed() || currentPane()?.host
       ? undefined : mainWindow.webContents) : undefined
-  const initialDrafts = new Map<string, FirstDraft>()
+  const initialDrafts = new Map<string, ProjectSeed>()
   if (studioChannel) {
     ipcMain.handle(DESKTOP_IPC.studioReply, (event, id: unknown, result: unknown) => {
       assertProductSender(event)
@@ -625,13 +625,19 @@ async function main(): Promise<void> {
         let created: string
         try { created = registry.create(name).id }
         catch { return { ok: false, message: '无法新建，请检查名称是否重复或包含路径。原项目未变。' } }
-        if (draft) initialDrafts.set(created, draft)
+        const seed = draft && new ProjectSeed(draft)
+        if (seed) initialDrafts.set(created, seed)
         try {
           await projectWindows.select(created)
-          if (initialDrafts.has(created)) return { ok: false, message: '项目已建，初稿尚未写入。请核对后继续。' }
-          return { ok: true, message: draft ? '新项目已打开，文案已在右侧暂存，尚未配图或发布。' : '已新建空项目。',
-            data: { projectName: name, channel: draft?.channel, mediaCount: 0 } }
+          if (initialDrafts.has(created)) {
+            return { ok: false, message: '项目已建，首稿未完整写入。已生成的配图保留在新项目中，请核对后继续。' }
+          }
+          const media = seed?.media ?? []
+          let message = draft ? '新项目已打开，文案已在右侧暂存，尚未配图或发布。' : '已新建空项目。'
+          if (media.length) message = '新项目已打开，图文已在右侧暂存，尚未发布。'
+          return { ok: true, message, data: { projectName: name, channel: draft?.channel, mediaCount: media.length, media } }
         } catch { return { ok: false, message: '已创建项目，打开失败。请从左栏重试，不要重复创建。' } }
+        finally { initialDrafts.delete(created) }
       })
     })
   }
@@ -648,10 +654,18 @@ async function main(): Promise<void> {
     ipcMain.handle(DESKTOP_IPC.studioProjects, async (event, payload: unknown) => {
       if (!payload || typeof payload !== 'object') return { ok: false }
       const { op, id, name } = payload as Record<string, unknown>
-      const sender = op === 'list' || op === 'initialDraft' || op === 'mounted' ? projectSender(event) : owned(event)
-      if (op === 'initialDraft') return initialDrafts.get(sender.id)
+      const boot = op === 'initialDraft' || op === 'seedImage' || op === 'mounted'
+      const sender = boot || op === 'list' ? projectSender(event) : owned(event)
+      const seed = initialDrafts.get(sender.id)
+      if (op === 'initialDraft') return seed?.draft
+      if (op === 'seedImage') {
+        if (!seed || !sender.mounted || !('index' in payload) || !('bytes' in payload)) return { ok: false, error: '首稿已失效。' }
+        return seed.save(join(sender.home, 'Studio', 'Exports'), payload.index, payload.bytes)
+      }
       if (op === 'mounted') {
-        if ('imported' in payload && payload.imported === true) initialDrafts.delete(sender.id)
+        if ('imported' in payload && payload.imported === true && seed?.matches('media' in payload ? payload.media : undefined)) {
+          initialDrafts.delete(sender.id)
+        }
         sender.mounted?.()
         return { ok: true }
       }
