@@ -74,5 +74,37 @@ export function projects(userData: string) {
     renameSync(temp, join(project.home, 'project-name.txt'))
     return get(id)
   }
-  return { current, get, list, create, rename }
+  // Nested standalone profiles always start in their own project.
+  const last = join(main, 'studio-last-project')
+  const recent = join(main, 'studio-recent-project')
+  function restore(file = last) {
+    if (nested) return current
+    try {
+      directory(main)
+      const info = lstatSync(file)
+      if (!info.isFile() || info.nlink !== 1 || info.size > 36) return current
+      return get(readFileSync(file, 'utf8')).id
+    } catch {
+      // Missing, invalid and removed projects leave the default profile usable.
+      return current
+    }
+  }
+  function previous() {
+    if (nested) return
+    const id = restore(recent)
+    if (id !== current) return id
+  }
+  function save(file: string, id: string) {
+    const temp = join(main, randomUUID() + '.tmp')
+    writeFileSync(temp, id, { flag: 'wx', mode: 0o600 })
+    renameSync(temp, file)
+  }
+  function remember(id: string) {
+    if (nested) return
+    directory(main)
+    const project = get(id)
+    save(last, project.id)
+    if (project.id !== current) save(recent, project.id)
+  }
+  return { current, get, list, create, rename, restore: () => restore(), previous, remember }
 }

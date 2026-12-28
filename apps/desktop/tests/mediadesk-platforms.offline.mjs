@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { readFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { app, BrowserWindow, nativeImage, session } from 'electron'
@@ -138,9 +138,9 @@ async function run() {
     assert.equal((await handle(req)).kind, 'manual')
     assert.equal((await handle({ ...req, version: 4 })).kind, 'manual')
     assert.deepEqual(await inspect(), actual)
-    assert.equal((await handle({ op: 'clear', platform })).kind, 'manual')
+    assert.equal((await handle({ op: 'clear', platform, account: 'default', confirmed: true })).kind, 'manual')
     await current().destroy()
-    assert.equal((await handle({ op: 'clear', platform })).kind, 'cleared')
+    assert.equal((await handle({ op: 'clear', platform, account: 'default', confirmed: true })).kind, 'cleared')
     console.log('PASS', platform, files[0]?.split('.').at(-1) ?? 'text', 'preparation, duplicate suppression, no post, isolated session')
   }
   const eight = Array.from({length:8}, (_,i) => {
@@ -231,10 +231,16 @@ async function run() {
   resume.resolve()
   assert.equal((await pending).kind,'manual')
   assert.equal(current().isVisible(),false)
-  const interrupted = await inspect()
-  assert.equal(interrupted.uploads,0)
-  assert.equal(interrupted.posted,0)
-  assert.equal(interrupted.text,'')
+  const interrupted = current().webContents
+  if (interrupted.getURL().startsWith('https://')) {
+    const result = await inspect()
+    assert.equal(result.uploads,0)
+    assert.equal(result.posted,0)
+    assert.equal(result.text,'')
+  } else {
+    assert.ok(['','about:blank'].includes(interrupted.getURL()))
+    assert.equal(interrupted.isLoading(),false)
+  }
   await current().destroy()
   console.log('PASS login overlay and switching project while page is loading block all writes')
   mode = 'login'
@@ -279,7 +285,7 @@ async function run() {
     assert.equal(observed.text, '')
     assert.equal(observed.bridge, 'undefined')
     await current().destroy()
-    assert.equal((await handle({ op: 'clear', platform })).kind, 'cleared')
+    assert.equal((await handle({ op: 'clear', platform, account: 'default', confirmed: true })).kind, 'cleared')
     const editors = { wechat:'https://mp.weixin.qq.com/cgi-bin/appmsg?action=edit',
       instagram:'https://www.instagram.com/create/select/', youtube:'https://studio.youtube.com/channel/UCsample/videos/upload' }
     let outcome = await handle(request)
@@ -309,13 +315,16 @@ async function run() {
   console.log('PASS seven editor handoffs, scoped recovery, no submission and switch isolation')
   assert.equal((await handle({ op: 'station-guide', platform: 'douyin' })).kind, 'opened')
   assert.equal(current().webContents.getURL(), 'https://creator.douyin.com/doubridge/portal/guide')
-  assert.equal((await handle({ op: 'clear', platform: 'douyin' })).kind, 'manual')
+  assert.equal((await handle({ op: 'clear', platform: 'douyin', account: 'default', confirmed: true })).kind, 'manual')
   assert.equal((await inspect()).posted, 0)
   assert.equal((await inspect()).uploads, 0)
   await current().destroy()
   const dashboard={op:'dashboard',platform:'red'}
-  const home=join(root,'projects','test-project')
-  const named=new StudioPlatforms(join(home,'Studio','Exports'),'test-project')
+  const projectId = crypto.randomUUID()
+  const home=join(root,'MediaDesk Projects',projectId)
+  mkdirSync(join(home, 'Partitions', 'mediadesk-creator-red'), { recursive: true })
+  writeFileSync(join(home, 'project-name.txt'), '旧项目')
+  const named=new StudioPlatforms(join(home,'Studio','Exports'),projectId)
   const old=session.fromPath(join(home,'Partitions','mediadesk-creator-red'))
   old.protocol.handle('https',request=>new Response(fixture('red',request.url),{headers:{'Content-Type':'text/html; charset=utf-8'}}))
   assert.notEqual(old,session.fromPartition('persist:mediadesk-creator-red'))
@@ -330,7 +339,21 @@ async function run() {
   assert.equal((await named.handle(owner,{...dashboard,dock})).kind,'opened')
   assert.equal(await current().webContents.executeJavaScript("localStorage.getItem('local-test')"),'project')
   await current().destroy()
-  console.log('PASS named workspace retains old profile path, no default dashboard leakage')
+  const fresh = new StudioPlatforms(join(root, 'projects', 'fresh', 'Studio', 'Exports'), crypto.randomUUID())
+  assert.equal((await fresh.handle(owner, { ...dashboard, dock })).kind, 'opened')
+  assert.equal(current().webContents.session,session.fromPartition('persist:mediadesk-creator-red'))
+  fresh.suspend()
+  assert.equal((await handle({ op: 'clear', platform: 'red', confirmed: true, account: 'default' })).kind, 'manual')
+  await current().destroy()
+  const shared = await named.handle(owner, { platform: 'red', op: 'account-share', name: '旧登录', expected: 'project', confirmed: true })
+  assert.equal(shared.kind, 'accounts')
+  assert.equal((await fresh.handle(owner, { platform: 'red', op: 'account-bind', account: shared.current, expected: 'default' })).current, shared.current)
+  assert.equal((await fresh.handle(owner, { ...dashboard, dock })).kind, 'opened')
+  assert.equal(current().webContents.session, old)
+  assert.equal(await current().webContents.executeJavaScript("localStorage.getItem('local-test')"),'project')
+  assert.equal((await named.handle(owner, { op: 'clear', platform: 'red', confirmed: true, account: shared.current })).kind, 'manual')
+  await current().destroy()
+  console.log('PASS old login retained, opt-in sharing, shared default for new projects, hidden views guard clearing')
   owner.destroy()
 }
 

@@ -47,6 +47,12 @@ export function registerToasts(
   ctx.slots.inject('workspace.toast', function* () {
     if (typeof window !== 'undefined' && 'mediaDeskPreview' in window && window.mediaDeskPreview === true) {
       yield ctx.slots.register({
+        name: 'workspace.toast', key: 'restoreFailed', locale: 'workspace',
+        inject: (): ToastDisplayInjected<'restoreFailed'> => ({
+          display: (_notice, t) => ({ text: t('history.failed'), tone: 'warning' }),
+        }),
+      }, ToastEntry<PropsRuntime<'workspace.toast', 'restoreFailed'>>)
+      yield ctx.slots.register({
         name: 'workspace.toast', key: 'draftKept', locale: 'workspace',
         inject: (): ToastDisplayInjected<'draftKept'> => ({
           display: (_notice, t) => ({ text: t('history.draftKept'), tone: 'plain', holdMs: 5000 }),

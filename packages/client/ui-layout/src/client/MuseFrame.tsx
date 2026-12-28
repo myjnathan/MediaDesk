@@ -12,6 +12,8 @@ import css from './AppFrame.module.css'
  */
 export function MuseFrame({ renderSlot, useSessions, usePanelInfo, actions }: AppFrameProps) {
   const [history, showHistory] = useState(false)
+  const [drafting, setDrafting] = useState(false)
+  const covered = history || drafting
   const [unavailable, warn] = useState(false)
   const studio = useContext(CreatorContext)
   const conversation = useRef<HTMLDivElement>(null)
@@ -52,21 +54,26 @@ export function MuseFrame({ renderSlot, useSessions, usePanelInfo, actions }: Ap
     }
   }, [history])
   useEffect(() => {
-    if (history || !restore.current) return
+    if (drafting) {
+      restore.current = true
+      returnTo.current = null
+    }
+    if (covered || !restore.current) return
     restore.current = false
     const previous = returnTo.current
+    if (!previous && document.activeElement !== document.body) return
     const target = previous?.isConnected && previous !== document.body ? previous
       : conversation.current?.querySelector<HTMLElement>('[contenteditable="true"]')
     target?.focus({ preventScroll: true })
-  }, [history])
+  }, [covered, drafting])
 
   return <div className={css.museFrame}>
     <DocumentTitle productTitle="MediaDesk Preview" useSessions={useSessions} usePanelInfo={usePanelInfo} />
-    <div ref={conversation} className={css.museConversation} data-history={history || undefined}
-      {...history ? { inert: 'inert' } as object : {}}>
+    <div ref={conversation} className={css.museConversation} data-history={covered || undefined}
+      {...covered ? { inert: 'inert' } as object : {}}>
       {renderSlot('main', {}, { entryKey: 'conversation' })}
     </div>
-    {renderSlot('sidebar', { collapsed: !history, drawer: false, animating: false, width: 0, workId: studio?.work.id })}
+    {renderSlot('sidebar', { collapsed: !history, drawer: false, animating: false, width: 0, workId: studio?.work.id, onDraftingChange: setDrafting })}
     <div className={css.overlayLayer} data-shell-overlay>{renderSlot('shell.overlay', {})}</div>
     {unavailable && <div className={css.unavailable} role="status">
       此工具尚未接入工作室。当前草稿已保留。

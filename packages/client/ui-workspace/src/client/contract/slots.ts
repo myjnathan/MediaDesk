@@ -349,6 +349,8 @@ export type WorkspaceBrowserInjected = {
    * then the recent Workspace, or clear into the New Session view.
    */
   startSession: (workspaceId?: WorkspaceId, options?: StartSessionOptions) => void
+  /** Read local text after the Studio blank arrives and before switching to it. */
+  openStudioChat?: (signal: AbortSignal, readDraft: () => Promise<string>) => Promise<boolean>
   /** Open a real Session. */
   open: (sessionId: SessionId) => void
   /**
@@ -405,6 +407,7 @@ export type RowToast =
   | { kind: 'workspaceSessionsArchiveFailed' }
   | { kind: 'readingFailed' }
   | { kind: 'draftKept' }
+  | { kind: 'restoreFailed' }
   | { kind: 'sessionIdCopied' }
   | { kind: 'sessionIdCopyFailed' }
   | { kind: 'pinFailed' }

@@ -20,6 +20,7 @@ export const DESKTOP_IPC = {
   studioEditor: 'mediadesk:editor',
   studioMedia: 'mediadesk:media',
   studioPlatforms: 'mediadesk:platforms',
+  studioDouyin: 'mediadesk:douyin-access',
   fileSave: 'dsh-desktop:file-save',
   clipboardImageRead: 'dsh-desktop:clipboard-image-read',
   shortcutsInput: 'dsh-desktop:shortcuts-input',

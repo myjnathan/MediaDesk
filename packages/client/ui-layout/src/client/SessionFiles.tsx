@@ -68,13 +68,14 @@ function Level(props: Tree) {
 }
 
 /** @returns A resident navigator scoped to the selected conversation. */
-export function SessionFiles({ sessionId,cwd,open,pick,submit,disabled }: {
+export function SessionFiles({ sessionId,cwd,open,pick,submit,disabled,running }: {
   sessionId:string
   cwd:string
   open:(path:string)=>void
   pick:(file:File)=>void
   submit:(files:File[])=>void
   disabled:boolean
+  running:boolean
 }) {
   const [query,search] = useState('')
   const [version,reload] = useState(0)
@@ -87,6 +88,14 @@ export function SessionFiles({ sessionId,cwd,open,pick,submit,disabled }: {
     lock(false)
     return ()=>{ pending.current?.abort(); pending.current = undefined }
   },[sessionId,cwd,disabled])
+  // A new generation may replace files being read. Keep the selection available for a fresh snapshot.
+  useLayoutEffect(() => {
+    if (!running || !pending.current) return
+    pending.current.abort()
+    pending.current = undefined
+    lock(false)
+    fail('新任务可能会更新这些图片。已保留选择，请核对后重新加入。')
+  },[running])
   const transfer = async () => {
     if (pending.current || disabled) return
     const controller = new AbortController()

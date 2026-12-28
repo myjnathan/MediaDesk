@@ -11,14 +11,15 @@ test('concurrent clicks do not open a project twice, and a failed tab leaves the
  const calls=[]
  const pool=new ProjectWindows('root',{name:'root'},async id=>{calls.push(id);if(id==='broken')throw Error();return {name:id}},(_old,next)=>calls.push('show '+next.name))
  const one=pool.select('two')
- await assert.rejects(pool.select('three'))
- await one
+ const two=pool.select('three')
+ await Promise.all([one,two])
+ assert.equal(pool.current,'three')
  await pool.select('root')
  await assert.rejects(pool.select('broken'))
  assert.equal(pool.current,'root')
  await pool.select('two')
  assert.equal(pool.active.name,'two')
- assert.deepEqual(calls,['two','show two','show root','broken','show two'])
+ assert.deepEqual(calls,['two','three','show three','show root','broken','show two'])
 })
 test('session inspection includes hidden projects and quit awaits in-flight opens', async()=>{
  const {ProjectWindows}=await import(script('studio-windows.ts'))
@@ -54,4 +55,86 @@ test('a cold project loads local assets in parallel but gates its own connection
  assert.ok(boot.includes('await pane.starting'))
  assert.ok(boot.includes('panes.get(event.sender) !== pane'))
  assert.ok(main.includes("if (op === 'active')") && main.includes('pane.contents === foreground()'))
+})
+
+test('the latest selection wins across out-of-order opens, duplicate clicks and return to the source',async()=>{
+ const {ProjectWindows}=await import(script('studio-windows.ts'))
+ const b=Promise.withResolvers(),c=Promise.withResolvers()
+ const opened=[],shown=[]
+ const pool=new ProjectWindows('A','A',id=>{
+   opened.push(id)
+   return id==='B'?b.promise:c.promise
+ },(_,target)=>shown.push(target))
+ const first=pool.select('B')
+ const second=pool.select('B')
+ const third=pool.select('C')
+ assert.deepEqual(opened,['B','C'])
+ c.resolve('C')
+ await third
+ b.resolve('B')
+ await Promise.all([first,second])
+ assert.deepEqual(shown,['C'])
+ await pool.select('B')
+ assert.deepEqual(shown,['C','B'])
+ assert.deepEqual(opened,['B','C'])
+})
+
+test('return to the active project cancels a cold switch, and a failed retry does not revive it', async()=>{
+ const {ProjectWindows}=await import(script('studio-windows.ts'))
+ const b=Promise.withResolvers()
+ const shown=[]
+ let attempts=0
+ const pool=new ProjectWindows('A','A',async id=>{
+   if(id==='B')return b.promise
+   if(!attempts++)throw Error('unavailable')
+   return id
+ },(_,target)=>shown.push(target))
+ const open=pool.select('B')
+ await pool.select('A')
+ b.resolve('B')
+ await open
+ assert.deepEqual(shown,[])
+ await assert.rejects(pool.select('C'),/unavailable/)
+ assert.equal(pool.current,'A')
+ await pool.select('C')
+ assert.deepEqual(shown,['C'])
+})
+
+test('quit awaits all startups even if one fails and a later one succeeds',async()=>{
+ const {ProjectWindows}=await import(script('studio-windows.ts'))
+ const b=Promise.withResolvers(),c=Promise.withResolvers()
+ const pool=new ProjectWindows('A','A',id=>id==='B'?b.promise:c.promise,()=>assert.fail())
+ const switches=Promise.allSettled([pool.select('B'),pool.select('C')])
+ const stop=pool.drain()
+ c.reject(Error('broken project'))
+ b.resolve('B')
+ assert.deepEqual(await stop,['A','B'])
+ assert.deepEqual((await switches).map(row=>row.status),['rejected','rejected'])
+})
+
+test('mounting early cannot cancel the deadline on an unresponsive project Host',async()=>{
+ const {waitForProject}=await import(script('studio-windows.ts'))
+ const host=Promise.withResolvers()
+ const loading=Promise.all([host.promise,Promise.resolve(),Promise.resolve()])
+ await assert.rejects(waitForProject(loading,5),/项目载入超时/)
+ host.resolve()
+ await waitForProject(loading,5)
+})
+
+test('preparing the previous project does not take the foreground or start twice on click',async()=>{
+ const {ProjectWindows}=await import(script('studio-windows.ts'))
+ const shown=[],opened=[]
+ const pending=Promise.withResolvers()
+ const pool=new ProjectWindows('A','A',id=>{opened.push(id);return pending.promise},(_,target)=>shown.push(target))
+ const preparing=pool.prepare?.('B')
+ assert.deepEqual(opened,['B'])
+ assert.equal(pool.opening,undefined)
+ const selection=pool.select('B')
+ await pool.select('A')
+ pending.resolve('B')
+ await Promise.all([preparing,selection])
+ assert.deepEqual(shown,[])
+ assert.deepEqual(opened,['B'])
+ await pool.select('B')
+ assert.deepEqual(shown,['B'])
 })

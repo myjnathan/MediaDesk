@@ -30,6 +30,7 @@ export type Handoff = Draft | { op: 'dashboard' | 'clear' | 'focus'; platform: P
   | { op: 'browser'; platform: 'tiktok' | 'instagram' | 'youtube' }
   | { op: 'station-check' | 'station-list' | 'station-guide'; platform: 'douyin' }
 export type Step = 'check' | 'select' | 'write' | 'verify'
+export type HandoffLease = { id: string; deadline: number }
 export type Attachment = { mime: 'image/png' | 'video/mp4'; bytes: string }
 export type Progress = 'wait' | 'occupied' | 'ready' | 'selected' | 'written' | 'matched' | 'preview' | 'unavailable'
 
@@ -107,7 +108,11 @@ function editorRoute(platform: Platform, routes: string[], page: Pick<Location, 
 // This function runs in an isolated JS world. No closures, DOM snippets from the author,
 // parent IPC, cookie access, synthetic button clicks, keyboard shortcuts or form submission.
 async function editorStep(onRoute: typeof editorRoute, origin: string, routes: string[], platform: Platform, title: string, body: string,
-  kinds: string[], step: Step, attachments: Attachment[], expected: string[]): Promise<Progress> {
+  kinds: string[], step: Step, attachments: Attachment[], expected: string[], lease?: HandoffLease): Promise<Progress> {
+  // A digest can finish after the native pane is hidden and shown again.
+  const current = () => !lease || (Date.now() < lease.deadline && document.visibilityState === 'visible'
+    && (globalThis as { revokedHandoff?: string }).revokedHandoff !== lease.id)
+  if (!current()) return 'unavailable'
   if (location.origin !== origin || !onRoute(platform, routes, location) || window.top !== window) return 'unavailable'
   const visible = (node: HTMLElement) => node.getClientRects().length && getComputedStyle(node).visibility === 'visible'
     && !node.closest('[hidden],[inert],[aria-hidden=true]')
@@ -237,7 +242,7 @@ async function editorStep(onRoute: typeof editorRoute, origin: string, routes: s
       const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
       if (Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2,'0')).join('') !== expected[i]) return 'unavailable'
     }
-    if (!input.isConnected || input.files !== selected || !onRoute(platform, routes, location)
+    if (!current() || !input.isConnected || input.files !== selected || !onRoute(platform, routes, location)
       || document.visibilityState !== 'visible') return 'unavailable'
     if (step === 'verify') return fields.every(([node, text]) => node.isConnected && same(node, text)) ? 'matched' : 'unavailable'
   }
@@ -265,6 +270,7 @@ async function editorStep(onRoute: typeof editorRoute, origin: string, routes: s
       for (let j = 0; j < raw.length; j++) buffer[j] = raw.charCodeAt(j)
       transfer.items.add(new File([buffer], `MediaDesk-${i + 1}.${kinds[i] ?? 'bin'}`, { type: item.mime }))
     }
+    if (!current()) return 'unavailable'
     input.files = transfer.files
     if (input.files.length !== kinds.length) return 'unavailable'
     input.dispatchEvent(new Event('input', { bubbles: true }))
@@ -274,10 +280,11 @@ async function editorStep(onRoute: typeof editorRoute, origin: string, routes: s
   if (!complete) return 'wait'
   if (matched) return 'matched'
   for (const [node, text] of fields) {
+    if (!current()) return 'unavailable'
     if (same(node, text)) continue
     if (!node.isConnected || !empty(node)) return 'occupied'
     node.focus()
-    const ready = () => node.isConnected && document.activeElement === node && empty(node)
+    const ready = () => current() && node.isConnected && document.activeElement === node && empty(node)
       && !node.matches('[disabled],[readonly],[aria-disabled=true]')
     if (!ready()) return 'occupied'
     if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) {
@@ -314,13 +321,14 @@ async function editorStep(onRoute: typeof editorRoute, origin: string, routes: s
 
 /** @param draft - Frozen reviewed content. @param step - One bounded operation. @param attachments - Only selected copies.
  * @param expected - Byte digests in approved file order for final verification.
+ * @param lease - Optional revocable deadline in the embedded isolated world.
  * @returns A closure-free isolated script with JSON arguments.
  */
-export function fillScript(draft: Draft, step: Step, attachments: Attachment[] = [], expected: string[] = []) {
+export function fillScript(draft: Draft, step: Step, attachments: Attachment[] = [], expected: string[] = [], lease?: HandoffLease) {
   const site = sites[draft.platform]
   insist(site.routes.length, '此平台不支持页面填稿。')
   const args = [new URL(site.home).origin, site.routes, draft.platform, draft.platform === 'x' ? '' : draft.title,
-    draft.body, draft.files.map(f => f.endsWith('.mp4') ? 'mp4' : 'png'), step, attachments, expected]
+    draft.body, draft.files.map(f => f.endsWith('.mp4') ? 'mp4' : 'png'), step, attachments, expected, lease]
   return '(' + editorStep.toString() + ')((' + editorRoute.toString() + '),...' + JSON.stringify(args) + ')'
 }
 

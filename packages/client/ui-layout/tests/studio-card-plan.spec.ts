@@ -22,3 +22,15 @@ it('offers local recovery only on fresh work cards and checks the original draft
   expect(plan.canSaveCards?.()).toBe(false)
   expect(state.changed).not.toHaveBeenCalled()
 })
+
+it('allows independent reads while a work is pending and refuses stale writes', () => {
+  let token: string | null = null
+  vi.stubGlobal('localStorage', { getItem: (key:string) => key.includes('drafts') ? token : null })
+  const state = { shelf:examples(), journal:emptyJournal(), changed:vi.fn() }
+  const work = planStudio({ action:'create', area:'works', title:'新稿',body:'核对' }, state)
+  if (!('commit' in work)) throw Error('missing approval')
+  expect(planStudio({ area:'works', action:'list' },state)).toMatchObject({ ok:true })
+  token = JSON.stringify({ entries:[],active:null,positions:{},revision:'changed' })
+  expect(work.commit()).toMatchObject({ ok:false })
+  expect(state.changed).not.toHaveBeenCalled()
+})

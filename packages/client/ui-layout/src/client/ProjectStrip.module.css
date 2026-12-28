@@ -48,6 +48,7 @@
  .spinner { animation:opening .85s linear infinite }
 }
 @keyframes opening { to { transform:rotate(1turn) } }
+.project .recent { grid-column:1/-1; min-width:0 }
 .project .topic { margin-left:12px; grid-column:1/-1; color:var(--desk-tint); background:var(--desk-glass); font-weight:550 }
 .topic::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; flex-shrink:0 }
 .strip button svg { flex-shrink:0 }

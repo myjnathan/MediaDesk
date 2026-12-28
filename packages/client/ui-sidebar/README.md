@@ -11,7 +11,7 @@ Desktop and Web interactions follow the [product analytics policy](../product-an
 
 ## Summary
 
-In the expanded MediaDesk frame on macOS, the outer title area owns the wordmark. The sidebar retains its toggle and new conversation entry.
+In the expanded MediaDesk frame on macOS, the outer title area owns the wordmark. The sidebar retains its toggle and new conversation entry. The MediaDesk project sidebar shows the five most recently updated conversations and keeps the active one visible. Selecting a row opens that conversation directly. The history search and new chat editor share the Muse pane.
 
 The dsh web client sidebar lets users recognize the active build, start a new session, collapse navigation to a 56px rail, browse Workspaces and Sessions, and open Settings. It preserves a bottom-pinned Settings entry and hides idle scrollbars without moving browser rows. New Session uses an explicitly selected Workspace, then the current Session's Workspace, then the most recently active Workspace; if none exists, it opens a blank New Session page. Deployments can replace the brand mark or name while retaining the navigation controls and rail geometry.
 

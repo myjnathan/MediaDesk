@@ -8,6 +8,7 @@ import { media, suffix, type MediaFile } from './studio-media.ts'
 import { readShelf, type Channel, type Work } from './studio-store.ts'
 import css from './Publish.module.css'
 import { socialLabels as t } from './SocialLabels.ts'
+import { CreatorAccounts } from './CreatorAccounts.tsx'
 import { SocialStation } from './SocialStation.tsx'
 import { useStudioEvent } from './useStudioEvent.ts'
 import { useSiteDock } from './useSiteDock.ts'
@@ -46,34 +47,54 @@ function history(): RecordItem[] {
 
 const embedded = (platform: string) => platform === 'red' || platform === 'douyin'
 
-function usePlatform() {
+function usePlatform(interrupt?: () => void) {
   const dock = useSiteDock()
   const [busy, working] = useState(false)
   const [reply, show] = useState<Receipt>()
+  const revision = useRef(0)
+  useEffect(() => () => { revision.current++ }, [])
+  const leave = () => {
+    interrupt?.()
+    revision.current++
+    working(false)
+    show(undefined)
+    dock.leave()
+  }
   const invoke = async (request: { op: string; platform: string; [field: string]: unknown }, validate?: () => boolean) => {
+    const ticket = ++revision.current
     working(true); show(undefined)
     try {
       const bridge = (window as Window & Bridge).mediaDeskPlatforms
       let payload = request
       if (bridge && embedded(request.platform) && ['compose','focus','dashboard'].includes(request.op)) {
         const bounds = await dock.reserve(request.platform)
-        if (!bounds || (validate && !validate())) return
+        if (ticket !== revision.current) return
+        if (!bounds) {
+          dock.leave()
+          show(failed('官网区域暂时不可见，请放大窗口后重试。'))
+          return
+        }
+        if (validate && !validate()) return
         payload = { ...request, dock: bounds }
       }
       const result = bridge ? await bridge(payload) : failed('请使用桌面客户端打开官方后台。')
+      if (ticket !== revision.current) return
       show(result)
       return result
-    } catch { show(failed('官网窗口无法访问。请保留本稿并检查网络。')); return undefined }
-    finally { working(false) }
+    } catch {
+      if (ticket === revision.current) show(failed('官网窗口无法访问。请保留本稿并检查网络。'))
+      return undefined
+    } finally { if (ticket === revision.current) working(false) }
   }
   const note = busy ? <p role="status">正在打开官网并核对页面…</p>
     : reply && <p role={reply.kind === 'error' ? 'alert' : 'status'}>{reply.message}</p>
   const close = async () => {
     if (!dock.slot) return
+    interrupt?.()
     const result = await invoke({ op: 'dock-close', ...dock.slot })
     if (result && result.kind !== 'error') dock.leave()
   }
-  return { invoke, show, busy, note, reply, dock, close }
+  return { invoke, show, busy, note, reply, dock, close, leave }
 }
 
 function Website({ site, state, exit, retry }: {
@@ -87,15 +108,17 @@ function Website({ site, state, exit, retry }: {
     <div className={css.row}>
       <b>{site.host}</b>
       {exit && <button type="button" onClick={exit}>{t.back}</button>}
-      <button type="button" onClick={dock.leave}>{exit ? t.prepare : t.sites}</button>
+      <button type="button" onClick={state.leave}>{exit ? t.prepare : t.sites}</button>
       {retry && (reply?.kind === 'manual' || reply?.kind === 'error') &&
         <button type="button" disabled={busy} onClick={() => { void retry() }}>{t.send}</button>}
-      <button type="button" disabled={busy} onClick={() => { dock.ask(true) }}>{t.close}</button>
+      {!retry && (reply?.kind === 'manual' || reply?.kind === 'error') &&
+        <button type="button" disabled={busy} onClick={() => { void state.invoke({ op: 'dashboard', platform: site.id }) }}>重试</button>}
+      <button type="button" onClick={() => { dock.ask(true) }}>{t.close}</button>
     </div>
     {dock.closing && <div className={css.row}>
       <small>{t.closeWarning}</small>
-      <button type="button" disabled={busy} onClick={() => { dock.ask(false) }}>{t.keep}</button>
-      <button type="button" disabled={busy} onClick={() => { void close() }}>{t.closeNow}</button>
+      <button type="button" onClick={() => { dock.ask(false) }}>{t.keep}</button>
+      <button type="button" onClick={() => { void close() }}>{t.closeNow}</button>
     </div>}
     {note}
     <div data-site-dock="" ref={dock.node} className={css.viewport}>{dock.small && <small>{t.narrow}</small>}</div>
@@ -116,8 +139,9 @@ function Site({ site }: { site: ChannelInfo }) {
       <button type="button" disabled={busy} onClick={() => { void invoke({ op: 'dashboard', platform: site.id }) }}>进入后台</button>
       {browserOption(site) && <button type="button" disabled={busy} title={t.browserInfo}
         onClick={() => { void invoke({ op: 'browser', platform: site.id }) }}>{t.browser}</button>}
-      <button type="button" disabled={busy} onClick={() => { ask(!confirm) }}>清除登录</button>
+      {!embedded(site.id) && <button type="button" disabled={busy} onClick={() => { ask(!confirm) }}>清除登录</button>}
     </div>
+    {embedded(site.id) && <CreatorAccounts platform={site.id} disabled={busy} allowClear />}
     {confirm && <div className={css.row}>
       <p>{t.clearing}</p>
       <button type="button" onClick={() => { ask(false) }}>取消</button>
@@ -132,7 +156,7 @@ export function CreatorSites({ works }: { works: Work[] }) {
   const log = history()
   return <div className={css.sites} data-creator-sites="">
     <h2>创作者后台</h2>
-    <p>各平台独立登录，账号和发布状态以官网为准。</p>
+    <p>小红书和抖音的新项目默认复用本机账号。旧项目保留原登录，可在账号中心切换。账号和发布状态以官网为准。</p>
     <SocialStation />
     {Object.values(destinations).map(site => <Site site={site} key={site.id} />)}
     {log.length > 0 && <details><summary>最近交接 · {log.length}</summary>
@@ -176,7 +200,11 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
   const audit = preflight(chosen, listing)
   const previews = previewableImages(available, listing)
   const [hint, report] = useState('')
-  const state = usePlatform()
+  const state = usePlatform(() => {
+    checking.current?.abort()
+    checking.current = undefined
+    confirm(false)
+  })
   const { invoke, show, busy, note, reply } = state
   const blocked = busy || confirming
   const select = (file: string, selected: boolean) => {
@@ -283,6 +311,7 @@ export function Publish({ work, stamp, exit, materials, review }: Props) {
     </div>
     <div className={css.handoff}>
       <b>{target.host} · {t.formats[target.format]}</b>
+      {embedded(target.id) && <CreatorAccounts key={target.id} platform={target.id} disabled={blocked} />}
       <p>{t.consent}</p>
       <button type="button" className={css.go} disabled={!!reason || blocked || !audit.ready} onClick={() => { void compose() }}>{t.send}</button>
       {note}

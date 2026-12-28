@@ -10,6 +10,8 @@ description: "Desktop 在原生应用中运行 Harness 工作区。本参考文�
 
 MediaDesk Preview 无需服务商密钥即可打开创作区。应用进程和 Host 使用独立档案，读取登录 shell 后仍禁用上游产品统计和反馈遥测。导出和交接给剪辑软件都会创建独立副本。官方平台窗口分别保存会话，最终由作者提交。参见[本地预览指南](../../docs/plans/muse-studio.zh.md)。
 
+MediaDesk 会恢复上次使用的项目。打开默认工作室时，后台可提前准备最近使用的一个其他项目。连续点击以最后一次选择为准。小红书和抖音网页登录可跨项目复用。原有独立账号需要本人在账号中心主动共享。开放平台核对单独使用已配置的抖音授权，仅在主动点击时读取。
+
 在此分支仓库根目录运行 `MEDIADESK_LOCAL=1 pnpm run package:desktop:mac:arm64:unsigned -- --dir` 可在单独的输出目录生成 MediaDesk Preview。预览版在自己的 Electron userData 下保存 Harness 数据，跳过系统协议注册，未配置发布更新源。
 
 Desktop 在原生应用中运行 Harness 工作区。本参考文档说明应用行为、开发与集成；打包、Windows 签名和发布指南分别维护构建与发布操作。

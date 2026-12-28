@@ -32,7 +32,7 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
   const previous = useRef<{ focus: boolean; wide: boolean } | undefined>(undefined)
   const running = layout.useSessions(state => Object.values(state.byId).filter(session => session.running).length)
   const title = layout.useSessions(state => Object.values(state.byId).find(s => (s.retainedBy.mainView ?? 0) > 0)?.title)
-  const focused = focus && !wide && running === 0
+  const focused = focus && !wide
   const dismiss = useCallback(() => { if (window.innerWidth < 1160) showRail(false) }, [])
   const navigate = useCallback((title: Page) => {
     window.dispatchEvent(new Event('mediadesk:preview-dismiss'))
@@ -58,8 +58,8 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
     return () => { modal.close() }
   }, [profile])
   useEffect(() => {
-    if (running > 0 || wide) focusWork(false)
-  }, [running, wide])
+    if (wide) focusWork(false)
+  }, [wide])
   useEffect(() => {
     const breakpoint = window.matchMedia('(min-width:1160px)')
     const resize = () => { showRail(breakpoint.matches) }
@@ -118,9 +118,9 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
       </nav>
       {operations
         ? <button type="button" className={css.return} onClick={back}>返回创作</button>
-        : <><button type="button" className={css.focus} disabled={running > 0 && !wide} aria-pressed={focused || wide}
+        : <><button type="button" className={css.focus} aria-pressed={focused || wide}
           aria-label={wide ? '返回工作区' : focused ? '显示 Muse' : '专注编辑'}
-          title={wide ? '返回工作区' : running ? '任务进行中' : focused ? '显示 Muse' : '专注编辑'}
+          title={wide ? '返回工作区' : focused ? '显示 Muse' : '专注编辑'}
           onClick={() => { if (wide) expand(false); else focusWork(!focused) }}>
           <StudioIcon name={focused ? 'next' : 'eye'} />
         </button>
@@ -131,7 +131,7 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
       running={running} layout={layout}>{(workspace, source, onDraft) => <div className={css.body}>
         <ExtensionCenter onOpenArtifact={openArtifact}/>
         {rail && <><button type="button" aria-label="关闭侧栏" className={css.shade} onClick={dismiss}/>
-          <ProjectStrip session={title} dismiss={dismiss} /></>}
+          <ProjectStrip session={title} dismiss={dismiss} recent={{ renderSlot: layout.renderSlot }} /></>}
         {profile && <dialog aria-label="我的分身" ref={identity} className={css.identity} onCancel={close}>
           <Identity layout={layout} close={close}/>
         </dialog>}

@@ -120,6 +120,7 @@ it('cancels a pending image handoff when the session starts work and restores th
     fireEvent.click(view.getByText('加入当前作品'))
     expect(view.getByText('正在读取…')).toBeTruthy()
     view.rerender(<MusePreview layout={active as never}/>)
+    expect((view.getByText('加入当前作品') as HTMLButtonElement).disabled).toBe(false)
     pending.resolve({ ok:true,file:'2.png',bytes:Uint8Array.of(1) })
     await pending.promise
     view.rerender(<MusePreview layout={layout as never}/>)

@@ -413,11 +413,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     )
   }
 
-  startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void {
-    const { agentPreset, ...draft } = options ?? {}
-    const draftOptions = options === undefined ? undefined : draft
-    const initializeDraft = draftOptions !== undefined && (draftOptions.prompt !== undefined
-      || (draftOptions.whenDraftExists ?? (draftOptions.clearPreviousDraft === true ? 'replace' : 'keep')) === 'replace')
+  private defaultWorkspace(): WorkspaceId | undefined {
     const workspace = this.workspaces.list.getSnapshot()
     const sessions = this.sessions.list.getSnapshot()
     const current = this.mainReference?.sessionId
@@ -427,7 +423,47 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const recent = workspace.phase === 'ready' && sessions.phase === 'ready'
       ? recentWorkspace(workspace.items, sessions.byId)
       : undefined
-    const target = workspaceId ?? currentWorkspaceId ?? recent
+    return currentWorkspaceId ?? recent
+  }
+
+  private reportExistingDraft(binding: SessionBinding): void {
+    // The Host may return a previously retained blank. Read only that target after navigation wins.
+    const input = this.ctx.get('conversation')?.input.for(binding.ctx).state.getSnapshot()
+    if (input && (input.draft.trim() || input.occurrences.length || input.attachmentIds.length)) {
+      this.notify({ kind: 'draftKept' })
+    }
+  }
+
+  /**
+   * Prepare the Studio blank while the creator writes in a local editor.
+   * @param signal - cancelled on leaving the new chat screen.
+   * @param readDraft - final text, after any active input method composition.
+   * @returns whether the blank became the active conversation.
+   * @throws if the Host rejects creation or the selected input cannot accept text.
+   */
+  async openStudioChat(signal: AbortSignal, readDraft: () => Promise<string>): Promise<boolean> {
+    const target = this.defaultWorkspace()
+    if (!target || signal.aborted) return false
+    const navigation = AbortSignal.any([signal, this.ctx.layout.beginNavigation(), this.lifetime.signal])
+    const sessionId = await this.connectBlank(target, {})
+    if (navigation.aborted) return false
+    const prompt = await readDraft()
+    if (navigation.aborted) return false
+    this.replaceMain(sessionId, navigation, 'reveal', (id) => {
+      const binding = this.sessions.binding(id)
+      if (!binding) this.draftPreparationFailed()
+      this.reportExistingDraft(binding)
+      if (prompt) this.prepareDraft(binding, { prompt, whenDraftExists: 'append' })
+    })
+    return this.mainReference?.sessionId === sessionId
+  }
+
+  startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void {
+    const { agentPreset, ...draft } = options ?? {}
+    const draftOptions = options === undefined ? undefined : draft
+    const initializeDraft = draftOptions !== undefined && (draftOptions.prompt !== undefined
+      || (draftOptions.whenDraftExists ?? (draftOptions.clearPreviousDraft === true ? 'replace' : 'keep')) === 'replace')
+    const target = workspaceId ?? this.defaultWorkspace()
     if (target === undefined) {
       if (initializeDraft) {
         this.notify({ kind: 'createFailed', message: this.ctx.locale.bind('workspace')('draft.workspaceRequired') })
@@ -443,11 +479,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
         if (binding === undefined) this.draftPreparationFailed()
         this.prepareDraft(binding, draftOptions)
       } else if (binding !== undefined) {
-        // The Host may return a previously retained blank. Read only that target after navigation wins.
-        const input = this.ctx.get('conversation')?.input.for(binding.ctx).state.getSnapshot()
-        if (input && (input.draft.trim() || input.occurrences.length || input.attachmentIds.length)) {
-          this.notify({ kind: 'draftKept' })
-        }
+        this.reportExistingDraft(binding)
       }
     } : undefined, agentPreset === undefined ? {} : { agentPreset })
     void opening.catch(
@@ -559,23 +591,43 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
   private async restoreSelection(workspaces: WorkspaceSnapshot, sessions: SessionListState): Promise<void> {
     const saved = this.selection.getSnapshot()
-    if (saved.subagentAddress !== undefined) {
-      this.replaceMain(saved.subagentAddress, this.lifetime.signal, 'preserve')
-      return
-    }
-    const summary = saved.sessionId === undefined ? undefined : sessions.byId[saved.sessionId]
+    const studio = typeof window !== 'undefined' && 'mediaDeskPreview' in window && window.mediaDeskPreview === true
+    const savedId = saved?.sessionId
+    const eligible = savedId !== undefined && (!studio || (sessions.ids.includes(savedId)
+      && !workspaces.archivedSessionIds.includes(savedId)))
+    const summary = eligible ? sessions.byId[savedId] : undefined
     const workspace = summary === undefined ? undefined
       : workspaces.items.find(item => item.sessionIds.includes(summary.id))
-    if (summary !== undefined && (!summary.blank || workspace === undefined)) {
-      this.replaceMain(summary.id, this.lifetime.signal, 'preserve')
+    const address = studio ? undefined : saved?.subagentAddress
+    const direct = address ?? (summary && (!summary.blank || !workspace) ? summary.id : undefined)
+    if (direct !== undefined && !studio) {
+      this.replaceMain(direct, this.lifetime.signal, 'preserve')
       return
     }
     const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
     this.restorationNavigation = navigation
+    if (direct !== undefined) {
+      try {
+        this.replaceMain(direct, navigation, 'preserve')
+        await this.mainReference?.ready
+        return
+      } catch {
+        if (navigation.aborted) return
+        this.releaseMain()
+        this.notify({ kind: 'restoreFailed' })
+      }
+    }
     let sessionId: SessionId | undefined
-    if (summary !== undefined && workspace !== undefined && summary.cwd === this.mainFolder(workspace)
+    if (summary?.blank && workspace !== undefined && summary.cwd === this.mainFolder(workspace)
       && !workspaces.archivedSessionIds.includes(summary.id)) {
-      sessionId = await this.restoreBlank(workspace.workspaceId, summary.id)
+      try {
+        sessionId = await this.restoreBlank(workspace.workspaceId, summary.id)
+      } catch (error: unknown) {
+        if (!studio || navigation.aborted) throw error
+        this.selection.set({})
+        this.notify({ kind: 'restoreFailed' })
+        sessionId = await this.createNamed({ workspaceId: workspace.workspaceId })
+      }
     }
     let target = workspace?.workspaceId ?? recentWorkspace(workspaces.items, sessions.byId)
     if (target === undefined && workspaces.items.length === 0 && sessions.ids.length === 0) {
@@ -608,12 +660,16 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   private clearMain(): void {
+    this.releaseMain()
+    this.ctx.layout.selectPanel(null)
+  }
+
+  private releaseMain(): void {
     const previous = this.mainReference
     this.mainReference = undefined
     this.selection.set({})
     this.recentViews.show(undefined)
     previous?.release()
-    this.ctx.layout.selectPanel(null)
   }
 
   private replaceMain(

@@ -120,3 +120,18 @@ test('retry after login returns from the creator home only before the first atta
     'https://other.example/creator-micro/home']) assert.equal(resumeFromHome('douyin', url, fresh), false)
   assert.equal(resumeFromHome('red', home, fresh), false)
 })
+
+test('a revoked or expired embedded handoff never mutates a live page', async () => {
+  const { runInNewContext } = await import('node:vm')
+  const draft = parseHandoff({ ...request, platform: 'red', files: [image] })
+  const location = new URL(destination(draft))
+  for (const step of ['select', 'write']) {
+    for (const revoked of [true, false]) {
+      const lease = { id: 'lease', deadline: Date.now() + (revoked ? 20000 : -1000) }
+      const document = { visibilityState: 'visible', querySelectorAll: () => { throw Error('Touched stale editor') } }
+      const world = { URLSearchParams, location, document, revokedHandoff: revoked ? lease.id : '' }
+      world.window = world.top = world
+      assert.equal(await runInNewContext(fillScript(draft, step, [], [], lease), world), 'unavailable')
+    }
+  }
+})

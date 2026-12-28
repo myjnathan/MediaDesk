@@ -3071,3 +3071,69 @@ describe('Sidebar header actions', () => {
     expect(buttons()).toEqual(['添加工作区'])
   })
 })
+
+
+it('M10-S opens another conversation and returns to the running chat directly from recent sessions', () => {
+  const rows = [summary('山水', 1, { running: true }), summary('电影', 2), summary('旧稿', 3)]
+  const { props, view } = mount({
+    recent: true, useSessions: hook(sessionState(rows, { main: sid('山水') })),
+    useWorkspaces: hook(workspaceState([], [sid('旧稿')])),
+  }, StudioHistory)
+  const rail = within(screen.getByRole('region', { name: '最近对话' }))
+  expect(rail.queryByText('旧稿')).toBeNull()
+  expect(screen.queryByRole('searchbox')).toBeNull()
+  expect(rail.getByText('进行中')).toBeTruthy()
+  fireEvent.click(rail.getByText('电影'))
+  view.rerender(<StudioHistory {...props} useSessions={hook(sessionState(rows, { main: sid('电影') }))} />)
+  expect(rail.getByRole('button', { name: '电影' }).getAttribute('aria-current')).toBe('true')
+  fireEvent.click(rail.getByText('山水'))
+  expect(vi.mocked(props.open).mock.calls).toEqual([['电影'], ['山水']])
+  expect(props.startSession).not.toHaveBeenCalled()
+})
+
+it('M10-S collects a local draft immediately, keeps it on navigation and retries without sending', async () => {
+  const first = Promise.withResolvers<boolean>()
+  const second = Promise.withResolvers<boolean>()
+  const begin = vi.fn<NonNullable<WorkspaceBrowserProps['openStudioChat']>>()
+    .mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+  const drafting = vi.fn()
+  const { props } = mount({ wide: false, openStudioChat: begin, onDraftingChange: drafting }, StudioHistory)
+  const create = () => fireEvent(window, new Event('mediadesk:new-chat'))
+  create()
+  const editor = screen.getByRole('textbox', { name: '新对话草稿' }) as HTMLTextAreaElement
+  fireEvent.change(editor, { target: { value: '只发往新对话' } })
+  expect(drafting).toHaveBeenCalledWith(true)
+  fireEvent(window, new Event('mediadesk:history'))
+  expect(begin.mock.calls[0]![0].aborted).toBe(true)
+  expect(screen.queryByRole('textbox')).toBeNull()
+  create()
+  await act(async () => { first.resolve(false) })
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('只发往新对话')
+  expect(await begin.mock.calls[1]![1]()).toBe('只发往新对话')
+  await act(async () => { second.resolve(true) })
+  expect(drafting).toHaveBeenLastCalledWith(false)
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(props.startSession).not.toHaveBeenCalled()
+})
+
+it('M10-S coalesces repeated new chat gestures and waits for confirmed IME text', async () => {
+  const reply = Promise.withResolvers<boolean>()
+  const begin = vi.fn<NonNullable<WorkspaceBrowserProps['openStudioChat']>>().mockReturnValue(reply.promise)
+  mount({ openStudioChat: begin, wide: false }, StudioHistory)
+  act(() => {
+    window.dispatchEvent(new Event('mediadesk:new-chat'))
+    window.dispatchEvent(new Event('mediadesk:new-chat'))
+  })
+  expect(begin).toHaveBeenCalledOnce()
+  const editor = screen.getByRole('textbox')
+  fireEvent.compositionStart(editor)
+  fireEvent.change(editor, { target: { value: 'shan' } })
+  const written = begin.mock.calls[0]![1]()
+  fireEvent.change(editor, { target: { value: '山' } })
+  fireEvent.compositionEnd(editor)
+  expect(await written).toBe('山')
+  fireEvent(window, new Event('mediadesk:history'))
+  expect(begin.mock.calls[0]![0].aborted).toBe(true)
+  await act(async () => { reply.resolve(true) })
+  expect(screen.queryByRole('textbox')).toBeNull()
+})

@@ -174,6 +174,10 @@ export interface SidebarPanelActionsOwnerProps {
  * boundary. Business data and actions arrive through the region's own inject.
  */
 export interface SidebarSectionOwnerProps {
+  /** Render just the active project's recent conversations. */
+  recent?: boolean | undefined
+  /** Keep the previous editor inert while preparing a new conversation. */
+  onDraftingChange?: ((pending: boolean) => void) | undefined
   /** Work currently displayed beside the history. */
   workId?: string | undefined
   /** Shell fold-state output: wide renders the full browser, rail the icon column. */

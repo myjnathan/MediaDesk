@@ -188,6 +188,10 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 /** Sidebar owner share: live column state from the frame's concession solve. */
 export interface SidebarOwnerProps {
+  /** Render just the active project's recent conversations. */
+  recent?: boolean | undefined
+  /** Keep the previous editor inert while preparing a new conversation. */
+  onDraftingChange?: ((pending: boolean) => void) | undefined
   /** Studio selection used to group conversations without changing the selected work. */
   workId?: string | undefined
   /** True when closed; a drawer is hidden, while other browser columns retain a rail. */

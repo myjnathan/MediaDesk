@@ -68,7 +68,7 @@ function resize(width: number): void {
   })
 }
 
-function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlot']) {
+function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlot'], running = false) {
   vi.stubGlobal('innerWidth', windowWidth)
   const instance = createLayoutStore().create()
   const slotCalls: { key: string; props: object; options: RenderOpts | undefined }[] = []
@@ -80,7 +80,7 @@ function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlo
     ids: selectedSession === undefined ? [] : [selectedSession],
     byId: selectedSession === undefined ? {} : {
       [selectedSession]: {
-        id: selectedSession, displayTitle: 'Test', running: false, retainedBy: { mainView: 1 }, blank: false, updatedAt: 1,
+        id: selectedSession, displayTitle: 'Test', running, retainedBy: { mainView: 1 }, blank: false, updatedAt: 1,
         ...(selectedSessionTitle === undefined ? {} : { title: selectedSessionTitle }),
       },
     },
@@ -1276,4 +1276,34 @@ describe('new project first draft', () => {
     expect(project).toHaveBeenCalledWith(expect.objectContaining({ op: 'mounted', imported: true }))
     expect(project).not.toHaveBeenCalledWith(expect.objectContaining({ op: 'seedImage' }))
   })
+})
+
+
+it('M10-S keeps focus editing available while Muse is working and restores chat on selection', () => {
+  vi.stubGlobal('mediaDeskPreview', true)
+  selectedSession = 'busy' as SessionId
+  const { getByRole, slotCalls } = mountFrame(1280, undefined, true)
+  fireEvent.click(getByRole('button', { name: '专注编辑' }))
+  expect(getByRole('button', { name: '显示 Muse' }).getAttribute('aria-pressed')).toBe('true')
+  fireEvent(window, new Event('mediadesk:conversation'))
+  expect(getByRole('button', { name: '专注编辑' }).getAttribute('aria-pressed')).toBe('false')
+  expect(slotCalls.some(slot => slot.key === 'sidebar' && 'recent' in slot.props && slot.props.recent)).toBe(true)
+})
+
+it('M10-S keeps the old editor inert through a new draft and history, then restores focus to the conversation', () => {
+  vi.stubGlobal('mediaDeskPreview', true)
+  const { getByLabelText, sidebarOwner } = mountFrame(1280,
+    key => key === 'main' ? <div contentEditable="true" aria-label="local conversation" /> : null)
+  const editor = getByLabelText('local conversation')
+  act(() => { sidebarOwner().onDraftingChange?.(true) })
+  expect(editor.closest('[inert]')).not.toBeNull()
+  act(() => { sidebarOwner().onDraftingChange?.(false) })
+  expect(editor.closest('[inert]')).toBeNull()
+  expect(document.activeElement).toBe(editor)
+  act(() => {
+    sidebarOwner().onDraftingChange?.(true)
+    window.dispatchEvent(new Event('mediadesk:history'))
+    sidebarOwner().onDraftingChange?.(false)
+  })
+  expect(editor.closest('[inert]')).not.toBeNull()
 })

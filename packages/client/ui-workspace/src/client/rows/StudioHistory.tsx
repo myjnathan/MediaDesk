@@ -3,8 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { SessionNode } from '../tree.ts'
 import {
-  currentRowSessionId, deriveFlat, deriveSearchResults, orderByRecency, sessionMemberIds, sessionSearchIndex,
+  currentRowSessionId, deriveFlat, deriveSearchResults, orderByRecency, sessionMemberIds, sessionSearchIndex, visibleSessionIds,
 } from '../tree.ts'
+import { StudioNewChat } from './StudioNewChat.tsx'
 import css from './StudioHistory.module.css'
 
 const filters = ['all', 'work', 'pinned', 'archive'] as const
@@ -37,9 +38,43 @@ function Restore({ session, useSessionAccess, unarchiveSession, t }: Pick<Worksp
  * @param props - Existing browser owner, Session actions and root snapshots.
  * @returns A single history region inside Muse.
  */
-export function StudioHistory({
+export function StudioHistory(props: WorkspaceBrowserProps) {
+  if (props.recent) return <RecentChats {...props} />
+  return <>
+    <StudioNewChat {...props} />
+    {props.wide && <SearchHistory {...props} />}
+  </>
+}
+
+function RecentChats({ useSessions, useSessionStatus, useWorkspaces, open, t }: WorkspaceBrowserProps) {
+  const list = useSessions(state => state)
+  const statuses = useSessionStatus(state => state)
+  const archived = useWorkspaces(state => state.archivedSessionIds)
+  const current = currentRowSessionId(list)
+  const rows = useMemo(() => {
+    const recent = orderByRecency(visibleSessionIds(list, archived, 'default'), list.byId).slice(0, 5)
+    if (current && !recent.includes(current)) recent.push(current)
+    return deriveFlat(list, recent, {
+      pinnedSessionIds: [], archivedSessionIds: archived, archivedFilter: 'default',
+    }, statuses)
+  }, [archived, current, list, statuses])
+  return <section className={css.recent} aria-label={t('history.recent')}>
+    {rows.map((row) => {
+      const name = row.blank ? t('history.draft') : row.title || t('session.untitled')
+      return <button type="button" key={row.id} title={name} aria-current={row.id === current || undefined}
+        onClick={() => { open(row.id); returnToChat() }}>
+        <span>{name}</span>
+        {row.pendingInteraction && <small>{t('history.waiting')}</small>}
+        {!row.pendingInteraction && row.running && <small>{t('history.running')}</small>}
+      </button>
+    })}
+    {list.phase !== 'ready' && <small role="status">{t('history.loading')}</small>}
+  </section>
+}
+
+function SearchHistory({
   useSessions, useSessionStatus, useSessionAccess, useWorkspaces, useRemoteAccess, open,
-  startSession, searchSessions, searchResultLimit, unarchiveSession, renderFactorySlot, workId, t,
+  searchSessions, searchResultLimit, unarchiveSession, renderFactorySlot, workId, t,
 }: WorkspaceBrowserProps) {
   const list = useSessions(state => state)
   const statuses = useSessionStatus(state => state)
@@ -67,7 +102,7 @@ export function StudioHistory({
     if (!messages || !query) { update(undefined); return }
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
-      void searchSessions(query, controller.signal).then(matches => {
+      void searchSessions(query, controller.signal).then((matches) => {
         if (!controller.signal.aborted) update({ query, matches })
       }, () => {
         if (!controller.signal.aborted) update({ query, failed: true })
@@ -103,7 +138,7 @@ export function StudioHistory({
     searchResultLimit, sessionSearchIndex(list, items, archivedSessionIds, archivedFilter),
   ) : undefined, [list, items, query, archivedSessionIds, archivedFilter, statuses, result, searchResultLimit])
   const byId = new Map(sessions.map(row => [row.id, row]))
-  const found = matches?.items.flatMap(hit => {
+  const found = matches?.items.flatMap((hit) => {
     const row = byId.get(hit.id)
     return row ? [{ row, snippet: hit.snippet }] : []
   }) ?? sessions.map(row => ({ row, snippet: undefined }))
@@ -119,12 +154,11 @@ export function StudioHistory({
       <button type="button" onClick={returnToChat}>{t('history.back')}</button>
       <h2>{t('history.title')}</h2>
       {allowed && <button type="button" onClick={() => {
-        startSession(undefined, { clearPreviousDraft: false })
-        returnToChat()
+        window.dispatchEvent(new Event('mediadesk:new-chat'))
       }}>{t('history.new')}</button>}
     </div>
     <input ref={input} type="search" maxLength={500} aria-label={label} placeholder={label}
-      value={text} onChange={e => { change(e.target.value.replaceAll('\0', '')) }} />
+      value={text} onChange={(e) => { change(e.target.value.replaceAll('\0', '')) }} />
     <div className={css.scope}>
       <button type="button" aria-pressed={messages} onClick={() => { update(undefined); include(!messages) }}>
         {t('history.enable')}

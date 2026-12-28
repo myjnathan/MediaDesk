@@ -16,6 +16,7 @@ type Review = {
   request: Request
   plan: StudioChange
   source?: { cards?:string[]; paths:string[]; sessionId:string; cwd?:string }
+  directory: string | undefined
   local: boolean
   expire: () => void
   finish: (allow: boolean, reason?: string, copies?: string[], local?: boolean) => string | undefined
@@ -61,78 +62,128 @@ export function StudioRequests({ layout, prepare, blocked, onReview }: {
   onReview?: (visible: boolean) => void
 }) {
   const { current, cwd } = useStudioSession(layout)
-  const latest = useRef({ prepare, blocked, onReview })
-  useLayoutEffect(() => { latest.current = { prepare, blocked, onReview } })
+  const sessions = layout.useSessions(list => list.byId)
+  const ids = layout.useSessions(list => list.ids)
+  const latest = useRef({ prepare, blocked, onReview, current, cwd, sessions, ids })
   const [review, display] = useState<Review>()
+  const inbox = useRef(new Map<string, Review>())
+  const visible = useRef<Review | undefined>(undefined)
+  const saved = useRef(new Map<string, string>())
+  // An export awaiting the foreground check must not commit after A → B → A.
+  const generation = useRef(0)
+  const sync = useCallback(() => {
+    const { current, cwd, onReview } = latest.current
+    const next = current ? inbox.current.get(current) : undefined
+    const show = next?.directory === cwd ? next : undefined
+    const old = visible.current
+    if (old === show) return
+    if (old?.request !== show?.request) generation.current++
+    visible.current = show
+    display(show)
+    if (old?.request !== show?.request) onReview?.(!!show)
+  }, [])
+  useLayoutEffect(() => {
+    latest.current = { prepare, blocked, onReview, current, cwd, sessions, ids }
+    for (const [id,item] of inbox.current) {
+      const row = sessions[id as keyof typeof sessions]
+      if (!row || !ids.includes(row.id) || (current === id && cwd !== item.directory)) {
+        item.finish(false, '原会话或目录已失效。')
+      } else if (!item.local && item.request.expiresAt <= Date.now()) item.expire()
+    }
+    for (const id of saved.current.keys()) {
+      if (!sessions[id as keyof typeof sessions]) saved.current.delete(id)
+    }
+    sync()
+  })
   useLayoutEffect(() => {
     const bridge = (window as Window & { mediaDeskStudio?: Bridge }).mediaDeskStudio
-    if (!bridge || !current) return
-    let active: Review | undefined
-    let lastSaved: string | undefined
+    if (!bridge) return
+    const pending = inbox.current
     const cancel = bridge.onCancel((id) => {
-      if (!active || active.request.requestId !== id || active.local) return
-      if (Date.now() >= active.request.expiresAt) active.expire()
-      else active.finish(false,'请求已撤回。')
+      for (const item of pending.values()) {
+        if (item.request.requestId !== id || item.local) continue
+        if (Date.now() >= item.request.expiresAt) item.expire()
+        else item.finish(false,'请求已撤回。')
+        return
+      }
     })
     const unsubscribe = bridge.subscribe((request) => {
       const respond = (value: StudioResult) => { bridge.reply(request.requestId,value) }
-      const valid = () => current === request.sessionId && request.expiresAt > Date.now() && !latest.current.blocked
-      if (active?.local) { respond(failure('右侧已有待保存图文，请由作者核对，无需重复生成。')); return }
-      if (!valid() || active) { respond(failure('当前会话不可写、请求过期或上个操作仍在等待确认。')); return }
+      const id = request.sessionId
+      const state = latest.current
+      const row = Object.hasOwn(state.sessions, id) ? state.sessions[id as keyof typeof state.sessions] : undefined
+      const directory = row?.projectionValues?.workingDirectory
+      const cwd = typeof directory === 'string' ? directory : row?.cwd
+      const foreground = () => latest.current.current === id && latest.current.cwd === cwd
+      const unavailable = () => respond(failure('当前会话不可写、请求过期或上个操作仍在等待确认。'))
+      if (!row || !state.ids.includes(row.id) || (!foreground() && !row.running) || request.expiresAt <= Date.now()) return unavailable()
+      const args = request.args
+      const read = !!args && typeof args === 'object' && 'action' in args && (args.action === 'get' || args.action === 'list')
+      const existing = pending.get(id)
+      if (read && !foreground()) return unavailable()
+      if (!read && existing?.local) { respond(failure('右侧已有待保存图文，请由作者核对，无需重复生成。')); return }
+      if (!read && (existing || pending.size >= 8 || state.blocked)) return unavailable()
       try {
-        const plan = projectReview(request.args) ?? latest.current.prepare(request.args)
+        const plan = projectReview(args) ?? state.prepare(args)
         if (!('commit' in plan)) { respond(plan); return }
+        if (read) return unavailable()
         const key = plan.canSaveCards ? JSON.stringify(plan.batch) : undefined
-        if (key && key === lastSaved) { respond(failure('这篇图文已保存，请先查看作品，勿重复新建。')); return }
-        // Leave time for the Host to receive a negative receipt before its own cancellation timer.
+        if (key && key === saved.current.get(id)) { respond(failure('这篇图文已保存，请先查看作品，勿重复新建。')); return }
         const remaining = request.expiresAt - Date.now()
         const reserve = plan.canSaveCards ? Math.min(5000, Math.floor(remaining / 20)) : 0
         const timer = window.setTimeout(expire, Math.max(0, remaining - reserve))
         function expire() {
+          const active = pending.get(id)
           if (active?.request !== request || active.local) return
           if (!active.plan.canSaveCards) { finish(false,'确认已超时。'); return }
           window.clearTimeout(timer)
-          active = { ...active, local: true }
-          display(active)
-          respond(failure('等待确认超时，图文未保存。右侧仍可由作者核对并保存到本机，请勿重复生成。'))
+          pending.set(id, { ...active, local: true })
+          sync()
+          respond(failure('等待确认超时，图文未保存。回到原会话仍可核对并保存到本机，请勿重复生成。'))
         }
         function finish(allow: boolean, reason = '作者取消了操作。', copies?: string[], local = false): string | undefined {
+          const active = pending.get(id)
           if (active?.request !== request || !('commit' in plan)) return '请求已失效。'
+          if (allow && !foreground()) return '请回到原会话核对。'
           if (allow && !active.local && plan.canSaveCards && Date.now() >= request.expiresAt) expire()
-          const detached = active.local
+          const detached = pending.get(id)?.local
           if (allow && detached !== local) return '等待确认已结束，请再次点击保存到本机。'
           let result = failure(reason)
           if (allow) {
-            if (latest.current.blocked || (!detached && !valid())) result = failure('请求已失效。')
+            if (latest.current.blocked || (!detached && request.expiresAt <= Date.now())) result = failure('请求已失效。')
             else {
               try { result = plan.commit(copies) }
               catch { result = failure('记录已变化或保存失败，请重新读取后核对。') }
             }
             if (detached && !result.ok) return result.message
-            if (result.ok && key) lastSaved = key
+            if (result.ok && key) saved.current.set(id,key)
           }
           window.clearTimeout(timer)
-          active = undefined
-          display(undefined)
-          latest.current.onReview?.(false)
+          pending.delete(id)
+          sync()
           if (!detached) respond(result)
           return result.ok ? undefined : result.message
         }
-        active = { request, plan, finish, expire, local: false,
+        pending.set(id, { request, plan, finish, expire, local: false, directory:cwd,
           ...(plan.batch ? { source: { paths: plan.batch.paths,
-            ...(plan.batch.cards ? { cards: plan.batch.cards } : {}), sessionId: current, ...(cwd ? { cwd } : {}) } } : {}) }
-        display(active)
-        latest.current.onReview?.(true)
+            ...(plan.batch.cards ? { cards: plan.batch.cards } : {}), sessionId:id, ...(cwd ? { cwd } : {}) } } : {}) })
+        sync()
       } catch { respond(failure('无法核对项目内容，操作已停止。')) }
     })
-    return () => { unsubscribe(); cancel(); active?.finish(false,'已离开原会话。') }
-  }, [current,cwd])
+    return () => {
+      unsubscribe()
+      cancel()
+      for (const item of pending.values()) item.finish(false,'已关闭工作区。')
+    }
+  }, [sync])
   const approveImages = useCallback(async (ids: string[]) => {
     if (!review) return '请求已失效。'
+    const stamp = generation.current
     if (review.plan.canSaveCards) {
       const project = (window as Window & { mediaDeskProjects?: (request: object) => Promise<{ ok: boolean }> }).mediaDeskProjects
       if (!project || (await project({ op: 'active' })).ok !== true) return '项目已切换，请回到原项目核对。'
     }
+    if (stamp !== generation.current) return '会话已切换，请重新核对。'
     return review.finish(true, undefined, ids, review.local)
   }, [review])
   const cancelImages = useCallback((reason?: string) => { review?.finish(false,reason) },[review])

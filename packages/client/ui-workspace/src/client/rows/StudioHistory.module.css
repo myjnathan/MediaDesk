@@ -70,3 +70,23 @@
 @media (pointer: coarse) {
   .history input { font-size: 16px; }
 }
+
+.recent { display: grid; grid-template-columns: minmax(0, 1fr); margin-inline-start: 12px; }
+.recent button { min-width: 0; justify-content: space-between; }
+.recent button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.recent button small { flex: none; color: var(--desk-tint); }
+.recent button[aria-current="true"] { background: var(--desk-glass); color: var(--desk-tint); font-weight: 500; }
+.draft {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 120px;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.6;
+  background: var(--desk-paper);
+  color: inherit;
+  padding: 12px;
+  border: 0;
+  border-radius: var(--dsw-radius-lg);
+}
+@media (pointer: coarse) { .draft { font-size: 16px; } }

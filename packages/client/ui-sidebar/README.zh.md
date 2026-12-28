@@ -11,7 +11,7 @@ kind: "package-reference"
 
 ## 概述
 
-在 macOS 展开的 MediaDesk 工作区，外层标题区显示品牌名称。侧栏保留展开开关和新会话入口。
+在 macOS 展开的 MediaDesk 工作区，外层标题区显示品牌名称。侧栏保留展开开关和新会话入口。MediaDesk 项目侧栏列出最近更新的五条对话，并保留当前对话。点击对话即可直接切换。历史搜索和新对话输入框共用 Muse 面板。
 
 dsh Web 客户端的侧边栏让用户识别当前构建、启动新会话、将导航折叠为 56px 轨道、浏览 Workspace 与 Session，以及打开 Settings。它会将 Settings 入口固定在底部，并在隐藏空闲滚动条时避免浏览器行发生位移。New Session 优先使用显式选择的 Workspace，其次使用当前 Session 所属的 Workspace，再其次使用最近活跃的 Workspace；如果都不存在，则打开空白的 New Session 页面。部署可以替换品牌标记或名称，同时保留导航控件和轨道几何。
 

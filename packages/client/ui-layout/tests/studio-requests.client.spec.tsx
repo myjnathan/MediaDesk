@@ -110,3 +110,54 @@ it('reviews the entire new project album without saving copies in the original p
   expect(media).not.toHaveBeenCalled()
   expect(a.prepare).not.toHaveBeenCalled()
 })
+
+it('keeps approvals separate across two live sessions, including an intervening read and a background result', () => {
+  const reply = vi.fn()
+  const commit = vi.fn((title: string) => ({ ok: true, message: title }))
+  const prepare = vi.fn((arg: unknown) => {
+    if (typeof arg !== 'string') return { ok: true, message: '只读' }
+    return { title: arg, detail: '核对', commit: () => commit(arg) }
+  })
+  let receive!: (r:Request) => void
+  vi.stubGlobal('mediaDeskStudio', {
+    subscribe: (fn: typeof receive) => { receive = fn; return () => {} },
+    onCancel: () => () => {}, reply,
+  })
+  const ids = ['a','b'] as SessionId[]
+  const view = (current:string) => {
+    const useSessions: AppFrameProps['useSessions'] = select => select({
+      ids, phase:'ready', projectionsBySession:{},
+      byId: Object.fromEntries(ids.map(id => [id, { id,displayTitle:id,running:true,
+        retainedBy:{ mainView: Number(id === current) },blank:false,updatedAt:1 }])),
+    })
+    return <StudioRequests layout={{ useSessions }} blocked={false} prepare={prepare}/>
+  }
+  const send = (id:string,sessionId:string,args:unknown) => act(() => {
+    receive({ requestId:id,sessionId,args,expiresAt:Date.now()+1500 })
+  })
+  const app = render(view('a'))
+  send('one','a','保存甲')
+  const old = screen.getByRole('button',{ name:'确认保存' })
+  send('read','a',{ area:'works', action:'list' })
+  expect(reply).toHaveBeenCalledExactlyOnceWith('read',{ ok:true,message:'只读' })
+  app.rerender(view('b'))
+  fireEvent.click(old)
+  expect(screen.queryByText('保存甲')).toBeNull()
+  send('two','b','保存乙')
+  expect(screen.getByText('保存乙')).toBeTruthy()
+  app.rerender(view('a'))
+  expect(screen.getByText('保存甲')).toBeTruthy()
+  expect(commit).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button',{ name:'确认保存' }))
+  expect(commit).toHaveBeenCalledExactlyOnceWith('保存甲')
+  act(() => { vi.advanceTimersByTime(1800) })
+  app.rerender(view('b'))
+  expect(screen.queryByText('保存乙')).toBeNull()
+  expect(reply.mock.calls.map(([id,r])=>[id,r.ok])).toEqual([['read',true],['one',true],['two',false]])
+  send('three','a','保存丙')
+  expect(screen.queryByText('保存丙')).toBeNull()
+  app.rerender(view('a'))
+  expect(screen.getByText('保存丙')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button',{ name:'取消' }))
+  expect(reply).toHaveBeenLastCalledWith('three',expect.objectContaining({ ok:false }))
+})

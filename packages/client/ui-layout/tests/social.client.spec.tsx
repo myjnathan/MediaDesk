@@ -273,3 +273,93 @@ it('retains an outstanding official page across hide, focus and resize without r
   expect(bridge.mock.calls.filter(([r]) => r.op === 'compose')).toHaveLength(1)
   expect(bridge.mock.calls.filter(([r]) => r.op === 'dock-close')).toHaveLength(0)
 })
+
+it('closes a loading dashboard, ignores a late result and immediately allows reopening', async () => {
+  const slow = Promise.withResolvers<unknown>()
+  const bridge = vi.fn().mockReturnValueOnce(slow.promise).mockResolvedValue({ kind: 'opened', message: '新页面' })
+  vi.stubGlobal('mediaDeskPlatforms', bridge)
+  const view = render(<CreatorSites works={[]} />)
+  const red = () => within(view.getByRole('region', { name: '小红书后台' }))
+  fireEvent.click(red().getByText('进入后台'))
+  await waitFor(() => expect(bridge).toHaveBeenCalledOnce())
+  fireEvent.click(red().getByText('关闭网页'))
+  fireEvent.click(red().getByText('确认关闭'))
+  fireEvent.click(await red().findByText('进入后台'))
+  await red().findByText('新页面')
+  slow.resolve({ kind: 'manual', message: '旧页面' })
+  await slow.promise
+  expect(red().queryByText('旧页面')).toBeNull()
+  expect(bridge.mock.calls.map(([p]) => p.op)).toContain('dock-close')
+})
+
+it('creates and switches named accounts, then explicitly confirms the current shared account before clearing', async () => {
+  const choices = [{ id: 'default', name: '默认账号' }, { id: 'project', name: '项目独立账号' }]
+  const bridge = vi.fn(async ({ op, name, account }) => {
+    if (op === 'account-create') choices.push({ id: 'new', name })
+    if (op === 'clear') return { kind: 'cleared', message: '已清除网页数据' }
+    return { kind: 'accounts', current: op === 'account-create' ? 'new' : account ?? 'default', options: choices }
+  })
+  vi.stubGlobal('mediaDeskPlatforms', bridge)
+  const view = render(<CreatorSites works={[]} />)
+  const red = within(view.getByRole('region', { name: '小红书后台' }))
+  fireEvent.click(red.getByText('账号中心'))
+  const field = await red.findByLabelText('账号备注')
+  fireEvent.change(field, { target: { value: '山水' } })
+  fireEvent.click(red.getByText('新增并使用'))
+  await red.findByText(/当前.*山水/)
+  fireEvent.click(red.getByRole('button', { name: '默认账号' }))
+  await red.findByText(/当前.*默认账号/)
+  expect(bridge).toHaveBeenCalledWith({ op: 'account-bind', platform: 'red', account: 'default', expected: 'new' })
+  fireEvent.click(red.getByText('清除登录'))
+  await red.findByText(/影响.*项目/)
+  expect(bridge).not.toHaveBeenCalledWith(expect.objectContaining({ op: 'clear' }))
+  fireEvent.click(red.getByText('确认清除'))
+  await red.findByText('已清除网页数据')
+  expect(bridge).toHaveBeenLastCalledWith({ op: 'clear', platform: 'red', account: 'default', confirmed: true })
+})
+
+it('shares a legacy login only after its owner names and confirms it', async () => {
+  const bridge = vi.fn().mockResolvedValueOnce({
+    kind: 'accounts', current: 'project', canShare: true, options: [{ id: 'project', name: '项目独立账号' }],
+  }).mockResolvedValue({
+    kind: 'accounts', current: 'alias', canShare: false, options: [{ id: 'alias', name: '旧账号' }],
+  })
+  vi.stubGlobal('mediaDeskPlatforms', bridge)
+  const view = render(<CreatorSites works={[]} />)
+  const red = within(view.getByRole('region', { name: '小红书后台' }))
+  fireEvent.click(red.getByText('账号中心'))
+  fireEvent.click(await red.findByText('将当前登录用于其他项目'))
+  fireEvent.change(red.getByLabelText('共享备注'), { target: { value: '旧账号' } })
+  expect(bridge).toHaveBeenCalledOnce()
+  fireEvent.click(red.getByText('确认共享'))
+  await red.findByText(/当前.*旧账号/)
+  expect(bridge).toHaveBeenLastCalledWith({ platform: 'red', op: 'account-share', name: '旧账号', expected: 'project', confirmed: true })
+  expect(red.queryByText('将当前登录用于其他项目')).toBeNull()
+})
+
+it('leaving an open editor during a retry file check never dispatches a second compose', async () => {
+  const file = 'MediaDesk-11111111-1111-4111-8111-111111111111.png'
+  const work: Work = { channel: '小红书', id: 'post', revisions: [
+    { title: '山间', body: '风景', tags: '', version: 1, reviewed: true, media: [file] },
+  ] }
+  const { stamp } = persist(examples(), { works: [work], current: work.id, stamp: '' })
+  const bridge = vi.fn().mockResolvedValue({ kind: 'manual', message: '请重试' })
+  const files = { ok: true, files: [{ file, size: 100 }] }
+  const late = Promise.withResolvers<unknown>()
+  let lists = 0
+  const media = vi.fn(async ({ op }) => op === 'list' && ++lists === 3 ? late.promise : files)
+  vi.stubGlobal('mediaDeskPlatforms', bridge)
+  vi.stubGlobal('mediaDeskMedia', media)
+  const view = render(<Publish work={work} stamp={stamp} exit={vi.fn()} review={vi.fn()} materials={vi.fn()} />)
+  const click = (name: string) => fireEvent.click(view.getByRole('button', { name }))
+  await view.findByText(/1 KiB/)
+  click('打开并填稿')
+  await view.findByText('请重试')
+  click('打开并填稿')
+  expect(lists).toBe(3)
+  click('返回准备')
+  late.resolve(files)
+  await waitFor(() => expect((view.getByText('打开并填稿') as HTMLButtonElement).disabled).toBe(false))
+  expect(view.queryByText('关闭网页')).toBeNull()
+  expect(bridge.mock.calls.filter(([r]) => r.op === 'compose')).toHaveLength(1)
+})

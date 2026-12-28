@@ -142,7 +142,7 @@ function ReadingPane({ request, running, layout, close, submit, replace, edits }
       + (value.length > 4000 ? '（前 4000 字）' : '') + '\n' + value.slice(0,4000) : '',
     completed: cited,
   }), [layout, request.name, citeLabel, cited])
-  if (reading && 'files' in reading) return <PackPreview files={reading.files} disabled={running} submit={submit}/>
+  if (reading && 'files' in reading) return <PackPreview files={reading.files} disabled={false} submit={submit}/>
   const asset = reading && 'asset' in reading ? reading.asset : undefined
   const id = JSON.stringify([request.reference,request.source.sessionId,request.source.cwd,request.source.path,
     request.selected?.lastModified,request.name])
@@ -153,7 +153,7 @@ function ReadingPane({ request, running, layout, close, submit, replace, edits }
       : request.selected ? '' : '请参考本次对话里的项目文件 ' + JSON.stringify(request.source.path) + '，暂不更改文件。'
   return <>
     <div className={css.content}>
-      {running && <p role="status">任务进行中，完成后会刷新预览。</p>}
+      {running && <p role="status">任务进行中，可使用当前副本。完成后会刷新预览。</p>}
       {!reading && <p role="status">正在读取文件…</p>}
       {reading && 'error' in reading && <div className={css.error}>
         <p role="alert">{reading.error}</p>
@@ -180,8 +180,8 @@ function ReadingPane({ request, running, layout, close, submit, replace, edits }
       {!textFile && reference && layout.renderSlot('shell.prompt', { label:citeLabel, prompt: reference,
         completed: cited,
       })}
-      {asset?.kind === 'picture' && <button type="button" disabled={running} onClick={()=>{ submit([asset.file]) }}>加入原图到当前作品</button>}
-      {asset && textFile && !plainText.includes(suffix(asset.file.name)) && <button type="button" disabled={running}
+      {asset?.kind === 'picture' && <button type="button" onClick={()=>{ submit([asset.file]) }}>加入原图到当前作品</button>}
+      {asset && textFile && !plainText.includes(suffix(asset.file.name)) && <button type="button"
         onClick={() => {
           const edit = edits.get(id)
           const file = edit ? new File([edit.value],asset.file.name,{ type:asset.file.type }) : asset.file
@@ -331,7 +331,7 @@ export function MusePreview({ layout, showShelf }: { layout: Layout; showShelf?:
       {tree && <div className={css.browser} hidden={!!request}>
         {tree.references
           ? <ProjectReference collection={collection} collect={collect} pick={pickReference} copy={copy} />
-          : <SessionFiles sessionId={sessionId} cwd={cwd} submit={submit} disabled={!!request || !!session?.running}
+          : <SessionFiles sessionId={sessionId} cwd={cwd} submit={submit} running={!!session?.running} disabled={!!request}
             open={openFile} pick={pickFile}/>}
       </div>}
       {request && <ReadingPane edits={edits} key={sessionId + cwd + request.source.path + ':' + request.name} request={request}

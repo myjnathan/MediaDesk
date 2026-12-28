@@ -6,6 +6,9 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'history.recent': '最近对话',
+  'history.starting': '正在准备新对话，可以先写下内容',
+  'history.retry': '新对话未打开，点击重试',
   'history.title': '对话历史',
   'history.search': '按标题搜索',
   'history.full': '搜索标题和正文',
@@ -190,6 +193,9 @@ export type WorkspaceKey = keyof typeof zh
 
 /** English dictionary, checked complete against the zh key set. */
 const englishHistory = {
+  'history.recent': 'Recent chats',
+  'history.starting': 'Opening a new chat. You can start writing.',
+  'history.retry': 'Could not open a new chat. Try again',
   'history.title': 'Conversation history',
   'history.search': 'Search by title',
   'history.full': 'Search titles and messages',

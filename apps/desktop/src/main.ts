@@ -2,7 +2,8 @@
 
 import { StudioChannel, ProjectSeed } from './studio-channel.ts'
 import { projects } from './studio-projects.ts'
-import { ProjectWindows } from './studio-windows.ts'
+import { installDouyinAccess } from './studio-douyin-access.ts'
+import { ProjectWindows, waitForProject } from './studio-windows.ts'
 import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
 import type { DesktopHostReady } from './host-process.ts'
 import { extensions } from './studio-extensions.ts'
@@ -628,26 +629,30 @@ async function main(): Promise<void> {
     ipcMain.handle(DESKTOP_IPC.studioReply, (event, id: unknown, result: unknown) => {
       assertProductSender(event)
       projectSender(event).channel.reply(event.sender, id, result, async ({ name, draft }) => {
-        if (!registry || !projectWindows || quitting || shuttingDown || projectWindows.busy) {
+        if (!registry || !projectWindows || quitting || shuttingDown) {
           return { ok: false, message: '工作室正在切换，请稍后再试。' }
         }
         let created: string
         try { created = registry.create(name).id }
         catch { return { ok: false, message: '无法新建，请检查名称是否重复或包含路径。原项目未变。' } }
-        refreshProjects()
         const seed = draft && new ProjectSeed(draft)
         if (seed) initialDrafts.set(created, seed)
         try {
-          await projectWindows.select(created)
+          const opening = projectWindows.select(created)
+          refreshProjects()
+          await opening
           if (initialDrafts.has(created)) {
             return { ok: false, message: '项目已建，首稿未完整写入。已生成的配图保留在新项目中，请核对后继续。' }
           }
           const media = seed?.media ?? []
           let message = draft ? '新项目已打开，文案已在右侧暂存，尚未配图或发布。' : '已新建空项目。'
           if (media.length) message = '新项目已打开，图文已在右侧暂存，尚未发布。'
+          if (projectWindows.current !== created) {
+            message = draft ? '新项目已在后台暂存首稿，尚未发布。' : '空项目已在后台创建。'
+          }
           return { ok: true, message, data: { projectName: name, channel: draft?.channel, mediaCount: media.length, media } }
         } catch { return { ok: false, message: '已创建项目，打开失败。请从左栏重试，不要重复创建。' } }
-        finally { initialDrafts.delete(created) }
+        finally { initialDrafts.delete(created); refreshProjects() }
       })
     })
   }
@@ -688,9 +693,8 @@ async function main(): Promise<void> {
         if (op === 'create') created = registry.create(name).id
         else if (op === 'rename') registry.rename(id, name)
         else if (op === 'open') {
-          const row = registry.get(id)
-          if (!projectWindows || quitting || shuttingDown) throw Error('暂时无法切换项目。')
-          await projectWindows.select(row.id)
+          if (!projectWindows || quitting || shuttingDown || typeof id !== 'string') throw Error('暂时无法切换项目。')
+          await projectWindows.select(id)
         } else if (op === 'show') {
           const folder = join(registry.get(id).home, 'Studio')
           const { mkdir, lstat } = await import('node:fs/promises')
@@ -698,12 +702,14 @@ async function main(): Promise<void> {
           if (!(await lstat(folder)).isDirectory() || await shell.openPath(folder)) throw Error()
         } else if (op !== 'list') return { ok: false }
         if (op === 'create' || op === 'rename') refreshProjects()
-        return { ok: true, current: sender.id, created, rows: registry.list().map(row => ({ id: row.id, name: row.name })) }
+        return { ok: true, current: sender.id, opening: projectWindows?.opening, created,
+          rows: registry.list().map(row => ({ id: row.id, name: row.name })) }
       } catch (error) {
         const message = error instanceof Error && /^[一-龥]/.test(error.message) ? error.message : '无法访问项目，请核对本机目录。'
         return { ok: false, error: message }
       }
     })
+    installDouyinAccess(assertProductSender)
     ipcMain.handle(DESKTOP_IPC.studioPlatforms, (event, payload: unknown) =>
       owned(event).platforms.handle(assertProductSender(event), payload, event.sender.getZoomFactor()))
     let handingOff = false
@@ -934,10 +940,26 @@ async function main(): Promise<void> {
   const reconcileBackend = (): Promise<void> => {
     startup ??= (async () => {
       await navigateMain(applicationUrl)
+      let restoring: Promise<void> | undefined
       await backend.start(async () => {
         await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
+        const last = registry?.restore()
+        if (last === 'default' && projectWindows && !isQuitting()) {
+          const recent = registry?.previous()
+          if (recent) void projectWindows.prepare(recent).catch(() => {
+            // The optional warm-up may fail. A later explicit click retries from the source editor.
+          })
+        }
+        if (projectWindows && last && last !== projectWindows.current && !isQuitting()) {
+          // Start both Hosts in parallel. Never expose the default editor as the restored project.
+          restoring = projectWindows.select(last).then(() => {}, () => {
+            if (!isQuitting()) console.warn('MediaDesk could not reopen the last project. Using the default workspace.')
+          })
+        }
       })
       if (backend.host !== undefined) await openInitialWindow()
+      // Show the loading window on schedule. Keep the default renderer's boot response pending during restore.
+      if (restoring) await restoring
       if (backend.host !== undefined) updateJournal?.action('workspace-ready')
       // The existing Web document resumes through the boot IPC response.
     })().catch((error: unknown) => {
@@ -1801,8 +1823,10 @@ async function main(): Promise<void> {
     await navigateMain(applicationUrl)
     if (isQuitting() || recovery.active || window.isDestroyed()) return
     if (process.platform === 'win32') window.setBackgroundColor(chromeFallbackFill())
-    if (activate) window.show()
-    else window.showInactive()
+    if (activate) {
+      window.show()
+      currentPane()?.view?.webContents.focus()
+    } else window.showInactive()
     const wasInWorkspace = enteredWorkspace
     enteredWorkspace = true
     if (!wasInWorkspace) refreshApplicationMenu()
@@ -2011,7 +2035,7 @@ async function main(): Promise<void> {
   if (registry && studioChannel) {
     const initial = registry.get(registry.current)
     const root: ProjectPane = { contents: mainWindow.webContents, id: initial.id, home: initial.home, channel: studioChannel,
-      platforms: new StudioPlatforms(join(initial.home, 'Studio', 'Exports')), account: null, textures }
+      platforms: new StudioPlatforms(join(initial.home, 'Studio', 'Exports'), initial.id), account: null, textures }
     panes.set(mainWindow.webContents, root)
     const resize = (view = currentPane()?.view) => {
       if (!view || initialWindow.isDestroyed()) return
@@ -2076,7 +2100,7 @@ async function main(): Promise<void> {
         })
         contents.on('render-process-gone', () => {
           if (pane) pane.failed = true
-          mounted.resolve()
+          mounted.reject(Error('项目页面已关闭，请重试。'))
         })
         contents.on('did-navigate', () => { void presenter.reset().catch(() => undefined) })
         browserGuests.bind(initialWindow, (guest, name) => shortcuts.attachGuest(initialWindow, guest, name), contents)
@@ -2087,15 +2111,14 @@ async function main(): Promise<void> {
         bound = true
         installMicrophonePermissions(store, () => active()?.webContents)
         // Leave the previous editor on screen until React has actually mounted the next studio.
-        const timer = setTimeout(() => { mounted.reject(Error('项目载入超时，原稿已保留。请重试。')) }, 30000)
         // Only bundled assets can load until this project's own Host authenticates.
         const starting = host.start().then((ready) => {
           if (!pane || pane.failed || contents.isDestroyed() || !ready.injections || quitting || shuttingDown) throw Error('无法载入项目。')
           pane.ready = ready
         })
         pane.starting = starting
-        try { await Promise.all([starting, contents.loadURL(applicationUrl), mounted.promise]) }
-        finally { clearTimeout(timer); delete pane.mounted; delete pane.starting }
+        try { await waitForProject(Promise.all([starting, contents.loadURL(applicationUrl), mounted.promise])) }
+        finally { delete pane.mounted; delete pane.starting }
         if (contents.isDestroyed() || pane.failed || isQuitting()) throw Error('项目未能正常启动。')
         return pane
       } catch (error) {
@@ -2111,6 +2134,7 @@ async function main(): Promise<void> {
       if (quitting || shuttingDown || initialWindow.isDestroyed() || next.contents.isDestroyed() || next.failed) {
         throw Error('项目连接中断，请重试。')
       }
+      registry.get(next.id)
       platformView.close()
       old.platforms.suspend()
       platformView.setSession(next.host ? next.account : primaryAccount)
@@ -2123,6 +2147,8 @@ async function main(): Promise<void> {
       next.contents.send(DESKTOP_IPC.windowFullscreen, initialWindow.isFullScreen())
       refreshProjects(next.contents)
       next.contents.focus()
+      try { registry.remember(next.id) }
+      catch { console.warn('MediaDesk could not save the last project selection.') }
     })
   }
 

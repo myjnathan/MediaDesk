@@ -1,0 +1,22 @@
+.center, .body {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  margin-block: 8px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.body strong { font-weight: 500; }
+.body button { white-space: normal; overflow-wrap: anywhere; }
+.body button[aria-pressed=true] { opacity: 1; color: var(--desk-tint); }
+.body input {
+  flex: 1 1 130px;
+  min-width: 0;
+  padding: 7px 9px;
+  color: var(--desk-ink);
+  background: var(--desk-glass);
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+}
+@media (pointer: coarse) { .body input { font-size: 16px; } }

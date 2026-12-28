@@ -1969,3 +1969,89 @@ describe('UiWorkspaceService', () => {
     })
   })
 })
+
+
+it('M10-S skips an archived saved conversation on restart, even if its summary is still listed', async () => {
+  vi.stubGlobal('window', { mediaDeskPreview: true })
+  const saved = persistSelection({ sessionId: sid('old') })
+  const b = bench({
+    workspaces: workspaceState([workspace('a', [sid('old')])], [sid('old')]),
+    sessions: sessionState([summary('old')]),
+  })
+  await setImmediate()
+  expect(b.sessions.retained.map(row => row.reference.sessionId)).toEqual([sid('created-a')])
+  expect(JSON.parse(saved.get('dsh.sessions.current')!)).toEqual({ sessionId: 'created-a' })
+})
+
+it('M10-S returns to a safe blank when a saved conversation can no longer be retained', async () => {
+  vi.stubGlobal('window', { mediaDeskPreview: true })
+  const saved = persistSelection({ sessionId: sid('gone') })
+  const b = bench({
+    workspaces: workspaceState([workspace('a', [sid('gone')])]),
+    sessions: sessionState([summary('gone')]),
+    configureSessions: (sessions) => { sessions.retain.mockImplementationOnce(() => { throw new Error('removed') }) },
+  })
+  await setImmediate()
+  expect(b.sessions.retained.map(row => row.reference.sessionId)).toEqual([sid('created-a')])
+  expect(JSON.parse(saved.get('dsh.sessions.current')!)).toEqual({ sessionId: 'created-a' })
+})
+
+it.each(['opened', 'history', 'other', 'composition', 'blocked'] as const)(
+  'M10-S commits text only to a winning new chat while the old one runs (%s)', async (branch) => {
+    vi.stubGlobal('window', { mediaDeskPreview: true })
+    const saved = persistSelection({ sessionId: sid('running') })
+    const target = Promise.withResolvers<SessionId>()
+    const typed = Promise.withResolvers<string>()
+    const b = bench({
+      conversation: false,
+      workspaces: workspaceState([workspace('a', [sid('running'), sid('other')])]),
+      sessions: sessionState([summary('running', { running: true }), summary('other')]),
+    })
+    b.ctx.provide('conversation', { input: {
+      for: () => ({ state: createSnapshotStore({ draft: '原稿', attachmentIds: [], occurrences: [] }) }),
+      requestDraftInitialization: b.requestDraftInitialization,
+    } })
+    b.sessions.create.mockReturnValueOnce(target.promise)
+    const controller = new AbortController()
+    const read = vi.fn(() => typed.promise)
+    const opening = b.uiWorkspace.openStudioChat(controller.signal, read)
+    if (branch === 'history') controller.abort()
+    if (branch === 'other') b.uiWorkspace.openSession(sid('other'))
+    target.resolve(sid('new'))
+    await setImmediate()
+    expect(b.requestDraftInitialization).not.toHaveBeenCalled()
+    if (branch === 'composition') controller.abort()
+    if (branch === 'blocked') b.requestDraftInitialization.mockReturnValueOnce('blocked')
+    typed.resolve('刚输入的文字')
+    if (branch === 'blocked') await expect(opening).rejects.toThrow()
+    else expect(await opening).toBe(branch === 'opened')
+    const expected = branch === 'opened' ? 'new' : branch === 'other' ? 'other' : 'running'
+    expect(JSON.parse(saved.get('dsh.sessions.current')!)).toEqual({ sessionId: expected })
+    if (branch === 'opened' || branch === 'blocked') {
+      expect(b.requestDraftInitialization).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ sessionId: 'new' }), { prompt: '刚输入的文字', whenDraftExists: 'append' },
+      )
+    } else expect(b.requestDraftInitialization).not.toHaveBeenCalled()
+    if (branch === 'history' || branch === 'other') expect(read).not.toHaveBeenCalled()
+  },
+)
+
+it.each([true, false])('M10-S recovers an unavailable saved history unless a new selection wins (%s)', async (switchAway) => {
+  vi.stubGlobal('window', { mediaDeskPreview: true })
+  const saved = persistSelection({ sessionId: sid('old') })
+  const opened = Promise.withResolvers<SessionReference['binding']>()
+  const b = bench({
+    workspaces: workspaceState([workspace('a', [sid('old'), sid('other')])]),
+    sessions: sessionState([summary('old', { cwd: '/w/a' }), summary('other')]),
+    configureSessions: (sessions) => {
+      const retain = sessions.retain.getMockImplementation()!
+      sessions.retain.mockImplementationOnce((id, opts) => ({ ...retain(id, opts), ready: opened.promise }))
+    },
+  })
+  if (switchAway) b.uiWorkspace.openSession(sid('other'))
+  void opened.promise.catch(() => {})
+  opened.reject(new Error('history unavailable'))
+  await setImmediate()
+  expect(JSON.parse(saved.get('dsh.sessions.current')!)).toEqual({ sessionId: switchAway ? 'other' : 'created-a' })
+  expect(b.sessions.create).toHaveBeenCalledTimes(switchAway ? 0 : 1)
+})

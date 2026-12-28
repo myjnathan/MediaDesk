@@ -35,10 +35,16 @@ export function useSiteDock() {
   const refresh = useRef<(() => void) | undefined>(undefined)
   const reserve = (platform: string) => {
     const pending = Promise.withResolvers<Bounds | undefined>()
+    next.current?.resolve(undefined)
     next.current = pending
+    const timeout = window.setTimeout(() => {
+      if (next.current !== pending) return
+      next.current = undefined
+      pending.resolve(undefined)
+    }, 10000)
     if (slot) refresh.current?.()
     else set({ platform, id: randomUUID() })
-    return pending.promise
+    return pending.promise.finally(() => { window.clearTimeout(timeout) })
   }
   useLayoutEffect(() => {
     const area = node.current

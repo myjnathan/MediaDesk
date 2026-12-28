@@ -137,3 +137,10 @@ it('opens references inside the same editable pane and returns to its list witho
   expect((await screen.findByRole('textbox',{ name:'文件内容' }) as HTMLTextAreaElement).value).toBe('局部修改')
   expect(read).toHaveBeenCalledWith({ op:'read',file:'参考.md' })
 })
+
+it('keeps a loaded document usable while the same chat is generating', async () => {
+  vi.stubGlobal('mediaDeskMedia', vi.fn(async () => file('旁白.md','编辑中的台词')))
+  render(<MusePreview layout={layout(true)} />)
+  open('旁白.md')
+  expect((await screen.findByRole('button',{ name:'用资料工作台打开' }) as HTMLButtonElement).disabled).toBe(false)
+})

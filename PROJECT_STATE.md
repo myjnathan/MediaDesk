@@ -9,7 +9,7 @@ next_review: 2026-12-31
 approved_baseline: a8b9253a87c3e7f3250676aef1041d67467b859c
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "按已批准 M10-P/S/W/R/O/V 推进连续创作，本机隔离验证，不发布。"
+next_action: "M10-V 用签名候选验证切换、并行审阅、账号及网页恢复，真实登录保持待验，不发布。"
 ---
 
 # MediaDesk on DSH Desktop 项目状态

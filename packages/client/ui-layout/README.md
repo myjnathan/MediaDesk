@@ -11,6 +11,8 @@ English | [中文](README.zh.md)
 
 MediaDesk Preview keeps one Session mounted beside Create, Sources, Works and Tasks. The profile stores versioned platform drafts and a separate organizational index. Local copies support editing, including single-page revisions of sample artwork. The shell exposes slots for prompts, computer access, activity, previews, extensions and automations. See the [studio contract](../../../docs/plans/muse-studio.md).
 
+Recent conversations appear under the active project. The author can edit while Muse runs. Pending approvals follow the originating conversation and directory. Switching away never grants consent. Returning restores the review while the original snapshots and request remain valid. Closing a website interrupts its pending handoff.
+
 This package provides the Web GUI's three-column AppFrame, edge-column widths, and `ctx.layout` presentation control. The right column concedes space before the center; its occupant renders fullscreen while the frame retains the wide-screen track underneath. The theme presenter owns color scheme, alias tokens, font sizes, font lists, and document metadata. Dragged sidebar and right panel widths survive a reload; the rest of the frame state resets.
 
 ## Table of Contents

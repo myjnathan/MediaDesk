@@ -409,6 +409,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     // Explicit group actions keep their target; unscoped New Session inherits
     // the current Session Workspace before the recent-Workspace fallback.
     startSession: (workspaceId, options) => { uiWorkspace.startSession(workspaceId, options) },
+    openStudioChat: (signal, readDraft) => uiWorkspace.openStudioChat(signal, readDraft),
     open: openSession,
     searchSessions,
     searchResultLimit: sessions.searchResultLimit,

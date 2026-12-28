@@ -1,26 +1,29 @@
 /** Per-platform official website windows. They never receive the product preload. */
 import { lstat, open } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { constants } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
-import { BrowserWindow, session, shell, type Session } from 'electron'
+import { app, BrowserWindow, session, shell, type Session } from 'electron'
+import { projects } from './studio-projects.ts'
+import { creatorAccount, parseAccountAction, type CreatorPlatform, type AccountList } from './studio-accounts.ts'
 import { queryStation, type StationResult } from './studio-platform-cli.ts'
 import { CreatorView, dockRect, type DockRect } from './studio-web-dock.ts'
 import { mediaPath } from './studio-media.ts'
 import { allowedPage, destination, eligibleEditor, fillScript, parseHandoff, resumeFromHome, sites,
-  type Attachment, type Draft, type Handoff, type Platform, type Progress, type Step } from './studio-platforms.ts'
+  type Attachment, type HandoffLease, type Draft, type Handoff, type Platform, type Progress, type Step } from './studio-platforms.ts'
 
-type Entry = { win: BrowserWindow | CreatorView; fingerprint: string; selected: boolean; filled: boolean }
+// Session identity, including hidden views in other projects, is the clearing boundary.
+const usage = new WeakMap<Session, { views: number; clearing: boolean }>()
+type Entry = { loading: boolean; win: BrowserWindow | CreatorView; fingerprint: string; selected: boolean; filled: boolean }
 type Feedback = { kind: 'error' | 'manual' | 'handover' | 'opened' | 'cleared'; message: string }
 const feedback = (kind: Feedback['kind'], message: string): Feedback => ({ kind, message })
 const manual = (message: string) => feedback('manual', message)
 function unavailable(platform?: Platform) {
-  const step = platform === 'wechat' ? '请登录公众号，打开新建图文页。'
-    : platform === 'youtube' ? '请登录 YouTube 工作室，选择创建、上传视频。'
-      : platform === 'instagram' ? '请登录 Instagram 并新建帖子。'
-        : '请在官网完成登录或切到发布页。'
-  return manual(step + '请回到工作室重试同一稿件。若仍不能识别，请手动填写，最后由你发布。')
+  const steps: Partial<Record<Platform, string>> = {
+    wechat: '请打开新建图文页。', youtube: '请在 YouTube 工作室选择创建、上传视频。', instagram: '请在 Instagram 新建帖子。',
+  }
+  return manual('未识别到可填写的编辑器。' + (platform && steps[platform] || '请核对官网页面，切到发布页后重试。') + '若仍未识别，请手动填写。')
 }
 const totalLimit = 32 * 1024 * 1024
 
@@ -58,14 +61,15 @@ function isolate(platform: Platform, profile: Session) {
   })
 }
 
-async function fill(entry: Entry, draft: Draft, copies: Attachment[], active: () => boolean): Promise<Feedback> {
+async function fill(entry: Entry, draft: Draft, copies: Attachment[], active: () => boolean, lease?: HandoffLease): Promise<Feedback> {
   const { win } = entry
   const expected = copies.map(item => createHash('sha256').update(item.bytes,'base64').digest('hex'))
   const run = async (step: Step): Promise<Progress> => {
     if (!active() || win.isDestroyed() || !win.isVisible() || !eligibleEditor(draft.platform, win.webContents.getURL())) return 'unavailable'
     const visual = step === 'verify' && ['red','douyin'].includes(draft.platform) && copies.every(f => f.mime === 'image/png')
-    const code = fillScript(draft, step, step === 'select' || visual ? copies : [], step === 'verify' || step === 'write' ? expected : [])
+    const code = fillScript(draft, step, step === 'select' || visual ? copies : [], step === 'verify' || step === 'write' ? expected : [], lease)
     const result: unknown = await win.webContents.executeJavaScriptInIsolatedWorld(1005, [{ code }])
+    if (!active()) return 'unavailable'
     if (typeof result === 'string' && ['wait', 'occupied', 'ready', 'selected', 'written', 'matched', 'preview'].includes(result)) return result as Progress
     return 'unavailable'
   }
@@ -105,24 +109,31 @@ async function fill(entry: Entry, draft: Draft, copies: Attachment[], active: ()
     }
   }
   return manual(entry.selected ? '未能核对全部文字和 ' + String(copies.length) + ' 份附件。请在官网检查图片顺序、数量及上传进度，避免重复上传。'
-    : '尚未核对网页文字。请检查登录状态，必要时手动粘贴。')
+    : '尚未核对网页文字。请检查官网页面，必要时手动粘贴。')
 }
 
 /** One dashboard and at most one outstanding compose window per platform. */
 export class StudioPlatforms {
-  private readonly profiles = new Map<Platform, Session>()
   private readonly windows = new Map<string, Entry>()
   private readonly busy = new Set<Platform>()
   private readonly root: string
 
   private readonly projectId: string | undefined
-  private dock: undefined | { rect: DockRect; platform: Platform; zoom: number; view?: CreatorView; hidden: boolean }
+  private dock: undefined | {
+    rect: DockRect
+    platform: Platform
+    zoom: number
+    view?: CreatorView
+    hidden: boolean
+    controller: AbortController
+  }
   private epoch = 0
   private readonly stationReads = new Set<AbortController>()
 
   /** Hide this project's account windows and invalidate in-flight attempts before switching projects. */
   suspend() {
     this.epoch++
+    this.dock?.controller.abort()
     for (const controller of this.stationReads) controller.abort()
     for (const { win } of this.windows.values()) {
       if (!win.isDestroyed()) win.hide()
@@ -149,9 +160,11 @@ export class StudioPlatforms {
     if (!dock || dock.platform !== platform || dock.rect.id !== (op === 'dock-resize' ? next?.id : id)) {
       return manual('网页已收起。')
     }
+    if (op !== 'dock-resize') dock.controller.abort()
     if (op === 'dock-close') {
       this.dock = undefined
       if (dock.view) {
+        // Do not refocus a closing page. Keep its session guarded until Chromium destroys it.
         for (const [key, entry] of this.windows) if (entry.win === dock.view) this.windows.delete(key)
         dock.view.hide()
         dock.view.destroy()
@@ -177,29 +190,51 @@ export class StudioPlatforms {
     this.resume()
   }
 
+  private legacy(platform: Platform) {
+    return join(this.root, '..', '..', 'Partitions', 'mediadesk-creator-' + platform)
+  }
+
+  private account(platform: CreatorPlatform) {
+    const home = projects(app.getPath('userData')).get('default').home
+    return creatorAccount(home, this.projectId ?? 'default', platform, this.legacy(platform))
+  }
+
   private profile(platform: Platform) {
-    const known = this.profiles.get(platform)
-    if (known) return known
-    const partition = 'mediadesk-creator-' + platform
-    const profile = this.projectId && this.projectId !== 'default'
-      ? session.fromPath(join(this.root, '..', '..', 'Partitions', partition))
-      : session.fromPartition('persist:' + partition)
-    isolate(platform, profile)
-    this.profiles.set(platform, profile)
-    return profile
+    const named = this.projectId && this.projectId !== 'default'
+    let account = 'default'
+    let profile: Session
+    if (platform === 'red' || platform === 'douyin') {
+      const binding = this.account(platform)
+      account = binding.current
+      const location = binding.resolve()
+      if (location.path !== undefined) profile = session.fromPath(location.path)
+      else profile = session.fromPartition(location.partition)
+    } else {
+      profile = named ? session.fromPath(this.legacy(platform)) : session.fromPartition('persist:mediadesk-creator-' + platform)
+    }
+    let use = usage.get(profile)
+    if (!use) {
+      isolate(platform, profile)
+      use = { views: 0, clearing: false }
+      usage.set(profile, use)
+    }
+    return { profile, use, account }
   }
 
   private create(owner: BrowserWindow, req: Handoff, key: string): Entry {
+    const { profile, use } = this.profile(req.platform)
+    if (use.clearing) throw Error('正在清除登录数据。')
     const platform = req.platform
     const origin = new URL(sites[platform].home).host
     const label = 'MediaDesk · ' + sites[platform].name + ' · ' + origin
-    const webPreferences = { session: this.profile(platform), sandbox: true, contextIsolation: true,
+    const webPreferences = { session: profile, sandbox: true, contextIsolation: true,
       nodeIntegration: false, nodeIntegrationInSubFrames: false, webviewTag: false, webSecurity: true }
     const win = (platform === 'red' || platform === 'douyin') && req.op !== 'station-guide'
       ? new CreatorView(owner, webPreferences)
       : new BrowserWindow({ parent: owner, width: 1160, height: 810, minWidth: 700, minHeight: 550, title: label, webPreferences })
     const wc = win.webContents
-    const entry: Entry = { win, fingerprint: JSON.stringify(req), selected: false, filled: false }
+    use.views++
+    const entry: Entry = { win, loading: true, fingerprint: JSON.stringify(req), selected: false, filled: false }
     this.windows.set(key, entry)
     wc.setWindowOpenHandler(() => ({ action: 'deny' }))
     wc.on('will-attach-webview', (e) => { e.preventDefault() })
@@ -210,9 +245,10 @@ export class StudioPlatforms {
     const cleanup = () => { if (!win.isDestroyed()) win.destroy() }
     owner.once('closed', cleanup)
     const forget = () => {
+      use.views--
       owner.off('closed', cleanup)
       if (this.windows.get(key) === entry) this.windows.delete(key)
-      if (this.dock?.view === win) this.dock = undefined
+      if (this.dock?.view === win) { this.dock.controller.abort(); this.dock = undefined }
     }
     if (win instanceof CreatorView) wc.once('destroyed', forget)
     else win.once('closed', forget)
@@ -222,9 +258,22 @@ export class StudioPlatforms {
   /** @param owner - Verified primary product window. @param payload - Untrusted renderer payload.
    * @returns A bounded progress report. Never reports successful publication.
    */
-  async handle(owner: BrowserWindow, payload: unknown, zoom = 1): Promise<Feedback | StationResult> {
+  async handle(owner: BrowserWindow, payload: unknown, zoom = 1): Promise<Feedback | StationResult | AccountList> {
     const updated = this.layout(payload, zoom)
     if (updated) return updated
+    try {
+      const action = parseAccountAction(payload)
+      if (action) {
+        const platform = action.platform
+        if (action.op !== 'accounts' && (this.busy.has(platform) || [...this.windows.keys()].some(key => key.startsWith(platform + '/')))) {
+          return manual('请先保存官网草稿，关闭本项目的该平台网页后再切换账号。')
+        }
+        return this.account(platform).apply(action)
+      }
+    } catch (error) {
+      return feedback('error', error instanceof Error && !('code' in error) && !(error instanceof SyntaxError)
+        ? error.message : '无法读取或保存账号配置，请保留原配置并重试。')
+    }
     let req: Handoff
     try { req = parseHandoff(payload) }
     catch (error) { return feedback('error', error instanceof Error ? error.message : '请检查交接内容。') }
@@ -235,12 +284,13 @@ export class StudioPlatforms {
     const rect = dockRect((payload as { dock?: unknown }).dock)
     if (embedded) {
       if (!rect) return manual('请展开右侧区域后再打开官网。')
+      this.dock?.controller.abort()
       this.dock?.view?.hide()
-      this.dock = { rect, platform, zoom, hidden: false }
+      this.dock = { rect, platform, zoom, hidden: false, controller: new AbortController() }
     }
-    const ticket = this.dock
+    const ticket = embedded ? this.dock : undefined
     const active = () => started === this.epoch && !owner.isDestroyed()
-      && (!embedded || (ticket === this.dock && !ticket?.hidden))
+      && (!embedded || (ticket === this.dock && !ticket?.hidden && !ticket?.controller.signal.aborted))
     this.busy.add(platform)
     try {
       if (!active()) return unavailable()
@@ -262,10 +312,18 @@ export class StudioPlatforms {
       const guide = platform + '/guide'
       if (op === 'clear') {
         if (this.windows.has(form) || this.windows.has(dashboard) || this.windows.has(guide)) return manual('请先保存官网草稿并关闭该平台窗口，再清除登录。')
-        const profile = this.profile(platform)
-        await profile.clearStorageData()
-        await profile.clearCache()
-        return feedback('cleared', '已清除本机该平台的独立登录数据。')
+        const { profile, use, account } = this.profile(platform)
+        const check = payload as Record<string, unknown>
+        if ((platform === 'red' || platform === 'douyin') && (account !== check.account || check.confirmed !== true)) {
+          return feedback('error', '请重新核对要清除的账号及影响范围。')
+        }
+        if (use.views || use.clearing) return manual('该账号仍在使用，请保存草稿并关闭所有项目中使用它的网页。')
+        use.clearing = true
+        try {
+          await profile.clearStorageData()
+          await profile.clearCache()
+          return feedback('cleared', '已清除本机所选账号的网页登录数据。')
+        } finally { use.clearing = false }
       }
       if (op === 'focus') {
         const existing = this.windows.get(form)
@@ -281,23 +339,51 @@ export class StudioPlatforms {
         this.present(old)
         return manual('还有另一份稿件在官网打开。请先检查并关闭旧窗口，再交接这一版。')
       }
-      let copies: Attachment[] = []
-      if (req.op === 'compose' && !old?.selected) {
-        try { copies = await assets(req, this.root) }
-        catch (reason) { return feedback('error', reason instanceof Error && !('code' in reason) ? reason.message : '无法读取导出副本。') }
+      const limit = 20000
+      const lease = ticket ? { id: randomUUID(), deadline: Date.now() + limit } : undefined
+      const openPage = async () => {
+        let copies: Attachment[] = []
+        if (req.op === 'compose' && !old?.selected) {
+          try { copies = await assets(req, this.root) }
+          catch (reason) { return feedback('error', reason instanceof Error && !('code' in reason) ? reason.message : '无法读取导出副本。') }
+        }
+        if (!active()) return manual('已中止交接。')
+        const entry = old ?? this.create(owner, req, key)
+        this.present(entry)
+        // Interrupted loads retry only on the next explicit request.
+        if (entry.loading || (req.op === 'compose' && resumeFromHome(platform, entry.win.webContents.getURL(), entry))) {
+          entry.loading = true
+          await entry.win.loadURL(destination(req))
+          if (!active()) return manual('已中止交接。')
+          entry.loading = false
+          if (embedded) this.resume()
+        }
+        if (req.op === 'compose') return fill(entry, req, copies, active, lease)
+        if (op === 'station-guide') return feedback('opened', '已打开小站官方指引。请按需自行安装和授权。')
+        return feedback('opened', '已打开官方后台，登录和账号状态以官网为准。')
       }
-      if (!active()) return unavailable()
-      const entry = old ?? this.create(owner, req, key)
-      this.present(entry)
-      // Authentication can redirect a compose window to the dashboard. Retry only on an explicit handoff.
-      if (!old || (req.op === 'compose' && resumeFromHome(platform, entry.win.webContents.getURL(), entry))) {
-        await entry.win.loadURL(destination(req))
-        if (embedded && active()) this.resume()
+      if (!ticket || !lease) return await openPage()
+      const { controller } = ticket
+      const cancelled = Promise.withResolvers<Feedback>()
+      const stop = () => {
+        const entry = this.windows.get(key)
+        cancelled.resolve(manual(controller.signal.reason === 'timeout'
+          ? '官网响应超时，已停止交接。请核对页面后重试，避免重复上传。'
+          : '已离开官网，已停止交接。请在重试前核对网页内容。'))
+        if (!entry || entry.win.isDestroyed()) return
+        if (entry.loading) entry.win.webContents.stop()
+        else if (req.op === 'compose') {
+          const code = 'globalThis.revokedHandoff = ' + JSON.stringify(lease.id)
+          void entry.win.webContents.executeJavaScriptInIsolatedWorld(1005, [{ code }]).catch(() => undefined)
+        }
       }
-      if (!active()) return manual('已切换项目，本次交接已中止。')
-      if (req.op === 'compose') return await fill(entry, req, copies, active)
-      if (op === 'station-guide') return feedback('opened', '已打开小站官方指引。请按需自行安装和授权。')
-      return feedback('opened', '已打开官方后台，登录和账号状态以官网为准。')
+      controller.signal.addEventListener('abort', stop)
+      const timeout = setTimeout(() => { controller.abort('timeout') }, limit)
+      try { return await Promise.race([openPage(), cancelled.promise]) }
+      finally {
+        clearTimeout(timeout)
+        controller.signal.removeEventListener('abort', stop)
+      }
     } catch { return manual('未能确认官网状态。请核对网络和页面，不会自动重试。') }
     finally { this.busy.delete(platform) }
   }

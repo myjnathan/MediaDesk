@@ -110,6 +110,7 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
     })
     contextBridge.exposeInMainWorld('mediaDeskEditor', (payload: unknown) => ipcRenderer.invoke(DESKTOP_IPC.studioEditor, payload))
     contextBridge.exposeInMainWorld('mediaDeskPlatforms', (payload: unknown) => ipcRenderer.invoke(DESKTOP_IPC.studioPlatforms, payload))
+    contextBridge.exposeInMainWorld('mediaDeskDouyin', (op: unknown) => ipcRenderer.invoke(DESKTOP_IPC.studioDouyin, op))
     listen(DESKTOP_IPC.studioProjectsChanged, () => { window.dispatchEvent(new Event('mediadesk:projects-changed')) })
     contextBridge.exposeInMainWorld('mediaDeskProjects', (payload: unknown) => ipcRenderer.invoke(DESKTOP_IPC.studioProjects, payload))
     contextBridge.exposeInMainWorld('mediaDeskExtensions', (payload: unknown) => ipcRenderer.invoke(DESKTOP_IPC.studioExtensions, payload))
