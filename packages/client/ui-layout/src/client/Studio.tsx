@@ -63,7 +63,7 @@ type Props = {
   running: number
   children: (workspace: ReactNode, source: DraftSource, onDraft: (text: DraftSource) => void) => ReactNode
 }
-type Edit = { work: Work; text: Copy & { media?: string[] } }
+type Edit = { work: Work; text: Copy & { media?: string[] }; previous?: string }
 function openJournal() {
   try {
     const snapshot = readJournal(localStorage)
@@ -196,7 +196,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
       return false
     }
   }
-  const record = (editor: Edit, base: Work) => {
+  const record = (editor: Edit, base: Work, pages = cache.current.positions) => {
     const { title, body, tags } = editor.text
     const media = editor.text.media ?? editor.work.revisions[0]?.media
     const note: Note = {
@@ -206,23 +206,30 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
     }
     if (editor.work.origin && !editor.work.revisions.length) note.kind = 'derived'
     const keep = cache.current.entries.filter(d => d.id !== note.id && d.id !== cache.current.active)
-    return track([...keep, note], note.id)
+    return track([...keep, note], note.id, pages)
   }
-  const edit = (editor?: Edit) => {
-    if (editor) record(editor, work)
-    else {
-      const { entries, active } = cache.current
-      if (!track(entries.filter(d => d.id !== active), null) && !recovery.error) return
-      allowLearning(false)
-    }
+  const edit = (editor: Edit, pages = cache.current.positions) => {
+    record(editor, work, pages)
     markResumed(false)
     setDraft(editor)
   }
+  const discard = useStudioEvent(() => {
+    const { entries, active } = cache.current
+    const remaining = entries.filter(d => d.id !== active)
+    // An imported document is independent. Resume the underlying draft before another keystroke can overwrite it.
+    const prior = remaining.findLast(d => d.base === work.id && (d.id === work.id || d.id === draft?.previous))
+    if (!track(remaining, prior?.id ?? null) && !recovery.error) return
+    allowLearning(false)
+    markResumed(!!prior)
+    setDraft(prior ? resume(prior, work) : undefined)
+    fail(''); report(''); select('view')
+  })
   const visibleId = draft?.work.id ?? work.id
   const pick = (n: number, id = visibleId) => {
     const next = { ...positions, [id]: n }
     remember(next)
-    track(cache.current.entries, cache.current.active, next)
+    if (storageError && draft) record(draft, work, next)
+    else track(cache.current.entries, cache.current.active, next)
   }
   const isSample = work.id.startsWith('sample-')
   const files = (draft ? draft.text.media ?? draft.work.revisions[0]?.media : current.media) ?? []
@@ -325,7 +332,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
   const change = (patch: Partial<Copy>) => {
     end()
     const { title, body, tags } = text
-    edit({ work: draft?.work ?? work, text: { title, body, tags, media: files, ...patch } })
+    edit({ ...draft, work: draft?.work ?? work, text: { title, body, tags, media: files, ...patch } })
     report(''); fail(''); select('view')
   }
   const publishText = [active === 'X 英文' ? '' : text.title, text.body, text.tags].filter(Boolean).join('\n\n')
@@ -410,7 +417,8 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
       channel: platforms.find(item => item === channel) ?? active, title, body, tags,
     }
     if (!track([...cache.current.entries, note], note.id)) { back(); return }
-    setDraft(resume(note, work)); markResumed(false); allowLearning(false)
+    setDraft({ ...resume(note, work), ...(draft && { previous: draft.work.id }) })
+    markResumed(false); allowLearning(false)
     end(); retain(undefined); enlarge(false); select('view'); fail(''); report(''); back()
   })
   const fromText = useStudioEvent((copy: Copy) => { importDraft({ ...copy, channel: active }) })
@@ -420,8 +428,9 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
   const move = useStudioEvent((delta: -1 | 1) => {
     if (draft) {
       const media = reorderMedia(gallery ? pagesOf(work) : files, index, delta)
-      edit({ ...draft, text: { ...draft.text, media } })
-      pick(index + delta)
+      const next = { ...positions, [visibleId]: index + delta }
+      edit({ ...draft, text: { ...draft.text, media } }, next)
+      remember(next)
     } else if (save(moveMedia(work, index, delta), '已调整素材顺序，另存为新版本')) pick(index + delta)
   })
   const visual = <>
@@ -556,7 +565,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
                 </div>}
                 {!!draft.work.revisions.length && <label className={ui.learn}><input type="checkbox" checked={consent}
                   onChange={(e) => { allowLearning(e.target.checked) }} />允许分身从这次改稿学习</label>}
-                <div className={ui.line}><button type="button" onClick={() => { edit(undefined); fail(''); select('view') }}>取消</button>
+                <div className={ui.line}><button type="button" onClick={discard}>取消</button>
                   <button type="submit" className={ui.primary}>保存版本</button></div>
               </> : mode === 'review' ? <>
                 <p>本版含 {files.length} 份附件。仅记录当前版本的审阅状态，不会发布。</p>

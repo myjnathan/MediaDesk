@@ -13,6 +13,12 @@
   container-type: inline-size;
 }
 .batch h2 { font-size: 19px; margin: 0; line-height: 1.5; }
+.batch:focus-visible { outline: none; }
+.batch:focus-visible > :is(small, .heading) {
+  border-inline-start: 3px solid var(--desk-tint);
+  padding-inline-start: 8px;
+  color: var(--desk-tint);
+}
 .batch > small, .batch > p, .batch > footer small { color: var(--desk-muted); font-size: 13px; margin: 0; }
 .batch pre { font: inherit; white-space: pre-wrap; max-height: 15vh; overflow: auto; background: var(--desk-blue); padding: 10px 12px; margin: 0; border-radius: 12px; }
 .images {

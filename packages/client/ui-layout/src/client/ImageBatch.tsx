@@ -10,6 +10,15 @@ import css from './ImageBatch.module.css'
 
 type Source = File[] | { cards?:string[]; paths: string[]; sessionId: string; cwd?: string }
 type Entry = { file: File; url: string; chosen: boolean }
+
+/** Give Escape a target when the previous surface disappears, preserving an active conversation input. */
+export function focusReview(region: HTMLElement | null) {
+  const focused = document.activeElement
+  if (region && (!focused || focused === document.body || focused.closest('[hidden],[inert]'))) {
+    region.focus({ preventScroll: true })
+  }
+}
+
 type Props = {
   source: Source
   post?: StudioChange['batch']
@@ -163,7 +172,8 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
       if (active()) { working(false); report('') }
     }
   }
-  return <section className={css.batch} data-studio-review data-post={!!post || undefined} aria-label={model ? '确认工作室操作' : '核对配图'}
+  return <section ref={focusReview} tabIndex={-1} className={css.batch} data-studio-review data-post={!!post || undefined}
+    aria-label={model ? '确认工作室操作' : '核对配图'}
     onKeyDown={(e) => {
       if (e.key !== 'Escape') return
       e.preventDefault()

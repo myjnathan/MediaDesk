@@ -2,7 +2,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { StudioChange, StudioResult } from './studio-contract.ts'
 import type { AppFrameProps } from './AppFrame.tsx'
-import { ImageBatch } from './ImageBatch.tsx'
+import { focusReview, ImageBatch } from './ImageBatch.tsx'
 import css from './Studio.module.css'
 
 type Request = { requestId: string; sessionId: string; args: unknown; expiresAt: number }
@@ -84,7 +84,7 @@ export function StudioRequests({ layout, prepare, blocked, onReview }: {
     title={review.plan.title} detail={review.plan.detail}
     commit={approveImages} cancel={cancelImages} />
   const removing = review.plan.title.startsWith('移除')
-  return <section className={css.approval} data-studio-review aria-label="确认工作室操作"
+  return <section ref={focusReview} tabIndex={-1} className={css.approval} data-studio-review aria-label="确认工作室操作"
     onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); review.finish(false) } }}>
     <small>我的分身 · 本次操作需要你确认</small>
     <h2>{review.plan.title}</h2>

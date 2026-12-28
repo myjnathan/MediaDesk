@@ -216,6 +216,7 @@
   overflow-wrap: anywhere;
 }
 .approval small { color: var(--desk-muted); }
+.approval:focus-visible { outline: 2px solid color-mix(in srgb, var(--desk-tint) 55%, transparent); outline-offset: -2px; }
 .approval button:focus-visible { outline: 2px solid var(--desk-tint); outline-offset: 2px; }
 .approval h2 { font-size:18px; margin:12px 0 }
 .approval pre { padding:16px; background:var(--desk-blue); font: inherit; line-height:1.8; white-space:pre-wrap; max-height:46vh; overflow:auto; border-radius:12px }

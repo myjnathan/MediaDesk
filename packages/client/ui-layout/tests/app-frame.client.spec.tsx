@@ -6,6 +6,8 @@ import { allowAllAccess, bindSnapshotSelector } from '@deepseek-ai/dsh-client-te
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { useContext } from 'react'
+import { CreatorContext } from '../src/client/StudioCompanion.tsx'
 import { readShelf, selectWork, persist, latest } from '../src/client/studio-store.ts'
 import { readJournal } from '../src/client/draft-journal.ts'
 import { AppFrame } from '../src/client/AppFrame.tsx'
@@ -1112,6 +1114,7 @@ it('reviews manual images beside the chat, keeps the manuscript on cancel and dr
   const addImage = () => fireEvent.change(app.getByLabelText('选择配图或图文包'), { target: { files: [new File(['a'], 'a.png')] } })
   addImage()
   const region = app.getByRole('region', { name: '核对配图' })
+  expect(document.activeElement).toBe(region)
   expect(app.getByRole('region', { name: '创作' }).contains(region)).toBe(true)
   expect(app.getByRole('textbox', { name: 'Muse draft' })).toBeTruthy()
   expect(app.queryByRole('dialog')).toBeNull()
@@ -1125,5 +1128,42 @@ it('reviews manual images beside the chat, keeps the manuscript on cancel and dr
   expect(app.queryByRole('region', { name: '核对配图' })).toBeNull()
   expect(readJournal(localStorage)).toEqual(original)
   expect(write.mock.calls).not.toContainEqual([expect.objectContaining({ op:'image' })])
+  localStorage.clear()
+})
+
+it('resumes the author’s temporary copy after cancelling an imported draft without overwriting either post', () => {
+  vi.stubGlobal('mediaDeskPreview', true)
+  localStorage.clear()
+  function Import() {
+    const studio = useContext(CreatorContext)
+    return <button type="button" onClick={() => {
+      studio?.fromDocument?.({ title: '随笔', body: '导入稿', tags: '#晨雾' })
+    }}>导入文稿</button>
+  }
+  const view = mountFrame(1280, key => key === 'main' ? <Import /> : null)
+  const original = readShelf()
+  fireEvent.change(view.getByLabelText('正文'), { target: { value: '手动改稿' } })
+  const before = readJournal(localStorage)
+  fireEvent.click(view.getByRole('button', { name: '导入文稿' }))
+  expect(view.getByDisplayValue('导入稿')).toBeTruthy()
+  expect(readJournal(localStorage).entries).toHaveLength(2)
+  expect(readJournal(localStorage).entries[0]).toEqual(before.entries[0])
+  fireEvent.click(view.getByRole('button', { name: '取消' }))
+  expect(view.getByDisplayValue('手动改稿')).toBeTruthy()
+  expect(readJournal(localStorage).active).toEqual(before.active)
+  expect(readShelf()).toEqual(original)
+  localStorage.clear()
+})
+
+it('retries the unsaved text when selecting another page after a storage failure', () => {
+  vi.stubGlobal('mediaDeskPreview', true)
+  localStorage.clear()
+  const view = mountFrame(1280)
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw Error('full') })
+  fireEvent.change(view.getByLabelText('正文'), { target: { value: '留住未写入的正文' } })
+  expect(view.getByRole('alert').textContent).toContain('暂存失败')
+  fireEvent.click(view.getByRole('button', { name: '第 2 页' }))
+  expect(readJournal(localStorage).entries[0]?.body).toBe('留住未写入的正文')
+  expect(view.queryByRole('alert')).toBeNull()
   localStorage.clear()
 })
