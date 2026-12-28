@@ -77,7 +77,7 @@ function Calendar({ items }) {
         <dl className="md-cal-stats">
           <div><dt>{t('连续记录')}</dt><dd>{streak}<small>{unit(streak, '天')}</small></dd></div>
           <div><dt>{t('本月灵感')}</dt><dd>{monthIdeas}<small>{t('条')}</small></dd></div>
-          <div><dt>{t('本月发布')}</dt><dd>{monthPosts}<small>{t('条')}</small></dd></div>
+          <div><dt>{t('本月排期')}</dt><dd>{monthPosts}<small>{t('条')}</small></dd></div>
         </dl>
         <span className="md-grow" />
         <IconButton icon="chevL" label={t('上个月')} onClick={() => setCursor(new Date(y, m - 1, 1))} />
@@ -177,7 +177,7 @@ function Rail({ items }) {
             {ideas.map(item => (
               <button type="button" key={item.id} draggable className="md-tray-item" onDragStart={event => startDrag(event, item.id)} onClick={() => openItem(item.id)}>
                 <Thumb item={item} />
-                <span>{item.title}</span>
+                <span>{displayItem(item).title}</span>
               </button>
             ))}
           </div>

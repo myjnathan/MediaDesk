@@ -219,7 +219,8 @@ const handlers = {
     if (account && platform !== undefined && platform !== account.platform) throw accountError('Item platform does not match account.')
     if (platform !== undefined) item.platform = platform
     applySchedule(item, when)
-    return { text: when ? tr('把《{title}》排到 {when}', { title: short(item.title), when: fmtWhen(when) }) + (item.platform ? ` · ${platformName(item.platform)}` : '') : tr('取消《{title}》的排期', { title: short(item.title) }), target: item.id, kind: 'item' }
+    const title = item.production?.title && item.production.status !== 'running' ? item.production.title : item.title
+    return { text: when ? tr('把《{title}》排到 {when}', { title: short(title), when: fmtWhen(when) }) + (item.platform ? ` · ${platformName(item.platform)}` : '') : tr('取消《{title}》的排期', { title: short(title) }), target: item.id, kind: 'item' }
   },
   set_status(state, op) {
     const item = findById(state.items, op.id)

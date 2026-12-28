@@ -381,7 +381,7 @@ export const PAGES = {
   修改排期: 'Reschedule',
   连续记录: 'Streak',
   本月灵感: 'Ideas this month',
-  本月发布: 'Posts this month',
+  本月排期: 'Scheduled this month',
   上个月: 'Previous month',
   下个月: 'Next month',
   '{date}的灵感': 'Ideas on {date}',

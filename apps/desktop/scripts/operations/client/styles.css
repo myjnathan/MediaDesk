@@ -1061,6 +1061,13 @@ button.md-receipt:hover { transform: translateX(2px); }
 .md-root.is-compact .md-studio .md-studio-actions { padding-left:40px }
 .md-root .md-aw-preview { border-top:1px solid var(--line); margin-top:16px; padding:16px 0 }
 
-.md-capture-inline { flex:none; padding:14px 20px; overflow:auto; max-height:55%; background:var(--card); border-bottom:1px solid var(--line) }
+/* The wall normally floats beneath navigation. Note entry takes its own row below the measured toolbar. */
+.md-main:has(> .md-capture-inline) > .md-topbar { position:static; flex:none }
+.md-main:has(> .md-capture-inline) > .md-content { display:none }
+.md-capture-inline {
+  flex:1; min-height:0; overflow:auto; width:min(100%, 820px); box-sizing:border-box;
+  margin-inline:auto; padding:clamp(16px, 3vw, 36px) 20px;
+}
+.md-capture-inline textarea { min-height:clamp(130px, 28vh, 300px); resize:vertical }
 .md-capture-inline header { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px }
 .md-capture-inline h2 { font-size:15px; font-weight:600 }

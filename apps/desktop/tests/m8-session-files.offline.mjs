@@ -100,6 +100,20 @@ try {
     const card = ops.getByRole('button',{name:/沙滩与光/}).first()
     await card.waitFor()
     await byName('记下灵感').click()
+    const note = ops.getByRole('region',{name:'记下一个灵感'})
+    for (const width of [1440,1280]) {
+      await page.setViewportSize({width,height:width===1440?900:820})
+      await note.waitFor()
+      await snap('note-'+width)
+      for (const name of ['金句','链接','图片/视频','笔记']) {
+        const tab = note.getByRole('tab',{name,exact:true})
+        await tab.click({timeout:3000})
+        assert.equal(await tab.getAttribute('aria-selected'),'true')
+      }
+      const nav = await ops.getByRole('navigation',{name:'工作台导航'}).boundingBox()
+      const heading = await note.getByRole('heading').boundingBox()
+      assert(nav && heading && nav.y+nav.height<=heading.y,'The navigation must sit above note entry')
+    }
     const captured = ops.getByRole('textbox',{name:'想法',exact:true})
     await captured.fill('这条灵感需要取消')
     assert.equal(await ops.getByRole('dialog').count(),0)

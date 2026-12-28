@@ -203,3 +203,15 @@ test('mounted account workspace receives the native text and sends it back to th
   assert.deepEqual(returned, source)
   assert.ok(!requests.slice(count).some(req => req.allowed))
 })
+
+test('schedule and undo identify the article title displayed on the calendar', async () => {
+  const { applyOps } = await import('../scripts/operations/src/ops.js')
+  const item = { id: 'dawn', title:'旧灵感', accountId:null, production:{ title:'晨光', status:'done' } }
+  const state = { accounts:[], items:[item] }
+  for (const scheduledAt of ['2032-04-17T06:00:00Z', null]) {
+    const result = applyOps(state,[{ op:'schedule_item', id:item.id, scheduledAt }])
+    assert.deepEqual(result.errors,[])
+    assert.match(result.receipts[0].text,/晨光/)
+    assert.equal(item.title,'旧灵感')
+  }
+})
