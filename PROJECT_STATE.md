@@ -4,17 +4,23 @@ project: "Alca · 海雀"
 owner: "Nathan"
 phase: build
 lifecycle: active
-updated: 2026-12-28
+updated: 2026-12-29
 next_review: 2026-12-31
-approved_baseline: a8b9253a87c3e7f3250676aef1041d67467b859c
+approved_baseline: 62fb18c49cfe3568b1ae60060b1fa26429a97c90
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M12-R3 已确认。对账后实现三栏多媒体创作及完整 DSH 右侧栏，独立验证，禁止发布。"
+next_action: "M12-R3 已并排安装，等待 Nathan 体验。优先复核原生右栏、同题切换和视频回读。实号、模型与迁移另验，不发布。"
 ---
 
 # Alca · 海雀 项目状态
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
+
+## M12-R3 · 已安装本机体验版 · 2026-12-29
+
+本机源提交 `c41e9e52`，独立分支 `version/m12`，远端仍为基线与规格 `62fb18c4`。使用核验过的 M11 运行时和重编译模块打包，归档与候选 11 一致。主线未改。桌面入口 `/Applications/Alca.app`，保留 M11。独立数据目录，无自动迁移。原因是旧版保存偏好可能丢失新版排期字段。
+
+已验范围是本机离线成品，包含真实 DSH 文件、图片与视频修改、会话并行、重启续剪、平台文稿和本地日历。独立回执在工程旁 `alca-design/M12-engineering/v11-gate4.json`。真实模型质量、实号登录、线上上传和平台回显未验，不代表用户产品验收。详见[本机验收记录](pai/changes/studio-m12/acceptance.md)。下方记录按日期回溯。
 
 ## M12-R3 · 进入工程实现 · 2026-12-28
 
