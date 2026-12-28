@@ -6,15 +6,19 @@ phase: build
 lifecycle: active
 updated: 2026-12-28
 next_review: 2026-12-31
-approved_baseline: d19753943ef640d93f3072b79d10123016fe2f07
+approved_baseline: a8b9253a87c3e7f3250676aef1041d67467b859c
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M94-V 在签名包独立验收 12 张卡片超时后保存、切换和重启回读，复测冷、热切换。禁止发布。"
+next_action: "按已批准 M10-P/S/W/R/O/V 推进连续创作，本机隔离验证，不发布。"
 ---
 
 # MediaDesk on DSH Desktop 项目状态
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
+
+## M10 连续创作 · 2026-12-28
+
+M94-V 回执仅限 a8b9253a 本机签名包，已安装。Nathan 批准切换、后台并行及账号复用的 [M10 规格与准入](pai/changes/studio-m10/design.md) 和 [工作包](pai/changes/studio-m10/tasks.md)。M10 尚待本机复核。保留目标文档和原项目数据，禁止自动发布。
 
 ## M9.4 返修 · 2026-12-28
 
