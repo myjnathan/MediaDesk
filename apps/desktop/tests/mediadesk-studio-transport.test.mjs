@@ -103,6 +103,20 @@ test('reviewing a new project continues the original brief exactly once', async 
   assert.deepEqual(requests, [project, second])
 })
 
+test('a successful handoff ends the source turn before another platform can touch it', async t => {
+  const { say, run, requests } = await projectTool(t)
+  say(topic)
+  say(reply)
+  const result = JSON.parse(await run(project))
+  await assert.rejects(run({ area: 'works', action: 'create', channel: '抖音', title: project.title, body: project.body }), /新项目.*平台标签/)
+  await assert.rejects(run({ area: 'works', action: 'list' }), /新项目/)
+  assert.deepEqual(requests, [project])
+  assert.match(result.nextStep, /新项目.*平台标签.*未.*其他平台/)
+  say('回到原项目，继续处理原稿')
+  await run(sample)
+  assert.deepEqual(requests, [project, sample])
+})
+
 test('cancelling a project restores the previous draft and invalidates the brief', async t => {
   const { say, run, requests } = await projectTool(t)
   say(topic)
