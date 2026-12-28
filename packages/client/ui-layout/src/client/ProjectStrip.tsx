@@ -18,19 +18,26 @@ export function ProjectStrip({ session, dismiss }: { session?: string | undefine
   const dialog = useRef<HTMLDialogElement>(null)
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
+  const generation = useRef(0)
   useEffect(() => {
     let alive = true
     const refresh = () => {
       if (lock.current) return
+      const request = ++generation.current
       void bridge()?.({ op: 'list' }).then((r) => {
-        if (!alive || lock.current) return
+        if (!alive || lock.current || request !== generation.current) return
         if (r.ok) setData(r)
         else setNotice(r.error ?? '暂时无法读取项目。')
-      }, () => { if (alive) setNotice('项目服务尚未就绪。') })
+      }, () => { if (alive && request === generation.current) setNotice('项目服务尚未就绪。') })
     }
     refresh()
     window.addEventListener('focus', refresh)
-    return () => { alive = false; window.removeEventListener('focus', refresh) }
+    window.addEventListener('mediadesk:projects-changed', refresh)
+    return () => {
+      alive = false
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('mediadesk:projects-changed', refresh)
+    }
   }, [])
   useEffect(() => {
     if (!notice || dialog.current?.open) return
@@ -47,6 +54,7 @@ export function ProjectStrip({ session, dismiss }: { session?: string | undefine
   }
   const run = async (op: 'open' | 'create' | 'rename' | 'show', id?: string) => {
     if (lock.current) return
+    generation.current++
     lock.current = true
     setBusy(true); setNotice(op === 'open' ? '正在切换项目…' : '')
     try {

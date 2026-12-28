@@ -15,6 +15,7 @@ export const DESKTOP_IPC = {
   studioCancel: 'mediadesk:studio-cancel',
   studioReply: 'mediadesk:studio-reply',
   studioProjects: 'mediadesk:projects',
+  studioProjectsChanged: 'mediadesk:projects-changed',
   studioExtensions: 'mediadesk:extensions',
   studioEditor: 'mediadesk:editor',
   studioMedia: 'mediadesk:media',

@@ -577,6 +577,14 @@ async function main(): Promise<void> {
   const registry = mediaDeskPreview ? projects(app.getPath('userData')) : undefined
   let projectWindows: ProjectWindows<ProjectPane> | undefined
   const panes = new Map<Electron.WebContents, ProjectPane>()
+  // Retained pages may never receive a DOM focus event when a child view is removed.
+  function refreshProjects(only?: Electron.WebContents) {
+    for (const [contents, pane] of panes) {
+      if ((only && only !== contents) || pane.failed || contents.isDestroyed()) continue
+      try { contents.send(DESKTOP_IPC.studioProjectsChanged) }
+      catch { /* A closing page reloads its own list at the next mount. */ }
+    }
+  }
   function currentPane() { return projectWindows?.active }
   function foreground() { return mainWindow && (currentPane()?.contents ?? mainWindow.webContents) }
   // Boot reads are scoped to the requesting page. Only the foreground project may mutate state.
@@ -625,6 +633,7 @@ async function main(): Promise<void> {
         let created: string
         try { created = registry.create(name).id }
         catch { return { ok: false, message: '无法新建，请检查名称是否重复或包含路径。原项目未变。' } }
+        refreshProjects()
         const seed = draft && new ProjectSeed(draft)
         if (seed) initialDrafts.set(created, seed)
         try {
@@ -683,6 +692,7 @@ async function main(): Promise<void> {
           await mkdir(folder, { recursive: true })
           if (!(await lstat(folder)).isDirectory() || await shell.openPath(folder)) throw Error()
         } else if (op !== 'list') return { ok: false }
+        if (op === 'create' || op === 'rename') refreshProjects()
         return { ok: true, current: sender.id, created, rows: registry.list().map(row => ({ id: row.id, name: row.name })) }
       } catch (error) {
         const message = error instanceof Error && /^[一-龥]/.test(error.message) ? error.message : '无法访问项目，请核对本机目录。'
@@ -2097,6 +2107,7 @@ async function main(): Promise<void> {
       }
       if (old.view) initialWindow.contentView.removeChildView(old.view)
       next.contents.send(DESKTOP_IPC.windowFullscreen, initialWindow.isFullScreen())
+      refreshProjects(next.contents)
       next.contents.focus()
     })
   }
