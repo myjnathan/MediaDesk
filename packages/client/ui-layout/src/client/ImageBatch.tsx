@@ -26,7 +26,9 @@ type Props = {
   existing: string[]
   title: string
   detail: string
-  commit: (ids: string[]) => void
+  local?: boolean
+  canSaveCards?: (() => boolean) | undefined
+  commit: (ids: string[]) => void | Promise<string | undefined>
   cancel: (reason?: string) => void
 }
 
@@ -93,9 +95,11 @@ async function fingerprint(data: ArrayBuffer) {
 }
 
 /** @param props - Frozen source and destination, checked again by the caller before commit. @returns A single cancellable approval. */
-export function ImageBatch({ source, post, preselected = false, existing, title, detail, commit, cancel }: Props) {
+export function ImageBatch({ source, post, preselected = false, existing, title, detail, commit, cancel, local, canSaveCards }: Props) {
   const live = useRef(false)
   const lock = useRef(false)
+  // An immutable card preview can be confirmed locally after a slow export outlives its tool.
+  const copies = useRef<string[]>([])
   const [index,pick] = useState(0)
   const [large, enlarge] = useState(false)
   const [rows,setRows] = useState<Entry[]>([])
@@ -130,11 +134,12 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
   const submit = async () => {
     if (lock.current || !count || overflow || !active()) return
     // Approval only. The destination project renders and stores its own copies.
-    if (post?.newProject) { commit([]); return }
+    if (post?.newProject) { await commit([]); return }
     lock.current = true
     working(true); fail('')
     let saved = 0
     try {
+      if (canSaveCards && !canSaveCards()) { fail('稿件已变化，请取消并重新核对。'); return }
       const seen = new Set<string>()
       const staged: Uint8Array<ArrayBuffer>[] = []
       let bytes = 0
@@ -154,8 +159,8 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
         seen.add(digest)
         staged.push(value)
       }
-      const ids: string[] = []
-      for (const data of staged) {
+      const ids: string[] = canSaveCards ? copies.current : []
+      for (const data of staged.slice(ids.length)) {
         if (!active()) return
         report('正在保存配图 ' + String(ids.length + 1) + ' / ' + String(count))
         const result = await media({ op:'image',bytes:data })
@@ -164,7 +169,8 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
         saved++
       }
       if (!active()) return
-      commit(ids)
+      const issue = await commit(ids)
+      if (issue) { if (active()) fail(issue); return }
       rememberImages(ids,selected.map(item => item.file.name))
     } catch (e) {
       if (active()) fail((e instanceof Error ? e.message : '保存失败。') + '本次未加入作品。' +
@@ -175,6 +181,8 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
     }
   }
   const submitLabel = model ? '确认保存' : '确认加入'
+  const approval = local ? '保存到本机' : submitLabel
+  const cardCount = count || post?.cards?.length || 0
   return <section ref={focusReview} tabIndex={-1} className={css.batch} data-studio-review data-post={!!post || undefined}
     aria-label={model ? '确认工作室操作' : '核对配图'}
     onKeyDown={(e) => {
@@ -211,9 +219,9 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
     </>}
     {progress && <p role="status">{progress}</p>}
     {(error || overflow) && <p role="alert">{error || '每篇最多 12 份素材，请减少选择。'}</p>}
-    <footer>{post && <small>保存后可继续调整，尚未发布。</small>}<button type="button" onClick={() => { cancel(error || undefined) }}>取消</button>
+    <footer>{post && <small aria-live="polite">{local ? '等待确认已超时 · 未保存。请核对后保存到本机。' : '待你确认保存，尚未发布。'}</small>}<button type="button" onClick={() => { cancel(error || undefined) }}>取消</button>
       <button type="button" disabled={busy || !count || overflow} onClick={() => { void submit() }}>
-        {post?.newProject ? '确认' + title.slice(0,2) : submitLabel}{count ? ' · ' + String(count) + ' 张' : ''}</button>
+        {post?.newProject ? '确认' + title.slice(0,2) : approval}{cardCount ? ' · ' + String(cardCount) + ' 张' : ''}</button>
     </footer>
   </section>
 }

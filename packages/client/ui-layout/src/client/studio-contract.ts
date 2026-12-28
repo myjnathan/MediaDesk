@@ -28,5 +28,7 @@ export type StudioChange = {
     channel: string
     copy: { title:string; body:string; tags:string }
   }
+  /** Only a new same-project card work can outlive its tool. Checks both original snapshots. */
+  canSaveCards?: () => boolean
   commit: (copies?: string[]) => StudioResult
 }

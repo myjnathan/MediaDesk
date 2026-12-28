@@ -16,7 +16,9 @@ type Review = {
   request: Request
   plan: StudioChange
   source?: { cards?:string[]; paths:string[]; sessionId:string; cwd?:string }
-  finish: (allow: boolean, reason?: string, copies?: string[]) => void
+  local: boolean
+  expire: () => void
+  finish: (allow: boolean, reason?: string, copies?: string[], local?: boolean) => string | undefined
 }
 const failure = (message: string): StudioResult => ({ ok:false, code:'declined', message })
 
@@ -66,26 +68,57 @@ export function StudioRequests({ layout, prepare, blocked, onReview }: {
     const bridge = (window as Window & { mediaDeskStudio?: Bridge }).mediaDeskStudio
     if (!bridge || !current) return
     let active: Review | undefined
-    const cancel = bridge.onCancel((id) => { if (active?.request.requestId === id) active.finish(false,'请求已撤回。') })
+    let lastSaved: string | undefined
+    const cancel = bridge.onCancel((id) => {
+      if (!active || active.request.requestId !== id || active.local) return
+      if (Date.now() >= active.request.expiresAt) active.expire()
+      else active.finish(false,'请求已撤回。')
+    })
     const unsubscribe = bridge.subscribe((request) => {
       const respond = (value: StudioResult) => { bridge.reply(request.requestId,value) }
       const valid = () => current === request.sessionId && request.expiresAt > Date.now() && !latest.current.blocked
+      if (active?.local) { respond(failure('右侧已有待保存图文，请由作者核对，无需重复生成。')); return }
       if (!valid() || active) { respond(failure('当前会话不可写、请求过期或上个操作仍在等待确认。')); return }
       try {
         const plan = projectReview(request.args) ?? latest.current.prepare(request.args)
         if (!('commit' in plan)) { respond(plan); return }
-        const timer = window.setTimeout(() => { finish(false,'确认已超时。') }, request.expiresAt - Date.now())
-        function finish(allow: boolean, reason = '作者取消了操作。', copies?: string[]) {
-          if (active?.request !== request || !('commit' in plan)) return
+        const key = plan.canSaveCards ? JSON.stringify(plan.batch) : undefined
+        if (key && key === lastSaved) { respond(failure('这篇图文已保存，请先查看作品，勿重复新建。')); return }
+        // Leave time for the Host to receive a negative receipt before its own cancellation timer.
+        const remaining = request.expiresAt - Date.now()
+        const reserve = plan.canSaveCards ? Math.min(5000, Math.floor(remaining / 20)) : 0
+        const timer = window.setTimeout(expire, Math.max(0, remaining - reserve))
+        function expire() {
+          if (active?.request !== request || active.local) return
+          if (!active.plan.canSaveCards) { finish(false,'确认已超时。'); return }
+          window.clearTimeout(timer)
+          active = { ...active, local: true }
+          display(active)
+          respond(failure('等待确认超时，图文未保存。右侧仍可由作者核对并保存到本机，请勿重复生成。'))
+        }
+        function finish(allow: boolean, reason = '作者取消了操作。', copies?: string[], local = false): string | undefined {
+          if (active?.request !== request || !('commit' in plan)) return '请求已失效。'
+          if (allow && !active.local && plan.canSaveCards && Date.now() >= request.expiresAt) expire()
+          const detached = active.local
+          if (allow && detached !== local) return '等待确认已结束，请再次点击保存到本机。'
+          let result = failure(reason)
+          if (allow) {
+            if (latest.current.blocked || (!detached && !valid())) result = failure('请求已失效。')
+            else {
+              try { result = plan.commit(copies) }
+              catch { result = failure('记录已变化或保存失败，请重新读取后核对。') }
+            }
+            if (detached && !result.ok) return result.message
+            if (result.ok && key) lastSaved = key
+          }
           window.clearTimeout(timer)
           active = undefined
           display(undefined)
           latest.current.onReview?.(false)
-          if (!allow || !valid()) { respond(failure(allow ? '请求已失效。' : reason)); return }
-          try { respond(plan.commit(copies)) }
-          catch { respond(failure('记录已变化或保存失败，请重新读取后核对。')) }
+          if (!detached) respond(result)
+          return result.ok ? undefined : result.message
         }
-        active = { request, plan, finish,
+        active = { request, plan, finish, expire, local: false,
           ...(plan.batch ? { source: { paths: plan.batch.paths,
             ...(plan.batch.cards ? { cards: plan.batch.cards } : {}), sessionId: current, ...(cwd ? { cwd } : {}) } } : {}) }
         display(active)
@@ -94,12 +127,20 @@ export function StudioRequests({ layout, prepare, blocked, onReview }: {
     })
     return () => { unsubscribe(); cancel(); active?.finish(false,'已离开原会话。') }
   }, [current,cwd])
-  const approveImages = useCallback((ids: string[]) => { review?.finish(true,undefined,ids) },[review])
+  const approveImages = useCallback(async (ids: string[]) => {
+    if (!review) return '请求已失效。'
+    if (review.plan.canSaveCards) {
+      const project = (window as Window & { mediaDeskProjects?: (request: object) => Promise<{ ok: boolean }> }).mediaDeskProjects
+      if (!project || (await project({ op: 'active' })).ok !== true) return '项目已切换，请回到原项目核对。'
+    }
+    return review.finish(true, undefined, ids, review.local)
+  }, [review])
   const cancelImages = useCallback((reason?: string) => { review?.finish(false,reason) },[review])
   if (!review) return null
   if (review.source && review.plan.batch) return <ImageBatch key={review.request.requestId}
     source={review.source} existing={review.plan.batch.existing} post={review.plan.batch}
     title={review.plan.title} detail={review.plan.detail}
+    local={review.local} canSaveCards={review.plan.canSaveCards}
     commit={approveImages} cancel={cancelImages} />
   const removing = review.plan.title.startsWith('移除')
   return <section ref={focusReview} tabIndex={-1} className={css.approval} data-studio-review aria-label="确认工作室操作"

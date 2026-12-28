@@ -9,12 +9,16 @@ next_review: 2026-12-31
 approved_baseline: d19753943ef640d93f3072b79d10123016fe2f07
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M93-V 真实 DeepSeek 对话建项目和知识卡实包回读，小红书与抖音仅核对到最终发布控件。其余八站与视频另验。"
+next_action: "M94-V 在签名包独立验收 12 张卡片超时后保存、切换和重启回读，复测冷、热切换。禁止发布。"
 ---
 
 # MediaDesk on DSH Desktop 项目状态
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
+
+## M9.4 返修 · 2026-12-28
+
+841a899e 已签名安装。用户在当前项目生成 12 张卡片，两次等待确认超时，未写入作品。原验收未覆盖这个分支。M94-A/B 已通过组件测试。模型确认时限到达前保留当前会话的预览，过期仅供本人手动保存。项目首次打开并行加载应用静态资源及本项目服务，等待认证和工作区就绪，无会话不再固定等待。沿用 M9 的本机验收、隔离与恢复约束。
 
 ## M9.3 真实对话验收 · 2026-12-28
 

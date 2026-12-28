@@ -165,7 +165,8 @@ export function planStudio(raw: unknown, state: EditorState): Plan {
   if (previous && !('revisions' in previous)) return conflict()
   if (previous && !archived && [...journal.entries,...journal.removed].some(d => d.base === previous.id || d.id === previous.id)) return fail('关联临时稿尚未保存，请先处理它。','busy')
   if (removing && live.length <= 1) return fail('请至少保留一篇作品。')
-  return { title, detail, ...(batch ? { batch } : {}), commit: (copies) => {
+  const local = action === 'create' && input.cards ? { canSaveCards: valid } : {}
+  return { title, detail, ...local, ...(batch ? { batch } : {}), commit: (copies) => {
     if (!valid()) return conflict()
     const fields = attached(copies)
     if (!fields) return fail('图片不完整或重复，未写入。')

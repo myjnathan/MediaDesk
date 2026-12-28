@@ -1183,7 +1183,7 @@ describe('new project first draft', () => {
   })
   afterEach(() => { localStorage.clear() })
 
-  function open(seed: object, save = async (index: number) => ({ ok: true, file: media[index] })) {
+  function open(seed: object | undefined, save = async (index: number) => ({ ok: true, file: media[index] })) {
     const project = vi.fn(async (request: { op: string; index: number }) => {
       if (request.op === 'initialDraft') return seed
       if (request.op === 'seedImage') return save(request.index)
@@ -1194,6 +1194,33 @@ describe('new project first draft', () => {
     const done = () => waitFor(() => { expect(project).toHaveBeenCalledWith(expect.objectContaining({ op: 'mounted' })) })
     return { view, project, done }
   }
+
+  it('acknowledges an empty project without waiting for a conversation or a timer', async () => {
+    selectedSession = undefined
+    const { view, project } = open(undefined)
+    await act(async () => { await Promise.resolve() })
+    expect(project).toHaveBeenCalledWith({ op: 'mounted', imported: false, media: [] })
+    selectedSession = 'arrived' as SessionId
+    view.rerenderFrame()
+    expect(project.mock.calls.filter(([r]) => r.op === 'mounted')).toHaveLength(1)
+  })
+
+  it('imports the first draft only once when the first conversation arrives mid-render', async () => {
+    selectedSession = undefined
+    const first = Promise.withResolvers<boolean>()
+    const { view, project, done } = open({ ...copy, cards }, async (index) => {
+      if (!index) await first.promise
+      return { ok: true, file: media[index] }
+    })
+    await act(async () => { await Promise.resolve() })
+    expect(project).toHaveBeenCalledWith(expect.objectContaining({ op: 'seedImage', index: 0 }))
+    selectedSession = 'arrived' as SessionId
+    view.rerenderFrame()
+    await act(async () => { first.resolve(true); await first.promise })
+    await done()
+    expect(readJournal(localStorage).entries).toEqual([expect.objectContaining({ ...copy, media })])
+    expect(project.mock.calls.filter(([r]) => r.op === 'initialDraft')).toHaveLength(1)
+  })
 
   it('attaches only ordered destination copies, then acknowledges the persisted draft', async () => {
     const { view, project, done } = open({ ...copy, cards })

@@ -572,6 +572,7 @@ async function main(): Promise<void> {
     account: PlatformSession | null
     host?: DesktopHostProcess
     ready?: DesktopHostReady
+    starting?: Promise<void>
     failed?: boolean
   }
   const registry = mediaDeskPreview ? projects(app.getPath('userData')) : undefined
@@ -663,6 +664,10 @@ async function main(): Promise<void> {
     ipcMain.handle(DESKTOP_IPC.studioProjects, async (event, payload: unknown) => {
       if (!payload || typeof payload !== 'object') return { ok: false }
       const { op, id, name } = payload as Record<string, unknown>
+      if (op === 'active') {
+        const pane = projectSender(event)
+        return { ok: !quitting && !shuttingDown && pane.contents === foreground() }
+      }
       const boot = op === 'initialDraft' || op === 'seedImage' || op === 'mounted'
       const sender = boot || op === 'list' ? projectSender(event) : owned(event)
       const seed = initialDrafts.get(sender.id)
@@ -1102,8 +1107,12 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.boot, async (event) => {
     assertDesktopSender(event, ['app'])
     const pane = panes.get(event.sender)
-    if (pane?.ready) {
-      if (pane.failed || event.senderFrame !== pane.contents.mainFrame) throw Error('项目连接已不可用。')
+    if (pane?.host) {
+      const frame = event.senderFrame
+      if (!frame || frame !== pane.contents.mainFrame) throw Error('项目页面已失效。')
+      await pane.starting
+      if (!pane.ready || pane.failed || panes.get(event.sender) !== pane || pane.contents.isDestroyed()
+        || frame !== pane.contents.mainFrame || quitting || shuttingDown) throw Error('项目连接已不可用。')
       return { injections: pane.ready.injections, streamBaseUrl: new URL(pane.ready.url).origin }
     }
     if (mediaDeskPreview && event.sender !== initialWindow.webContents) throw Error('工作室窗口不匹配。')
@@ -2050,8 +2059,6 @@ async function main(): Promise<void> {
       })
       let bound = false
       try {
-        const ready = await host.start()
-        if (!ready.injections || quitting || shuttingDown) throw Error('无法载入项目。')
         owner = new WebContentsView({ webPreferences: {
           session: store, preload: appPreload, additionalArguments: ['--mediadesk-preview'],
           nodeIntegration: false, sandbox: true, contextIsolation: true, webSecurity: true, webviewTag: true,
@@ -2060,7 +2067,7 @@ async function main(): Promise<void> {
         resize(owner)
         const contents = owner.webContents
         const mounted = Promise.withResolvers<void>()
-        pane = { id, view: owner, contents, home: row.home, host, ready, channel, account, textures: presenter,
+        pane = { id, view: owner, contents, home: row.home, host, channel, account, textures: presenter,
           mounted: mounted.resolve, platforms: new StudioPlatforms(join(row.home, 'Studio', 'Exports'), row.id) }
         panes.set(contents, pane)
         contents.setWindowOpenHandler(({ url }) => {
@@ -2075,14 +2082,20 @@ async function main(): Promise<void> {
         browserGuests.bind(initialWindow, (guest, name) => shortcuts.attachGuest(initialWindow, guest, name), contents)
         shortcuts.attach(initialWindow, contents)
         enableDownloads(store)
-        bindTransport(store, () => contents.isDestroyed() || pane?.failed ? undefined :
-          { url: ready.url, cookie: ready.authenticationCookie, owner: contents })
+        bindTransport(store, () => contents.isDestroyed() || !pane?.ready || pane.failed ? undefined :
+          { url: pane.ready.url, cookie: pane.ready.authenticationCookie, owner: contents })
         bound = true
         installMicrophonePermissions(store, () => active()?.webContents)
         // Leave the previous editor on screen until React has actually mounted the next studio.
         const timer = setTimeout(() => { mounted.reject(Error('项目载入超时，原稿已保留。请重试。')) }, 30000)
-        try { await Promise.all([contents.loadURL(applicationUrl), mounted.promise]) }
-        finally { clearTimeout(timer); delete pane.mounted }
+        // Only bundled assets can load until this project's own Host authenticates.
+        const starting = host.start().then((ready) => {
+          if (!pane || pane.failed || contents.isDestroyed() || !ready.injections || quitting || shuttingDown) throw Error('无法载入项目。')
+          pane.ready = ready
+        })
+        pane.starting = starting
+        try { await Promise.all([starting, contents.loadURL(applicationUrl), mounted.promise]) }
+        finally { clearTimeout(timer); delete pane.mounted; delete pane.starting }
         if (contents.isDestroyed() || pane.failed || isQuitting()) throw Error('项目未能正常启动。')
         return pane
       } catch (error) {

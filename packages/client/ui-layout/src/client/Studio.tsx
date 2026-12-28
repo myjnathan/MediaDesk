@@ -423,23 +423,19 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
     end(); retain(undefined); enlarge(false); select('view'); fail(''); report(''); back()
     return true
   })
-  // The desktop mounts a project once, even if its first conversation arrives late.
-  const [projectReady, ready] = useState(false)
-  useEffect(() => {
-    if (projectReady) return
-    const timer = window.setTimeout(() => { ready(true) }, session ? 0 : 3000)
-    return () => { window.clearTimeout(timer) }
-  }, [projectReady, session])
+  // Project ownership is available at mount, even before a first conversation exists.
+  const firstSession = useRef(session)
+  useEffect(() => { firstSession.current ??= session }, [session])
   const destination = useStudioEvent(() => ({ session, scope,
     writable: !blocked && !batch && !reviewing && !cache.current.entries.length }))
   useEffect(() => {
     const project = (window as Window & { mediaDeskProjects?: (args: object) => Promise<unknown> }).mediaDeskProjects
-    if (!projectReady || !project) return
+    if (!project) return
     let live = true
     const start = destination()
     const writable = () => {
       const now = destination()
-      return live && start.writable && now.writable && start.scope === now.scope && (!start.session || start.session === now.session)
+      return live && start.writable && now.writable && start.scope === now.scope && firstSession.current === now.session
     }
     const mount = async () => {
       const media: string[] = []
@@ -467,7 +463,7 @@ export function Studio({ page, back, running, layout, materials, agenda, childre
     }
     void mount().catch(() => { if (live) fail('项目载入中断，请重试。') })
     return () => { live = false }
-  }, [destination, importDraft, projectReady])
+  }, [destination, importDraft])
   const fromText = useStudioEvent((copy: Copy) => { importDraft({ ...copy, channel: active }) })
   const useInEditor = useCallback((file: string) => { transfer({ file }) }, [])
   const exitPanel = useCallback(() => { enlarge(false); select('view') }, [])

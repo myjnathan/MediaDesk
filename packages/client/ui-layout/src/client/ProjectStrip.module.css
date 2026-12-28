@@ -41,6 +41,13 @@
 .project { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 }
 .project[data-current] { background:none; color:var(--desk-ink); box-shadow:none }
 .project[data-current]>button:first-child { font-weight:600 }
+.strip .project button[aria-busy=true] { opacity:1; cursor:progress; color:var(--desk-tint); background:var(--desk-glass) }
+.progress { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.spinner { box-sizing:border-box; width:16px; height:16px; flex-shrink:0; border:2px solid currentColor; border-right-color:transparent; border-radius:50% }
+@media (prefers-reduced-motion:no-preference) {
+ .spinner { animation:opening .85s linear infinite }
+}
+@keyframes opening { to { transform:rotate(1turn) } }
 .project .topic { margin-left:12px; grid-column:1/-1; color:var(--desk-tint); background:var(--desk-glass); font-weight:550 }
 .topic::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; flex-shrink:0 }
 .strip button svg { flex-shrink:0 }
