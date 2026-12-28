@@ -6,10 +6,10 @@ phase: build
 lifecycle: active
 updated: 2026-12-28
 next_review: 2026-12-31
-approved_baseline: de56bae48c4a8a9245f879c4e096671724d5db7b
+approved_baseline: 60cb0357bc9a0649529fc94daa575b2f27d43a3c
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M9 按右侧文件与直接编辑的验收路径开发，补平台接口，真实包独立验收后早上推送安装。"
+next_action: "续做 M9-A、M9-I、M9-V，完成原位编辑、内联核对及运营能力，独立验收通过后推送覆盖安装。"
 ---
 
 # MediaDesk on DSH Desktop 项目状态
@@ -164,7 +164,7 @@ Nathan 认为打开整套 DSH 工作区会打断创作，要求参考 LobsterAI 
 
 ## 本轮授权与边界
 
-按 Nathan 12 月 27 日夜间指令运行一轮八小时，12 月 28 日早晨推送已验版本至个人仓库并安装，可撤下旧应用。保留作者项目、资料、账号、目标文档与可恢复备份。只用当前 Codex 宿主。不得对外发帖、自动登录或变更系统权限。
+Nathan 已于 12 月 28 日续开上一轮八小时后的剩余工作。上轮仅文件与平台切片完成，基线 60cb0357。按新指令验收后推送个人仓库 version/m9 并覆盖安装。保留作者项目、资料、账号、目标文档与可恢复备份。只用当前 Codex 宿主。不得对外发帖、自动登录或变更系统权限。
 
 ### M6 历史授权
 
