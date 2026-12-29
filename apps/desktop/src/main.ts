@@ -448,6 +448,8 @@ function createWindow(preload: string, show = false, primary = false, storage?: 
 }
 
 async function main(): Promise<void> {
+  const desktopReady = app.whenReady()
+  if (!mediaDeskPreview) await desktopReady
   // Opt-in diagnostics use elapsed times and process-local ordinals only.
   function timing(scope: string) {
     if (!mediaDeskPreview || process.env.ALCA_STARTUP_TIMING !== '1') return
@@ -467,6 +469,11 @@ async function main(): Promise<void> {
     rootTiming?.('environment')
     return result.environment
   })
+  if (mediaDeskPreview) {
+    // Probe the login environment while Electron initializes. Only its owning instance enters main.
+    void loginShell.catch(() => { /* The startup attempt observes the original rejection. */ })
+    await desktopReady
+  }
   let hostEnvironment: NodeJS.ProcessEnv = process.env
   const prepareHostEnvironment = async (): Promise<void> => { hostEnvironment = await loginShell }
   const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
@@ -1069,8 +1076,11 @@ async function main(): Promise<void> {
         if (projectWindows && last && last !== projectWindows.current && !isQuitting()) {
           // Overlap both profiles and their bundled pages. Both Hosts still require the login environment.
           restoreEnvironment = environment
-          restoring = projectWindows.select(last).then(async (selected) => {
-            if (selected && currentPane()?.host && !isQuitting()) await enterWorkspace()
+          const windows = projectWindows
+          restoring = windows.select(last).then(async (selected) => {
+            if (!selected || !currentPane()?.host || isQuitting()) return
+            await enterWorkspace()
+            await windows.waitForInitialLaunch()
           }, () => {
             if (!isQuitting()) console.warn('MediaDesk could not reopen the last project. Using the default workspace.')
           })
@@ -1283,7 +1293,8 @@ async function main(): Promise<void> {
     await (defaultBoot ?? startup)
     if (backend.host === undefined || hostUrl === undefined) throw new Error('Desktop Host is unavailable')
     if (pane && pane.id === 'default' && event.senderFrame && event.senderFrame === pane.contents.mainFrame) {
-      primeWorkspace(pane, defaultSelected && currentPane() === pane && !projectWindows?.opening)
+      const selected = projectWindows?.opening === pane.id || (defaultSelected && currentPane() === pane && !projectWindows?.opening)
+      primeWorkspace(pane, selected)
     }
     rootTiming?.('boot')
     return { injections, streamBaseUrl: new URL(hostUrl).origin }
@@ -2434,7 +2445,7 @@ const ownsDesktopInstance = claimDesktopSingleInstance(app, (data) => {
   void appImageWork.then(() => { focusPrimaryWindow(true) })
 }, launchIdentity)
 
-if (ownsDesktopInstance) void app.whenReady().then(main).catch(async (error: unknown) => {
+if (ownsDesktopInstance) void main().catch(async (error: unknown) => {
   const message = error instanceof Error ? error.message : String(error)
   console.error(error)
   const diagnosticFile = process.env.DSH_DESKTOP_DIAGNOSTIC_FILE

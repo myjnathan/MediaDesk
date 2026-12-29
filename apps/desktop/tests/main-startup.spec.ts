@@ -1766,6 +1766,25 @@ describe('desktop main startup', () => {
     for (const key of ['DSH_HOME', 'DSH_TELEMETRY_DISABLED', 'DSH_TELEMETRY_MODE']) vi.stubEnv(key, process.env[key])
   }
 
+  it('M17 overlaps the single login environment read with Electron readiness without starting a Host early', async () => {
+    studioLaunch()
+    const ready = harness.deferred()
+    vi.spyOn(harness.app, 'whenReady').mockReturnValueOnce(ready.promise)
+    await import('../src/main.ts')
+    try {
+      expect(harness.loginShell).toHaveBeenCalledOnce()
+      expect(harness.hosts).toHaveLength(0)
+      expect(harness.windows).toHaveLength(0)
+    } finally {
+      ready.resolve()
+      await harness.preparing.promise
+    }
+    harness.prepared.resolve()
+    await vi.waitFor(() => { expect(harness.hosts).toHaveLength(1) })
+    expect(harness.loginShell).toHaveBeenCalledOnce()
+    expect(harness.hosts[0]!.options.environment?.DSH_TEST_LOGIN_SHELL).toBe('login')
+  })
+
   it('M16 boot overlaps fresh workspace initialization once and does not wait for it', async () => {
     studioLaunch()
     const pending = harness.deferred()
@@ -1931,6 +1950,8 @@ describe('desktop main startup', () => {
       for (const host of harness.hosts) host.ready.resolve()
       await expect(boot).resolves.toMatchObject({ streamBaseUrl: 'http://127.0.0.1:9980' })
       await harness.handlers.get(DESKTOP_IPC.studioProjects)!(event, { op: 'mounted' })
+      await harness.windows[0]!.shown.promise
+      await vi.advanceTimersByTimeAsync(5000)
       await invoke(DESKTOP_IPC.boot)
       expect(harness.windows[0]!.contentView.addChildView).toHaveBeenCalledWith(harness.views[0])
       expect(sender.setBackgroundThrottling).toHaveBeenLastCalledWith(true)
@@ -1967,14 +1988,15 @@ describe('desktop main startup', () => {
       expect(harness.connectWelcome).toHaveBeenCalledWith(child.url, 'dsh-desktop-session=test-private')
       await request(event, { op: 'mounted' })
       await vi.waitFor(() => { expect(window.show).toHaveBeenCalledOnce() })
-      expect(root.start).toHaveBeenCalledOnce()
+      expect(root.start).not.toHaveBeenCalled()
       expect(harness.initializeWorkspace).toHaveBeenCalledExactlyOnceWith(child.url)
       await expect(request(event, { op: 'active' })).resolves.toEqual({ ok: true })
       await expect(harness.handlers.get(DESKTOP_IPC.onboardingApiKey)!(event)).resolves.toBe(true)
       const back = request(event, { op: 'open', id: 'default' })
       root.ready.resolve()
       await invoke(DESKTOP_IPC.boot)
-      expect(harness.initializeWorkspace).toHaveBeenCalledExactlyOnceWith(child.url)
+      expect(root.start).toHaveBeenCalledOnce()
+      expect(harness.initializeWorkspace.mock.calls).toEqual([[child.url], [root.url]])
       await vi.advanceTimersByTimeAsync(0)
       expect(window.show).toHaveBeenCalledOnce()
       await expect(request(event, { op: 'active' })).resolves.toEqual({ ok: true })
@@ -2014,6 +2036,7 @@ describe('desktop main startup', () => {
     }
     await vi.waitFor(() => { expect(harness.hosts).toHaveLength(2) })
     harness.hosts[1]!.ready.resolve()
+    await vi.advanceTimersByTimeAsync(5000)
     await invoke(DESKTOP_IPC.boot)
     expect(window.show).toHaveBeenCalledOnce()
   })

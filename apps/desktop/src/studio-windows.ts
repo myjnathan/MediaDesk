@@ -12,6 +12,7 @@ export class ProjectWindows<T> {
   private readonly drafts = new Map<number, { target: T; text: string }>()
   private closing = false
   private initialMount: { id: string; ready: Promise<void> } | undefined
+  private initialLaunch: PromiseWithResolvers<void> | undefined
   private warmQueue: string[] = []
   private warmTimer: ReturnType<typeof setTimeout> | undefined
   private readonly open: (id: string) => Promise<T>
@@ -60,11 +61,27 @@ export class ProjectWindows<T> {
     this.scheduleWarmup()
   }
 
+  /** After restoring a child, give the default Host the next idle slot unless selected first. */
+  waitForInitialLaunch(): Promise<void> {
+    if (this.closing || !this.initialMount || this.selected === this.initialMount.id || this.opening === this.initialMount.id) {
+      return Promise.resolve()
+    }
+    this.initialLaunch ??= Promise.withResolvers<void>()
+    this.scheduleWarmup()
+    return this.initialLaunch.promise
+  }
+
+  private startInitial(): void {
+    this.initialLaunch?.resolve()
+    this.initialLaunch = undefined
+  }
+
   private scheduleWarmup(): void {
     clearTimeout(this.warmTimer)
-    if (this.closing || this.intent || this.pending.size || !this.warmQueue.length) return
+    if (this.closing || this.intent || this.pending.size || (!this.initialLaunch && !this.warmQueue.length)) return
     // Delay only speculative work. An explicit choice always starts immediately.
     this.warmTimer = setTimeout(() => {
+      if (this.initialLaunch) { this.startInitial(); return }
       const id = this.warmQueue.shift()
       if (id === undefined) return
       if (this.entries.has(id)) { this.scheduleWarmup(); return }
@@ -98,6 +115,7 @@ export class ProjectWindows<T> {
       if (this.selected === id) return deferred ? 0 : intent.ticket
       const next = this.entries.get(id) ?? await this.start(id)
       if (this.initialMount?.id === id) {
+        this.startInitial()
         await waitForProject(this.initialMount.ready)
         this.initialMount = undefined
       }
@@ -176,6 +194,7 @@ export class ProjectWindows<T> {
   /** Include all projects, even a background view whose startup finishes during shutdown. */
   async drain(): Promise<T[]> {
     this.closing = true
+    this.startInitial()
     clearTimeout(this.warmTimer)
     await Promise.allSettled(this.pending.values())
     return this.all

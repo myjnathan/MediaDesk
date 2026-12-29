@@ -27,6 +27,7 @@ export {
   PROFILE_COMPATIBILITY_FILENAME, readProfileCompatibility, readProfileVersionExemptions,
   setProfileVersionExemption, validatePluginVersionExemption, type ProfileCompatibility,
 } from './profile-compatibility.ts'
+import { desktopArchiveModules } from './desktop-archive.ts'
 import { prepareProfilePatches } from './compatibility-preflight.ts'
 import { ProfileRuntimeResolution, type RuntimeResolution } from './profile.ts'
 import { ResolutionRestartRequired } from './profile-resolution/resolver.ts'
@@ -543,6 +544,9 @@ export function loadOptionalPatches(binName: string, file: string): PatchOptions
   return parsePatchList(binName, file, content, 'patches')
 }
 
+// HMR reads the installed bundle layers again as its configuration watches start.
+const archiveOverlays = new Map<string, { content: string; patches: PatchOptions[] }>()
+
 /**
  * Load a required overlay patch list: a bundle's `cordis.patch.yml` or a
  * `--patch <path>` overlay. Same file format as {@link loadOptionalPatches},
@@ -559,7 +563,14 @@ export function loadOverlayPatches(binName: string, file: string): PatchOptions[
   } catch (error) {
     throw new Error(`${binName}: failed to read overlay ${file}: ${String(error)}`)
   }
-  return parsePatchList(binName, file, content, 'overlay')
+  const root = desktopArchiveModules()
+  if (!root || !file.startsWith(root) || file !== resolve(file)) return parsePatchList(binName, file, content, 'overlay')
+  // Always compare the bytes. Each consumer gets its own mutable rows, including nested inserts.
+  const previous = archiveOverlays.get(file)
+  if (previous?.content === content) return structuredClone(previous.patches)
+  const patches = parsePatchList(binName, file, content, 'overlay')
+  archiveOverlays.set(file, { content, patches: structuredClone(patches) })
+  return patches
 }
 
 /** Convert inserted filesystem paths to file URLs, anchoring relative paths beside the patch; keep assertion names literal. */

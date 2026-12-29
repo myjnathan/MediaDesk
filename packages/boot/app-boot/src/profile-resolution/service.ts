@@ -41,9 +41,9 @@ export interface PluginPackagesConfig {
   resolution?: RuntimeResolution
 }
 
-function readPackage(dir: string, fallbackName: string): PluginPackage | undefined {
+function readPackage(dir: string, fallbackName: string, known = false): PluginPackage | undefined {
   const manifestPath = join(dir, 'package.json')
-  if (!existsSync(manifestPath)) return undefined
+  if (!known && !existsSync(manifestPath)) return undefined
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>
   const name = manifest.name
   const version = manifest.version
@@ -114,9 +114,10 @@ export class PluginPackages extends Service {
    * Locate the package named by a specifier without requiring a package export.
    * @param specifier - module specifier whose package owns the requested module.
    * @param parentURL - URL whose Node lookup order applies.
+   * @param mode - Admission always reads current requirements without replacing a published metadata object.
    * @returns the parsed package, or undefined when no package owns the request.
    */
-  packageOf(specifier: string, parentURL: string): PluginPackage | undefined {
+  packageOf(specifier: string, parentURL: string, mode?: 'live'): PluginPackage | undefined {
     const name = barePackageName(specifier)
     if (name === undefined) return undefined
     const dir = this.interception === undefined
@@ -125,6 +126,10 @@ export class PluginPackages extends Service {
     if (dir === undefined) return undefined
     const key = JSON.stringify({ dir, name })
     if (!this.packages.has(key)) this.packages.set(key, readPackage(dir, name))
+    else if (mode === 'live') {
+      // A known manifest disappearing during admission must still surface a read error.
+      return readPackage(dir, name, this.packages.get(key) !== undefined)
+    }
     return this.packages.get(key)
   }
 

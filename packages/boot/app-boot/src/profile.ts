@@ -14,6 +14,7 @@ import { applyEntryPatches, type PatchOptions } from '@deepseek-ai/cordis-plugin
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import type { DshBundleManifest, DshPackageManifest } from '@deepseek-ai/dsh-package-manifest'
 import { INSTALLATION_OWNED_PROFILE_TUPLES, PROFILE_TEMPLATES, RETIRED_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
+import { desktopArchiveModules } from './desktop-archive.ts'
 import { migrateCuaBundle } from './migrate-cua.ts'
 import { assertBundlePlatform } from './bundle-platform.ts'
 import { evaluatePluginCompatibility, pluginCompatibilityWarning } from './plugin-compatibility.ts'
@@ -329,17 +330,32 @@ function profileDependencyNames(manifest: ProfileManifest): string[] {
     ...Object.keys(manifest.optionalDependencies ?? {})]
 }
 
-/** Resolve the installation packages that the runtime resolver supplies to every profile. */
-function collectInstallationScopePackages(
-  installAnchor: string, skippedBundles: ReadonlySet<string>,
-): {
+interface InstallationScope {
   packageNames: ReadonlySet<string>
   packageDirs: ReadonlyMap<string, string>
   declarers: ReadonlyMap<string, string>
   versions: ReadonlyMap<string, string | undefined>
-} {
+}
+
+// Private to this Host. Profile packages, permissions and links are rebuilt for every generation.
+let archivedInstallation: { anchor: string; scope: InstallationScope; missing: Set<string> } | undefined
+
+/** Resolve the installation packages that the runtime resolver supplies to every profile. */
+function collectInstallationScopePackages(
+  installAnchor: string, skippedBundles: ReadonlySet<string>,
+): InstallationScope {
+  const root = desktopArchiveModules()
+  let archived = root !== undefined && skippedBundles.size === 0
+    && installAnchor === join(root, '@deepseek-ai', 'dsh', 'package.json') ? root : undefined
+  if (archived && archivedInstallation?.anchor === installAnchor) {
+    // Missing optional dependencies can appear outside the archive between generations.
+    if (![...archivedInstallation.missing].some(file => existsSync(file))) return archivedInstallation.scope
+    archivedInstallation = undefined
+  }
+  const missing = new Set<string>()
   // Real declaring paths keep workspace symlinks under node_modules from disabling tsx path mappings.
   const canonicalAnchor = join(realModuleDirectory(dirname(installAnchor)), basename(installAnchor))
+  if (archived && !canonicalAnchor.startsWith(archived)) archived = undefined
   const appManifest = readPackageManifest(canonicalAnchor)
   const links = new Map<string, string>()
   const declarers = new Map<string, string>()
@@ -369,8 +385,14 @@ function collectInstallationScopePackages(
       const dir = packageDirFromAnchor(next.anchor, dep, bare ? siblingPaths : undefined)
       // A declared-but-uninstalled dependency cannot be a loader-visible
       // plugin; skip it rather than fail the whole boot.
-      if (dir === undefined) continue
+      if (dir === undefined) {
+        if (archived && bare && siblingPaths) {
+          for (const base of siblingPaths) missing.add(join(base, dep, 'package.json'))
+        } else archived = undefined
+        continue
+      }
       const manifestPath = join(realModuleDirectory(dir), 'package.json')
+      if (archived && (!dir.startsWith(archived) || !manifestPath.startsWith(archived))) archived = undefined
       let manifest: ProfileManifest
       try {
         manifest = skippedBundles.has(dep) ? readProfileManifest('dsh', dir) : readPackageManifest(manifestPath)
@@ -384,7 +406,9 @@ function collectInstallationScopePackages(
       queue.push({ anchor: manifestPath, manifest })
     }
   }
-  return { packageNames: new Set(links.keys()), packageDirs: links, declarers, versions }
+  const scope = { packageNames: new Set(links.keys()), packageDirs: links, declarers, versions }
+  if (archived) archivedInstallation = { anchor: installAnchor, scope, missing }
+  return scope
 }
 
 /** Inputs for {@link createRuntimeResolution}. */

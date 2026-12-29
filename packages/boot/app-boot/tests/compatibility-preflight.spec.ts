@@ -1,4 +1,5 @@
 /** Admission of profile composition rows before the Loader imports any plugin code. */
+import fs from 'node:fs'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -73,6 +74,53 @@ export function apply() { record('apply:${name}') }
 }
 
 const insert = (...names: string[]) => [{ insert: names.map((name, index) => ({ id: `row-${String(index)}`, name })) }]
+
+it('M17 reads the runtime manifest once per preflight and reloads plugin requirements on the next pass', async () => {
+  const f = fixture()
+  f.plugin('first-plugin')
+  f.plugin('second-plugin')
+  const ctx = new Context()
+  ctx.provide('profileContext', f.profile)
+  const read = vi.spyOn(fs, 'readFileSync')
+  try {
+    const inspect = () => prepareProfileEntries(ctx,
+      [{ id: 'first', name: 'first-plugin' }, { id: 'second', name: 'second-plugin' }], pathToFileURL(f.configPath).href)
+    const runtimeReads = () => read.mock.calls.filter(([file]) => String(file).endsWith('app-boot/package.json')).length
+    expect(inspect().some(row => row.disabled)).toBe(false)
+    expect(runtimeReads()).toBe(1)
+    f.plugin('second-plugin', { peer: '^9.0.0' })
+    expect(inspect()[1]?.disabled).toBe(true)
+    expect(runtimeReads()).toBe(2)
+  } finally {
+    read.mockRestore()
+    await ctx.fiber.dispose()
+  }
+})
+
+it('M17 checks one live plugin manifest per admission even when the package service has an older copy', async () => {
+  const f = fixture()
+  f.plugin('changing-plugin')
+  const ctx = new Context()
+  ctx.provide('profileContext', f.profile)
+  await ctx.plugin(PluginPackages)
+  const parentURL = pathToFileURL(f.configPath).href
+  const inspect = () => prepareProfileEntries(ctx, [{ id: 'plugin', name: 'changing-plugin' }], parentURL)
+  const manifest = readFileSync(join(f.dir, 'node_modules', 'changing-plugin', 'package.json'), 'utf8')
+  const parse = vi.spyOn(JSON, 'parse')
+  try {
+    expect(inspect()[0]?.disabled).toBeFalsy()
+    expect(parse.mock.calls.filter(([text]) => text === manifest)).toHaveLength(1)
+    const cached = ctx.pluginPackages.packageOf('changing-plugin', parentURL)
+    f.plugin('changing-plugin', { peer: '^9.0.0' })
+    expect(inspect()[0]?.disabled).toBe(true)
+    expect(ctx.pluginPackages.packageOf('changing-plugin', parentURL)).toBe(cached)
+    f.plugin('changing-plugin')
+    expect(inspect()[0]?.disabled).toBeFalsy()
+  } finally {
+    parse.mockRestore()
+    await ctx.fiber.dispose()
+  }
+})
 
 it('blocks an incompatible plugin before its module is imported while a compatible sibling loads', async () => {
   const f = fixture()
