@@ -568,6 +568,7 @@ async function main(): Promise<void> {
     contents: Electron.WebContents
     view?: WebContentsView
     mounted?: () => void
+    failMount?: (error: Error) => void
     id: string
     home: string
     platforms: StudioPlatforms
@@ -629,6 +630,12 @@ async function main(): Promise<void> {
       ? undefined : mainWindow.webContents) : undefined
   const initialDrafts = new Map<string, ProjectSeed>()
   const damagedSeeds = new Set<string>()
+  let warmAfterMount: (() => void) | undefined
+  function prepareRecentProjects() {
+    const warm = warmAfterMount
+    warmAfterMount = undefined
+    if (warm) setImmediate(warm)
+  }
   if (studioChannel) {
     const current = process.platform === 'darwin' ? serveCurrentStudio(app.getPath('userData'), () => {
       if (quitting || shuttingDown || !mainWindow || mainWindow.isDestroyed()) return
@@ -699,6 +706,7 @@ async function main(): Promise<void> {
         return seed.save(join(sender.home, 'Studio', 'Exports'), payload.index, payload.bytes)
       }
       if (op === 'mounted') {
+        if (sender.contents === foreground()) prepareRecentProjects()
         if (seed && sender.mounted) {
           const imported = 'imported' in payload && payload.imported === true
           try {
@@ -966,9 +974,10 @@ async function main(): Promise<void> {
 
   const reconcileBackend = (): Promise<void> => {
     startup ??= (async () => {
-      await navigateMain(applicationUrl)
+      const loading = navigateMain(applicationUrl)
+      if (!mediaDeskPreview) await loading
       let restoring: Promise<void> | undefined
-      await backend.start(async () => {
+      const starting = backend.start(async () => {
         await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
         await studioPlugins?.apply(paths.profile)
         const last = registry?.restore()
@@ -978,17 +987,26 @@ async function main(): Promise<void> {
             if (!isQuitting()) console.warn('MediaDesk could not reopen the last project. Using the default workspace.')
           })
         }
-        if (registry && projectWindows && !isQuitting()) {
-          for (const id of registry.warmProjects(last)) {
-            void projectWindows.prepare(id).catch(() => {
-              // Failed speculative startup must not block restoration or prevent a later explicit retry.
-            })
+        if (registry && projectWindows) {
+          // Defer the directory scan and speculative Hosts until the selected editor mounts.
+          const windows = projectWindows
+          warmAfterMount = () => {
+            if (isQuitting() || !backend.host) return
+            for (const id of registry.warmProjects(last)) {
+              void windows.prepare(id).catch(() => {
+                // Explicit selection can retry a failed speculative startup.
+              })
+            }
           }
         }
       })
+      await Promise.all([loading, starting])
       if (backend.host !== undefined) await openInitialWindow()
       // Show the loading window on schedule. Keep the default renderer's boot response pending during restore.
-      if (restoring) await restoring
+      if (restoring) {
+        await restoring
+        if (currentPane()?.host) prepareRecentProjects()
+      }
       if (backend.host !== undefined) updateJournal?.action('workspace-ready')
       // The existing Web document resumes through the boot IPC response.
     })().catch((error: unknown) => {
@@ -1175,10 +1193,17 @@ async function main(): Promise<void> {
 
   ipcMain.handle(DESKTOP_IPC.bootFailed, (event, message: unknown) => {
     assertDesktopSender(event, ['app'])
+    if (typeof message !== 'string') throw new Error('dsh desktop: startup failure must be text')
+    const pane = panes.get(event.sender)
+    if (pane?.failMount && !event.sender.isDestroyed()) {
+      projectSender(event)
+      pane.failed = true
+      pane.failMount(/* plain-error: The local project opener reports a fixed message without renderer details. */ Error('项目页面启动失败，原稿已保留。请重试。'))
+      return
+    }
     if (event.sender !== foreground() || event.senderFrame !== event.sender.mainFrame) {
       throw new Error('dsh desktop: rejected startup failure from a non-primary frame')
     }
-    if (typeof message !== 'string') throw new Error('dsh desktop: startup failure must be text')
     reportFatal(new Error(message), 'web-boot')
   })
 
@@ -2121,7 +2146,10 @@ async function main(): Promise<void> {
           if (active()) platformView.setSession(next)
         },
         onFailure: (error) => {
-          if (pane) pane.failed = true
+          if (pane) {
+            pane.failed = true
+            pane.failMount?.(error)
+          }
           if (active()) reportFatal(error, 'host')
         },
       })
@@ -2136,7 +2164,7 @@ async function main(): Promise<void> {
         const contents = owner.webContents
         const mounted = Promise.withResolvers<void>()
         pane = { id, view: owner, contents, home: row.home, host, channel, account, textures: presenter,
-          mounted: mounted.resolve, platforms: new StudioPlatforms(join(row.home, 'Studio', 'Exports'), row.id) }
+          mounted: mounted.resolve, failMount: mounted.reject, platforms: new StudioPlatforms(join(row.home, 'Studio', 'Exports'), row.id) }
         panes.set(contents, pane)
         contents.setWindowOpenHandler(({ url }) => {
           if (active() && ['http:', 'https:'].includes(new URL(url).protocol)) void shell.openExternal(url)
@@ -2164,7 +2192,7 @@ async function main(): Promise<void> {
         // Cold first drafts render and store up to twelve cards before reporting a full mount.
         const firstDraftTimeout = initialDrafts.has(id) ? 90_000 : undefined
         try { await waitForProject(Promise.all([starting, contents.loadURL(applicationUrl), mounted.promise]), firstDraftTimeout) }
-        finally { delete pane.mounted; delete pane.starting }
+        finally { delete pane.mounted; delete pane.failMount; delete pane.starting }
         if (contents.isDestroyed() || pane.failed || isQuitting()) throw Error('项目未能正常启动。')
         return pane
       } catch (error) {

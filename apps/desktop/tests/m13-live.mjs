@@ -176,18 +176,23 @@ const edit = async (prompt,label,index) => {
   const before = await current()
   const count = relay.actions.length
   await send(prompt)
-  const adopt = button('采用到暂存稿')
-  await until(async()=>await adopt.isVisible(),label+' preview',90000)
-  await until(()=>relay.actions.length>count && relay.actions.slice(count).some(a=>a.area==='media'&&a.action==='update'&&a.mediaId===before.media[index]),'accepted scoped tool response')
-  const shown = await current()
-  assert.equal(shown.status,'preview')
-  assert.deepEqual(shown.media,before.media)
-  assert.equal(shown.selected,index+1)
-  await capture(label+'-preview')
-  await adopt.click()
-  await adopt.waitFor({state:'hidden',timeout:40000})
-  const after = await current()
+  const action = await until(() => relay.actions.slice(count).find(a => a.area==='media' && a.action==='update'),
+    label+' scoped tool response',90000)
+  assert.equal(action.id,before.id)
+  assert.equal(action.mediaId,before.media[index])
+  assert.equal(action.receipt.status,'applying')
+  assert.equal(action.receipt.mediaId,before.media[index])
+  const after = await until(async () => {
+    const item = await current().catch(()=>undefined)
+    if (item?.status==='error') throw Error(item.message || label+' failed')
+    return item?.status==='ready' && item.revision!==before.revision &&
+      item.source==='draft' && item.media[index]!==before.media[index] && item
+  },label+' automatic local edit',90000)
   assert.notEqual(after.revision,before.revision)
+  assert.equal(after.channel,before.channel)
+  assert.equal(after.title,before.title)
+  assert.equal(await button('采用到暂存稿').isVisible(),false)
+  await page.getByRole('button',{name:/撤销|撤回/}).first().waitFor({state:'visible'})
   await capture(label+'-adopted')
   return {before,after}
 }
@@ -449,9 +454,11 @@ async function connectDeepSeek() {
      if(!['mediadesk_studio','ask_user_question','todo_write','todowrite'].includes(tool.name))externalTools.push(tool.name)
      console.log('tool',tool.name,tool.input.area,tool.input.action,result.is_error?'error':'ok')
      if(!result.is_error&&tool.name==='mediadesk_studio'){
-       actions.push(tool.input)
+       const raw=Array.isArray(result.content)?result.content.map(c=>c.text).join(''):result.content
+       if(tool.input.area==='media' && tool.input.action==='update'){
+         actions.push({...tool.input,receipt:JSON.parse(raw).data})
+       } else actions.push(tool.input)
        if(tool.input.area==='projects'){
-         const raw=Array.isArray(result.content)?result.content.map(c=>c.text).join(''):result.content
          if(raw.includes('awaiting_author') && raw.includes('确认新建'))ready.push(tool.input.cards.length)
        }
      }

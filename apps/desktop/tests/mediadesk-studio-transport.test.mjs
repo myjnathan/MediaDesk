@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { fork } from 'node:child_process'
+import { execFileSync, fork } from 'node:child_process'
 import { EventEmitter, once } from 'node:events'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import * as profile from '../scripts/muse-profile.ts'
 import { DESKTOP_IPC } from '../src/ipc.ts'
@@ -11,6 +11,15 @@ import { DESKTOP_IPC } from '../src/ipc.ts'
 const root = resolve(import.meta.dirname, '../../..')
 const source = process.env.MEDIADESK_TEST_SOURCE || root
 const pluginName = '@deepseek-ai/dsh-web-app/src/mediadesk-studio.mjs'
+function builtTools() {
+  const local = join(source, 'packages/core/tools')
+  if (existsSync(join(local, 'lib/index.js')) || process.env.MEDIADESK_TEST_SOURCE) return local
+  // Clean linked worktrees use the common checkout's built dependency. The staged tool still comes from this checkout.
+  const linked = join(source, 'packages/bundle/web-app/node_modules/@deepseek-ai/dsh-tools')
+  if (existsSync(join(linked, 'lib/index.js'))) return linked
+  const common = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8' }).trim()
+  return join(dirname(resolve(root, common)), 'packages/core/tools')
+}
 function prepare(t) {
   const temp = mkdtempSync(join(tmpdir(), 'muse-transport-'))
   t.after(() => rmSync(temp, { force: true, recursive: true }))
@@ -19,7 +28,7 @@ function prepare(t) {
   const files = ['standard', 'minimal', 'ptc', 'chat', 'cordis'].map(name => 'presets/' + name + '.patch.yml')
   const stage = process.env.MEDIADESK_STAGED_RUNTIME
   const bundled = stage ? join(stage, 'node_modules/@deepseek-ai/dsh-web-app') : join(source, 'packages/bundle/web-app')
-  const tools = stage ? join(stage, 'node_modules/@deepseek-ai/dsh-tools') : join(source, 'packages/core/tools')
+  const tools = stage ? join(stage, 'node_modules/@deepseek-ai/dsh-tools') : builtTools()
   for (const file of ['cordis.patch.yml', 'package.json', ...files]) {
     copyFileSync(join(bundled, file), join(web, file))
   }
@@ -506,7 +515,8 @@ const malformedMedia = [
 ]
 
 test('media requests accept only a read or a fully addressed preview', async t => {
-  const { run, requests, description } = await projectTool(t)
+  const { say, run, requests, description } = await projectTool(t)
+  say('删除第二张')
   for (const invalid of malformedMedia) await assert.rejects(run(invalid))
   await run(mediaGet)
   await run(mediaUpdate)
@@ -514,7 +524,39 @@ test('media requests accept only a read or a fully addressed preview', async t =
   assert.match(description, /area=media.*action=get.*mediaId.*instruction.*预览/)
 })
 
-test('main accepts only preview receipts for media edits, rechecks arguments and refuses inactive panes', async () => {
+test('automatic media changes belong to one live author request and allow readback', async t => {
+  const { run, say, requests, append } = await projectTool(t)
+  await assert.rejects(run(mediaUpdate))
+  append('user/message', { source: { kind:'user' }, content:'删除第二张' }, Date.now()-120001)
+  await assert.rejects(run(mediaUpdate))
+  append('user/message', { source: { kind:'external' }, content:'删除第二张' })
+  await assert.rejects(run(mediaUpdate))
+  say('不要删除第二张')
+  await assert.rejects(run(mediaUpdate))
+  say('请查看第二张')
+  await assert.rejects(run(mediaUpdate))
+  say('删除第二张')
+  const sent = run(mediaUpdate)
+  await assert.rejects(run({ ...mediaUpdate, revision:'new-rev', mediaId:'m3' }))
+  await sent
+  await run(mediaGet)
+  say('请删除第二张，不要动其他图片')
+  await run(mediaUpdate)
+  assert.deepEqual(requests, [mediaUpdate, mediaGet, mediaUpdate])
+})
+
+test('an accepted edit must be read back before reporting a change', async t => {
+  const { say, run, host, description } = await projectTool(t)
+  say('删除第二张')
+  host.send = ({ request }) => host.emit('message', { type: 'mediadesk-studio:result', requestId: request.requestId,
+    result:{ ok:true, data:{ status:'applying', mediaId:'m2' } } })
+  const receipt = JSON.parse(await run(mediaUpdate))
+  assert.match(receipt.nextStep, /media.get.*未完成/)
+  assert.match(description, /未冲突.*暂存.*撤销/)
+  assert.match(description, /error.*message/)
+})
+
+test('main accepts preview and scoped applying receipts, rechecks arguments and refuses inactive panes', async () => {
   const { StudioChannel } = await import('../src/studio-channel.ts')
   const child = new EventEmitter()
   child.connected = true
@@ -536,9 +578,15 @@ test('main accepts only preview receipts for media edits, rechecks arguments and
   assert.equal(dispatch(mediaGet, { mediaCount: 5 }).data.mediaCount, 5)
   assert.equal(dispatch(mediaUpdate, { status: 'saved' }).ok, false)
   assert.equal(dispatch(mediaUpdate, { status: 'preview' }).data.status, 'preview')
+  assert.equal(dispatch(mediaUpdate, { status:'applying' }).ok, false)
+  assert.equal(dispatch(mediaUpdate, { status:'applying', mediaId:'m1' }).ok, false)
+  const accepted = dispatch(mediaUpdate, { status:'applying', mediaId:'m2', saved:true })
+  assert.equal(accepted.ok, true)
+  assert.deepEqual(accepted.data, { status:'applying', mediaId:'m2' })
+  assert.match(accepted.message, /开始/)
   active = undefined
   assert.equal(dispatch(mediaGet).ok, false)
-  assert.deepEqual(deliveries, [mediaGet, mediaUpdate, mediaUpdate])
+  assert.deepEqual(deliveries, [mediaGet, ...Array(5).fill(mediaUpdate)])
 })
 
 test('accept the proposed name and plan only in direct response to a live creation brief', async t => {

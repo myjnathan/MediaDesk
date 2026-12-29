@@ -11,7 +11,7 @@ type Project = { name: string; draft?: FirstDraft }
 type Pending = {
   project?: Project
   reviewShown?: boolean
-  mediaPreview: boolean
+  mediaId?: string
   owner: WebContents
   child: DesktopHostChild
   expiresAt: number
@@ -218,7 +218,8 @@ export class StudioChannel implements DesktopHostChannel {
       const project = newProject(args)
       this.pending.set(requestId, {
         ...(project ? { project } : {}),
-        mediaPreview: record(args) && args.area === 'media' && args.action === 'update',
+        ...(record(args) && args.area === 'media' && args.action === 'update' && typeof args.mediaId === 'string'
+          ? { mediaId: args.mediaId } : {}),
         child, owner, expiresAt,
         live: () => live() && owned(owner) && owner.mainFrame === frame && this.current() === owner,
         dispose: () => {
@@ -262,9 +263,18 @@ export class StudioChannel implements DesktopHostChannel {
       || (result.code !== undefined && typeof result.code !== 'string') || !limited(result, 1024 * 1024)) {
       send(item.child, id, failure('工作室回执无效或过大。请先核对最新状态。'))
     } else {
-      if (item.mediaPreview && result.ok && (!record(result.data) || result.data.status !== 'preview')) {
-        send(item.child, id, failure('未收到素材预览回执，请核对右侧当前稿。'))
-        return
+      if (item.mediaId !== undefined && result.ok) {
+        const { data } = result
+        if (record(data) && data.status === 'applying' && data.mediaId === item.mediaId) {
+          // A renderer may acknowledge dispatch before the encoder finishes. Only the next read can confirm the change.
+          send(item.child, id, { ok: true, message: '已开始处理，须重新读取当前稿核对结果。',
+            data: { status: 'applying', mediaId: item.mediaId } })
+          return
+        }
+        if (!record(data) || data.status !== 'preview' || (data.mediaId !== undefined && data.mediaId !== item.mediaId)) {
+          send(item.child, id, failure('素材回执与请求不符，请核对右侧当前稿。'))
+          return
+        }
       }
       if (item.project && result.ok) {
         // Only the exact, reviewed payload from the Host may seed a brand-new profile.

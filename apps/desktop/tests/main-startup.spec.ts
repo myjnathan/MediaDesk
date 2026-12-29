@@ -353,7 +353,11 @@ vi.mock('electron', () => ({
     removeHandler: (channel: string) => { harness.handlers.delete(channel) },
   },
   Menu: { setApplicationMenu: harness.menu.setApplicationMenu, buildFromTemplate: harness.menu },
-  session: { defaultSession: {
+  session: { fromPath: () => ({
+    protocol: { handle: vi.fn(), unhandle: vi.fn() }, on: vi.fn(),
+    setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), webRequest: { onBeforeSendHeaders: vi.fn() },
+  }), defaultSession: {
+    protocol: { handle: harness.protocolHandle },
     on: vi.fn(), cookies: harness.hostCookies,
     setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), webRequest: { onBeforeSendHeaders: harness.socketHeaders },
   } },
@@ -383,6 +387,7 @@ vi.mock('../src/login-shell-environment.ts', async importOriginal => ({
 }))
 vi.mock('../src/runtime-tree.ts', () => ({ readDesktopRuntime: () => ({ release: { version: '1.0.0' } }) }))
 vi.mock('../src/paths.ts', () => ({ resolveDesktopPaths: () => ({ profile: 'desktop-test-profile' }) }))
+vi.mock('../src/studio-plugins.ts', () => ({ StudioPlugins: class { async apply() {} } }))
 vi.mock('../src/project-manager.ts', () => ({
   DesktopProjectManager: class {
     readonly applyRelease = harness.applyRelease
@@ -1747,6 +1752,71 @@ describe('desktop main startup', () => {
     expect(harness.dialog.showOpenDialog).toHaveBeenCalledExactlyOnceWith(window, { properties: ['openDirectory', 'createDirectory'] })
     window.webContents.mainFrame.url = 'https://other.example/'
     await expect(handler(event)).rejects.toThrow('unowned renderer')
+  })
+
+  function studioLaunch() {
+    const name = harness.app.name
+    harness.app.name = 'Alca'
+    onTestFinished(() => { harness.app.name = name })
+    for (const key of ['DSH_HOME', 'DSH_TELEMETRY_DISABLED', 'DSH_TELEMETRY_MODE']) vi.stubEnv(key, process.env[key])
+  }
+
+  it('Alca prepares its Host while the bundled page is still loading', async () => {
+    studioLaunch()
+    const loaded = Promise.withResolvers<void>()
+    const load = harness.FakeWindow.prototype.loadURL
+    vi.spyOn(harness.FakeWindow.prototype, 'loadURL').mockImplementationOnce(async function (this: InstanceType<typeof harness.FakeWindow>, url) {
+      await load.call(this, url)
+      await loaded.promise
+    })
+    try {
+      await import('../src/main.ts')
+      await harness.navigated.promise
+      await vi.advanceTimersByTimeAsync(0)
+      expect(harness.applyRelease).toHaveBeenCalledOnce()
+      expect(harness.windows[0]!.show).not.toHaveBeenCalled()
+    } finally { loaded.resolve() }
+  })
+
+  it.each(['web', 'host'])('Alca releases a cold project on %s failure before mount', async kind => {
+    studioLaunch()
+    await readyForUpdate()
+    await invoke(DESKTOP_IPC.boot)
+    const create = await invoke(DESKTOP_IPC.studioProjects, 'app', { op:'create', name:'Cold' }) as { created:string }
+    const open = () => invoke(DESKTOP_IPC.studioProjects, 'app', { op:'open', id:create.created })
+    const opening = open()
+    await vi.waitFor(() => { expect(harness.hosts).toHaveLength(2) })
+    const child = harness.hosts[1]!
+    const view = harness.views[0]!
+    child.ready.resolve()
+    const sender = view.webContents
+    const event = { sender, senderFrame: sender.mainFrame }
+    await harness.handlers.get(DESKTOP_IPC.boot)!(event)
+    const fail = harness.handlers.get(DESKTOP_IPC.bootFailed)!
+    expect(() => fail({ sender, senderFrame: { ...sender.mainFrame } }, 'spoof')).toThrow()
+    try {
+      if (kind === 'web') fail(event, 'activation failed')
+      else child.options.onFailure?.(new Error('Host failed'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(child.stop).toHaveBeenCalledOnce()
+      child.exited.resolve()
+      await expect(opening).resolves.toMatchObject({ ok:false })
+      expect(view.destroyed).toBe(true)
+      expect(harness.windows[0]!.contentView.addChildView).not.toHaveBeenCalled()
+      const retry = open()
+      await vi.waitFor(() => { expect(harness.hosts).toHaveLength(3) })
+      expect(() => fail(event, 'late')).toThrow()
+      harness.hosts[2]!.ready.resolve()
+      const other = harness.views[1]!.webContents
+      const owner = { sender:other, senderFrame:other.mainFrame }
+      await harness.handlers.get(DESKTOP_IPC.boot)!(owner)
+      await harness.handlers.get(DESKTOP_IPC.studioProjects)!(owner, { op:'mounted' })
+      await expect(retry).resolves.toMatchObject({ ok:true })
+      expect(harness.windows[0]!.contentView.addChildView).toHaveBeenCalledWith(harness.views[1])
+    } finally {
+      child.exited.resolve()
+      if (!view.destroyed) sender.emit('render-process-gone')
+    }
   })
 
   it('holds boot injections until the Host is ready and rejects foreign boot callers', async () => {

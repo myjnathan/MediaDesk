@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Alca on macOS
 
-Use `alca --help` and `alca --version` with the bundled launcher in `Contents/Resources/runtime/cli/bin`. While the studio is open, `alca studio current` reads the active editor and its ordered media as JSON. A missing or changing target can fail. Read again after the desired project is visible. The assistant uses this same target to preview a single removal, color change or video trim. Only adopting the preview changes the local draft.
+Use `alca --help` and `alca --version` with the bundled launcher in `Contents/Resources/runtime/cli/bin`. While the studio is open, `alca studio current` reads the active editor and its ordered media as JSON. A missing or changing target can fail. Read again after the desired project is visible. Alca loads the bundled page while preparing its Host. A project takes focus only after authentication and mounting. A failed switch leaves the previous editor open. Uncontested text changes and single-media edits requested from the assistant go directly into the local draft and can be undone. The assistant must read the target again to confirm a media edit after receiving `applying`. Manual previews still require adoption.
 
 The extension center accepts trusted, self-contained local bundles. Confirm the package, fully quit Alca and reopen the project to apply the pending change. After quitting, check desktop packages with `alca plugin --profile desktop list --depth 0 --json`. Disabled packages remain installed. This terminal command defaults to the primary project. Use the corresponding DSH_HOME for a secondary project.
 

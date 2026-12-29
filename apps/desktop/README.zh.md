@@ -8,7 +8,7 @@ description: "Desktop 在原生应用中运行 Harness 工作区。本参考文�
 
 ## macOS 上的 Alca
 
-应用内置启动器位于 `Contents/Resources/runtime/cli/bin`，可运行 `alca --help` 和 `alca --version`。工作台打开后，`alca studio current` 以 JSON 返回当前稿件及有序素材。无目标或正在切换时，请等目标项目可见后重读。助手以同一目标预览单图移除、调色和视频裁剪，采用后才改动本机草稿。
+应用内置启动器位于 `Contents/Resources/runtime/cli/bin`，可运行 `alca --help` 和 `alca --version`。工作台打开后，`alca studio current` 以 JSON 返回当前稿件及有序素材。无目标或正在切换时，请等目标项目可见后重读。Alca 在准备 Host 时并行加载内置页面。项目通过认证并完成挂载后才接管前台，切换失败时原编辑器保持打开。委托小雀修改文字或单项素材时，未冲突的修改直接进入本机暂存稿，可撤销。收到 `applying` 后，小雀需再次读取目标稿件，核实素材修改结果。手动预览仍须本人采用。
 
 扩展中心可安装可信的自包含本地包。确认后彻底退出 Alca 并重开项目以应用修改。退出后可用 `alca plugin --profile desktop list --depth 0 --json` 检查桌面包。停用的包仍然保留。终端默认查询主项目，其他项目请指定对应的 DSH_HOME。
 
