@@ -1,5 +1,5 @@
 /** Inline adjustment shares one preview between composer commands and manual controls. */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { frames } from './studio-cuts.ts'
 import { Photo } from './MediaPreview.tsx'
 import { MediaTimeline } from './MediaTimeline.tsx'
@@ -73,6 +73,24 @@ export function MediaAdjustment({ state, files, index, title, setTitle, large, e
   const movie = files[index]?.endsWith('.mp4')
   const count = files.length
   const multiple = count > 1
+  const strip = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const row = strip.current
+    if (!row) return
+    // A restored project can mount before its pane has a width. Only scroll the filmstrip.
+    const reveal = () => {
+      const item = row.children.item(index)?.getBoundingClientRect()
+      const viewport = row.getBoundingClientRect()
+      if (!viewport.width || !item) return
+      if (item.left < viewport.left) row.scrollLeft += item.left - viewport.left
+      else if (item.right > viewport.right) row.scrollLeft += item.right - viewport.right
+    }
+    reveal()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(reveal)
+    observer.observe(row)
+    return () => { observer.disconnect() }
+  }, [index, count])
   const blocked = locked || !enabled
   const pageLabel = sample ? '页' : '张配图'
   const actions = <>
@@ -130,7 +148,7 @@ export function MediaAdjustment({ state, files, index, title, setTitle, large, e
         </>}
         {actions}
       </nav>}
-      {multiple && <div className={css.thumbs} onKeyDown={(e) => {
+      {multiple && <div ref={strip} className={css.thumbs} onKeyDown={(e) => {
         if (e.key === 'ArrowLeft') navigate(-1)
         if (e.key === 'ArrowRight') navigate(1)
       }}>{files.map((file,i) => {

@@ -26,3 +26,17 @@ it('recovers the same album after a transient read failure without showing sampl
   expect(ui.getByAltText('作品配图').getAttribute('src')).toBe('blob:restored')
   expect(ui.queryByRole('alert')).toBeNull()
 })
+
+it('reveals the selected thumbnail inside its own strip after restoring an editor', async () => {
+  const { MediaAdjustment } = await import('../src/client/MediaAdjustment.tsx')
+  vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockImplementation(function(this:HTMLElement) {
+    const last = this.getAttribute('aria-label') === '第 9 张配图'
+    return new DOMRect(last ? 540 - (this.parentElement?.scrollLeft ?? 0) : 100,0,last ? 49 : 440,60)
+  })
+  const state = { enabled:true } as Parameters<typeof MediaAdjustment>[0]['state']
+  const ui = render(<MediaAdjustment state={state} files={Array.from({ length:9 },(_,i)=>i+'.png')}
+    index={8} title="" setTitle={vi.fn()} large={false} enlarge={vi.fn()} pick={vi.fn()}
+    edit={undefined} remove={undefined} move={vi.fn()} sample={false} />)
+  const selected = ui.getByRole('button',{ name:'第 9 张配图' })
+  expect(selected.parentElement?.scrollLeft).toBe(49)
+})

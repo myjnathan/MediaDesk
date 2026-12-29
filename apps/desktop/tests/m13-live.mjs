@@ -151,7 +151,17 @@ const restart = async target => {
   },'editor after restart',105000)
   assert.deepEqual(restored.media,target.media)
   assert.equal(restored.id,target.id)
-  if(mode==='implicit')await page.locator('canvas[aria-label="作品配图"]:visible').first().waitFor({timeout:40000})
+  if(mode==='implicit'){
+    await page.locator('canvas[aria-label="作品配图"]:visible').first().waitFor({timeout:40000})
+    assert.equal(restored.selected,target.selected)
+    const selected=button('第 '+target.selected+' 张配图')
+    await until(async()=>selected.evaluate(el=>{
+      const rect=el.getBoundingClientRect()
+      const parent=el.parentElement.getBoundingClientRect()
+      return el.getAttribute('aria-pressed')==='true' && rect.width>0 &&
+        rect.left>=parent.left-1 && rect.right<=parent.right+1
+    }),'restored thumbnail fully visible',8000)
+  }
   await capture('restart')
   console.log('PASS same editor, media identities and order after restart')
 }
@@ -216,7 +226,27 @@ if (mode==='media'||mode==='import') {
  assert.notEqual(warm.after.media[0],start.media[0])
  assert.deepEqual(warm.after.handoff,imported ? warm.after.media : [warm.after.media[0]])
  await until(async()=>await pixel()>originalColor+2,'first image color shift',12000)
- if(imported)assert.deepEqual(await hashes(start.media),originals)
+ if(imported){
+   assert.deepEqual(await hashes(start.media),originals)
+   const prior=warm.after
+   assert.equal(prior.source,'draft')
+   const sessions=page.getByRole('region',{name:'最近对话'}).getByRole('button')
+   await sessions.first().waitFor()
+   assert.equal(await sessions.count(),1)
+   const recent=sessions.last()
+   await button('新建对话').click()
+   const other=await until(()=>current().then(t=>t.revision!==prior.revision&&t.sample&&t,()=>false),'new session sample')
+   assert.equal(other.mediaCount,5)
+   await recent.click()
+   const back=await until(()=>current().then(t=>t.id===prior.id&&t.source==='draft'&&t,()=>false),'session draft')
+   assert.notEqual(back.revision,prior.revision)
+   assert.deepEqual(back.media,prior.media)
+   assert.equal(back.selected,prior.selected)
+   assert.equal(back.title,prior.title)
+   await page.getByText('1 / 4',{exact:true}).first().waitFor()
+   await capture('session-back')
+   console.log('PASS restored temporary draft and selection after switching conversations')
+ }
  console.log('verified pixel shift and intact originals',mode)
  console.log('PASS ordered single removal and first-only warm adjustment')
 } else if(mode==='video') {
