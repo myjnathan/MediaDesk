@@ -88,11 +88,10 @@ async function ensureConversation(p){
   const toggle=p.getByRole('button',{name:'改文案',exact:true}).first()
   await p.getByRole('navigation',{name:'工作空间'}).waitFor({timeout:90000})
   await p.locator('canvas[aria-label="作品配图"]:visible').first().waitFor({timeout:60000})
-  // The selected thumbnail can mount its local editor after the rest of the frame.
-  await until(async()=>{
-    if(await toggle.isVisible())await toggle.click({ timeout:1500 }).catch(()=>{})
-    return p.locator('[data-composer-input][contenteditable=true]:visible').first().isVisible()
-  },'initial composer',55000)
+  // A fresh sample always opens the local media editor after the thumbnail decodes.
+  // Wait for that mode before choosing the normal composer.
+  await toggle.waitFor({timeout:60000})
+  await toggle.click()
 }
 try {
   browser=await chromium.connectOverCDP(await until(()=>endpoint,'local app CDP',85000))
@@ -104,13 +103,16 @@ try {
   assert(existsSync(join(profile,'harness/profiles/desktop')))
   assert(!existsSync(join(root,'unrelated')))
 
-const send=async prompt=>{
+const normalChat=async()=>{
  const input=page.locator('[data-composer-input][contenteditable=true]:visible').first()
  await until(async()=>{
-   if(await button('改文案').isVisible())await button('改文案').click()
-   return input.isVisible()
- },'normal composer')
- await input.click()
+   if(await button('改文案').isVisible())await button('改文案').click({timeout:2000}).catch(()=>{})
+   if(!await input.isVisible() || !await button('发送消息').isVisible())return false
+   return input.click({timeout:2000}).then(()=>true,()=>false)
+ },'normal composer',60000)
+}
+const send=async prompt=>{
+ await normalChat()
  await page.keyboard.insertText(prompt)
  await page.getByRole('button',{name:'发送消息',exact:true}).first().click()
 }
@@ -149,16 +151,11 @@ const restart = async target => {
   },'editor after restart',105000)
   assert.deepEqual(restored.media,target.media)
   assert.equal(restored.id,target.id)
+  if(mode==='implicit')await page.locator('canvas[aria-label="作品配图"]:visible').first().waitFor({timeout:40000})
   await capture('restart')
   console.log('PASS same editor, media identities and order after restart')
 }
-const normalChat = async () => {
-  if(await button('改文案').isVisible()) await button('改文案').click()
-  await page.locator('[data-composer-input][contenteditable=true]:visible').first().waitFor()
-}
 const edit = async (prompt,label,index) => {
-  await normalChat()
-  await until(async()=>await button('发送消息').isVisible(),'composer ready',60000)
   const before = await current()
   const count = relay.actions.length
   await send(prompt)
