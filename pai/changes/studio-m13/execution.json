@@ -1,0 +1,403 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "studio-m13",
+  "title": "Alca M13 统一创作与真实回归",
+  "version": 1,
+  "status": "approved",
+  "approved_by": "Nathan",
+  "approved_at": "2026-12-29",
+  "protected_paths": [
+    "tests/**",
+    "scripts/**",
+    "package.json"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "目标一致",
+      "kind": "user_visible",
+      "user_action": "打开五页示例、已保存九图及未保存改稿，依次切换会话",
+      "outcome": "工作台、工具和 CLI 回读同一稿件、版本、素材顺序、选择及来源",
+      "preconditions": [
+        "独立测试目录，使用 R3 交互"
+      ],
+      "forbidden": [
+        "示例被上传或读取旧项目"
+      ],
+      "recovery": "后台、断开或陈旧目标拒绝操作，重新聚焦后读取",
+      "ui_refs": [
+        "SCREEN-A"
+      ],
+      "backend_refs": [
+        "OP-A"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "title": "确认建项",
+      "kind": "user_visible",
+      "user_action": "小雀先提出明确建项建议，用户回复确认，并在工作台核对",
+      "outcome": "仅创建一次，九页按序显示，旧稿不变",
+      "preconditions": [
+        "独立测试目录，使用 R3 交互"
+      ],
+      "forbidden": [
+        "凭孤立确认或旧提案写入"
+      ],
+      "recovery": "取消、过期、无关同意和重复调用不写，重新提议可恢复",
+      "ui_refs": [
+        "SCREEN-B"
+      ],
+      "backend_refs": [
+        "OP-B"
+      ]
+    },
+    {
+      "id": "REQ-003",
+      "title": "单项编辑",
+      "kind": "user_visible",
+      "user_action": "从普通对话删除第二张、首图调暖、剪掉视频开头两秒",
+      "outcome": "只作用于指定素材，预览采用后回读顺序、图像和片长",
+      "preconditions": [
+        "独立测试目录，使用 R3 交互"
+      ],
+      "forbidden": [
+        "整稿删除或改写原片"
+      ],
+      "recovery": "越界或旧版本拒绝，取消保留原件，再次预览可采用",
+      "ui_refs": [
+        "SCREEN-C"
+      ],
+      "backend_refs": [
+        "OP-C"
+      ]
+    },
+    {
+      "id": "REQ-004",
+      "title": "命令与扩展",
+      "kind": "user_visible",
+      "user_action": "在终端查帮助、版本和当前稿，从扩展中心安装本地可信测试插件",
+      "outcome": "命令可运行，界面和实际运行时一致，重启后能找回和移除插件",
+      "preconditions": [
+        "独立测试目录，使用 R3 交互"
+      ],
+      "forbidden": [
+        "无确认执行外部程序或清空个人设置"
+      ],
+      "recovery": "取消安装不写入，坏包提示错误，卸载后重启不加载",
+      "ui_refs": [
+        "SCREEN-D"
+      ],
+      "backend_refs": [
+        "OP-D"
+      ]
+    },
+    {
+      "id": "REQ-005",
+      "title": "真实回归",
+      "kind": "user_visible",
+      "user_action": "隔离启动签名客户端，在普通对话调用 DeepSeek 完成图文和媒体任务",
+      "outcome": "核对真实工具回执、成品、重启和副作用，记录构建及分项判定",
+      "preconditions": [
+        "独立测试目录，使用 R3 交互"
+      ],
+      "forbidden": [
+        "模拟替代实测或发送内容至社交平台"
+      ],
+      "recovery": "缺凭据或网络异常单列阻塞，保留离线反例并重试有效路径",
+      "ui_refs": [
+        "SCREEN-V"
+      ],
+      "backend_refs": [
+        "OP-V"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-A",
+          "purpose": "目标一致",
+          "states": [
+            "empty",
+            "loading",
+            "ready",
+            "error",
+            "cancelled"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-B",
+          "purpose": "确认建项",
+          "states": [
+            "empty",
+            "loading",
+            "ready",
+            "error",
+            "cancelled"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-C",
+          "purpose": "单项编辑",
+          "states": [
+            "empty",
+            "loading",
+            "ready",
+            "error",
+            "cancelled"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-D",
+          "purpose": "命令与扩展",
+          "states": [
+            "empty",
+            "loading",
+            "ready",
+            "error",
+            "cancelled"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-V",
+          "purpose": "真实回归",
+          "states": [
+            "empty",
+            "loading",
+            "ready",
+            "error",
+            "cancelled"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-A",
+          "kind": "adapter",
+          "input": "打开五页示例、已保存九图及未保存改稿，依次切换会话",
+          "output": "工作台、工具和 CLI 回读同一稿件、版本、素材顺序、选择及来源",
+          "errors": [
+            "后台、断开或陈旧目标拒绝操作，重新聚焦后读取"
+          ],
+          "invariants": [
+            "禁止示例被上传或读取旧项目"
+          ]
+        },
+        {
+          "id": "OP-B",
+          "kind": "adapter",
+          "input": "小雀先提出明确建项建议，用户回复确认，并在工作台核对",
+          "output": "仅创建一次，九页按序显示，旧稿不变",
+          "errors": [
+            "取消、过期、无关同意和重复调用不写，重新提议可恢复"
+          ],
+          "invariants": [
+            "禁止凭孤立确认或旧提案写入"
+          ]
+        },
+        {
+          "id": "OP-C",
+          "kind": "adapter",
+          "input": "从普通对话删除第二张、首图调暖、剪掉视频开头两秒",
+          "output": "只作用于指定素材，预览采用后回读顺序、图像和片长",
+          "errors": [
+            "越界或旧版本拒绝，取消保留原件，再次预览可采用"
+          ],
+          "invariants": [
+            "禁止整稿删除或改写原片"
+          ]
+        },
+        {
+          "id": "OP-D",
+          "kind": "adapter",
+          "input": "在终端查帮助、版本和当前稿，从扩展中心安装本地可信测试插件",
+          "output": "命令可运行，界面和实际运行时一致，重启后能找回和移除插件",
+          "errors": [
+            "取消安装不写入，坏包提示错误，卸载后重启不加载"
+          ],
+          "invariants": [
+            "禁止无确认执行外部程序或清空个人设置"
+          ]
+        },
+        {
+          "id": "OP-V",
+          "kind": "adapter",
+          "input": "隔离启动签名客户端，在普通对话调用 DeepSeek 完成图文和媒体任务",
+          "output": "核对真实工具回执、成品、重启和副作用，记录构建及分项判定",
+          "errors": [
+            "缺凭据或网络异常单列阻塞，保留离线反例并重试有效路径"
+          ],
+          "invariants": [
+            "禁止模拟替代实测或发送内容至社交平台"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-PROTOTYPE",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-PROTOTYPE",
+          "command": [
+            "python3",
+            "pai-change",
+            "validate",
+            "studio-m13",
+            "--strict"
+          ],
+          "cwd": ".",
+          "timeout_sec": 1800,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-BACKEND",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-BACKEND",
+          "command": [
+            "node",
+            "--test",
+            "apps/desktop/tests/mediadesk-studio-transport.test.mjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 1800,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-FRONTEND",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FRONTEND",
+          "command": [
+            "node",
+            "apps/desktop/tests/m13-live.mjs"
+          ],
+          "cwd": ".",
+          "timeout_sec": 1800,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-PROTOTYPE",
+      "title": "冻结行为与状态",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "pai/changes/studio-m13/**"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-PROTOTYPE"
+      ]
+    },
+    {
+      "id": "T-BACKEND",
+      "title": "实现工具和启动入口",
+      "role": "backend",
+      "depends_on": [
+        "T-PROTOTYPE"
+      ],
+      "write_scope": [
+        "apps/desktop/**",
+        "apps/cli/**"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-BACKEND"
+      ]
+    },
+    {
+      "id": "T-FRONTEND",
+      "title": "工作台联调与真实验收",
+      "role": "integration",
+      "depends_on": [
+        "T-PROTOTYPE",
+        "T-BACKEND"
+      ],
+      "write_scope": [
+        "packages/client/ui-layout/**"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-FRONTEND"
+      ]
+    }
+  ]
+}

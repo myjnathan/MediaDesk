@@ -6,15 +6,19 @@ phase: build
 lifecycle: active
 updated: 2026-12-29
 next_review: 2026-12-31
-approved_baseline: 62fb18c49cfe3568b1ae60060b1fa26429a97c90
+approved_baseline: 42c66ad8f4b136db6d5a81f7caa87175d2352071
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M12-R3 冻结为本机体验版。复核登录、图文建项目、扩展安装和发布准备，列出失败项，不代发。"
+next_action: "M13 从五页误读为零及短确认开始，在隔离客户端逐项验证五个工作包。"
 ---
 
 # Alca · 海雀 项目状态
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
+
+## M13 · 统一创作与真实验收 · 2026-12-29
+
+M12 已快进主线 42c66ad8，安装版源码 c41e9e52，二者只差项目状态与验收文档。M12 独立结论只适用于本机成品。Nathan 确认 M13 五项范围，见[产品及技术边界](pai/changes/studio-m13/design.md)、[任务](pai/changes/studio-m13/tasks.md)、[行为规格](pai/changes/studio-m13/specs/studio-control/spec.md)和[执行契约](pai/changes/studio-m13/execution.json)。M13 尚未通过产品验收。原安装版普通对话经真实 DeepSeek 查询当前作品，标题正确，右侧五页返回零页。首要不变量是目标一致、单项修改不会误删整稿。旧版本的状态和授权只供追溯。
 
 ## M12-R3 · 本次验收与入主线授权 · 2026-12-29
 
@@ -210,11 +214,13 @@ Nathan 认为打开整套 DSH 工作区会打断创作，要求参考 LobsterAI 
 
 ## 下一步
 
-先按 M12-R3 执行，以下目标随新工作包继续验证。
+先核对 M13 准入与反例，完成 A 目标、B 建项、C 媒体、D 扩展与命令、V 真实任务和独立回归。以下 M12 目标保留。
 
 优先完成当前会话文件自动露出、预览即编辑、平台适配及对照验证。真实账号联调单独记录。
 
 ## 本轮授权与边界
+
+按 Nathan 要求开发 M13，使用真实客户端及授权 DeepSeek API 验证并修复。使用合成样本和独立目录，不上传私人资料，不操作原账号，不代发，不替换安装版或合并主线。Nathan 已允许将规格和本轮候选推送至个人仓库 version/m13。以下为旧记录。
 
 M12 仅向本人 version/m12 共享已核 M11 源码及本轮规格。复核后本机实施，禁止改主分支、覆盖安装、代发、改系统权限或提交个人资料。下面为历史范围。
 
