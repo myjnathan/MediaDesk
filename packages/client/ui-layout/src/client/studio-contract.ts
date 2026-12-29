@@ -32,3 +32,11 @@ export type StudioChange = {
   canSaveCards?: () => boolean
   commit: (copies?: string[]) => StudioResult
 }
+
+/** The mounted editor owns the journal write. A failed write leaves all fields intact. */
+export type StudioTextEditor = {
+  id:string
+  scope:string
+  text:{ title:string; body:string; tags:string }
+  apply:(patch:Partial<StudioTextEditor['text']>) => boolean
+}

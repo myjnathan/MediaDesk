@@ -3,7 +3,7 @@ import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { latest, pagesOf, platforms, persist, readShelf, reviseWork, type Shelf, type Work, type Channel, type Copy } from './studio-store.ts'
 import { readJournal, writeJournal, restoreAttachments, type Snapshot, type Note } from './draft-journal.ts'
 import { planAuxiliary } from './studio-auxiliary.ts'
-import type { StudioChange, StudioInput, StudioResult } from './studio-contract.ts'
+import type { StudioChange, StudioInput, StudioResult, StudioTextEditor } from './studio-contract.ts'
 
 export type EditorState = {
   shelf: Shelf
@@ -188,4 +188,65 @@ export function planStudio(raw: unknown, state: EditorState): Plan {
     changed(saved,undefined,delivered)
     return ok('已' + title,record(row,removing,saved.stamp,current,true))
   } }
+}
+
+/** Only pure text updates may use the reversible draft route. */
+export function textUpdate(raw:unknown):Partial<Copy> | undefined {
+  const input = decode(raw)
+  if (!input || input.action !== 'update' || input.images || input.cards ||
+      (input.area !== 'creation' && input.area !== 'works')) return
+  const patch:Partial<Copy> = {}
+  for (const field of ['title','body','tags'] as const) {
+    const value = input[field]
+    if (value !== undefined) patch[field] = value
+  }
+  if (Object.keys(patch).length) return patch
+}
+
+type TextRead = { id:string; scope:string; token:string; revision:string; base:Copy }
+
+/** One foreground editor owns at most one current read per area. A fresh read or a
+ * switch retires the previous token even when the shelf revision stayed the same. */
+export class StudioTextReads {
+  private readonly reads = new Map<string,TextRead>()
+
+  clear() { this.reads.clear() }
+
+  observe(raw:unknown, result:StudioResult, editor:StudioTextEditor, prepare:(args:unknown) => Plan):StudioResult {
+    const input = decode(raw)
+    if (!result.ok || !input || (input.area !== 'creation' && input.area !== 'works') ||
+        (input.action !== 'get' && input.action !== 'list')) return result
+    const { area, action } = input
+    const bind = (row:unknown) => {
+      if (!row || typeof row !== 'object' || !('id' in row) || row.id !== editor.id ||
+          !('active' in row) || !row.active || !('revision' in row) || typeof row.revision !== 'string') return row
+      // List rows omit the body. Capture it now at that same revision, never at update time.
+      let full:unknown = row
+      if (action === 'list') {
+        const read = prepare({ area, action:'get', id:editor.id })
+        if ('commit' in read || !read.ok) return row
+        full = read.data
+      }
+      if (!full || typeof full !== 'object' || !('id' in full) || full.id !== editor.id ||
+          !('revision' in full) || full.revision !== row.revision || !('active' in full) || !full.active ||
+          !('title' in full) || typeof full.title !== 'string' || !('body' in full) || typeof full.body !== 'string' ||
+          !('tags' in full) || typeof full.tags !== 'string') return row
+      const token = randomUUID()
+      const { title, body, tags } = full
+      this.reads.set(area,{ id:editor.id, scope:editor.scope, revision:row.revision, token, base:{ title, body, tags } })
+      return { ...row, revision:token }
+    }
+    const data:unknown = result.data
+    return { ...result, data:Array.isArray(data) ? data.map(bind) : bind(data) }
+  }
+
+  consume(raw:unknown,editor:StudioTextEditor):TextRead | undefined {
+    const input = decode(raw)
+    if (!input?.revision || !input.id) return
+    const read = this.reads.get(input.area)
+    if (!read || input.revision !== read.token || read.id !== input.id || read.id !== editor.id ||
+        read.scope !== editor.scope) return
+    this.reads.delete(input.area)
+    return read
+  }
 }
