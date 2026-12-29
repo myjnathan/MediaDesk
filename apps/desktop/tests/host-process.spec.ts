@@ -113,6 +113,17 @@ afterEach(async () => {
 })
 
 describe('desktop host process', () => {
+  it('reports child entry and credential delivery separately from authenticated readiness', async () => {
+    const runtime = projectWithHost()
+    const stages: string[] = []
+    const host = new DesktopHostProcess(process.execPath, runtime, runtime, {
+      onStartupPhase: (phase) => { stages.push(phase); throw Error('unavailable diagnostics') },
+    })
+    hosts.push(host)
+    await host.start()
+    expect(stages).toEqual(['host-entry', 'auth-sent'])
+  })
+
   it('retains the announced run identity when startup fails before readiness', async () => {
     const runtime = projectWithHost(`
 process.once('message', message => {

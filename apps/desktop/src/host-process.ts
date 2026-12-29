@@ -207,6 +207,8 @@ export interface DesktopHostProcessOptions {
   readonly packageManager?: { readonly pnpm: string; readonly nodeBin: string }
   /** Absolute path of the receiver preinstalled by Desktop. */
   readonly frameReceiverPath?: string
+  /** Optional timing for child entry and private credential delivery. Neither implies Host readiness. */
+  readonly onStartupPhase?: ((phase: 'host-entry' | 'auth-sent') => void) | undefined
   /** Receives the first unexpected child failure, including after readiness. */
   readonly onFailure?: ((error: Error) => void) | undefined
   /** Private credential updates for embedded Platform views. */
@@ -304,7 +306,10 @@ export class DesktopHostProcess {
       if (message.type === 'starting') {
         if (this.runId === undefined && !this.failureReported && !this.stopping) {
           this.runId = message.runId
-          void this.#authentication.deliver(child).catch((error: unknown) => {
+          this.mark('host-entry')
+          void this.#authentication.deliver(child).then(() => {
+            this.mark('auth-sent')
+          }, (error: unknown) => {
             this.fail(error instanceof Error ? error : new Error(String(error)))
             child.kill('SIGTERM')
           })
@@ -445,6 +450,11 @@ export class DesktopHostProcess {
       // This diagnostic reaches expandable UI; arbitrary plugin stderr can contain credentials.
       throw new DesktopHostUncleanExitError(`desktop update: Host did not complete graceful task teardown (exit ${String(child.exitCode)}, signal ${String(child.signalCode)}, shutdown acknowledged ${String(this.shutdownCompleted)}, graceful deadline exceeded ${String(!graceful)})`)
     }
+  }
+
+  private mark(phase: 'host-entry' | 'auth-sent'): void {
+    try { this.options.onStartupPhase?.(phase) }
+    catch { /* Diagnostics must not interrupt credential delivery. */ }
   }
 
   private fail(error: Error): void {

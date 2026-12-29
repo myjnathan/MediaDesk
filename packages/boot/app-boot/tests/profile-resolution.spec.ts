@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { getEnvironmentData } from 'node:worker_threads'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   installRuntimeInterception,
   ResolutionRestartRequired,
@@ -29,6 +29,15 @@ import {
   type RuntimeResolution,
 } from '../src/profile.ts'
 import { registerHooksThreadStacks } from './hooks-thread-stack.ts'
+
+vi.mock('node:fs', async (load) => {
+  const fs = await load<typeof import('node:fs')>()
+  return { ...fs, realpathSync: Object.assign(vi.fn(fs.realpathSync), { native: fs.realpathSync.native }) }
+})
+vi.mock('node:module', async (load) => {
+  const modules = await load<typeof import('node:module')>()
+  return { ...modules, createRequire: vi.fn(modules.createRequire) }
+})
 
 const roots: string[] = []
 const registrations: RuntimeInterception[] = []
@@ -227,6 +236,26 @@ function lookupWinner(matrixCase: LookupCase): LookupLayer | 'interception' | 'm
 }
 
 describe('runtime resolution', { concurrent: false }, () => {
+  it('canonicalizes each installation entry only once per routing generation', async () => {
+    const f = fixture()
+    const resolution = await resolutionOf(f)
+    const realpath = vi.mocked(realpathSync).mockClear()
+    registrations.push(installRuntimeInterception(resolution))
+    expect(realpath.mock.calls.filter(([path]) => path === f.installed)).toHaveLength(1)
+  })
+
+  it('reuses an installation search list for siblings without flattening nested dependencies', async () => {
+    const f = fixture('pkg-a')
+    const root = dirname(f.installAnchor)
+    pkg(root, 'app', 0, { 'pkg-a': '*', 'pkg-b': '*' })
+    pkg(join(root, 'node_modules', 'pkg-b'), 'pkg-b', 2)
+    pkg(join(f.root, 'global', 'node_modules', 'pkg-b'), 'pkg-b', 3)
+    const requires = vi.mocked(createRequire).mockClear()
+    const resolution = await resolutionOf(f)
+    expect(resolution.entries.find(entry => entry.name === 'pkg-b')?.version).toBe('2.0.0')
+    expect(requires.mock.calls.filter(([anchor]) => anchor === f.installAnchor)).toHaveLength(1)
+  })
+
   it('computes an immutable runtime resolution without writing profile packages', async () => {
     const f = fixture()
     const resolution = await resolutionOf(f)

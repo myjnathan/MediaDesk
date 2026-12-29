@@ -488,7 +488,9 @@ async function main(): Promise<void> {
   let quitting = false
   let startup: Promise<void> | undefined
   let defaultBoot: Promise<void> | undefined
-  let restorePreparation: Promise<unknown> | undefined
+  let restoreEnvironment: Promise<void> | undefined
+  let restoring: Promise<void> | undefined
+  const defaultMounted = Promise.withResolvers<void>()
   let workspaceRecovery: Promise<void> | undefined
   let mainWindow: BrowserWindow | undefined
   let welcomeWindow: BrowserWindow | undefined
@@ -721,7 +723,7 @@ async function main(): Promise<void> {
       }
       const boot = op === 'initialDraft' || op === 'seedImage' || op === 'mounted'
       const sender = boot || op === 'list' ? projectSender(event) : owned(event)
-      if (boot && sender.host && !sender.ready) return { ok: false }
+      if (boot && (sender.host ? !sender.ready : !backend.host)) return { ok: false }
       const seed = initialDrafts.get(sender.id)
       if (op === 'initialDraft') {
         if (damagedSeeds.has(sender.id)) throw Error('首稿交接记录不可用。')
@@ -732,8 +734,11 @@ async function main(): Promise<void> {
         return seed.save(join(sender.home, 'Studio', 'Exports'), payload.index, payload.bytes)
       }
       if (op === 'mounted') {
-        if (!sender.host) rootTiming?.('mounted')
-        if (sender.contents === foreground()) prepareRecentProjects()
+        if (!sender.host) {
+          rootTiming?.('mounted')
+          defaultMounted.resolve()
+          prepareRecentProjects()
+        }
         if (seed && sender.mounted) {
           const imported = 'imported' in payload && payload.imported === true
           try {
@@ -837,6 +842,7 @@ async function main(): Promise<void> {
   const backend = new DesktopBackendController((onFailure) => {
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject, {
       inspectPort: developmentHostInspectPort(development),
+      onStartupPhase: rootTiming,
       ...(previewHome === undefined ? {} : { previewHome }),
       environment: { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() },
       primaryRuntime,
@@ -855,8 +861,15 @@ async function main(): Promise<void> {
         operationJournal.enqueue(JSON.stringify(record))
       },
     })
+    let started = false
+    let stopped = false
     return {
       start: async () => {
+        if (restoring) {
+          await restoring
+          if (stopped || quitting || shuttingDown) return
+        }
+        started = true
         rootTiming?.('host-start')
         const ready = await host.start()
         rootTiming?.('host-ready')
@@ -918,7 +931,8 @@ async function main(): Promise<void> {
       stop: async () => {
         analyticsEnabled = false
         stopAccount?.()
-        try { await host.stop(requireCleanStop) }
+        stopped = true
+        try { if (started) await host.stop(requireCleanStop) }
         catch (error) {
           if (!requireCleanStop || !(error instanceof DesktopHostUncleanExitError)) throw error
           // Installation still rejects the unsuccessful task teardown after resources are released.
@@ -1007,16 +1021,18 @@ async function main(): Promise<void> {
       const loading = navigateMain(applicationUrl).then(() => { rootTiming?.('page') })
       if (!mediaDeskPreview) await loading
       const last = registry?.restore()
-      let restoring: Promise<void> | undefined
       const starting = backend.start(async () => {
+        const environment = prepareHostEnvironment()
         const preparation = Promise.all([
           manager.applyRelease().then(() => studioPlugins?.apply(paths.profile)),
-          prepareHostEnvironment(),
+          environment,
         ])
         if (projectWindows && last && last !== projectWindows.current && !isQuitting()) {
           // Overlap both profiles and their bundled pages. Both Hosts still require the login environment.
-          restorePreparation = preparation
-          restoring = projectWindows.select(last).then(() => {}, () => {
+          restoreEnvironment = environment
+          restoring = projectWindows.select(last).then(async (selected) => {
+            if (selected && currentPane()?.host && !isQuitting()) await enterWorkspace()
+          }, () => {
             if (!isQuitting()) console.warn('MediaDesk could not reopen the last project. Using the default workspace.')
           })
         }
@@ -1026,31 +1042,21 @@ async function main(): Promise<void> {
           const windows = projectWindows
           warmAfterMount = () => {
             if (isQuitting() || !backend.host) return
-            for (const id of registry.warmProjects(last)) {
-              void windows.prepare(id).catch(() => {
-                // Explicit selection can retry a failed speculative startup.
-              })
-            }
+            windows.warmWhenIdle(registry.warmProjects(last))
           }
         }
       })
-      // The local default editor needs the authenticated Host but can mount during window setup.
-      // During restore keep its boot pending so it cannot become the apparent foreground.
-      if (registry && last === registry.current) defaultBoot = starting
+      // During restore the default Host starts only after the selected editor is on screen.
+      if (registry) defaultBoot = starting
       await Promise.all([loading, starting])
       if (backend.host !== undefined) await openInitialWindow()
-      // Show the loading window on schedule. Keep the default renderer's boot response pending during restore.
-      if (restoring) {
-        await restoring
-        if (currentPane()?.host) prepareRecentProjects()
-      }
       if (backend.host !== undefined) updateJournal?.action('workspace-ready')
       // The existing Web document resumes through the boot IPC response.
     })().catch((error: unknown) => {
       updateJournal?.action('workspace-failed')
       reportFatal(error, 'main')
       throw error
-    }).finally(() => { startup = undefined; defaultBoot = undefined; restorePreparation = undefined })
+    }).finally(() => { startup = undefined; defaultBoot = undefined; restoreEnvironment = undefined; restoring = undefined })
     return startup
   }
 
@@ -1289,8 +1295,12 @@ async function main(): Promise<void> {
       || new URL(event.senderFrame.url).origin !== new URL(applicationUrl).origin) {
       throw new Error('desktop welcome: rejected locale request from an unowned frame')
     }
-    if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-    return { languages: systemLanguages, preference: await welcomeBackend.readLocalePreference() }
+    const pane = mediaDeskPreview ? projectSender(event) : undefined
+    const ready = pane?.ready
+    if (pane?.host && !ready) throw Error('项目连接尚未就绪。')
+    const source = ready ? connectDesktopWelcome(ready.url, ready.authenticationCookie) : welcomeBackend
+    if (source === undefined) throw new Error('desktop welcome: backend unavailable')
+    return { languages: systemLanguages, preference: await source.readLocalePreference() }
   })
   ipcMain.on(DESKTOP_IPC.localeChanged, (event, next: unknown) => {
     const window = mainWindow
@@ -1374,6 +1384,8 @@ async function main(): Promise<void> {
   })
   ipcMain.handle(DESKTOP_IPC.onboardingApiKey, async (event) => {
     assertProductSender(event)
+    const ready = currentPane()?.ready
+    if (ready) return (await connectDesktopWelcome(ready.url, ready.authenticationCookie).read()).hasApiKey
     return (await readWelcomeState()).hasApiKey
   })
   const fromProductDocument = (event: IpcMainEvent): boolean => {
@@ -1916,7 +1928,7 @@ async function main(): Promise<void> {
   const enterWorkspace = async ({ activate = true }: { activate?: boolean } = {}): Promise<void> => {
     if (quitting) return
     const window = mainWindow ?? createMainWindow()
-    await navigateMain(applicationUrl)
+    if (!currentPane()?.view) await navigateMain(applicationUrl)
     if (isQuitting() || recovery.active || window.isDestroyed()) return
     if (process.platform === 'win32') window.setBackgroundColor(chromeFallbackFill())
     if (activate) {
@@ -2004,7 +2016,7 @@ async function main(): Promise<void> {
     return openingWelcome
   }
   const openInitialWindow = async (): Promise<void> => {
-    if (quitting || recovery.active) return
+    if (quitting || recovery.active || (mediaDeskPreview && enteredWorkspace)) return
     const state = await readWelcomeState()
     if (isQuitting() || backend.state.phase !== 'ready') return
     nativeTheme.themeSource = state.themePreference
@@ -2119,6 +2131,8 @@ async function main(): Promise<void> {
   })
 
   async function stopProjectWindows(): Promise<void> {
+    defaultMounted.resolve()
+    for (const pane of panes.values()) pane.failMount?.(Error('正在退出工作室。'))
     const items = await projectWindows?.drain() ?? []
     await Promise.all(items.map(async (item) => {
       if (!item.host) return
@@ -2145,7 +2159,7 @@ async function main(): Promise<void> {
     initialWindow.on('leave-full-screen', fullscreen)
     projectWindows = new ProjectWindows<ProjectPane>(initial.id, root, async (id) => {
       const mark = timing(`project-${++projectOrdinal}`)
-      const restoring = restorePreparation
+      const environmentReady = restoreEnvironment
       const row = registry.get(id)
       // Fail closed if a previous standalone installation is still using this profile.
       const lock = await lstat(join(row.home, 'SingletonLock')).catch((error: unknown) => {
@@ -2179,6 +2193,7 @@ async function main(): Promise<void> {
         previewHome: home, primaryRuntime, packageManager: resources, frameReceiverPath: resources.frameReceiverPath,
         get environment() { return { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() } },
         channels: [presenter.channel, channel],
+        onStartupPhase: mark,
         onPlatformSession: (next) => {
           account = next
           if (pane) pane.account = next
@@ -2234,7 +2249,7 @@ async function main(): Promise<void> {
             profileManager.applyRelease().then(() => {
               if (!pane?.failed && !contents.isDestroyed() && !isQuitting()) return studioPlugins?.apply(localPaths.profile)
             }),
-            restoring,
+            environmentReady,
           ])
           if (!pane || pane.failed || contents.isDestroyed() || quitting || shuttingDown) throw Error('无法载入项目。')
           mark?.('host-start')
@@ -2285,7 +2300,7 @@ async function main(): Promise<void> {
       queueMicrotask(() => { if (foreground() === next.contents) shortcuts.activate() })
       try { registry.remember(next.id) }
       catch { console.warn('MediaDesk could not save the last project selection.') }
-    })
+    }, defaultMounted.promise)
   }
 
   if (typeof manifest !== 'object' || manifest === null) throw new Error('desktop policy: invalid application manifest')

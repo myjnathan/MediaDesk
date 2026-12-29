@@ -1890,6 +1890,117 @@ describe('desktop main startup', () => {
     }
   })
 
+  it('Alca restores the selected editor before spawning the default Host and waits for its mount on return', async () => {
+    studioLaunch()
+    const registry = projects(harness.app.getPath('userData'))
+    const selected = registry.create('Restore')
+    registry.remember(selected.id)
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await vi.waitFor(() => { expect(harness.hosts).toHaveLength(2) })
+    const child = harness.hosts.find(host => host.options.previewHome === join(selected.home, 'harness'))!
+    const root = harness.hosts.find(host => host !== child)!
+    const window = harness.windows[0]!
+    const sender = harness.views[0]!.webContents
+    const event = { sender, senderFrame: sender.mainFrame }
+    const request = harness.handlers.get(DESKTOP_IPC.studioProjects)!
+    try {
+      expect(child.start).toHaveBeenCalledOnce()
+      expect(root.start).not.toHaveBeenCalled()
+      expect(window.show).not.toHaveBeenCalled()
+      child.url = 'http://127.0.0.1:9980/'
+      child.ready.resolve()
+      await harness.handlers.get(DESKTOP_IPC.boot)!(event)
+      await expect(harness.handlers.get(DESKTOP_IPC.localeBootstrap)!(event)).resolves.toMatchObject({ preference: null })
+      expect(harness.connectWelcome).toHaveBeenCalledWith(child.url, 'dsh-desktop-session=test-private')
+      await request(event, { op: 'mounted' })
+      await vi.waitFor(() => { expect(window.show).toHaveBeenCalledOnce() })
+      expect(root.start).toHaveBeenCalledOnce()
+      await expect(request(event, { op: 'active' })).resolves.toEqual({ ok: true })
+      await expect(harness.handlers.get(DESKTOP_IPC.onboardingApiKey)!(event)).resolves.toBe(true)
+      const back = request(event, { op: 'open', id: 'default' })
+      root.ready.resolve()
+      await invoke(DESKTOP_IPC.boot)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(window.show).toHaveBeenCalledOnce()
+      await expect(request(event, { op: 'active' })).resolves.toEqual({ ok: true })
+      await invoke(DESKTOP_IPC.studioProjects, 'app', { op: 'mounted' })
+      await expect(back).resolves.toMatchObject({ ok: true })
+      await expect(invoke(DESKTOP_IPC.studioProjects, 'app', { op: 'active' })).resolves.toEqual({ ok: true })
+    } finally {
+      if (!window.contentView.addChildView.mock.calls.length) sender.emit('render-process-gone')
+    }
+  })
+
+  it('Alca can use the restored workspace while default profile preparation is still pending', async () => {
+    studioLaunch()
+    const registry = projects(harness.app.getPath('userData'))
+    const selected = registry.create('Fast')
+    registry.remember(selected.id)
+    const profile = harness.deferred()
+    harness.applyRelease.mockReturnValueOnce(profile.promise)
+    await import('../src/main.ts')
+    harness.prepared.resolve()
+    await vi.waitFor(() => { expect(harness.views).toHaveLength(1) })
+    const window = harness.windows[0]!
+    const sender = harness.views[0]!.webContents
+    const event = { sender, senderFrame: sender.mainFrame }
+    try {
+      const child = harness.hosts[0]!
+      expect(child.options.previewHome).toBe(join(selected.home, 'harness'))
+      expect(child.start).toHaveBeenCalledOnce()
+      child.ready.resolve()
+      await harness.handlers.get(DESKTOP_IPC.boot)!(event)
+      await harness.handlers.get(DESKTOP_IPC.studioProjects)!(event, { op: 'mounted' })
+      await vi.waitFor(() => { expect(window.show).toHaveBeenCalledOnce() })
+      expect(harness.hosts).toHaveLength(1)
+    } finally {
+      profile.resolve()
+      if (!window.contentView.addChildView.mock.calls.length) sender.emit('render-process-gone')
+    }
+    await vi.waitFor(() => { expect(harness.hosts).toHaveLength(2) })
+    harness.hosts[1]!.ready.resolve()
+    await invoke(DESKTOP_IPC.boot)
+    expect(window.show).toHaveBeenCalledOnce()
+  })
+
+  it('Alca cancels an unfinished restore on quit without spawning a deferred default Host', async () => {
+    studioLaunch()
+    const registry = projects(harness.app.getPath('userData'))
+    const selected = registry.create('Cancel')
+    registry.remember(selected.id)
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await vi.waitFor(() => { expect(harness.hosts).toHaveLength(2) })
+    const child = harness.hosts.find(host => host.options.previewHome === join(selected.home, 'harness'))!
+    const root = harness.hosts.find(host => host !== child)!
+    expect(child.start).toHaveBeenCalledOnce()
+    harness.app.quit()
+    await child.stopping.promise
+    child.exited.resolve()
+    await harness.quitCompleted.promise
+    expect(root.start).not.toHaveBeenCalled()
+    expect(root.stop).not.toHaveBeenCalled()
+    expect(harness.windows[0]!.show).not.toHaveBeenCalled()
+  })
+
+  it('Alca falls back to a usable default editor when restore fails', async () => {
+    studioLaunch()
+    const registry = projects(harness.app.getPath('userData'))
+    const selected = registry.create('Locked')
+    registry.remember(selected.id)
+    writeFileSync(join(selected.home, 'SingletonLock'), 'occupied')
+    await readyForUpdate()
+    await invoke(DESKTOP_IPC.boot)
+    await harness.windows[0]!.shown.promise
+    expect(harness.hosts).toHaveLength(1)
+    expect(harness.views).toHaveLength(0)
+    await expect(invoke(DESKTOP_IPC.studioProjects, 'app', { op: 'active' })).resolves.toEqual({ ok: true })
+    expect(registry.restore()).toBe(selected.id)
+  })
+
   it('Alca loads a cold page during profile preparation and ignores a superseded activation', async () => {
     studioLaunch()
     await readyForUpdate()
@@ -1908,6 +2019,7 @@ describe('desktop main startup', () => {
       const request = harness.handlers.get(DESKTOP_IPC.studioProjects)!
       const boot = harness.handlers.get(DESKTOP_IPC.boot)!(event)
       expect(harness.hosts[1]!.start).not.toHaveBeenCalled()
+      await expect(harness.handlers.get(DESKTOP_IPC.localeBootstrap)!(event)).rejects.toThrow()
       await expect(request(event, { op: 'active' })).resolves.toEqual({ ok: false })
       await expect(request(event, { op: 'mounted' })).resolves.toMatchObject({ ok: false })
       await open('default')

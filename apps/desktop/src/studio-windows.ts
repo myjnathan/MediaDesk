@@ -5,11 +5,18 @@ export class ProjectWindows<T> {
   private selected: string
   private intent: { id: string } | undefined
   private closing = false
+  private initialMount: { id: string; ready: Promise<void> } | undefined
+  private warmQueue: string[] = []
+  private warmTimer: ReturnType<typeof setTimeout> | undefined
   private readonly open: (id: string) => Promise<T>
   private readonly show: (previous: T, target: T) => void
 
-  constructor(id: string, initial: T, open: (id: string) => Promise<T>, show: (previous: T, target: T) => void) {
+  constructor(
+    id: string, initial: T, open: (id: string) => Promise<T>, show: (previous: T, target: T) => void,
+    initialReady?: Promise<void>,
+  ) {
     this.selected = id
+    if (initialReady) this.initialMount = { id, ready: initialReady }
     this.entries.set(id, initial)
     this.open = open
     this.show = show
@@ -26,7 +33,10 @@ export class ProjectWindows<T> {
     const opening = this.open(id).then((next) => {
       this.entries.set(id, next)
       return next
-    }).finally(() => { this.pending.delete(id) })
+    }).finally(() => {
+      this.pending.delete(id)
+      this.scheduleWarmup()
+    })
     this.pending.set(id, opening)
     return opening
   }
@@ -34,6 +44,27 @@ export class ProjectWindows<T> {
   /** Load a previously selected project without assigning a foreground intent or launching a second Host. */
   async prepare(id: string): Promise<void> {
     if (!this.closing && !this.entries.has(id)) await this.start(id)
+  }
+
+  /** Start at most one retained Host per quiet interval, only when no project is opening.
+   * @param ids - Previously used profiles eligible for speculative startup.
+   */
+  warmWhenIdle(ids: readonly string[]): void {
+    this.warmQueue = [...ids]
+    this.scheduleWarmup()
+  }
+
+  private scheduleWarmup(): void {
+    clearTimeout(this.warmTimer)
+    if (this.closing || this.intent || this.pending.size || !this.warmQueue.length) return
+    // Delay only speculative work. An explicit choice always starts immediately.
+    this.warmTimer = setTimeout(() => {
+      const id = this.warmQueue.shift()
+      if (id === undefined) return
+      if (this.entries.has(id)) { this.scheduleWarmup(); return }
+      void this.prepare(id).catch(() => { /* A foreground selection can retry this profile. */ })
+    }, 5000)
+    this.warmTimer.unref()
   }
 
   /** Selecting the visible project also revokes an outstanding foreground request.
@@ -44,22 +75,31 @@ export class ProjectWindows<T> {
     if (this.closing) throw Error('正在退出工作室。')
     const intent = { id }
     this.intent = intent
+    clearTimeout(this.warmTimer)
     try {
       if (this.selected === id) return true
       const next = this.entries.get(id) ?? await this.start(id)
+      if (this.initialMount?.id === id) {
+        await waitForProject(this.initialMount.ready)
+        this.initialMount = undefined
+      }
       if (this.closing) throw Error('正在退出工作室。')
       if (this.intent !== intent) return false
       this.show(this.active, next)
       this.selected = id
       return true
     } finally {
-      if (this.intent === intent) this.intent = undefined
+      if (this.intent === intent) {
+        this.intent = undefined
+        this.scheduleWarmup()
+      }
     }
   }
 
   /** Include all projects, even a background view whose startup finishes during shutdown. */
   async drain(): Promise<T[]> {
     this.closing = true
+    clearTimeout(this.warmTimer)
     await Promise.allSettled(this.pending.values())
     return this.all
   }
