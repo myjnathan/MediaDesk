@@ -1,0 +1,558 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "studio-m17",
+  "title": "Alca M17 · 完整加载与未发附件恢复与单页改字",
+  "version": 1,
+  "status": "approved",
+  "approved_by": "Nathan",
+  "approved_at": "2026-12-29",
+  "protected_paths": [
+    "scripts/**",
+    "package.json",
+    "pai/changes/studio-m17/execution.json",
+    "pai/changes/studio-m17/check.mjs",
+    "**/package.json",
+    "pnpm-lock.yaml",
+    "scripts/build.ts",
+    "pai/changes/studio-m17/design.md",
+    "PROJECT_STATE.md",
+    "pai/changes/studio-m17/tasks.md",
+    "pai/changes/studio-m17/specs/**"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "负载下冷启动",
+      "kind": "user_visible",
+      "user_action": "并行运行四路有限 CPU 负载时启动工作室或恢复上次项目",
+      "outcome": "前台先可用，缩短真实冷启等待并保留会话和作品",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "把空壳或者临时框计为完成"
+      ],
+      "recovery": "失败明确回退，不清理资料",
+      "ui_refs": [
+        "SCREEN-A"
+      ],
+      "backend_refs": [
+        "OP-A"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "title": "完整项目切换",
+      "kind": "user_visible",
+      "user_action": "首次点入未加载项目、快速改选或再点默认工作室",
+      "outcome": "缩短普通对话可编辑且作品可读写的等待，临时输入只交接一次",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "预热抢占前台、提前发送或错投"
+      ],
+      "recovery": "目标失败可继续输入并重试或返回",
+      "ui_refs": [
+        "SCREEN-B"
+      ],
+      "backend_refs": [
+        "OP-B"
+      ]
+    },
+    {
+      "id": "REQ-003",
+      "title": "本机附件保存",
+      "kind": "user_visible",
+      "user_action": "在聊天草稿中加入照片和普通文件后退出",
+      "outcome": "保存草稿附件的内容、元数据和顺序，项目与会话独立",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "只保存临时路径、记录密钥或上传到外部"
+      ],
+      "recovery": "存储不可用、写失败或超限时保留当前可用内容并提示",
+      "ui_refs": [
+        "SCREEN-C"
+      ],
+      "backend_refs": [
+        "OP-C"
+      ]
+    },
+    {
+      "id": "REQ-004",
+      "title": "重启接续与清理",
+      "kind": "user_visible",
+      "user_action": "正常退出重启，返回同一会话，继续编辑或删除附件",
+      "outcome": "恢复原附件和文字，缺失时可恢复操作，移除或发送成功后不复活",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "重复附件、失效引用、跨会话泄露或自动发出"
+      ],
+      "recovery": "损坏、拒收、晚到回调不能覆盖新草稿，失败发送保留可重试内容",
+      "ui_refs": [
+        "SCREEN-D"
+      ],
+      "backend_refs": [
+        "OP-D"
+      ]
+    },
+    {
+      "id": "REQ-005",
+      "title": "背景生成与原有编辑",
+      "kind": "user_visible",
+      "user_action": "双项目生成、切换、编辑图片和视频、重启回读",
+      "outcome": "生成不串稿，保留原件、素材顺序、账号资料及既有输入方式",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "发布、清空资料或重复发送"
+      ],
+      "recovery": "单路失败可继续其他项目并保留原稿",
+      "ui_refs": [
+        "SCREEN-E"
+      ],
+      "backend_refs": [
+        "OP-E"
+      ]
+    },
+    {
+      "id": "REQ-006",
+      "title": "明确改字一次完成",
+      "kind": "user_visible",
+      "user_action": "对当前可编辑知识卡要求将封面中的“最远不是终点”改为“距离不是叙事终点”",
+      "outcome": "定向重排该页并原位替换，可撤销，不再次索要同意，不变更其他页和作品标题",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "先删后加、串改同名稿、将模糊同意当成批量删除、自动发布"
+      ],
+      "recovery": "过期目标、排版或落盘失败保留原图，缺少明确目标时仅澄清必要信息",
+      "ui_refs": [
+        "SCREEN-F"
+      ],
+      "backend_refs": [
+        "OP-F"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-A",
+          "purpose": "负载下冷启动",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-B",
+          "purpose": "完整项目切换",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-C",
+          "purpose": "本机附件保存",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-D",
+          "purpose": "重启接续与清理",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-E",
+          "purpose": "背景生成与原有编辑",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-F",
+          "purpose": "明确改字一次完成",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-A",
+          "kind": "adapter",
+          "input": "并行运行四路有限 CPU 负载时启动工作室或恢复上次项目",
+          "output": "前台先可用，缩短真实冷启等待并保留会话和作品",
+          "errors": [
+            "失败明确回退，不清理资料"
+          ],
+          "invariants": [
+            "禁止把空壳或者临时框计为完成"
+          ]
+        },
+        {
+          "id": "OP-B",
+          "kind": "adapter",
+          "input": "首次点入未加载项目、快速改选或再点默认工作室",
+          "output": "缩短普通对话可编辑且作品可读写的等待，临时输入只交接一次",
+          "errors": [
+            "目标失败可继续输入并重试或返回"
+          ],
+          "invariants": [
+            "禁止预热抢占前台、提前发送或错投"
+          ]
+        },
+        {
+          "id": "OP-C",
+          "kind": "adapter",
+          "input": "在聊天草稿中加入照片和普通文件后退出",
+          "output": "保存草稿附件的内容、元数据和顺序，项目与会话独立",
+          "errors": [
+            "存储不可用、写失败或超限时保留当前可用内容并提示"
+          ],
+          "invariants": [
+            "禁止只保存临时路径、记录密钥或上传到外部"
+          ]
+        },
+        {
+          "id": "OP-D",
+          "kind": "adapter",
+          "input": "正常退出重启，返回同一会话，继续编辑或删除附件",
+          "output": "恢复原附件和文字，缺失时可恢复操作，移除或发送成功后不复活",
+          "errors": [
+            "损坏、拒收、晚到回调不能覆盖新草稿，失败发送保留可重试内容"
+          ],
+          "invariants": [
+            "禁止重复附件、失效引用、跨会话泄露或自动发出"
+          ]
+        },
+        {
+          "id": "OP-E",
+          "kind": "adapter",
+          "input": "双项目生成、切换、编辑图片和视频、重启回读",
+          "output": "生成不串稿，保留原件、素材顺序、账号资料及既有输入方式",
+          "errors": [
+            "单路失败可继续其他项目并保留原稿"
+          ],
+          "invariants": [
+            "禁止发布、清空资料或重复发送"
+          ]
+        },
+        {
+          "id": "OP-F",
+          "kind": "adapter",
+          "input": "对当前可编辑知识卡要求将封面中的“最远不是终点”改为“距离不是叙事终点”",
+          "output": "定向重排该页并原位替换，可撤销，不再次索要同意，不变更其他页和作品标题",
+          "errors": [
+            "过期目标、排版或落盘失败保留原图，缺少明确目标时仅澄清必要信息"
+          ],
+          "invariants": [
+            "禁止先删后加、串改同名稿、将模糊同意当成批量删除、自动发布"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-FLOW",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FLOW",
+          "command": [
+            "node",
+            "pai/changes/studio-m17/check.mjs",
+            "FLOW"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-HOST",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-HOST",
+          "command": [
+            "node",
+            "pai/changes/studio-m17/check.mjs",
+            "HOST"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-STORE",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-003",
+        "REQ-004"
+      ],
+      "checks": [
+        {
+          "id": "CHK-STORE",
+          "command": [
+            "node",
+            "pai/changes/studio-m17/check.mjs",
+            "STORE"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-CARD",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-006"
+      ],
+      "checks": [
+        {
+          "id": "CHK-CARD",
+          "command": [
+            "node",
+            "pai/changes/studio-m17/check.mjs",
+            "CARD"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-CHAT",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "checks": [
+        {
+          "id": "CHK-CHAT",
+          "command": [
+            "node",
+            "pai/changes/studio-m17/check.mjs",
+            "CHAT"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-FLOW",
+      "title": "重启与附件恢复交互",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "pai/changes/studio-m17/flow.html"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "acceptance_ids": [
+        "ACC-FLOW"
+      ]
+    },
+    {
+      "id": "T-HOST",
+      "title": "负载下冷启与项目完整加载",
+      "role": "backend",
+      "depends_on": [
+        "T-FLOW"
+      ],
+      "write_scope": [
+        "apps/desktop/src/**",
+        "apps/desktop/tests/**",
+        "apps/desktop-host/src/**",
+        "apps/desktop-host/tests/**",
+        "packages/boot/app-boot/src/**",
+        "packages/boot/app-boot/tests/**"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-HOST"
+      ]
+    },
+    {
+      "id": "T-STORE",
+      "title": "本地未发附件生命周期与隔离",
+      "role": "backend",
+      "depends_on": [
+        "T-FLOW"
+      ],
+      "write_scope": [
+        "packages/client/ui-conversation/**",
+        "packages/client/ui-attachment/**"
+      ],
+      "requirement_ids": [
+        "REQ-003",
+        "REQ-004"
+      ],
+      "acceptance_ids": [
+        "ACC-STORE"
+      ]
+    },
+    {
+      "id": "T-CARD",
+      "title": "Harness 定向改字与可撤销替换",
+      "role": "backend",
+      "depends_on": [
+        "T-FLOW"
+      ],
+      "write_scope": [
+        "apps/desktop/scripts/mediadesk-studio.mjs",
+        "apps/desktop/tests/m17-card*",
+        "packages/client/ui-layout/src/client/**",
+        "packages/client/ui-layout/tests/**"
+      ],
+      "requirement_ids": [
+        "REQ-006"
+      ],
+      "acceptance_ids": [
+        "ACC-CARD"
+      ]
+    },
+    {
+      "id": "T-CHAT",
+      "title": "附件恢复交互集成与切换联调",
+      "role": "frontend",
+      "depends_on": [
+        "T-HOST",
+        "T-STORE",
+        "T-CARD"
+      ],
+      "write_scope": [
+        "packages/client/ui-workspace/**",
+        "packages/client/ui-conversation/**",
+        "packages/client/ui-layout/src/client/**",
+        "packages/client/ui-layout/tests/**",
+        "apps/desktop/src/**",
+        "apps/desktop/tests/**",
+        "packages/client/ui-attachment/**"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006"
+      ],
+      "acceptance_ids": [
+        "ACC-CHAT"
+      ]
+    }
+  ]
+}

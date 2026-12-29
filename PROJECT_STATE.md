@@ -6,15 +6,21 @@ phase: build
 lifecycle: active
 updated: 2026-12-29
 next_review: 2026-12-31
-approved_baseline: 7e9272eb3acfe53b80e023edb8b119f5a5f9721b
+approved_baseline: 5ef706264c98a72344cc87dd7d1c4ffdb3dbdcb1
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M16 项目宿主、冷启动与首次切换。通过签名成品和真实模型验收后推送并备份安装。"
+next_action: "M17 负载下冷启动、项目完整加载与未发附件及 Harness 单页改字。通过签名成品和真实模型验收后推送并备份安装。"
 ---
 
 # Alca · 海雀 项目状态
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
+
+## M17 · 继续创作 · 2026-12-29
+
+按作者追加的封面改字失败案例，补充当前稿知识卡原位重排，避免拆删和重复审批。明确请求只授权对应可撤销变更。
+
+M16 已推至 version/m16 并安装，核对提交 5ef70626 和 app.asar SHA-256 248a0b627f8a6bd40c76c8ec6a4e4eefde6538c87368c2e1da87a1c3e9eca828。本机成品通过，待发聊天附件未跨重启保留，高负载仍慢。Nathan 确认由 Codex 统筹、隔离开发和独立复核，先在 version/m17 共享[工作包](pai/changes/studio-m17/tasks.md)、[交互与验收](pai/changes/studio-m17/design.md)和[执行契约](pai/changes/studio-m17/execution.json)。完成真实 DeepSeek、本机签名客户端及独立验证后再推送产品并覆盖安装。保留项目、作品和登录状态，不发布，不改主线。
 
 ## M16 · 快速切换项目 · 2026-12-29
 
