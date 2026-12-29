@@ -16,6 +16,10 @@ next_action: "M13 核对独立回执与候选包，下一轮优先测量首稿�
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
 
+## M13-B · 建项与改稿返修 · 2026-12-29
+
+按 Nathan 最新授权，本机已从 M12 原位安装 M13 候选 7，旧包和资料已备份，分支基线为 dc5d94ad。此前不替换安装版的约束只在本机试用范围解除。用户实测发现首稿送核对时对话等待 120 秒、改稿后的明确写入答复未识别。返修属于 REQ-002 / REQ-005，详见[增量验证](pai/changes/studio-m13/acceptance.md)。沿用右侧最终决定，禁止从历史确认代建或对外发布。返修只计对应候选独立回执，不继承上一包结论。
+
 ## M13 · 统一创作与真实验收 · 2026-12-29
 
 M12 已快进主线 42c66ad8，安装版源码 c41e9e52，二者只差项目状态与验收文档。M12 独立结论只适用于本机成品。Nathan 确认 M13 五项范围，见[产品及技术边界](pai/changes/studio-m13/design.md)、[任务](pai/changes/studio-m13/tasks.md)、[行为规格](pai/changes/studio-m13/specs/studio-control/spec.md)和[执行契约](pai/changes/studio-m13/execution.json)。M13 已完成五包实现与签名包本机回归，产品采纳待确认。原安装版普通对话经真实 DeepSeek 查询当前作品，标题正确，右侧五页返回零页。首要不变量是目标一致、单项修改不会误删整稿。旧版本的状态和授权只供追溯。

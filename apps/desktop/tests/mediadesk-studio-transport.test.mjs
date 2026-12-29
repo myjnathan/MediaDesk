@@ -659,6 +659,10 @@ for(const offer of [
   '是否同意新建项目并把首稿写入当前项目？',
   '是否同意新建项目并写入首稿？不必再写入。',
   '是否同意将新建项目的方案写入资料库？',
+  '是否同意将这段新建项目说明写入当前作品？',
+  '是否同意新建项目并写入八张图文？不用写入了。',
+  '是否同意将新建项目说明写入新文稿？',
+  '是否同意新建项目并写入备忘录？',
 ]) {
   test('reject withdrawn writes or a different destination '+offer,async t=>{
     const {say,suggest,run,requests}=await projectTool(t)

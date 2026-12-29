@@ -121,11 +121,16 @@ function proposesProject(text, requested = false, writing = false) {
   if (/^(?:请|你|您)?(?:是否)?(?:确认|同意|可以|好|行|这样可以)(?:吗|呢)?$/.test(prompt)) {
     prompt = (sentences.at(-2) ?? '') + '，' + prompt
   }
-  const noWrite = /(?:不要|暂不|不再|不必|不|无需|取消|拒绝|禁止|别)(?:立即|直接|重新|再)?写入/
-  if (noWrite.test(prompt) || (end && noWrite.test(tail))) return false
-  // A note about a project or a destination in the old workspace is not a first draft.
-  if (/(?:把|将)新建[^，。！？]{0,24}项目的[^，。！？]{1,16}写入|写入(?:到|至)?(?:当前|现有|原有|原|旧|已有|另一个)项目|写入(?:到|至)?(?:资料库|草稿箱|笔记)/.test(prompt)) return false
-  if (writing && (!/写入/.test(prompt) || !newProject.test(prompt))) return false
+  if (/(?:不要|暂不|不再|不必|不用|不|无需|取消|拒绝|禁止|别)(?:立即|直接|重新|再)?写入/.test(prompt)
+    || (end && tail.includes('写入'))) return false
+  // Reject descriptions of projects and explicit alternative destinations even on general assent.
+  if (/(?:把|将)[^，。！？]{0,8}新建[^，。！？]{0,24}项目(?:的|说明)|写入(?:到|至)?(?:当前|现有|原有|原|旧|已有|另一个)(?:项目|作品|稿件)/.test(prompt)) return false
+  if (writing) {
+    // Accept only a paired operation, not any two mentions of a project and a write.
+    const paired = /(?:新建|另建|创建|建立|开设|新开)[^，。！？,;\n]{0,24}项目[，,\s]*(?:并且?|再|同时|然后|和)?(?:直接|立即|重新)?写入([^。！？\n]{1,80})$/u.exec(prompt)
+    if (!paired || !/(?:首稿|初稿|图文|知识卡|卡片|文稿|稿件|文案)(?:吗|呢|吧|可以吗)?$/u.test(paired[1].trim())
+      || /(?:资料库|草稿箱|备忘录|笔记|原稿|旧稿|说明|清单|写入|不要|不用|取消)/.test(paired[1])) return false
+  }
   if (/还是|或者|二选一|[，,]或|\bor\b/i.test(prompt)) return false
   if (consulting.test(prompt) || /项目(?:之|以)?(?:前|后)|(?:是否|允许|能否|可否|要不要|可以)[^，。！？]{0,8}(?:先|只|仅)?(?:改动|调整|修改|确认|核对)(?:一下)?(?:标题|文案|原稿|正文|图片)/.test(prompt)) return false
   // With a fresh creation brief, a question about both the proposed project name and plan
