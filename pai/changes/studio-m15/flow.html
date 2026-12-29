@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alca 海雀 · 分身工作台</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#192e32;--muted:#66787c;--line:#e4eae9;--accent:#12695d;--ice:#e6f3ef}
+body{margin:0;color:var(--ink);font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:white}
+button,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:6px 11px;border-radius:8px;text-align:left}
+button:hover{background:#eff4f3}button:disabled{opacity:.48;cursor:default}
+:focus-visible{outline:2px solid #197969;outline-offset:3px}
+[hidden]{display:none!important}
+svg{display:block}h1,h2,p{margin:0}small,.sub{color:var(--muted);font-size:12px}
+body>header,.row,.head,.who{display:flex;align-items:center;gap:10px}
+body>header{height:58px;padding:0 24px;border-bottom:1px solid var(--line)}
+.brand{font-size:22px;font-weight:700;letter-spacing:-1px}
+.mark{width:29px;height:29px;color:#125e54}
+.spacer{flex:1}
+.rule{height:17px;border-left:1px solid #d4dddb;margin:0 8px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#2b9d78;margin-right:6px}
+main{display:grid;grid-template-columns:clamp(198px,18vw,260px) minmax(360px,1fr) minmax(330px,37%);height:calc(100dvh - 58px)}
+nav,article,.feed{overflow:auto}
+nav{display:flex;flex-direction:column;padding:23px 14px 16px;background:#f7f9f8;border-right:1px solid var(--line)}
+nav button{display:flex;align-items:center;gap:8px;padding:10px 11px;margin:1px 0;width:100%;font-size:13px}
+nav button[aria-current=true]{background:var(--ice);color:#10594f;font-weight:600}
+nav button svg{width:17px;height:17px;flex:none}
+nav button small{font-size:10px;white-space:nowrap;margin-left:auto;color:var(--accent)}
+.label{font-size:12px;color:var(--muted);padding:0 12px 8px;letter-spacing:1px;font-weight:500}
+nav hr{margin:21px 10px;border:none;border-top:1px solid var(--line)}
+details{border-top:1px solid var(--line);margin:26px 8px 10px;padding-top:12px;color:var(--muted);font-size:12px}
+summary{cursor:pointer}details label{display:block;margin:10px 0}input{accent-color:var(--accent)}
+#events{margin-top:22px}#events button{background:#fff;border:1px solid var(--line);flex-wrap:wrap}
+.chat{display:flex;flex-direction:column;min-height:0;min-width:0;padding:0 clamp(20px,2.4vw,46px) 20px}
+.head{height:66px;flex:none;font-size:13px}
+.head h1,.head h2{font-size:15px;font-weight:600;letter-spacing:.2px}
+.feed{flex:1;padding:clamp(12px,3vh,36px) 4px 12px;scrollbar-width:thin}
+.bubble{white-space:pre-wrap;overflow-wrap:anywhere;max-width:85%;margin:0 0 28px auto;background:#f0f4f4;border-radius:16px 16px 4px 16px;padding:12px 17px}
+.who{font-size:14px;font-weight:600;margin-bottom:12px}.who .mark{width:22px;height:22px}
+.feed p{line-height:1.95;margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+#result{color:var(--accent)}#last{margin:18px 0 12px auto}
+.primary{background:var(--accent);color:white;font-weight:500}.primary:hover{background:#095047}
+.soft{background:var(--ice);color:var(--accent)}
+.ghost{color:var(--muted);border:1px solid var(--line)}
+#notice{font-size:12px;color:#456860;padding:9px 2px;min-height:36px}
+form{padding:12px 14px 11px;border-radius:17px;border:1px solid #ccd8d5;box-shadow:0 5px 20px #133e3510}
+form:focus-within{border-color:#76ac9e;box-shadow:0 0 0 3px #1a7e670b}
+textarea{resize:none;border:0;padding:6px 3px;background:none;display:block;width:100%;min-height:76px;outline:0!important}
+textarea::placeholder{color:#83928f}
+form .row{gap:6px;font-size:12px}form button{font-size:12px}
+#go{width:34px;height:34px;padding:6px;border-radius:50%}
+#go svg{height:22px;width:22px}
+#toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#request{background:#f6f8f7;border:1px solid var(--line);border-radius:11px;padding:12px;margin-bottom:10px;font-size:13px}
+#request .row{flex-wrap:wrap;margin-top:7px;font-size:12px}
+article{padding:0 clamp(20px,2.3vw,40px) 28px;border-left:1px solid var(--line);min-width:0}
+.paper{max-width:530px;margin:auto}
+.art{position:relative;overflow:hidden;border-radius:12px;background:#dbe9e9}
+.art svg{width:100%;height:auto}
+#photo[data-n="1"]{filter:hue-rotate(23deg) saturate(.79)}
+#photo[data-n="2"]{filter:sepia(.34)}
+#photo[data-n="3"]{filter:hue-rotate(155deg)}
+#photo[data-film=true]{filter:hue-rotate(31deg) saturate(.7)}
+#edition{position:absolute;left:13px;bottom:12px;background:#112a2c96;color:white;font-size:11px;padding:3px 9px;border-radius:6px;letter-spacing:.6px}
+article h2.title{font:600 clamp(21px,2vw,30px)/1.45 "Songti SC",serif;margin:19px 0 12px}
+#copy{color:#425459;line-height:2.05;white-space:pre-line}
+#tags{color:var(--accent);font-size:13px;margin-top:17px}
+#thumbs{display:flex;gap:8px;margin-top:10px}
+#thumbs button{padding:2px;border-radius:6px;overflow:hidden;border:2px solid transparent}
+#thumbs [aria-pressed=true]{border-color:var(--accent)}
+#thumbs svg{width:56px;border-radius:3px}
+#asset{font-weight:500;color:var(--accent)}
+#status{margin:14px 0;font-size:12px;color:var(--muted)}
+@media(max-width:930px){main{grid-template-columns:174px 1fr}article{grid-column:1/-1;overflow:visible;border-top:1px solid var(--line)}main{grid-template-rows:calc(100dvh - 58px) auto}.paper{max-width:640px}}
+@media(max-width:600px){main{display:flex;flex-direction:column;height:auto}nav{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:10px}nav hr,nav .label,nav>.spacer,nav>.sub{display:none}nav button{padding:6px}details,#events{grid-column:1/-1;margin:3px}#events:empty{display:none}.chat{height:72dvh;min-height:510px;padding:0 16px 16px}body>header{padding:0 12px}body>header small{font-size:10px}article{padding:0 16px 24px}}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="bird" viewBox="0 0 32 32"><path fill="currentColor" d="M3 28C9 24 5 5 18 3q6 0 8 5l6 3-7 2c-1 10-10 18-22 15Z"/><path d="M13 26q0-12 12-13-1 11-12 13" fill="#e3f3e9"/><circle cx="20" cy="8.8" r="1.55" fill="white"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M3 19V5h7l3 3h8v11Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+<symbol id="talk" viewBox="0 0 24 24"><path d="M4 19V7q0-3 3-3h10q3 0 3 3v7q0 3-3 3H8l-4 3Z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/></symbol>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#90c1c9"/><stop offset=".8" stop-color="#f9e5c5"/></linearGradient>
+<linearGradient id="water" x2="0" y2="1"><stop stop-color="#e2ddbd"/><stop offset=".45" stop-color="#92babc"/><stop offset="1" stop-color="#3e757e"/></linearGradient>
+<linearGradient id="far" x2="0" y2="1"><stop stop-color="#699a9e"/><stop offset="1" stop-color="#a9bdb0"/></linearGradient>
+<symbol id="bay" viewBox="0 0 640 420">
+<rect width="640" height="260" fill="url(#sky)"/><circle cx="419" cy="139" r="48" fill="#fff7dc"/>
+<path fill="#ffffff54" d="M0 136Q102 126 164 144L0 147M310 115q65-10 96 1l-123 4M484 98q60-17 156-11v12"/>
+<path fill="#b1beba" d="M0 232 204 167l24 2 55-18 45 24 82 24 57-10 101-52 72 22v97H0"/>
+<path fill="url(#far)" d="M0 105 86 141 108 130 144 150 193 164Q278 205 367 218L640 169V260H0"/>
+<path fill="#5c8581" d="m640 95-50 38-40 4-19 21-24 2-28 29-42 17-74 15-19 10h296"/>
+<path fill="#34666a" d="M0 146 61 174 98 178Q155 224 266 230H0"/>
+<path fill="url(#water)" d="M0 229H640V420H0Z"/>
+<path fill="#fff8d6b5" d="M384 229h76l-16 6-73 1 40 7-32 4 70 2-32 5 48 8-99 1 89 9-74 3 65 6-42 7 48 9-97-4 52-13-34-8 18-18-16-7z"/>
+<path stroke="#fffbdb80" fill="none" stroke-width="2" d="M60 255h92m130 11h44m72 39h95m-149 11h56m-223-24h165m39 48h56m26-63h58M35 317h84m-12 12h82m61-12h32m31 40h60m43 10h30m-47-116h124"/>
+<path fill="#1b5053" d="m640 156-69 26-25 19-53 12-41 19 188 4Z"/>
+<path fill="#173f45" d="m0 218 46 8 26 41 43 12 14 25 44 16 47 50 106 50H0M640 247l-44 14-68 79-49 29-36 51h197"/>
+<path fill="#102f36" d="m0 277 73 38 36 31 44 7 24 25 40 17 14 25H0M640 310l-22 5-102 105h124"/>
+<path fill="none" stroke="#274951" stroke-width="3" stroke-linecap="round" d="M229 97q13-1 18 7 5-12 18-13m-73 36q8-1 12 5 4-8 13-9m66-35q6-1 10 3 3-6 10-7"/>
+<path fill="#1d4246" d="M301 284q23 3 49-1l-9 7h-32z"/><path d="M326 241v43" stroke="#243e40" stroke-width="1.5"/><path fill="#fff7df" d="M323 246v34h-18zM329 253v25h13z"/>
+</symbol>
+</defs></svg>
+<header><svg class="mark" aria-hidden="true"><use href="#bird"/></svg><span class="brand">Alca</span><span class="rule"></span><b>分身工作台</b><span class="spacer"></span><small><i class="dot"></i>本地交互原型</small></header>
+<main>
+<nav aria-label="项目和会话">
+<h2 class="label">项目</h2>
+<button id="sea"><svg><use href="#folder"/></svg>海岸手记</button>
+<button id="hill"><svg><use href="#folder"/></svg>山居日常</button>
+<hr>
+<h2 class="label">最近会话</h2>
+<button id="first"><svg><use href="#talk"/></svg><span></span><small></small></button>
+<button id="other"><svg><use href="#talk"/></svg><span></span><small></small></button>
+<div id="events"></div>
+<div class="spacer"></div>
+<details><summary>演示加载与恢复</summary>
+<label><input type="checkbox" id="slow"> 暂停下一次加载</label>
+<button class="ghost" id="reopen">重新打开当前项目</button>
+<button class="ghost" id="identity">模拟素材失效</button>
+</details>
+<small class="sub" style="padding:0 10px">当前项目 · <span id="project"></span></small>
+</nav>
+<section class="chat" aria-label="与小雀对话">
+<div class="head"><h1 id="topic"></h1><span class="spacer"></span><small id="activity"></small></div>
+<div id="request" hidden><p id="progress" role="status"></p><div class="row"><button class="primary" id="resume">继续加载</button><button class="ghost" id="fail">模拟失败</button><button id="cancel">取消</button></div></div>
+<div class="feed">
+<div class="bubble" id="question"></div>
+<div class="who"><svg class="mark"><use href="#bird"/></svg>小雀</div>
+<p id="answer"></p>
+<p id="result"></p>
+<div id="toolbar"><button class="soft" id="arrive"></button><button class="ghost" id="stop">停止</button><button class="ghost" id="failRun">模拟生成失败</button></div>
+<div class="bubble" id="last" hidden></div>
+</div>
+<div role="status" id="notice"></div>
+<form>
+<textarea id="chat" aria-label="普通对话" placeholder="继续和小雀讨论这篇作品…" rows="3"></textarea>
+<textarea id="instruction" hidden aria-label="本地媒体指令" rows="3" placeholder="输入本地修改指令…"></textarea>
+<div class="row"><span id="mode"></span><button type="button" id="media" class="soft"></button><button type="button" id="back" class="soft" hidden>改文案</button>
+<span class="spacer"></span><button id="go" class="primary" aria-label="发送"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+</form>
+</section>
+<article aria-label="作品预览"><div class="paper">
+<div class="head"><h2>作品预览</h2><span class="spacer"></span><small id="kind"></small></div>
+<div class="art"><svg id="photo" viewBox="0 0 640 420" role="img" aria-label="远山与帆船插画"><use href="#bay"/></svg><span id="edition"></span></div>
+<div id="thumbs"></div>
+<h2 id="title" class="title"></h2>
+<p id="copy"></p><p id="tags"></p><p id="status"></p>
+</div></article>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const projects=['海岸手记','山居日常']
+const sessions=[
+ ['日出前的海湾','天亮之前，海湾先醒了','把今天清晨拍的海湾整理成一篇图文，保留安静的感觉。','六点一刻，天边还留着一点蓝。第一艘帆船离开码头，海面上多出一条很细的白线。\n\n我没有追上去。等它划过太阳下面那道光，才按下快门。','#海边散步　#清晨摄影'],
+ ['潮汐短片','等一朵浪退回去','想把海边的素材剪成一条有呼吸感的短片。','先听两秒钟浪声。镜头从岸边慢慢抬起，最后停在远处那只白帆上。','#海边日记　#短片'],
+ ['山间晨雾','雾散后才看清湖面','帮我从湖边的几张照片里挑出一组晨雾。','穿过清晨的杉树林，远山还在雾里。风吹过来，湖心那条船慢慢露出了轮廓。','#山居　#山中小记'],
+ ['湖上光影','风从山谷来','为我的山中散步做一段视频。','天光落到湖上，树影缓慢地向后退。留住水声，留住鸟鸣。','#湖光　#山野短片']
+].map(([name,title,question,copy,tags],id)=>({id,name,title,question,copy,tags,film:id%2===1,
+  chat:'',selection:[0,0],instructions:[],notes:[],page:0,has:false,unread:false,running:false,result:'',last:''}))
+const lastSession=[0,2]
+let current=sessions[0], local=false, pending, ticket=0
+const projectOf=s=>Math.floor(s.id/2)
+const kind=s=>s.film?'视频':'配图'
+const status=t=>{$('notice').textContent=t}
+function action(label,click) {
+  const button=document.createElement('button')
+  button.type='button'
+  button.textContent=label
+  button.onclick=click
+  return button
+}
+function navigation(){
+  const p=projectOf(current)
+  $('project').textContent=projects[p]
+  for(let i=0;i<2;i++){
+    $(['sea','hill'][i]).setAttribute('aria-current',String(p===i))
+    const s=sessions[2*p+i], button=$(['first','other'][i])
+    button.setAttribute('aria-current',String(s===current))
+    button.querySelector('span').textContent=s.name
+    button.querySelector('small').textContent=s.running?'生成中':s.unread?'新稿':''
+  }
+  $('events').replaceChildren()
+  for(const s of sessions) if(s!==current && s.running){
+    const arrival=action('接收来稿 · '+s.name,()=>finish(s))
+    arrival.onmousedown=e=>e.preventDefault()
+    $('events').append(arrival)
+  }
+}
+function mode(){
+  $('instruction').hidden=$('back').hidden=!local
+  $('chat').hidden=local
+  $('media').hidden=local||!current.has
+  $('media').textContent=current.film?'剪视频':'改图片'
+  $('mode').textContent=local?(current.film?'本地 · 选段 0–7 秒':'本地 · 第 '+(current.page+1)+' 张'):'普通对话'
+  $('go').setAttribute('aria-label',local?'预览修改':'发送')
+  $('go').disabled=(!!pending&&!pending.failed)||(!local && current.running)||!$(local?'instruction':'chat').value.trim()
+}
+function paint(){
+  const s=current
+  $('topic').textContent=s.name
+  $('question').textContent=s.question
+  $('answer').textContent=s.film?'我选了一段 7 秒的素材，开场先留一点环境声。你可以继续聊脚本，或打开视频调整选段。':'我把开头落在了帆船驶过光线的那一刻，配文放在右侧。另选了三张照片，按远景、湖面、帆船排好。'
+  $('activity').textContent=s.running?'小雀正在生成':'与小雀对话'
+  $('result').textContent=s.result
+  $('last').hidden=!s.last
+  $('last').textContent=s.last
+  $('arrive').textContent=s.running?'接收生成结果':s.has?'再生成一版':s.film?'接收视频 · 7 秒':'接收配图 · 3 张'
+  $('stop').hidden=$('failRun').hidden=!s.running
+  $('kind').textContent=s.film?'短片 · 7 秒':'图文 · 小红书'
+  $('edition').textContent=!s.has?'封面草图':s.film?'00:00  /  00:07':'0'+(s.page+1)+'  /  03'
+  $('photo').dataset.n=s.has?s.page+1:0
+  $('photo').dataset.film=s.film
+  $('thumbs').replaceChildren()
+  if(s.has&&!s.film)for(let i=0;i<3;i++){
+    const b=action('',()=>{if(s.page===i)return;s.page=i;local=false;paint();status('已选第 '+(i+1)+' 张，可点「改图片」编辑。')})
+    b.setAttribute('aria-label','第 '+(i+1)+' 张')
+    b.setAttribute('aria-pressed',String(i===s.page))
+    const picture=$('photo').cloneNode(true)
+    picture.removeAttribute('id')
+    picture.style.filter=['hue-rotate(23deg)','sepia(.34)','hue-rotate(155deg)'][i]
+    b.append(picture);$('thumbs').append(b)
+  }
+  for(const id of ['title','copy','tags'])$(id).textContent=s[id]
+  $('status').textContent=s.notes[s.page]?'本地修改预览 · '+s.notes[s.page]:'仅当前项目可见'
+  $('identity').disabled=!s.has
+  navigation();mode()
+}
+function focusChat(){
+  $('chat').focus({preventScroll:true})
+  $('chat').setSelectionRange(...current.selection)
+}
+function remember(){
+  current.chat=$('chat').value
+  current.selection=[$('chat').selectionStart,$('chat').selectionEnd]
+}
+function finish(s){
+  const hadFocus=local&&document.activeElement===$('instruction')
+  s.running=false;s.has=true;s.page=0;s.instructions=[];s.notes=[]
+  s.result=s.film?'视频已就绪。':'三张配图已就绪。'
+  if(s===current){
+    local=false;paint()
+    if(hadFocus)focusChat()
+    status('已收到'+kind(s)+'，对话草稿已保留。')
+  }else{
+    s.unread=true;navigation()
+    status('「'+s.name+'」收到新稿，已放回原会话。')
+  }
+}
+function start(){
+  current.running=true;current.result='这次生成留在本会话，可以切到其他会话继续写。';paint()
+}
+function stop(message){
+  current.running=false;current.result=message+'，已保留原稿。';paint()
+}
+$('arrive').onmousedown=e=>e.preventDefault()
+$('arrive').onclick=()=>current.running||!current.has?finish(current):start()
+$('stop').onclick=()=>stop('已停止')
+$('failRun').onclick=()=>stop('生成失败，可重新生成')
+$('chat').oninput=()=>{remember();mode()}
+$('instruction').oninput=()=>{current.instructions[current.page]=$('instruction').value;mode()}
+$('media').onclick=()=>{
+  if(!current.has)return
+  remember();local=true
+  $('instruction').value=current.instructions[current.page]||''
+  mode();status('本地指令只用于当前'+kind(current)+'。');$('instruction').focus()
+}
+$('back').onclick=()=>{local=false;mode();status('已回到普通对话。');focusChat()}
+$('identity').onclick=()=>{
+  current.has=false;current.instructions=[];current.notes=[];current.result='素材已失效。'
+  local=false;paint();status('已回到对话，请重新接收素材。');focusChat()
+}
+document.querySelector('form').onsubmit=e=>{
+  e.preventDefault()
+  if($('go').disabled)return
+  if(local){
+    current.notes[current.page]=$('instruction').value
+    paint();status('修改指令已显示在作品预览下方。');$('instruction').focus()
+  }else{
+    current.last=current.chat;current.chat='';current.selection=[0,0];$('chat').value=''
+    start();focusChat()
+  }
+}
+function clearRequest(){
+  ticket++;pending=undefined;$('request').hidden=true;mode()
+}
+function choose(s,reopen=false){
+  clearRequest()
+  if(s===current&&!reopen){status('仍在「'+s.name+'」。');return}
+  const id=ticket
+  pending={s,id}
+  $('request').hidden=false
+  $('resume').textContent='继续加载';$('fail').hidden=false
+  $('progress').textContent='正在打开「'+projects[projectOf(s)]+' · '+s.name+'」，当前稿件仍可编辑。'
+  mode()
+  if($('slow').checked){$('slow').checked=false;return}
+  if(projectOf(s)===projectOf(current))openIfCurrent(id)
+  else requestAnimationFrame(()=>openIfCurrent(id))
+}
+function openIfCurrent(id){
+  if(!pending||id!==pending.id||pending.failed)return
+  const s=pending.s
+  remember();clearRequest()
+  current=s;lastSession[projectOf(s)]=s.id;s.unread=false;local=false
+  $('chat').value=s.chat;$('instruction').value=''
+  paint();status('已恢复「'+s.name+'」的对话。');focusChat()
+}
+$('resume').onclick=()=>{if(pending)pending.failed?choose(pending.s,true):openIfCurrent(pending.id)}
+$('cancel').onclick=()=>{clearRequest();status('已取消加载，继续编辑「'+current.name+'」。')}
+$('fail').onclick=()=>{
+  pending.failed=true;$('resume').textContent='重试';$('fail').hidden=true
+  $('progress').textContent='「'+pending.s.name+'」加载失败，仍在「'+current.name+'」。'
+  mode()
+}
+$('reopen').onclick=()=>{ $('slow').checked=true;choose(current,true) }
+$('sea').onclick=()=>choose(sessions[lastSession[0]])
+$('hill').onclick=()=>choose(sessions[lastSession[1]])
+$('first').onclick=()=>choose(sessions[2*projectOf(current)])
+$('other').onclick=()=>choose(sessions[2*projectOf(current)+1])
+paint()
+</script>
+</html>
