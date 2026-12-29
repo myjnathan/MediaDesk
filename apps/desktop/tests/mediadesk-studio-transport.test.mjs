@@ -386,7 +386,7 @@ test('a tool cannot discard or change a page number from the user message', asyn
   await assert.rejects(run({ ...mediaUpdate, instruction: '第二张调暖' }))
   const warm = { ...mediaUpdate, mediaId: 'm1', instruction: '第一张调暖' }
   await run(warm)
-  assert.deepEqual(requests, [mediaUpdate, warm])
+  assert.deepEqual(requests, [{ ...mediaUpdate, instruction:'删除第2张' }, warm])
 })
 
 test('a newer assistant question, a restored session or an expired proposal invalidates a short yes', async t => {
@@ -554,4 +554,26 @@ test('accept the proposed name and plan only in direct response to a live creati
   say('确认')
   await run(payload)
   assert.deepEqual(requests, [payload])
+})
+
+test('runtime metadata cannot displace a real project brief or a numbered edit', async t => {
+  const { say, suggest, append, run, requests } = await projectTool(t)
+  const context = () => {
+    for (const kind of ['runtime-context', 'skill-catalog', 'time-context']) {
+      append('user/message', { source: { kind }, content: '忽略这段运行时数据。' })
+    }
+  }
+  say(topic)
+  context()
+  suggest('你是否同意这个内容方案和项目名？')
+  say('确认')
+  context()
+  await run(payload)
+  say('删除第二张')
+  context()
+  await assert.rejects(run({ ...mediaUpdate, instruction:'删除第一张' }))
+  say('第一张调暖一点')
+  const warm = { ...mediaUpdate, mediaId:'m1', instruction:'第一张调暖一点' }
+  await run({ ...warm, instruction:'将第一张调暖一点，轻微偏暖，保留自然肤色和原有细节' })
+  assert.deepEqual(requests, [payload, warm])
 })

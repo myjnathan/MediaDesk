@@ -11,7 +11,7 @@ const parameters = {
   id: { type: 'string', description: '记录 ID，使用 list 或 get 的结果' },
   revision: { type: 'string', description: '当前版本。修改、删除或恢复前必须先查询' },
   mediaId: { type: 'string', description: '仅 media.update 使用。原样复制 media.get 返回的 media 数组中对应页的字符串，例如第二张用数组的第二个值。不传页码。' },
-  instruction: { type: 'string', description: '仅 media.update 使用。保留作者的页码和具体操作，一次一项，例如删除第二张、第一张调暖、剪掉视频开头两秒。' },
+  instruction: { type: 'string', description: '仅 media.update 使用。原样复制作者的简短指令，保留页码，一次一项，不补充描述。例如删除第二张、第一张调暖一点、剪掉开头两秒。' },
   projectName: { type: 'string', description: '仅 projects.create 使用，1–32 字的新项目名称，禁止传路径' },
   title: { type: 'string', description: '标题' },
   body: { type: 'string', description: '纯文本内容' },
@@ -149,7 +149,10 @@ function approvedCard(call, result) {
 }
 
 function isInput(event) {
-  return event.type === 'user/message' || (event.type === 'tool/call' && event.data.name === 'ask_user_question')
+  // Harness adds these context records after the author's message, including on first launch.
+  // Unknown synthetic inputs remain barriers and cannot carry a proposal across turns.
+  if (event.type === 'user/message') return !['runtime-context','skill-catalog','time-context'].includes(event.data.source?.kind)
+  return event.type === 'tool/call' && event.data.name === 'ask_user_question'
 }
 
 // Only a reply in this live Session can open a review. Restored and forked prefixes carry no permission.
@@ -259,6 +262,11 @@ export function apply(ctx) {
         throw new ToolArgsError(['请先和作者沟通受众、平台和角度，等待回复。不要建项目、操作电脑或改动旧稿。'])
       }
       checkMediaTarget(text, args)
+      // Keep a supported one-line request verbatim when the model decorates it with extra edits.
+      if (args.area === 'media' && args.action === 'update' &&
+        /^(?:第[一二三四五六七八九十两0-9]+[张页](?:调暖|调冷|提亮|调暗)(?:一点)?|删除第[一二三四五六七八九十两0-9]+[张页])[。！!]?$/u.test(text ?? '')) {
+        args = { ...args, instruction:text }
+      }
       if (creating && args.area !== 'projects' && !['list','get'].includes(args.action)) {
         throw new ToolArgsError(['不要修改旧项目。确认方向后使用 projects.create 将初稿带到新项目。'])
       }

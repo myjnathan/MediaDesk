@@ -33,6 +33,7 @@ execFileSync('/usr/bin/codesign', ['--verify','--strict','--deep',app])
 const nativeRoot = join(app,'Contents/Resources/app.asar.unpacked/dsh/node_modules/@deepseek-ai/dsh-cua-macos/native/bin/darwin-arm64')
 assert.equal(JSON.parse(readFileSync(join(nativeRoot,'current.json'),'utf8')).variant,'mediadesk')
 
+if(!process.env.DEEPSEEK_API_KEY)throw Error('DEEPSEEK_API_KEY is required')
 const root = realpathSync(mkdtempSync(join((await import('node:os')).tmpdir(), 'harness-')))
 const profile = join(root,'profile')
 mkdirSync(profile)
@@ -86,7 +87,7 @@ async function capture(name) {
 async function ensureConversation(p){
   const toggle=p.getByRole('button',{name:'改文案',exact:true}).first()
   await p.getByRole('navigation',{name:'工作空间'}).waitFor({timeout:90000})
-  await delay(1750)
+  await p.locator('canvas[aria-label="作品配图"]:visible').first().waitFor({timeout:60000})
   if(await toggle.isVisible())await toggle.click()
 }
 try {
@@ -95,12 +96,16 @@ try {
   page.setDefaultTimeout(35000)
   await page.setViewportSize({width:1440,height:900})
   await ensureConversation(page)
-  await page.locator('[data-composer-input][contenteditable=true]:visible').first().waitFor({timeout:9000})
+  await page.locator('[data-composer-input][contenteditable=true]:visible').first().waitFor({timeout:30000})
   assert(existsSync(join(profile,'harness/profiles/desktop')))
   assert(!existsSync(join(root,'unrelated')))
 
 const send=async prompt=>{
  const input=page.locator('[data-composer-input][contenteditable=true]:visible').first()
+ await until(async()=>{
+   if(await button('改文案').isVisible())await button('改文案').click()
+   return input.isVisible()
+ },'normal composer')
  await input.click()
  await page.keyboard.insertText(prompt)
  await page.getByRole('button',{name:'发送消息',exact:true}).first().click()
@@ -197,7 +202,7 @@ if (mode==='media'||mode==='import') {
    for(let i=0;i<data.length;i+=64)sum+=data[i]-data[i+2]
    return sum/Math.ceil(data.length/64)
  })
- await button('第 1 张配图').click()
+ await button(imported ? '第 1 张配图' : '第 1 页').click()
  const originalColor=await pixel()
  const start=await current()
  assert.equal(start.mediaCount,5)
@@ -271,6 +276,8 @@ const dialog=review
       approvedHashes=await imgs.evaluateAll(async nodes=>Promise.all(nodes.map(async img=>{const res=await fetch(img.src);return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await res.arrayBuffer()))).join('-')})))
       assert.equal(new Set(approvedHashes).size,9)
 const title=await review.getByRole('heading').innerText()
+const projectName=(await review.locator('header').innerText()).match(/新建项目「(.+)」/)?.[1]
+assert(projectName)
 assert(title.length>0)
 const expectedBody=await review.locator('article p').first().textContent()
 const expectedTags=await review.locator('article strong').last().textContent()
@@ -317,6 +324,15 @@ assert.deepEqual(await hashes(target.media),approvedHashes,'ordered files match 
 await until(()=>relay.actions.some(a=>a.area==='projects'&&a.action==='create'),'positive project receipt')
 assert.equal(relay.actions.filter(a=>a.area==='projects'&&a.action==='create').length,1)
 if(mode==='implicit') {
+ await button('我的工作室').click()
+ await until(async()=>await current().then(c=>c.sample&&c.mediaCount===5,()=>false),'back to sample',50000)
+ await before.getByRole('button',{name:projectName,exact:true}).first().click()
+ const returned=await until(async()=>await current().then(c=>c.id===target.id&&c,()=>false),'restore active project',50000)
+ assert.equal(await value('标题'),returned.title)
+ assert.deepEqual(returned.media,target.media)
+ assert.equal(returned.selected,target.selected)
+ assert.notEqual(returned.revision,target.revision)
+ console.log('PASS roundtrip project target, selection, ordered media and fresh revision')
  await restart(target)
  assert.equal(await value('正文'),expectedBody)
  assert.equal(await value('话题'),expectedTags)
@@ -329,6 +345,8 @@ if(mode==='implicit') {
 console.log('PASS 9 decoded, title exact, body and tags present, source unchanged')
 }
 assert(relay.calls()>0)
+assert.equal(relay.externalTools.length,0,'unexpected tools')
+console.log('PASS real DeepSeek run',mode,relay.calls(),'requests')
 } catch(error) {
  if(page&&!page.isClosed())await capture('failed').catch(()=>{})
  throw error
@@ -342,6 +360,7 @@ async function connectDeepSeek() {
  const secret=randomUUID()
  let calls=0
  const actions=[]
+ const externalTools=[]
  const observed=new Set()
  const server=createServer(async(req,res)=>{
   try {
@@ -358,6 +377,7 @@ async function connectDeepSeek() {
      observed.add(result.tool_use_id)
      const tool=history.find(t=>t.type==='tool_use'&&t.id===result.tool_use_id)
      if(!tool) continue
+     if(!['mediadesk_studio','ask_user_question','todo_write','todowrite'].includes(tool.name))externalTools.push(tool.name)
      console.log('tool',tool.name,tool.input.area,tool.input.action,result.is_error?'error':'ok')
      if(!result.is_error&&tool.name==='mediadesk_studio')actions.push(tool.input)
    }
@@ -370,5 +390,5 @@ async function connectDeepSeek() {
   }catch(e){console.log('network error',e.name,e.cause?.code);res.end()}
  })
  server.listen(0,'127.0.0.1');await once(server,'listening')
- return {calls:()=>calls,actions,url:'http://127.0.0.1:'+server.address().port,secret,close:()=>{server.close();server.closeAllConnections()}}
+ return {calls:()=>calls,actions,externalTools,url:'http://127.0.0.1:'+server.address().port,secret,close:()=>{server.close();server.closeAllConnections()}}
 }
