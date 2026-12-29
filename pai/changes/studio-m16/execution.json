@@ -1,0 +1,421 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "studio-m16",
+  "title": "Alca M16 · 快速打开和切换项目",
+  "version": 1,
+  "status": "approved",
+  "approved_by": "Nathan",
+  "approved_at": "2026-12-29",
+  "protected_paths": [
+    "scripts/**",
+    "package.json",
+    "pai/changes/studio-m16/execution.json",
+    "pai/changes/studio-m16/check.mjs",
+    "**/package.json",
+    "pnpm-lock.yaml",
+    "scripts/build.ts",
+    "pai/changes/studio-m16/design.md",
+    "PROJECT_STATE.md"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "启动和恢复",
+      "kind": "user_visible",
+      "user_action": "打开默认工作室或上次的八图项目",
+      "outcome": "缩短冷启真实可操作等待并恢复相同项目、会话、素材和输入",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "空壳计作就绪或双重激活"
+      ],
+      "recovery": "无法恢复时保留原稿并回到可用工作室",
+      "ui_refs": [
+        "SCREEN-A"
+      ],
+      "backend_refs": [
+        "OP-A"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "title": "项目宿主",
+      "kind": "user_visible",
+      "user_action": "首次选择未预热项目",
+      "outcome": "优先处理当前选择，减少重复准备和资源争抢，单独记录宿主启动耗时",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "跨项目共享身份或启动所有项目"
+      ],
+      "recovery": "预热失败可显式重试，旧请求不能占用前台",
+      "ui_refs": [
+        "SCREEN-B"
+      ],
+      "backend_refs": [
+        "OP-B"
+      ]
+    },
+    {
+      "id": "REQ-003",
+      "title": "首切即写",
+      "kind": "user_visible",
+      "user_action": "在目标项目尚未就绪时直接输入",
+      "outcome": "显示目标名，普通文字立即可写，就绪后准确交给目标，原有草稿和附件保留",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "提前发送、复制两次或旧稿被覆盖"
+      ],
+      "recovery": "目标无法接收时保留文字，明确可恢复",
+      "ui_refs": [
+        "SCREEN-C"
+      ],
+      "backend_refs": [
+        "OP-C"
+      ]
+    },
+    {
+      "id": "REQ-004",
+      "title": "反选与失败",
+      "kind": "user_visible",
+      "user_action": "连续选择不同项目、取消或遇到载入失败",
+      "outcome": "最新选择生效，未完成的中文输入和暂存文字按目标隔离",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "旧请求抢焦点、泄露或串稿"
+      ],
+      "recovery": "故障给出明确恢复入口，项目恢复后可以继续",
+      "ui_refs": [
+        "SCREEN-D"
+      ],
+      "backend_refs": [
+        "OP-D"
+      ]
+    },
+    {
+      "id": "REQ-005",
+      "title": "并行生成与数据",
+      "kind": "user_visible",
+      "user_action": "切换回正在生成的项目，核对已有作品或重启",
+      "outcome": "保留后台任务、编辑模式、账号资料和作品，快速回切",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "发布、改写原件或切换导致重复发送"
+      ],
+      "recovery": "单路失败不清除其他项目输入，重开仍可操作",
+      "ui_refs": [
+        "SCREEN-E"
+      ],
+      "backend_refs": [
+        "OP-E"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-A",
+          "purpose": "启动和恢复",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-B",
+          "purpose": "项目宿主",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-C",
+          "purpose": "首切即写",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-D",
+          "purpose": "反选与失败",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-E",
+          "purpose": "并行生成与数据",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-A",
+          "kind": "adapter",
+          "input": "打开默认工作室或上次的八图项目",
+          "output": "缩短冷启真实可操作等待并恢复相同项目、会话、素材和输入",
+          "errors": [
+            "无法恢复时保留原稿并回到可用工作室"
+          ],
+          "invariants": [
+            "禁止空壳计作就绪或双重激活"
+          ]
+        },
+        {
+          "id": "OP-B",
+          "kind": "adapter",
+          "input": "首次选择未预热项目",
+          "output": "优先处理当前选择，减少重复准备和资源争抢，单独记录宿主启动耗时",
+          "errors": [
+            "预热失败可显式重试，旧请求不能占用前台"
+          ],
+          "invariants": [
+            "禁止跨项目共享身份或启动所有项目"
+          ]
+        },
+        {
+          "id": "OP-C",
+          "kind": "adapter",
+          "input": "在目标项目尚未就绪时直接输入",
+          "output": "显示目标名，普通文字立即可写，就绪后准确交给目标，原有草稿和附件保留",
+          "errors": [
+            "目标无法接收时保留文字，明确可恢复"
+          ],
+          "invariants": [
+            "禁止提前发送、复制两次或旧稿被覆盖"
+          ]
+        },
+        {
+          "id": "OP-D",
+          "kind": "adapter",
+          "input": "连续选择不同项目、取消或遇到载入失败",
+          "output": "最新选择生效，未完成的中文输入和暂存文字按目标隔离",
+          "errors": [
+            "故障给出明确恢复入口，项目恢复后可以继续"
+          ],
+          "invariants": [
+            "禁止旧请求抢焦点、泄露或串稿"
+          ]
+        },
+        {
+          "id": "OP-E",
+          "kind": "adapter",
+          "input": "切换回正在生成的项目，核对已有作品或重启",
+          "output": "保留后台任务、编辑模式、账号资料和作品，快速回切",
+          "errors": [
+            "单路失败不清除其他项目输入，重开仍可操作"
+          ],
+          "invariants": [
+            "禁止发布、改写原件或切换导致重复发送"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-FLOW",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FLOW",
+          "command": [
+            "node",
+            "pai/changes/studio-m16/check.mjs",
+            "FLOW"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-HOST",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-HOST",
+          "command": [
+            "node",
+            "pai/changes/studio-m16/check.mjs",
+            "HOST"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-CHAT",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-CHAT",
+          "command": [
+            "node",
+            "pai/changes/studio-m16/check.mjs",
+            "CHAT"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-FLOW",
+      "title": "切换、输入与恢复原型",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "pai/changes/studio-m16/flow.html"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-FLOW"
+      ]
+    },
+    {
+      "id": "T-HOST",
+      "title": "项目宿主与首屏准备",
+      "role": "backend",
+      "depends_on": [
+        "T-FLOW"
+      ],
+      "write_scope": [
+        "apps/desktop/src/**",
+        "apps/desktop/tests/**",
+        "apps/desktop-host/src/**",
+        "apps/desktop-host/tests/**",
+        "packages/boot/app-boot/src/**",
+        "packages/boot/app-boot/tests/**"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-HOST"
+      ]
+    },
+    {
+      "id": "T-CHAT",
+      "title": "首切即写和安全交接",
+      "role": "frontend",
+      "depends_on": [
+        "T-HOST"
+      ],
+      "write_scope": [
+        "packages/client/ui-workspace/**",
+        "packages/client/ui-conversation/**",
+        "packages/client/ui-layout/src/client/**",
+        "packages/client/ui-layout/tests/**",
+        "apps/desktop/src/**",
+        "apps/desktop/tests/**"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-CHAT"
+      ]
+    }
+  ]
+}

@@ -6,15 +6,19 @@ phase: build
 lifecycle: active
 updated: 2026-12-29
 next_review: 2026-12-31
-approved_baseline: a842f0819a452c2fd68b41dc2038a781e3927a36
+approved_baseline: 7e9272eb3acfe53b80e023edb8b119f5a5f9721b
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M15 启动、首次项目和会话切换、输入意图。签名成品加真实模型通过后再推产品并备份安装。"
+next_action: "M16 项目宿主、冷启动与首次切换。通过签名成品和真实模型验收后推送并备份安装。"
 ---
 
 # Alca · 海雀 项目状态
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
+
+## M16 · 快速切换项目 · 2026-12-29
+
+M15 已交付到 version/m15，核实签名成品与源码一致。M15 只通过本机成品范围，未预热项目仍有数秒首切等待。按 [M16 任务](pai/changes/studio-m16/tasks.md)、[流程与标准](pai/changes/studio-m16/design.md) 和 [执行契约](pai/changes/studio-m16/execution.json) 工作。已授权先在 version/m16 共享规格，产品代码须等签名客户端、隔离真实模型和独立走查完成。仅在开发分支交付，不改主线、不发布，保护作者资料。
 
 ## M15 · 首次交互与输入意图 · 2026-12-29
 
