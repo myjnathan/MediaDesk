@@ -56,6 +56,9 @@ async function projectTool(t) {
   const { apply } = await import(join(prepare(t), 'node_modules', pluginName))
   const requests = []
   const events = []
+  function append(type, data, time = Date.now()) {
+    events.push({ seq: events.length + 1, time, type, data })
+  }
   const session = { id: 'source', snapshotEvents: () => events }
   const signal = new AbortController().signal
   const host = new EventEmitter()
@@ -71,8 +74,12 @@ async function projectTool(t) {
   return {
     requests,
     description: tool.description,
+    append, host, session,
+    suggest(text, time) {
+      append('assistant/message', { message: { role: 'assistant', content: [{ type: 'text', text }] } }, time)
+    },
     say(content) {
-      events.push({ seq: events.length + 1, type: 'user/message', data: { source: { kind: 'user' }, content } })
+      append('user/message', { source: { kind: 'user' }, content })
     },
     run: args => tool.execute(args, { agent: { session }, signal }),
   }
@@ -168,7 +175,7 @@ test('only the staged creative Host registers the native tool using the publishe
   const [catalog] = await once(child, 'message')
   assert.equal(catalog.name, 'mediadesk_studio')
   assert.equal(catalog.timeoutMs, 120000)
-  assert.deepEqual(catalog.params.sort(), ['area', 'action', 'id', 'revision', 'title', 'body', 'tags', 'channel', 'at', 'done', 'workId', 'images', 'cards', 'projectName'].sort())
+  assert.deepEqual(catalog.params.sort(), ['area', 'action', 'id', 'revision', 'title', 'body', 'tags', 'channel', 'at', 'done', 'workId', 'images', 'cards', 'projectName', 'mediaId', 'instruction'].sort())
 
   const { StudioChannel } = await import('../src/studio-channel.ts')
   const renderer = new Renderer()
@@ -259,4 +266,223 @@ test('expiry, renderer loss, host disconnect and replay never complete a pending
   child.connected = false
   child.emit('disconnect')
   assert.deepEqual(cancelled, [item.request.requestId, b.request.requestId, c.request.requestId])
+})
+
+const proposal = '是否同意按这个项目名和九页计划，新建一个独立的小红书项目？'
+const userBrief = '介绍腔镜手术机器人，作为独立项目，面向普通读者。'
+const payload = { ...project, cards: Array.from({ length: 9 }, (_, i) => '标题' + (i + 1) + '\n说明' + i) }
+
+test('short replies to explicit assistant proposals open one review for all nine cards', async t => {
+  const { say, suggest, run, requests } = await projectTool(t)
+  say(userBrief)
+  suggest(proposal)
+  say('确认')
+  await run(payload)
+  await assert.rejects(run(payload))
+  assert.deepEqual(requests, [payload])
+})
+
+test('a proposal can name the project before the verb and survives assistant progress text', async t => {
+  const { say, suggest, run, requests } = await projectTool(t)
+  say(userBrief)
+  suggest('九页标题已列好。**你同意按这个项目名和方案新建并送审吗？** 可以继续调整。')
+  say('可以！')
+  suggest('我会一次提交。')
+  await assert.rejects(run(sample))
+  await run(payload)
+  assert.deepEqual(requests, [payload])
+})
+
+for (const [title, prompt, previous, response] of [
+  ['unrelated', userBrief, '需要把当前标题改短一些吗？', '确认'],
+  ['negative', userBrief, proposal, '取消'],
+  ['negated proposal', userBrief, '不要新建项目，是否同意只改原文？', '确认'],
+  ['bare approval', userBrief, '', '确认'],
+  ['superseded', userBrief, proposal, '留在当前项目'],
+  ['opening an existing project', topic, '要打开刚新建的项目吗？', '好'],
+  ['renaming instead of creating', topic, '是否要给新建的项目改名？', '同意'],
+  ['old brief and a new question', topic, '要先改标题吗？', '好'],
+  ['old brief and a refusal', topic, proposal, '暂时不要'],
+  ['no proposal after explicit request', topic, '', '确认'],
+  ['unrelated follow-up', topic, proposal, '查一下当前稿件的图片数量。'],
+  ['an earlier recommendation followed by a different question', topic, '建议新建一个项目。可以先改短原稿标题吗？', '可以'],
+  ['a refusal with a platform', topic, proposal, '暂时不要，先看小红书现有稿件。'],
+  ['an explicit refusal followed by a platform', '先不新建项目。', '', '面向普通读者，小红书。'],
+  ['negated request', '暂时不要新建项目。', '', '面向普通读者，小红书。'],
+]) {
+  test('project review rejects ' + title, async t => {
+    const { say, suggest, run, requests } = await projectTool(t)
+    say(prompt)
+    if (previous) suggest(previous)
+    say(response)
+    await assert.rejects(run(payload))
+    assert.equal(requests.length, 0)
+  })
+}
+
+test('an explicit confirmation can name the action again', async t => {
+  const { say, suggest, run, requests } = await projectTool(t)
+  say(userBrief)
+  suggest('要不要新建独立项目？')
+  say('确认新建项目')
+  await run(payload)
+  assert.deepEqual(requests, [payload])
+})
+
+test('deleting one page cannot delete an entire work or draft', async t => {
+  const { say, run, requests } = await projectTool(t)
+  say('请把第二张去掉。')
+  for (const area of ['works', 'creation']) {
+    await assert.rejects(run({ ...sample, area, action: 'delete' }), /media/)
+  }
+  assert.deepEqual(requests, [])
+})
+
+test('a newer assistant question, a restored session or an expired proposal invalidates a short yes', async t => {
+  const { say, suggest, run, requests, session } = await projectTool(t)
+  say(topic)
+  suggest(proposal)
+  suggest('是否先调整标题？')
+  say('同意')
+  await assert.rejects(run(payload))
+  suggest(proposal, Date.now() - 120001)
+  say('确认')
+  await assert.rejects(run(payload))
+  suggest(proposal)
+  say('确认')
+  session.firstLifecycleSeq = 9
+  await assert.rejects(run(payload))
+  suggest(proposal)
+  say('同意')
+  await run(payload)
+  assert.deepEqual(requests, [payload])
+})
+
+const agree = '同意，按这个方案新建'
+function question(append, value = agree, callId = 'card', question = '我建议新建项目，生成九张卡，是否同意？') {
+  const questions = [{ id: 'choice', question, options: [{ label: agree + ' (Recommended)' }, { label: '暂不新建' }] }]
+  append('tool/call', { name: 'ask_user_question', callId: 'card', arguments: JSON.stringify({ questions }) })
+  const text = JSON.stringify({ answers: [{ id: 'choice', selected: [value] }] })
+  append('tool/result', { message: { toolCallId: callId, content: [{ type: 'text', text }] } })
+}
+
+test('a single-choice answer can name the cards and a quoted title can include punctuation', async t => {
+  const { say, append, run, requests } = await projectTool(t)
+  say(userBrief)
+  const selected = '确认，新建项目并生成九张知识卡'
+  const questions = [{ id: 'approval', question: '我建议新建项目「机器人会做什么？」。是否同意？', options: [{ label: selected }] }]
+  append('tool/call', { name: 'ask_user_question', callId: 'q', arguments: JSON.stringify({ questions }) })
+  const text = JSON.stringify({ answers: [{ id: 'approval', selected: [selected] }] })
+  append('tool/result', { message: { toolCallId: 'q', content: [{ type: 'text', text }] } })
+  await run(payload)
+  assert.deepEqual(requests, [payload])
+})
+
+test('interrupted assistants, injected replies and unsubmitted cards confer no approval', async t => {
+  const { say, suggest, append, run, requests } = await projectTool(t)
+  say(userBrief)
+  append('assistant/message', { interrupted: true, message: { content: proposal } })
+  say('确认')
+  await assert.rejects(run(payload))
+  suggest(proposal)
+  append('user/message', { source: { kind: 'plugin' }, content: '同意' })
+  await assert.rejects(run(payload))
+  append('tool/call', { name: 'ask_user_question', callId: 'open', arguments: JSON.stringify({ questions: [{ id: 'proposal', question: proposal }] }) })
+  await assert.rejects(run(payload))
+  assert.deepEqual(requests, [])
+})
+
+test('a submitted question card selects one matching proposal and cannot be replayed', async t => {
+  const { say, append, run, requests } = await projectTool(t)
+  say(userBrief)
+  question(append)
+  await run(payload)
+  await assert.rejects(run(payload))
+  assert.deepEqual(requests, [payload])
+})
+
+test('a question card consumes its original brief even when a platform is mentioned later', async t => {
+  const { say, append, run, requests } = await projectTool(t)
+  say(topic)
+  question(append)
+  await run(payload)
+  say('小红书')
+  await assert.rejects(run(payload))
+  assert.deepEqual(requests, [payload])
+})
+
+test('a rejected, unrelated, unknown or mismatched card never approves a project', async t => {
+  const { say, append, run, requests } = await projectTool(t)
+  for (const args of [['暂不新建'], ['同意'], [agree, 'other'], [agree, 'card', '调整标题吗？']]) {
+    say(topic)
+    question(append, ...args)
+    await assert.rejects(run(payload))
+  }
+  assert.deepEqual(requests, [])
+})
+
+test('in-flight and declined reviews consume the proposal until a new one is approved', async t => {
+  const { say, suggest, host, run, requests } = await projectTool(t)
+  const original = host.send
+  let pending
+  host.send = ({ request }) => { pending = request; requests.push(request.args) }
+  say(topic)
+  suggest(proposal)
+  say('确认')
+  const first = run(payload)
+  host.send = original
+  const duplicate = run(payload)
+  host.emit('message', { type: 'mediadesk-studio:result', requestId: pending.requestId, result: { ok: false, message: '已取消' } })
+  await assert.rejects(first, /已取消/)
+  await assert.rejects(duplicate)
+  say('确认')
+  await assert.rejects(run(payload))
+  suggest(proposal)
+  say('好的')
+  await run(payload)
+  assert.deepEqual(requests, [payload, payload])
+})
+
+const mediaGet = { area: 'media', action: 'get' }
+const mediaUpdate = { area: 'media', action: 'update', id: 'work', revision: 'rev', mediaId: 'm2', instruction: '删除第二张' }
+const malformedMedia = [
+  { ...mediaGet, id: 'work' }, { ...mediaUpdate, action: 'delete' }, { ...mediaUpdate, body: 'other' },
+  { ...mediaUpdate, mediaId: '' }, { ...mediaUpdate, instruction: 2 }, { ...mediaUpdate, revision: ' ' },
+  { ...sample, mediaId: 'm2' }, { ...sample, instruction: '删除第二张' },
+]
+
+test('media requests accept only a read or a fully addressed preview', async t => {
+  const { run, requests, description } = await projectTool(t)
+  for (const invalid of malformedMedia) await assert.rejects(run(invalid))
+  await run(mediaGet)
+  await run(mediaUpdate)
+  assert.deepEqual(requests, [mediaGet, mediaUpdate])
+  assert.match(description, /area=media.*action=get.*mediaId.*instruction.*预览/)
+})
+
+test('main accepts only preview receipts for media edits, rechecks arguments and refuses inactive panes', async () => {
+  const { StudioChannel } = await import('../src/studio-channel.ts')
+  const child = new EventEmitter()
+  child.connected = true
+  const replies = []
+  child.send = ({ result }) => replies.push(result)
+  const renderer = new Renderer()
+  let active = renderer
+  const channel = new StudioChannel(() => active)
+  const receive = channel.attach(child, { stopping: () => false })
+  const deliveries = []
+  renderer.on(DESKTOP_IPC.studioRequest, ({ args }) => deliveries.push(args))
+  function dispatch(args, data) {
+    const requestId = crypto.randomUUID()
+    receive({ type: 'mediadesk-studio:request', request: { requestId, sessionId: 'session', expiresAt: Date.now() + 30000, args } })
+    channel.reply(renderer, requestId, { ok: true, message: '核对', data })
+    return replies.at(-1)
+  }
+  for (const args of malformedMedia) assert.equal(dispatch(args).ok, false)
+  assert.equal(dispatch(mediaGet, { mediaCount: 5 }).data.mediaCount, 5)
+  assert.equal(dispatch(mediaUpdate, { status: 'saved' }).ok, false)
+  assert.equal(dispatch(mediaUpdate, { status: 'preview' }).data.status, 'preview')
+  active = undefined
+  assert.equal(dispatch(mediaGet).ok, false)
+  assert.deepEqual(deliveries, [mediaGet, mediaUpdate, mediaUpdate])
 })

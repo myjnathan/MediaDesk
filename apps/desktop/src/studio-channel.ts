@@ -9,6 +9,7 @@ export type FirstDraft = { title: string; body: string; channel: string; tags: s
 type Project = { name: string; draft?: FirstDraft }
 type Pending = {
   project?: Project
+  mediaPreview: boolean
   owner: WebContents
   child: DesktopHostChild
   expiresAt: number
@@ -87,6 +88,14 @@ function newProject(args: unknown): Project | undefined {
 }
 
 function validArgs(args: unknown) {
+  if (record(args) && args.area === 'media') {
+    const count = Object.keys(args).length
+    if (args.action === 'get') return count === 2
+    return args.action === 'update' && count === 6 && ['id', 'revision', 'mediaId', 'instruction'].every((key) => {
+      const field = args[key]
+      return typeof field === 'string' && field.trim() && !field.includes('\0')
+    }) && limited(args, 512 * 1024)
+  }
   if (record(args) && args.area === 'projects') return !!newProject(args)
   if (!record(args) || !Object.entries(args).every(([key, value]) =>
     key === 'cards' ? args.images === undefined && (args.area === 'creation' || args.area === 'works')
@@ -168,6 +177,7 @@ export class StudioChannel implements DesktopHostChannel {
       const project = newProject(args)
       this.pending.set(requestId, {
         ...(project ? { project } : {}),
+        mediaPreview: record(args) && args.area === 'media' && args.action === 'update',
         child, owner, expiresAt,
         live: () => live() && owned(owner) && owner.mainFrame === frame && this.current() === owner,
         dispose: () => {
@@ -195,6 +205,10 @@ export class StudioChannel implements DesktopHostChannel {
       || (result.code !== undefined && typeof result.code !== 'string') || !limited(result, 1024 * 1024)) {
       send(item.child, id, failure('工作室回执无效或过大。请先核对最新状态。'))
     } else {
+      if (item.mediaPreview && result.ok && (!record(result.data) || result.data.status !== 'preview')) {
+        send(item.child, id, failure('未收到素材预览回执，请核对右侧当前稿。'))
+        return
+      }
       if (item.project && result.ok) {
         // Only the exact, reviewed payload from the Host may seed a brand-new profile.
         if (!create) { send(item.child, id, failure('项目接口尚未就绪。')); return }
