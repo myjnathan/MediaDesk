@@ -41,8 +41,8 @@ function studio(files: string[] | null, welcome = false) {
   }
   const component = (id: SessionId, page = '创作') => {
     const useSessions: AppFrameProps['useSessions'] = select => select({
-      ids:[id], phase:'ready', projectionsBySession:{},
-      byId:{ [id]:{ id, displayTitle:'项目', running:false, retainedBy:{ mainView:1 }, blank:false, updatedAt:1 } },
+      ids:id ? [id] : [], phase:'ready', projectionsBySession:{},
+      byId:id ? { [id]:{ id, displayTitle:'项目', running:false, retainedBy:{ mainView:1 }, blank:false, updatedAt:1 } } : {},
     })
     const layout = { useSessions, renderSlot: () => null } as AppFrameProps
     return <Studio page={page} layout={layout} running={0} agenda={() => {}} materials={() => {}} back={() => {}}>
@@ -580,4 +580,157 @@ it('keeps focus on the album controls across loads so an arrow key can follow a 
   expect(document.activeElement).toBe(next)
   fireEvent.keyDown(next, { key:'ArrowRight' })
   await screen.findByText('3 / 3')
+})
+
+function conversation() {
+  type Reply = { ok:boolean; data?:{ id:string; revision:string; media:string[]; selected:number; status:string } }
+  const reply = vi.fn<(_id:string,result:Reply) => void>()
+  let receive!: (request:object) => void
+  vi.stubGlobal('mediaDeskStudio',{
+    subscribe:(callback:typeof receive) => { receive = callback; return () => {} },
+    onCancel:() => () => {}, reply,
+  })
+  vi.stubGlobal('fetch', async () => new Response('image'))
+  const send = (args:unknown,sessionId='one') => {
+    reply.mockClear()
+    act(() => { receive({ args,sessionId,requestId:'query',expiresAt:Date.now()+10000 }) })
+    expect(reply).toHaveBeenCalledOnce()
+    return reply.mock.calls[0]![1]
+  }
+  const get = (sessionId='one') => send({ area:'media',action:'get' },sessionId)
+  const update = ({ id,revision }:NonNullable<Reply['data']>, mediaId:string,instruction:string,sessionId='one') =>
+    send({ area:'media',action:'update',id,revision,mediaId,instruction },sessionId)
+  return { get,update,send }
+}
+
+const samples = [0,1,2,3,4].map(i => 'Sample-zh-' + String(i) + '.jpg')
+for (const files of [samples,[1,2,3,4,5].map(i => stem(i)+'.png'),[1,2,3,4,5,6,7,8,9].map(i => stem(i)+'.png')]) {
+  it('M13 previews one removal, cancels and retries without changing adjacent files in ' + files[0] + ' × ' + String(files.length),async () => {
+    const api = conversation()
+    studio(files === samples ? null : files)
+    await waitFor(() => { expect(target).not.toBe('') })
+    const response = api.get()
+    expect(response).toMatchObject({ ok:true,data:{ media:files,mediaCount:files.length,selected:1,source:files===samples?'sample':'work' } })
+    expect(api.get('').data).toEqual(response.data)
+    const old = readShelf()
+    const before = readJournal(localStorage)
+    const second = files[1]!
+    for (const approve of [false,true]) {
+      expect(api.update(api.get().data!,second,'删除第二张')).toMatchObject({ ok:true,data:{ status:'preview',selected:2 } })
+      expect(screen.getByRole('region',{ name:'待采用的修改' }).textContent).toMatch(/移除第 2 张/)
+      expect(readJournal(localStorage)).toEqual(before)
+      expect(api.get().data?.media).toEqual(files)
+      await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button',{ name:'采用到暂存稿' }).disabled).toBe(false) })
+      click(approve?'采用到暂存稿':'放弃')
+    }
+    const remaining = [files[0],...files.slice(2)]
+    await waitFor(() => { expect(draftFiles()).toEqual(remaining) })
+    expect(readShelf()).toEqual(old)
+    expect(api.get().data).toMatchObject({ source:'draft',media:remaining })
+    expect(api.update(response.data!,second,'删除第二张').ok).toBe(false)
+    click('保存版本')
+    expect(api.get().data?.media).toEqual(remaining)
+    expect(readShelf().works[0]?.revisions[1]).toEqual(old.works[0]?.revisions[0])
+  })
+}
+
+it('M13 uses the actual foreground draft and invalidates stale revisions even after switching back',async () => {
+  const api = conversation()
+  const view = studio(photos)
+  await screen.findByText('1 / 3')
+  click('第 2 张配图')
+  fireEvent.change(screen.getByLabelText('标题'),{ target:{ value:'暂存的标题' } })
+  const draft = api.get().data
+  expect(draft).toMatchObject({ title:'暂存的标题',selected:2,source:'draft',media:photos })
+  view('two')
+  expect(api.get().ok).toBe(false)
+  expect(api.update(draft!,photos[1]!,'删除第二张','two').ok).toBe(false)
+  view('one')
+  await screen.findByText('2 / 3')
+  expect(api.update(draft!,photos[1]!,'删除第二张').ok).toBe(false)
+  const now = api.get().data!
+  for (const op of ['删除第二张','删除第一张和第二张','第二张调暖','删除作品','删除第 99 张']) {
+    expect(api.update(now,photos[0]!,op).ok).toBe(false)
+  }
+  expect(api.update(now,photos[0]!,'第一张调暖一点').ok).toBe(true)
+  await screen.findByText('1 / 3')
+  expect(draftFiles()).toEqual(photos)
+  click('采用到暂存稿')
+  await waitFor(() => { expect(draftFiles()).toEqual([changed,...photos.slice(1)]) })
+  expect(api.get().data).toMatchObject({ title:'暂存的标题',selected:1 })
+})
+
+it('M13 trims only after adoption, using the original sound and video stream',async () => {
+  const api = conversation()
+  const clip = vi.fn(async (req:{ op:string }) => req.op==='read'?{ ok:true,bytes:new Uint8Array([1]) }:{ ok:true,file:rendered })
+  vi.stubGlobal('mediaDeskMedia',clip)
+  videoStudio()
+  await waitFor(() => { expect(target).not.toBe('') })
+  const reading = api.get()
+  expect(reading).toMatchObject({ ok:true,data:{ media:[movie] } })
+  expect(api.update(reading.data!,movie,'剪掉开头 2 秒')).toMatchObject({ ok:true,data:{ status:'preview' } })
+  expect(screen.getByText(/^16 秒 ·/)).toBeTruthy()
+  expect(draftFiles()).toBeUndefined()
+  expect(clip.mock.calls.every(([r]) => r.op==='read')).toBe(true)
+  click('采用到暂存稿')
+  await waitFor(() => { expect(draftFiles()).toEqual([rendered]) })
+  expect(clip).toHaveBeenCalledWith(expect.objectContaining({ op:'clip',mute:false,cuts:[{ start:2,end:18,speed:1 }] }))
+})
+
+it('M13 exposes no sample while a new project is loading',async () => {
+  const api = conversation()
+  const seed = Promise.withResolvers<object>()
+  vi.stubGlobal('mediaDeskProjects',({ op }:{ op:string }) => op==='initialDraft'?seed.promise:Promise.resolve({ ok:true }))
+  studio(null,true)
+  expect(api.get('').ok).toBe(false)
+  expect(screen.queryByRole('button',{ name:/山水之间，留白的艺术/ })).toBeNull()
+  expect(screen.queryByRole('textbox',{ name:'标题' })).toBeNull()
+  await act(async () => { seed.resolve({ channel:'小红书',title:'新稿',body:'本项目的正文' }) })
+  expect(api.get('').data).toMatchObject({ source:'draft',title:'新稿',mediaCount:0,selected:0 })
+})
+
+it('M13 limits the sessionless bridge to a foreground media read, including before the first conversation',() => {
+  const api = conversation()
+  const view = studio(null)
+  view('')
+  const read = api.get('')
+  expect(read).toMatchObject({ ok:true,data:{ media:samples,handoff:[],sample:true } })
+  expect(api.send({ area:'works',action:'list' },'').ok).toBe(false)
+  expect(api.send({ area:'media',action:'get',id:'entry' },'').ok).toBe(false)
+  expect(api.update(read.data!,samples[1]!,'删除第二张','').ok).toBe(false)
+  expect(readJournal(localStorage).token).toBeNull()
+})
+
+it('M13 keeps the implicit album during a text edit, then leaves an explicitly empty album empty after saving',async () => {
+  const api = conversation()
+  studio(null)
+  fireEvent.change(screen.getByLabelText('标题'),{ target:{ value:'保留示例页' } })
+  expect(api.get().data).toMatchObject({ media:samples,source:'draft',sample:true })
+  for (const media of [...samples].reverse()) {
+    const read = api.get().data!
+    expect(api.update(read,media,'删除第'+String(read.media.length)+'张').ok).toBe(true)
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button',{ name:'采用到暂存稿' }).disabled).toBe(false) })
+    click('采用到暂存稿')
+  }
+  expect(api.get().data).toMatchObject({ media:[],selected:0 })
+  click('保存版本')
+  expect(api.get().data).toMatchObject({ media:[],selected:0,title:'保留示例页' })
+  cleanup()
+  studio(null,true)
+  expect(api.get().data).toMatchObject({ media:[],selected:0 })
+  expect(screen.getByRole('button',{ name:/保留示例页/ }).querySelector('img')).toBeNull()
+})
+
+it('M13 drops a pending preview when the originating session is no longer in front',async () => {
+  const api = conversation()
+  const view = studio(photos)
+  await screen.findByText('1 / 3')
+  const first = api.get().data!
+  expect(api.update(first,photos[1]!,'删除第二张').ok).toBe(true)
+  await screen.findByText('2 / 3')
+  view('two')
+  view('one')
+  expect(screen.queryByRole('region',{ name:'待采用的修改' })).toBeNull()
+  expect(api.update(first,photos[1]!,'删除第二张').ok).toBe(false)
+  expect(draftFiles()).toBeUndefined()
 })

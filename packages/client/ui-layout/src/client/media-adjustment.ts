@@ -99,9 +99,24 @@ function quantity(token:string):number {
 
 /** @param input - A single request. @param index - Selected photo. @returns Numbered target and untouched remainder. */
 export function photoTarget(input:string,index:number) {
-  const part = /^(?:请|帮我|把|将)*\s*第\s*(\d+|[一二两三四五六七八九十]{1,2})\s*张(?:图片|图|配图)?[，, ]*/.exec(input)
+  const part = /^(?:请|帮我|把|将)*\s*第\s*(\d+|[一二两三四五六七八九十]{1,2})\s*(?:张|页)(?:图片|图|配图)?[，, ]*/.exec(input)
   if (part?.[1]) return { index:quantity(part[1])-1, text:input.slice(part[0].length) }
   return { index, text:input }
+}
+
+/** @param instruction - One conversation request. @param index - Position resolved from the named asset.
+ * @returns A checked removal or an instruction for the existing photo editor. */
+export function mediaInstruction(instruction:string,index:number) {
+  const text = instruction.trim().replace(/[。！!]$/,'')
+  const removal = /^(?:请|帮我|把|将)*(?:(?:删除|删掉|移除|去掉)(第.+)|(?:把|将)?(第.+?)(?:删除|删掉|移除|去掉))$/.exec(text.replace(/\s/g,''))
+  const numbered = removal?.[1] ?? removal?.[2]
+  const target = photoTarget(numbered ?? text,index)
+  if (target.index !== index) throw Error('指令序号与素材不匹配，请重新读取后核对。')
+  if (numbered && !target.text) return { remove:true } as const
+  if (removal || /^(?:请|帮我|把|将)*(?:删除|删掉|移除|去掉)/.test(target.text)) {
+    throw Error('一次只能移除一张配图，请指定序号。')
+  }
+  return { remove:false,text:target.text } as const
 }
 
 const commands: [RegExp, keyof Grade, number, number, number][] = [

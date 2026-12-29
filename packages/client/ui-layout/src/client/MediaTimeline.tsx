@@ -111,7 +111,7 @@ export function MediaTimeline({ state, movie, url, selected }:{
   }
   const setStart = useStudioEvent((start:number) => { state.select({ ...selected,start }) })
   const setEnd = useStudioEvent((end:number) => { state.select({ ...selected,end }) })
-  const disabled = state.busy || state.compare || !state.enabled
+  const disabled = state.busy || state.compare || state.requested || !state.enabled
   const percent = grade ? grade.zoom / 100 : 1
   const whole = selected.start === outer.start && selected.end === outer.end
   const excluded:Range[] = []

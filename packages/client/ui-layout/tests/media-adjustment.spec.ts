@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { bounds, cleanMovie, cleanPhoto, moviePrompt, outputTime, photoPrompt, photoTarget } from '../src/client/media-adjustment.ts'
+import { bounds, cleanMovie, cleanPhoto, mediaInstruction, moviePrompt, outputTime, photoPrompt, photoTarget } from '../src/client/media-adjustment.ts'
 
 it('keeps the original clock while trimming and splitting an already graded cut', () => {
   const original = cleanMovie(18)
@@ -91,4 +91,17 @@ it('refuses malformed input plans before applying another edit to them', () => {
     const corrupt = { ...valid,cuts } as typeof valid
     expect(() => moviePrompt(corrupt,{ start:6,end:9 },'选段调暖一点')).toThrow(/记录/)
   }
+})
+
+it('M13 validates a numbered removal against the supplied file and rejects contradictory or combined instructions',() => {
+  expect(mediaInstruction('删除第二张',1)).toEqual({ remove:true })
+  expect(mediaInstruction('请把第 2 页删掉',1)).toEqual({ remove:true })
+  expect(mediaInstruction('第一张调暖一点',0)).toEqual({ remove:false,text:'调暖一点' })
+  for (const request of ['第一张调暖一点','删除第一张','删除第 0 页','删除第二张和第三张','删除整稿','移除所有图片']) {
+    expect(() => mediaInstruction(request,1)).toThrow()
+  }
+})
+
+it('M13 binds a page number to the album even if a different page is currently selected',() => {
+  expect(photoTarget('第二页调暖一点',0)).toEqual({ index:1,text:'调暖一点' })
 })

@@ -17,6 +17,7 @@ type Lens = {
   scope: string
   draft: boolean
   mediaPreview?: { steps: string[]; label: string; rendering: boolean } | undefined
+  receiving?: boolean
   unsaved?: boolean
   editing?: { channel: Work['channel']; title: string } | undefined
   index: number
@@ -152,7 +153,7 @@ export function StudioWelcome({ blank }: PropsRuntime<'studio.welcome'>) {
   const ctx = useContext(CreatorContext)
   const { state, error } = usePreferences()
   const { state: { memory } } = useAgenda()
-  if (!ctx) return null
+  if (!ctx || ctx.receiving) return null
   const { work, draft, run, scope, mediaPreview } = ctx
   const current = latest(work)
   const pins = pinnedTools(state)
@@ -169,7 +170,7 @@ export function StudioWelcome({ blank }: PropsRuntime<'studio.welcome'>) {
       <p>{draft ? '可以直接改文案，保存版本后再准备发布。' : sample ? advice[Math.min(ctx.index, 2)]
         : '随时可以改文案或调整配图顺序。准备好后，点击「发布准备」选择素材。'}</p>
       <button type="button" className={css.work} onClick={ctx.open}>
-        {!ctx.editing && work.id.startsWith('sample-') && !current.media?.length && <img src={galleryFor(work)[ctx.index]?.[0] ?? galleryFor(work)[0][0]} alt="" />}
+        {!ctx.editing && work.id.startsWith('sample-') && current.media === undefined && <img src={galleryFor(work)[ctx.index]?.[0] ?? galleryFor(work)[0][0]} alt="" />}
         <span><b>{ctx.editing ? ctx.editing.title || '未命名' : current.title}</b>
           <small>{ctx.editing ? ctx.editing.channel + ' · 临时稿' : work.channel + ' · 版本 ' + String(current.version)}{ctx.pages.length ? ' · 第 ' + String(ctx.index + 1) + ' 页' : ''}</small></span>›
       </button>

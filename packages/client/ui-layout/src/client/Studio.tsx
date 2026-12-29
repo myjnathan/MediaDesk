@@ -17,12 +17,13 @@ import { Agenda } from './CreatorAgenda.tsx'
 import { MediaEditor, type MediaControl } from './MediaEditor.tsx'
 import { movieCopy, saveAdjustment } from './media-render.ts'
 import { MediaAdjustment } from './MediaAdjustment.tsx'
+import { requestMedia } from './studio-media-request.ts'
 import { useMediaAdjustment } from './useMediaAdjustment.ts'
 import mediaCss from './MediaAdjustment.module.css'
 import { MediaPreview } from './MediaPreview.tsx'
 import { CreatorContext, type ToolRun } from './StudioCompanion.tsx'
 import { usePreferences, resolveTool } from './creator-tools.ts'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AppFrameProps } from './AppFrame.tsx'
 import { replaceAt, workTarget, matchesTarget, type WorkTarget, derivative, moveMedia, pagesOf, reorderMedia, variant, examples, persist, platforms, mainChannels, moreChannels, readShelf, reviseWork, selectWork, type Channel, type Copy, type Work } from './studio-store.ts'
 import { galleryFor, sample } from './studio-gallery.ts'
@@ -115,6 +116,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     return () => { importOwner.current = false }
   },[])
   const [reviewing, review] = useState(false)
+  const [receiving,setReceiving] = useState(() => typeof window !== 'undefined' && 'mediaDeskProjects' in window && typeof window.mediaDeskProjects === 'function')
   const { current: session, cwd } = useStudioSession(layout)
   const [batch, setBatch] = useState<{
     session: typeof session
@@ -290,9 +292,10 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     else track(cache.current.entries, cache.current.active, next)
   }
   const isSample = work.id.startsWith('sample-')
-  const files = (draft ? draft.text.media ?? draft.work.revisions[0]?.media : current.media) ?? []
+  const attachments = draft ? draft.text.media ?? draft.work.revisions[0]?.media : current.media
+  const files = attachments ?? []
   const artwork = galleryFor(draft?.work ?? work)
-  const gallery = !files.length && (draft ? draft.work.id.startsWith('sample-') : isSample)
+  const gallery = attachments === undefined && visibleId.startsWith('sample-')
   const total = gallery ? artwork.length : files.length
   const index = Math.min(positions[visibleId] ?? 0, Math.max(0, total - 1))
   const hasPreview = !!files.length || gallery
@@ -398,7 +401,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   const change = (patch: Partial<Copy>) => {
     end()
     const { title, body, tags } = text
-    edit({ ...draft, work: draft?.work ?? work, text: { title, body, tags, media: files, ...patch } })
+    edit({ ...draft, work: draft?.work ?? work, text: { title, body, tags, ...(attachments && { media:attachments }), ...patch } })
     report(''); fail(''); select('view')
   }
   const publishText = [active === 'X 英文' ? '' : text.title, text.body, text.tags].filter(Boolean).join('\n\n')
@@ -524,7 +527,10 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
         }
         imported = importDraft(draft, media) === true
       } finally {
-        if (live) await project({ op: 'mounted', imported, media: imported ? media : [] })
+        if (live) {
+          setReceiving(false)
+          await project({ op: 'mounted', imported, media: imported ? media : [] })
+        }
       }
     }
     void mount().catch(() => { if (live) fail('项目载入中断，请重试。') })
@@ -566,28 +572,41 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       void startMovie(items[0])
     } else beginBatch(items)
   })
-  const visibleMedia = page === '创作' && mode === 'view' && !batch && !reviewing && !pending
+  const visibleMedia = page === '创作' && mode === 'view' && !batch && !reviewing && !pending && !receiving
+  const enabled = visibleMedia && !mediaHidden && !blocked && !importing
+  const revision = useMemo(() => randomUUID(),[session,cwd,visibleId,scope,active,index,journalToken,enabled])
   const adjustment = useMediaAdjustment({
     scope:JSON.stringify([session,cwd,work.id,visibleId,active,current.version]),
-    sessionId:session, files:ordered, index, pick:selectPage,
-    enabled:visibleMedia && !mediaHidden && !blocked && !importing,
+    sessionId:session, files:receiving ? [] : ordered, index, pick:selectPage,
+    enabled, revision,
     openPicker:() => { mixedPicker.current?.click() },
-    replace: (file,output) => {
+    replace: (position,file,output) => {
       if (readShelf().stamp !== shelf.stamp || readJournal(localStorage).token !== journalToken) {
         throw Error('作品或暂存稿已变化，请重新打开后再试')
       }
       const media = [...ordered]
-      media[index] = file
+      if (file) media[position] = file
+      else media.splice(position,1)
+      const nextPositions = { ...positions,[visibleId]:Math.max(0,Math.min(position,media.length-1)) }
       const { title,body,tags } = text
       const next:Edit = { ...draft, work:draft?.work ?? work, text:{ title,body,tags,media } }
       if (output) saveAdjustment(output)
-      if (!record(next,work)) throw Error('暂存失败，请检查可用空间')
+      if (!record(next,work,nextPositions)) throw Error('暂存失败，请检查可用空间')
+      remember(nextPositions)
       setDraft(next)
       markResumed(false)
       end()
       fail('')
       report('已更新暂存稿，原件和已保存版本保持不变')
     },
+  })
+  const prepareRequest = useStudioEvent((args:unknown) => {
+    if (receiving) return { ok:false,code:'busy',message:'正在接收首稿，请稍后重新读取。' }
+    if (!args || typeof args !== 'object' || !('area' in args) || args.area !== 'media') return prepare(args)
+    if (!enabled || readShelf().stamp !== shelf.stamp || readJournal(localStorage).token !== journalToken) {
+      return { ok:false,code:'conflict',message:'当前稿件不可用，请返回创作后重新读取。' }
+    }
+    return requestMedia(args,{ id:visibleId,revision,media:ordered,title:text.title,channel:active,draft:!!draft },adjustment)
   })
   const inEditor = adjustment.supported && (mode === 'view' && !pending)
   const locked = importing || (inEditor && adjustment.locked)
@@ -611,7 +630,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     } else if (!save(reviseWork(work, { ...current, media }), '已从新版本移除，副本仍在资料中')) return
     pick(Math.max(0, Math.min(index, media.length-1)))
   }
-  const selected = ordered[index]
+  const selected = ordered[adjustment.index]
   useLayoutEffect(() => {
     if (large && !/\.(jpg|png)$/i.test(selected ?? '')) enlarge(false)
   },[large,selected])
@@ -620,7 +639,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   const removeSelected = useStudioEvent(() => { if (selected) remove(selected) })
   const editMovie = useStudioEvent((file:File,existing?:string) => { void startMovie(file,existing) })
   const visual = inEditor ? <MediaAdjustment state={adjustment} files={ordered} title={text.title} setTitle={setTitle}
-    index={index} pick={selectPage} move={move} large={large} enlarge={enlarge} sample={gallery}
+    index={adjustment.index} pick={selectPage} move={move} large={large} enlarge={enlarge} sample={gallery}
     edit={draft ? undefined : editPage}
     remove={gallery || !selected ? undefined : removeSelected}/> : <>
     {!!files.length && <MediaPreview layout={layout} large={large} enlarge={enlarge} files={files}
@@ -787,14 +806,16 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   }, [back])
   const source = { channel: active, title: text.title, body: text.body, tags: text.tags }
   const pane = <>
-    <div className={ui.authoring} hidden={!!batch || reviewing}>{workspace()}</div>
+    {receiving && <p role="status">正在载入项目…</p>}
+    <div className={ui.authoring} hidden={!!batch || reviewing || receiving}>{workspace()}</div>
     {batch && <ImageBatch source={batch.files} preselected={batch.selected} existing={files}
       commit={commitBatch} cancel={cancelBatch}
       title={'添加配图到' + (draft ? '临时稿' : '作品') + '「' + (draft ? draft.text.title || '未命名' : current.title) + '」'}
       detail={(draft?.work.channel ?? work.channel) + (draft ? ' · 保留当前编辑，配图将随稿件暂存。' : ' · 保留原稿，另存新版本。')} />}
-    <StudioRequests layout={layout} prepare={prepare} blocked={blocked || !!batch || locked} onReview={showReview} />
+    <StudioRequests layout={layout} prepare={prepareRequest} blocked={receiving || blocked || !!batch || locked} onReview={showReview} />
   </>
-  return <CreatorContext.Provider value={{ agenda, handoff, fromDocument: fromText, work, scope, run, invoke, end, layout, pages, index,
+  return <CreatorContext.Provider value={{ agenda, handoff, fromDocument: fromText, work, scope, run, invoke, end, layout, pages,
+    receiving, index:adjustment.index,
     related: visibleMedia && !mediaHidden && <TopicPair current={visibleId} works={shelf.works} notes={cache.current.entries}
       blocked={blocked || locked || !!adjustment.preview}
       open={openTopic} />,

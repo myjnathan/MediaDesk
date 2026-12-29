@@ -1,12 +1,13 @@
 /** Keep the active source and its edit history separate from the shelf and platform snapshots. */
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { bounds, cleanMovie, cleanPhoto, clock, moviePrompt, photoPrompt, photoTarget, type Adjustment, type Range } from './media-adjustment.ts'
+import { bounds, cleanMovie, cleanPhoto, clock, mediaInstruction, moviePrompt, photoPrompt, photoTarget, type Adjustment, type Range } from './media-adjustment.ts'
 import { decodeMedia, readCopy, type Asset } from './studio-media.ts'
 import { readAdjustment, renderAdjustment, restoreSource } from './media-render.ts'
 import { useStudioEvent } from './useStudioEvent.ts'
 
-type Preview = { edit:Adjustment; steps:string[] }
+type Preview = { edit:Adjustment; steps:string[]; remove?:true }
+type Requested = { revision:string; index:number; preview:Preview; range?:Range }
 
 function appendStep(previous:Preview | undefined, edit:Adjustment, instruction:string, range?:Range):Preview {
   const steps = [...previous?.steps ?? []]
@@ -31,12 +32,13 @@ type History = {
 type Input = {
   sessionId:string | undefined
   scope:string
+  revision:string
   files:string[]
   index:number
   enabled:boolean
   pick:(index:number) => void
   openPicker:() => void
-  replace:(file:string, output?:ReturnType<typeof readAdjustment>) => void
+  replace:(index:number,file:string | undefined, output?:ReturnType<typeof readAdjustment>) => void
 }
 
 function initial(file:string): History {
@@ -56,7 +58,11 @@ function explain(reason:unknown) {
 /** @param input - Project, session, work version, visible media and guarded draft writer.
  * @returns Commands scoped to the selected asset. Late rendering cannot write into another draft. */
 export function useMediaAdjustment(input:Input) {
-  const { sessionId, scope, files, index, enabled, pick, replace } = input
+  const { sessionId, scope, files, revision, enabled, pick, replace } = input
+  const [requested,setRequested] = useState<Requested>()
+  const claimed = useRef<string | undefined>(undefined)
+  const pending = requested?.revision === revision ? requested : undefined
+  const index = pending?.index ?? input.index
   const file = files[index] ?? ''
   const [records,setRecords] = useState(() => new Map<string,History>())
   const key = (i:number) => JSON.stringify([scope,i,files[i]])
@@ -66,7 +72,8 @@ export function useMediaAdjustment(input:Input) {
   const [retry,reload] = useState(0)
   const restored = useMemo(() => initial(file),[file,retry])
   const history = records.get(key(index)) ?? restored
-  const { source, preview, current, saved, failure } = history
+  const { source, current, saved, failure } = history
+  const preview = pending?.preview ?? history.preview
   const [busy,run] = useState(false)
   const [compare,toggle] = useState(false)
   const [open,expand] = useState(false)
@@ -116,11 +123,11 @@ export function useMediaAdjustment(input:Input) {
   if (!base && supported && !source.endsWith('.mp4')) base = cleanPhoto
   const edit = preview?.edit ?? base
   const visible = compare ? base : edit
-  const range = history.range ?? (edit?.kind === 'movie' ? bounds(edit) : undefined)
+  const range = pending?.range ?? history.range ?? (edit?.kind === 'movie' ? bounds(edit) : undefined)
   const id = useMemo(() => randomUUID(), [scope,enabled,file,index,sourceId,range?.start,range?.end])
   const mounted = useRef(false)
   const live = useStudioEvent(() => mounted.current && enabled && loaded ? id : undefined)
-  const usable = !!(enabled && !busy && loaded && edit)
+  const usable = !!(enabled && !busy && !pending && loaded && edit)
   const label = range ? clock(range.start) + ' – ' + clock(range.end) : '第 ' + String(index+1) + ' 张 · 共 ' + String(files.length) + ' 张'
   // Stable prompt drafts follow the immutable asset. Event capabilities still rotate on every focus change.
   const assetId = JSON.stringify([scope,file])
@@ -161,6 +168,33 @@ export function useMediaAdjustment(input:Input) {
       }
       return true
     } catch (reason) { fail(explain(reason)); return false }
+  }
+
+  // Selecting a different page for a conversation preview must not persist a new cursor on cancellation.
+  const request = (i:number,instruction:string) => {
+    if (!enabled || busy || preview || claimed.current === revision) throw Error('请先处理当前预览，再重新读取。')
+    const record = i === index ? history : at(i)
+    if (record.failure || record.preview) throw Error('目标素材暂不可编辑，请先核对原稿。')
+    if (files[i]?.endsWith('.mp4')) {
+      if (index !== i || !loaded || edit?.kind !== 'movie' || !range) throw Error('请先选中并载入该视频。')
+      const next = moviePrompt(edit,range,instruction)
+      setRequested({ revision,index:i,range:next.range,preview:appendStep(undefined,next.edit,instruction,next.affected) })
+    } else {
+      if (!/\.(jpg|png)$/.test(files[i] ?? '')) throw Error('请选择图片或视频。')
+      const photo = record.current.edit ?? cleanPhoto
+      if (photo.kind !== 'picture') throw Error('请核对配图的编辑记录。')
+      const op = mediaInstruction(instruction,i)
+      if (op.remove) {
+        const summary = '移除第 ' + String(i+1) + ' 张，保留其余 ' + String(files.length-1) + ' 张。原件保留。'
+        setRequested({ revision,index:i,preview:{ remove:true,edit:photo,steps:[summary] } })
+      } else {
+        const next = photoPrompt(photo,op.text)
+        setRequested({ revision,index:i,preview:appendStep(undefined,next,instruction) })
+      }
+    }
+    claimed.current = revision
+    toggle(false)
+    expand(false)
   }
 
   const receive = useStudioEvent((event:Event) => {
@@ -213,6 +247,11 @@ export function useMediaAdjustment(input:Input) {
       let output:ReturnType<typeof readAdjustment>
       if (op === 'adopt') {
         if (!preview) return
+        if (preview.remove) {
+          replace(index,undefined)
+          setRequested(undefined)
+          return
+        }
         output = await renderAdjustment(loaded,preview.edit,range)
         const result = output.file
         if (files.includes(result)) throw Error('副本标识重复，请重新渲染')
@@ -233,14 +272,19 @@ export function useMediaAdjustment(input:Input) {
         }
       }
       if (live() !== id) throw Error('已切换素材或会话，没有改动暂存稿')
-      replace(updated.current.file,output)
+      replace(index,updated.current.file,output)
+      setRequested(undefined)
       put(index,updated)
     } catch (reason) { fail(explain(reason)) }
     finally { run(false) }
   }
-  const discard = () => { if (!busy) put(index,{ ...history, preview:undefined, range:current.range }) }
+  const discard = () => {
+    if (busy) return
+    if (pending) { claimed.current = undefined; setRequested(undefined); toggle(false); return }
+    put(index,{ ...history, preview:undefined, range:current.range })
+  }
   return {
-    sourceId, loaded, error, fail, retry:() => { reload(n => n+1) }, supported, enabled,
+    index, request, requested:!!pending, sourceId, loaded, error, fail, retry:() => { reload(n => n+1) }, supported, enabled,
     locked:!!preview || busy, busy, compare, toggle, preview, open, expand, label,
     canUndo:!!history.previous.length, canRedo:!!history.future.length,
     range, select, edit, visible, prompt, propose, discard, commit,

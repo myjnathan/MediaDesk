@@ -25,7 +25,7 @@ function FineTune({ state }:{ state:MediaAdjustmentState }) {
       else if (range) propose(splice(edit,range,{ tune }),label)
     } catch (reason) { state.fail(reason instanceof Error ? reason.message : '无法调整选段') }
   }
-  return <fieldset className={css.tuning} disabled={state.compare || state.busy || !state.enabled}>
+  return <fieldset className={css.tuning} disabled={state.compare || state.busy || state.requested || !state.enabled}>
     {edit.kind === 'picture' && <div className={css.row}>居中裁切
       {frames.map(shape => <button type="button" key={shape} aria-pressed={edit.shape === shape}
         onClick={() => { propose({ ...edit, shape },'裁切为' + shape) }}>{shape}</button>)}
@@ -87,9 +87,9 @@ export function MediaAdjustment({ state, files, index, title, setTitle, large, e
     <button type="button" disabled={blocked || !state.canUndo} aria-label="撤销上次采用" title="撤销上次采用"
       onClick={() => { void state.commit('undo') }}>撤销</button>
     <button type="button" disabled={blocked || !state.canRedo} onClick={() => { void state.commit('redo') }}>重做</button>
-    <button type="button" aria-expanded={state.open} disabled={!enabled || !loaded || busy}
+    <button type="button" aria-expanded={state.open} disabled={!enabled || !loaded || busy || state.requested}
       onClick={() => { state.expand(!state.open) }}>{state.open ? '收起微调' : '微调'}</button>
-    {preview && <button type="button" aria-pressed={state.compare} disabled={busy}
+    {preview && !preview.remove && <button type="button" aria-pressed={state.compare} disabled={busy}
       onClick={() => { state.toggle(!state.compare) }}>{state.compare ? '看修改后' : '看原稿'}</button>}
   </div>
   const navigate = (delta:number) => { if (!locked && multiple) pick((index+count+delta)%count) }
@@ -136,7 +136,8 @@ export function MediaAdjustment({ state, files, index, title, setTitle, large, e
       }}>{files.map((file,i) => {
           const picture = /\.(jpg|png)$/.test(file)
           const label = picture ? pageLabel : file.split('.').pop()?.toUpperCase() ?? '素材'
-          return <button type="button" key={file} aria-pressed={i===index} disabled={locked} aria-label={'第 ' + String(i+1) + ' ' + label}
+          const removing = preview?.remove && index === i
+          return <button type="button" key={file} data-removing={removing || undefined} aria-pressed={i===index} disabled={locked} aria-label={'第 ' + String(i+1) + ' ' + label}
             onClick={() => { pick(i) }}>{picture ? <Photo picture={{ file }} /> : label}<small>{i+1}</small></button>
         })}</div>}
     </div>}

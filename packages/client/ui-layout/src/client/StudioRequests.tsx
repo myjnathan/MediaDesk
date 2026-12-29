@@ -111,13 +111,26 @@ export function StudioRequests({ layout, prepare, blocked, onReview }: {
       const respond = (value: StudioResult) => { bridge.reply(request.requestId,value) }
       const id = request.sessionId
       const state = latest.current
+      const args = request.args
+      const media = !!args && typeof args === 'object' && 'area' in args && args.area === 'media'
+      const unavailable = () => respond(failure('当前会话不可写、请求过期或上个操作仍在等待确认。'))
+      if (!(request.expiresAt > Date.now())) return unavailable()
+      if (id === '') {
+        // Only the desktop's foreground read can arrive before a conversation exists.
+        if (!media || !('action' in args) || args.action !== 'get' || Object.keys(args).length !== 2) return unavailable()
+        if (!state.current && Object.values(state.sessions).some(s => (s.retainedBy.mainView ?? 0) > 0)) return unavailable()
+        try {
+          const result = state.prepare(args)
+          if ('commit' in result) return unavailable()
+          respond(result)
+        } catch { respond(failure('无法读取当前稿件，请重新打开后再试。')) }
+        return
+      }
       const row = Object.hasOwn(state.sessions, id) ? state.sessions[id as keyof typeof state.sessions] : undefined
       const directory = row?.projectionValues?.workingDirectory
       const cwd = typeof directory === 'string' ? directory : row?.cwd
       const foreground = () => latest.current.current === id && latest.current.cwd === cwd
-      const unavailable = () => respond(failure('当前会话不可写、请求过期或上个操作仍在等待确认。'))
-      if (!row || !state.ids.includes(row.id) || (!foreground() && !row.running) || request.expiresAt <= Date.now()) return unavailable()
-      const args = request.args
+      if (!row || !state.ids.includes(row.id) || (!foreground() && (!row.running || media))) return unavailable()
       const read = !!args && typeof args === 'object' && 'action' in args && (args.action === 'get' || args.action === 'list')
       const existing = pending.get(id)
       if (read && !foreground()) return unavailable()
