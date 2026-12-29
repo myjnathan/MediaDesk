@@ -819,7 +819,8 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       commit={commitBatch} cancel={cancelBatch}
       title={'添加配图到' + (draft ? '临时稿' : '作品') + '「' + (draft ? draft.text.title || '未命名' : current.title) + '」'}
       detail={(draft?.work.channel ?? work.channel) + (draft ? ' · 保留当前编辑，配图将随稿件暂存。' : ' · 保留原稿，另存新版本。')} />}
-    <StudioRequests layout={layout} prepare={prepareRequest} blocked={receiving || blocked || !!batch || locked} onReview={showReview} />
+    <StudioRequests layout={layout} prepare={prepareRequest} blocked={receiving || blocked || !!batch || locked}
+      onReview={showReview} onFailure={fail} />
   </>
   return <CreatorContext.Provider value={{ agenda, handoff, fromDocument: fromText, work, scope, run, invoke, end, layout, pages,
     receiving, index:adjustment.index,

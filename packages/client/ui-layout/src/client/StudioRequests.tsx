@@ -9,7 +9,7 @@ import css from './Studio.module.css'
 type Request = { requestId: string; sessionId: string; args: unknown; expiresAt: number }
 type Bridge = {
   subscribe: (handle: (r: Request) => void) => () => void
-  reply: (id: string, result: StudioResult) => void
+  reply: (id: string, result: StudioResult) => void | Promise<StudioResult | undefined>
   onCancel: (handle: (id: string) => void) => () => void
 }
 type Review = {
@@ -18,6 +18,7 @@ type Review = {
   source?: { cards?:string[]; paths:string[]; sessionId:string; cwd?:string }
   directory: string | undefined
   local: boolean
+  ready: () => void
   expire: () => void
   finish: (allow: boolean, reason?: string, copies?: string[], local?: boolean) => string | undefined
 }
@@ -55,16 +56,17 @@ export function useStudioSession(layout: Pick<AppFrameProps,'useSessions'>) {
 }
 
 /** A model cannot approve its own request by filling an argument. */
-export function StudioRequests({ layout, prepare, blocked, onReview }: {
+export function StudioRequests({ layout, prepare, blocked, onReview, onFailure }: {
   layout: Pick<AppFrameProps,'useSessions'>
   prepare: (args: unknown) => StudioChange | StudioResult
   blocked: boolean
+  onFailure?: (message: string) => void
   onReview?: (visible: boolean) => void
 }) {
   const { current, cwd } = useStudioSession(layout)
   const sessions = layout.useSessions(list => list.byId)
   const ids = layout.useSessions(list => list.ids)
-  const latest = useRef({ prepare, blocked, onReview, current, cwd, sessions, ids })
+  const latest = useRef({ prepare, blocked, onReview, onFailure, current, cwd, sessions, ids })
   const [review, display] = useState<Review>()
   const inbox = useRef(new Map<string, Review>())
   const visible = useRef<Review | undefined>(undefined)
@@ -83,7 +85,7 @@ export function StudioRequests({ layout, prepare, blocked, onReview }: {
     if (old?.request !== show?.request) onReview?.(!!show)
   }, [])
   useLayoutEffect(() => {
-    latest.current = { prepare, blocked, onReview, current, cwd, sessions, ids }
+    latest.current = { prepare, blocked, onReview, onFailure, current, cwd, sessions, ids }
     for (const [id,item] of inbox.current) {
       const row = sessions[id as keyof typeof sessions]
       if (!row || !ids.includes(row.id) || (current === id && cwd !== item.directory)) {
@@ -135,9 +137,17 @@ export function StudioRequests({ layout, prepare, blocked, onReview }: {
       const existing = pending.get(id)
       if (read && !foreground()) return unavailable()
       if (!read && existing?.local) { respond(failure('右侧已有待保存图文，请由作者核对，无需重复生成。')); return }
-      if (!read && (existing || pending.size >= 8 || state.blocked)) return unavailable()
+      if (!read && ((!existing && pending.size >= 8) || state.blocked)) return unavailable()
       try {
-        const plan = projectReview(args) ?? state.prepare(args)
+        const proposal = projectReview(args)
+        if (!read && existing) {
+          // Only a newly authorized replacement for this same uncommitted project can supersede it.
+          if (!foreground() || !existing.plan.batch?.newProject || !proposal || !('commit' in proposal)
+            || !proposal.batch?.newProject || proposal.title !== existing.plan.title
+            || JSON.stringify(proposal.batch) === JSON.stringify(existing.plan.batch)) return unavailable()
+          existing.finish(false,'已由同项目的新提案替换。')
+        }
+        const plan = proposal ?? state.prepare(args)
         if (!('commit' in plan)) { respond(plan); return }
         if (read) return unavailable()
         const key = plan.canSaveCards ? JSON.stringify(plan.batch) : undefined
@@ -145,10 +155,20 @@ export function StudioRequests({ layout, prepare, blocked, onReview }: {
         const remaining = request.expiresAt - Date.now()
         const reserve = plan.canSaveCards ? Math.min(5000, Math.floor(remaining / 20)) : 0
         const timer = window.setTimeout(expire, Math.max(0, remaining - reserve))
+        let shown = false
+        function ready() {
+          if (shown || !foreground() || pending.get(id)?.request !== request || Date.now() >= request.expiresAt) return
+          shown = true
+          respond({ ok:false, code:'project_review_ready', message:'待作者核对' })
+        }
         function expire() {
           const active = pending.get(id)
           if (active?.request !== request || active.local) return
-          if (!active.plan.canSaveCards) { finish(false,'确认已超时。'); return }
+          if (!active.plan.canSaveCards) {
+            if (shown && foreground()) latest.current.onFailure?.('新建确认已过期，未写入。请让小雀重新提交最新版本核对。')
+            finish(false,'确认已超时。')
+            return
+          }
           window.clearTimeout(timer)
           pending.set(id, { ...active, local: true })
           sync()
@@ -174,10 +194,15 @@ export function StudioRequests({ layout, prepare, blocked, onReview }: {
           window.clearTimeout(timer)
           pending.delete(id)
           sync()
-          if (!detached) respond(result)
+          if (shown && allow && result.ok) {
+            // The model has returned to chat. Report a failed creation to the author here.
+            void Promise.resolve(bridge.reply(request.requestId,result)).then((outcome) => {
+              if (!outcome?.ok && foreground()) latest.current.onFailure?.(outcome?.message ?? '未收到新建结果，请核对项目列表。')
+            })
+          } else if (!detached) respond(result)
           return result.ok ? undefined : result.message
         }
-        pending.set(id, { request, plan, finish, expire, local: false, directory:cwd,
+        pending.set(id, { request, plan, finish, expire, ready, local: false, directory:cwd,
           ...(plan.batch ? { source: { paths: plan.batch.paths,
             ...(plan.batch.cards ? { cards: plan.batch.cards } : {}), sessionId:id, ...(cwd ? { cwd } : {}) } } : {}) })
         sync()
@@ -205,7 +230,7 @@ export function StudioRequests({ layout, prepare, blocked, onReview }: {
     source={review.source} existing={review.plan.batch.existing} post={review.plan.batch}
     title={review.plan.title} detail={review.plan.detail}
     local={review.local} canSaveCards={review.plan.canSaveCards}
-    commit={approveImages} cancel={cancelImages} />
+    ready={review.ready} commit={approveImages} cancel={cancelImages} />
   const removing = review.plan.title.startsWith('移除')
   return <section ref={focusReview} tabIndex={-1} className={css.approval} data-studio-review aria-label="确认工作室操作"
     onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); review.finish(false) } }}>

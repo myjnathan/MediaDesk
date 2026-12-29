@@ -9,6 +9,7 @@ export type FirstDraft = { title: string; body: string; channel: string; tags: s
 type Project = { name: string; draft?: FirstDraft }
 type Pending = {
   project?: Project
+  reviewShown?: boolean
   mediaPreview: boolean
   owner: WebContents
   child: DesktopHostChild
@@ -203,13 +204,29 @@ export class StudioChannel implements DesktopHostChannel {
   }
 
   /** Main checks sender frame and origin before handing replies here. */
-  reply(owner: WebContents, id: unknown, result: unknown, create?: (project: Project) => Promise<unknown>): void {
+  reply(owner: WebContents, id: unknown, result: unknown, create?: (project: Project) => Promise<unknown>): void | Promise<unknown> {
     if (typeof id !== 'string') return
     const item = this.pending.get(id)
     if (!item || item.owner !== owner) return
     if (!item.live() || Date.now() >= item.expiresAt) { this.cancel(id); return }
+    // Rendering a review completes the conversation turn, never the author decision.
+    // Keep the immutable proposal, original expiry, owner and navigation guards until the click.
+    if (record(result) && result.code === 'project_review_ready') {
+      const draft = item.project?.draft
+      if (!item.reviewShown && result.ok === false && draft?.cards) {
+        item.reviewShown = true
+        send(item.child, id, { ok:true, message:'待作者在右侧核对，尚未创建项目。',
+          data:{ status:'awaiting_author', cardCount:draft.cards.length, expiresAt:item.expiresAt } })
+      }
+      return
+    }
     this.pending.delete(id)
     item.dispose()
+    if (item.reviewShown) {
+      if (!record(result) || result.ok !== true || typeof result.message !== 'string' || result.code !== undefined
+        || !limited(result, 1024 * 1024) || !item.project || !create) return
+      return create(item.project).catch(() => failure('请核对项目列表，勿重复创建。'))
+    }
     if (!record(result) || typeof result.ok !== 'boolean' || typeof result.message !== 'string'
       || (result.code !== undefined && typeof result.code !== 'string') || !limited(result, 1024 * 1024)) {
       send(item.child, id, failure('工作室回执无效或过大。请先核对最新状态。'))
@@ -237,6 +254,6 @@ export class StudioChannel implements DesktopHostChannel {
     item.dispose()
     try { if (owned(item.owner)) item.owner.send(DESKTOP_IPC.studioCancel, id) }
     catch { /* A destroyed renderer cannot act on this request. */ }
-    send(item.child, id, failure('工作室请求已中断，请先核对最新状态。'))
+    if (!item.reviewShown) send(item.child, id, failure('工作室请求已中断，请先核对最新状态。'))
   }
 }

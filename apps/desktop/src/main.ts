@@ -639,7 +639,7 @@ async function main(): Promise<void> {
     ipcMain.handle(DESKTOP_IPC.studioReply, (event, id: unknown, result: unknown) => {
       assertProductSender(event)
       if (current?.reply(event.sender, id, result)) return
-      projectSender(event).channel.reply(event.sender, id, result, async ({ name, draft }) => {
+      return projectSender(event).channel.reply(event.sender, id, result, async ({ name, draft }) => {
         if (!registry || !projectWindows || quitting || shuttingDown) {
           return { ok: false, message: '工作室正在切换，请稍后再试。' }
         }

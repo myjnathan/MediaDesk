@@ -105,7 +105,7 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
       subscribe: (handler: (request: unknown) => void) => listen(DESKTOP_IPC.studioRequest, handler),
       onCancel: (handler: (id: string) => void) => listen(DESKTOP_IPC.studioCancel, handler),
       reply: (id: string, result: unknown) => {
-        void ipcRenderer.invoke(DESKTOP_IPC.studioReply, id, result).catch(() => undefined)
+        return ipcRenderer.invoke(DESKTOP_IPC.studioReply, id, result).catch(() => undefined)
       },
     })
     contextBridge.exposeInMainWorld('mediaDeskEditor', (payload: unknown) => ipcRenderer.invoke(DESKTOP_IPC.studioEditor, payload))

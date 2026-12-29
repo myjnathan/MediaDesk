@@ -26,6 +26,7 @@ type Props = {
   existing: string[]
   title: string
   detail: string
+  ready?: () => void
   local?: boolean
   canSaveCards?: (() => boolean) | undefined
   commit: (ids: string[]) => void | Promise<string | undefined>
@@ -95,7 +96,8 @@ async function fingerprint(data: ArrayBuffer) {
 }
 
 /** @param props - Frozen source and destination, checked again by the caller before commit. @returns A single cancellable approval. */
-export function ImageBatch({ source, post, preselected = false, existing, title, detail, commit, cancel, local, canSaveCards }: Props) {
+export function ImageBatch({ source, post, preselected = false, existing, title, detail,
+  commit, cancel, local, canSaveCards, ready }: Props) {
   const live = useRef(false)
   const lock = useRef(false)
   // An immutable card preview can be confirmed locally after a slow export outlives its tool.
@@ -129,6 +131,9 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
   },[source,preselected])
   const selected = rows.filter(item => item.chosen)
   const count = selected.length
+  useEffect(() => {
+    if (post?.newProject && count && count === post.cards?.length) ready?.()
+  }, [post, count, ready])
   const overflow = count + existing.length > 12
   const active = () => live.current
   const submit = async () => {
@@ -219,7 +224,7 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
     </>}
     {progress && <p role="status">{progress}</p>}
     {(error || overflow) && <p role="alert">{error || '每篇最多 12 份素材，请减少选择。'}</p>}
-    <footer>{post && <small aria-live="polite">{local ? '等待确认已超时 · 未保存。请核对后保存到本机。' : '待你确认保存，尚未发布。'}</small>}<button type="button" onClick={() => { cancel(error || undefined) }}>取消</button>
+    <footer>{post && <small aria-live="polite">{post.newProject ? '请在这里确认新建。未确认前不会写入，2 分钟后失效。' : local ? '等待确认已超时 · 未保存。请核对后保存到本机。' : '待你确认保存，尚未发布。'}</small>}<button type="button" onClick={() => { cancel(error || undefined) }}>取消</button>
       <button type="button" disabled={busy || !count || overflow} onClick={() => { void submit() }}>
         {post?.newProject ? '确认' + title.slice(0,2) : approval}{cardCount ? ' · ' + String(cardCount) + ' 张' : ''}</button>
     </footer>

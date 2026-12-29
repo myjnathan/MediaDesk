@@ -14,7 +14,7 @@ import { promisify } from 'node:util'
 const { chromium } = createRequire(join(process.cwd(),'apps/web/package.json'))('playwright')
 const mode = process.argv[2] ?? 'all'
 const run = promisify(execFile)
-const steps = ['media', 'import', 'video', 'implicit', 'explicit', 'card']
+const steps = ['write-card','revision', 'media', 'import', 'video', 'implicit', 'explicit', 'card']
 if (mode === 'all') {
   for (const step of steps) {
     const child = spawn(process.execPath,[import.meta.filename, step], {stdio:'inherit'})
@@ -281,9 +281,18 @@ if (mode==='media'||mode==='import') {
  console.log('PASS decoded both original video and local trimmed copy')
 } else {
 const before=page
-const prompts=[
+const revision=mode==='revision'
+const pages=revision?8:9
+const prompts=revision?[
+ '新建一个小红书项目「海边摄影」，做九张知识卡，主题依次是封面、快门、构图、曝光、光线、镜头、色彩、天气、总结。先用文字提案，明确问是否同意新建这个项目并写入首稿。确认后用工作室工具一次提交图文和话题，不使用问题卡，不发布。后续我若要求更改未确认稿，请先按新页数重新提案，问我是否同意新建这个项目并写入新版首稿，等我回复后用同一项目名提交新版本。',
+ '同意',
+ '删除第二张图片，其他的编号也修改一下啊',
+ '写入',
+]:[
  mode==='card'?
  '请用 ask_user_question 提问一次，单选问题为「是否同意新建项目？」选项为「同意」和「取消」。我同意后请用工作室工具创建项目「九张图聊摄影」，一次提交小红书九张摄影构图知识卡和标题、正文、话题。不要发布。':
+ mode==='write-card'?
+ '请用 ask_user_question 提问一次，单选问题为「是否同意新建项目并写入图文首稿？」选项为「同意，立即写入」和「暂不写入」。我同意后请用工作室工具创建项目「九张图聊摄影」，一次提交小红书九张摄影构图知识卡和标题、正文、话题。不要发布。':
  mode==='explicit'?
  '新建一个项目，介绍腔镜手术机器人。面向普通读者的小红书九张知识卡。请先用普通文字问我是否同意你的方案和项目名，不用问题卡，不调用任何工具，等我的下一条文字消息。确认后只用工作室工具一次提交九张图文，禁止发布。':
  '介绍腔镜手术机器人，面向普通读者的小红书九张知识卡。作为独立项目，先用普通文字提出项目名和九页方案，不使用问题卡，明确问我是否同意开设这个项目。同意后只用工作室工具一次交付，禁止发布。',
@@ -295,23 +304,39 @@ const review=page.getByRole('region',{name:'确认工作室操作'})
 for(const [i,prompt] of prompts.entries()){
  const done=page.getByRole('button',{name:/已完成，用时/})
  const n=await done.count()
- if(mode==='card'&&i===1){
-   await page.getByText(/^同意(?:（推荐）)?$/).first().click()
+ if(mode.endsWith('card')&&i===1){
+   await page.getByText(mode==='card'?/^同意(?:（推荐）)?$/:/^同意，立即写入(?:（推荐）)?$/).first().click()
    await button('提交').click()
  }else await send(prompt)
- if(mode==='card'&&i===0)await button('提交').waitFor({timeout:90000})
- else await until(async()=>await review.isVisible()||await done.count()>n,'model outcome',115000)
+ if(mode.endsWith('card')&&i===0)await button('提交').waitFor({timeout:90000})
+ else await until(async()=>await done.count()>n,'model returns control before author approval',90000)
  await capture('turn'+i)
- assert.equal(await review.isVisible(),i===1,'review must follow valid confirmation only')
+ assert.equal(await review.isVisible(),i>0,'review must follow valid confirmation only')
+ if(i===1||i===3){
+   const expected=i===1?9:8
+   const submissions=relay.actions.filter(a=>a.area==='projects'&&a.action==='create')
+   assert.equal(submissions.length,i===1?1:2)
+   assert.equal(submissions.at(-1).cards.length,expected)
+   assert.equal(relay.ready.at(-1),expected,'tool returned pending, not created')
+   assert.equal(browser.contexts().flatMap(c=>c.pages()).filter(p=>p.url().startsWith('dsh-app://app/')).length,1)
+   assert.deepEqual(await snapshot(page),baseline)
+   if(i===3) {
+     assert.equal(submissions[0].projectName,submissions[1].projectName)
+     assert.match(submissions[0].cards[1],/快门/)
+     assert.match(submissions[1].cards[1],/构图/)
+   }
+ }
+ if(i===2)assert.equal(relay.ready.length,1,'edit alone cannot resubmit')
+
 }
 const dialog=review
-      const choice=dialog.getByRole('button',{name:/确认.*9 张/})
+      const choice=dialog.getByRole('button',{name:'确认新建 · '+pages+' 张',exact:true})
       await choice.waitFor({timeout:25000})
-      await until(async()=>await dialog.getByRole('button',{name:/第 .* 张配图/}).count()===9,'9 distinct cards')
+      await until(async()=>await dialog.getByRole('button',{name:/第 .* 张配图/}).count()===pages,'distinct cards')
       const imgs=dialog.getByRole('button',{name:/第 .* 张配图/}).locator('img')
-      await until(async()=>imgs.evaluateAll(nodes=>nodes.length===9&&nodes.every(n=>n.complete&&n.naturalWidth>0)), '9 thumbs decoded')
+      await until(async()=>imgs.evaluateAll((nodes,count)=>nodes.length===count&&nodes.every(n=>n.complete&&n.naturalWidth>0),pages), 'thumbs decoded')
       approvedHashes=await imgs.evaluateAll(async nodes=>Promise.all(nodes.map(async img=>{const res=await fetch(img.src);return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await res.arrayBuffer()))).join('-')})))
-      assert.equal(new Set(approvedHashes).size,9)
+      assert.equal(new Set(approvedHashes).size,pages)
 const title=await review.getByRole('heading').innerText()
 const projectName=(await review.locator('header').innerText()).match(/新建项目「(.+)」/)?.[1]
 assert(projectName)
@@ -319,7 +344,7 @@ assert(title.length>0)
 const expectedBody=await review.locator('article p').first().textContent()
 const expectedTags=await review.locator('article strong').last().textContent()
 await capture('confirm')
-await review.getByRole('button',{name:/确认新建.*9 张/}).click()
+await choice.click()
 page=await until(()=>browser.contexts().flatMap(c=>c.pages()).find(p=>p!==before&&p.url().startsWith('dsh-app://app/')),'new project')
 const value=async name=>await page.getByRole('textbox',{name,exact:true}).inputValue({timeout:95000})
 const opened=Date.now()
@@ -330,9 +355,9 @@ assert.equal(await value('标题'),title)
 assert((await value('正文')).length>0)
 assert((await value('话题')).length>0)
 const seen=new Set()
-for(let i=1;i<=9;i++){
+for(let i=1;i<=pages;i++){
  await page.getByRole('button',{name:'第 '+i+' 张配图',exact:true}).first().click()
- await page.getByText(i+' / 9',{exact:true}).first().waitFor()
+ await page.getByText(i+' / '+pages,{exact:true}).first().waitFor()
  const canvas=page.locator('canvas[aria-label="作品配图"]:visible').first()
  const result=await until(async()=>{
    const hash=await canvas.evaluate(async c=>{
@@ -346,20 +371,20 @@ for(let i=1;i<=9;i++){
  seen.add(result)
  console.log('page',i,'distinct canvas')
 }
-await capture('nine')
+await capture(revision?'eight':'nine')
 await delay(2000)
 assert.equal(await value('标题'),title)
 const targetCount=await page.getByRole('button',{name:/第 .* 张配图/}).count()
-assert.equal(targetCount,9)
+assert.equal(targetCount,pages)
 assert.deepEqual(await snapshot(before),baseline)
 const target=await current()
-assert.equal(target.mediaCount,9)
+assert.equal(target.mediaCount,pages)
 assert.equal(target.title,title)
 assert.equal(await value('正文'),expectedBody)
 assert.equal(await value('话题'),expectedTags)
 assert.deepEqual(await hashes(target.media),approvedHashes,'ordered files match approved images')
 await until(()=>relay.actions.some(a=>a.area==='projects'&&a.action==='create'),'positive project receipt')
-assert.equal(relay.actions.filter(a=>a.area==='projects'&&a.action==='create').length,1)
+assert.equal(relay.actions.filter(a=>a.area==='projects'&&a.action==='create').length,revision?2:1)
 if(mode==='implicit') {
  await button('我的工作室').click()
  await until(async()=>await current().then(c=>c.sample&&c.mediaCount===5,()=>false),'back to sample',50000)
@@ -379,7 +404,7 @@ if(mode==='implicit') {
  assert.deepEqual(await hashes(target.media),approvedHashes)
  console.log('PASS 9 to 8 with all 9 originals intact')
 }
-console.log('PASS 9 decoded, title exact, body and tags present, source unchanged')
+console.log('PASS '+pages+' decoded, title exact, body and tags present, source unchanged')
 }
 assert(relay.calls()>0)
 assert.equal(relay.externalTools.length,0,'unexpected tools')
@@ -397,6 +422,7 @@ async function connectDeepSeek() {
  const secret=randomUUID()
  let calls=0
  const actions=[]
+ const ready=[]
  const externalTools=[]
  const observed=new Set()
  const server=createServer(async(req,res)=>{
@@ -416,7 +442,13 @@ async function connectDeepSeek() {
      if(!tool) continue
      if(!['mediadesk_studio','ask_user_question','todo_write','todowrite'].includes(tool.name))externalTools.push(tool.name)
      console.log('tool',tool.name,tool.input.area,tool.input.action,result.is_error?'error':'ok')
-     if(!result.is_error&&tool.name==='mediadesk_studio')actions.push(tool.input)
+     if(!result.is_error&&tool.name==='mediadesk_studio'){
+       actions.push(tool.input)
+       if(tool.input.area==='projects'){
+         const raw=Array.isArray(result.content)?result.content.map(c=>c.text).join(''):result.content
+         if(raw.includes('awaiting_author') && raw.includes('确认新建'))ready.push(tool.input.cards.length)
+       }
+     }
    }
    const upstream=await fetch('https://api.deepseek.com/anthropic/v1/messages',{method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),headers:{'Content-Type':'application/json','x-api-key':token,'anthropic-version':req.headers['anthropic-version']||'2023-06-01'},body})
    console.log('DeepSeek HTTP',upstream.status)
@@ -427,5 +459,5 @@ async function connectDeepSeek() {
   }catch(e){console.log('network error',e.name,e.cause?.code);res.end()}
  })
  server.listen(0,'127.0.0.1');await once(server,'listening')
- return {calls:()=>calls,actions,externalTools,url:'http://127.0.0.1:'+server.address().port,secret,close:()=>{server.close();server.closeAllConnections()}}
+ return {calls:()=>calls,actions,ready,externalTools,url:'http://127.0.0.1:'+server.address().port,secret,close:()=>{server.close();server.closeAllConnections()}}
 }

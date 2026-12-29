@@ -608,3 +608,47 @@ test('open an independent new project with a name and a proposal', async t => {
   await run(payload)
   assert.deepEqual(requests, [payload])
 })
+
+const revisedProposal = '是否同意新建《海边摄影》项目，并写入这版 8 张图文首稿？'
+const revised = { ...payload, projectName:'海边摄影', cards:payload.cards.filter((_,i)=>i!==1) }
+for (const answer of ['写入','同意，立即写入','重新写入']) {
+  test('revised draft accepts a scoped write reply ' + answer,async t=>{
+    const { say, suggest, run, requests }=await projectTool(t)
+    say('删除第二张图片，其他的编号也修改一下')
+    suggest(revisedProposal)
+    say(answer)
+    await run(revised)
+    await assert.rejects(run(revised))
+    assert.deepEqual(requests,[revised])
+  })
+}
+test('a matching write option can submit the revised project proposal',async t=>{
+  const { say, append, run, requests }=await projectTool(t)
+  say('写入')
+  const label='同意，立即写入'
+  const question={id:'p',question:'是否同意新建《海边摄影》小红书项目，并写入已删除原第2张、重新编号为1–8的图文首稿？',options:[{label},{label:'暂不写入'}]}
+  append('tool/call',{name:'ask_user_question',callId:'q',arguments:JSON.stringify({questions:[question]})})
+  append('tool/result',{message:{toolCallId:'q',content:JSON.stringify({answers:[{id:'p',selected:[label]}]})}})
+  await run(revised)
+  assert.deepEqual(requests,[revised])
+})
+test('write alone, an unrelated question or a cancelled write never grants project permission',async t=>{
+  const { say, suggest, run, requests }=await projectTool(t)
+  for(const [question,answer] of [['','写入'],['是否同意写入标题？','写入'],['是否同意新建项目但不要写入？','写入'],[revisedProposal,'暂不写入'],['请直接回复同意。','同意'],['是否同意新建项目？','写入']]){
+    if(question)suggest(question)
+    say(answer)
+    await assert.rejects(run(revised))
+  }
+  assert.equal(requests.length,0)
+})
+test('a staged review is not a successful project creation',async t=>{
+  const {say,suggest,host,run}=await projectTool(t)
+  say(userBrief)
+  suggest(proposal)
+  say('同意')
+  host.send=({request})=>host.emit('message',{type:'mediadesk-studio:result',requestId:request.requestId,
+    result:{ok:true,message:'核对',data:{status:'awaiting_author',cardCount:9}}})
+  const result=JSON.parse(await run(payload))
+  assert.match(result.nextStep,/确认新建/)
+  assert.doesNotMatch(result.nextStep,/已打开新项目/)
+})

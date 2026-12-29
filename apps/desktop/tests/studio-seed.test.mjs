@@ -74,3 +74,29 @@ test('a startup timeout retains the approved first draft for the same project un
   assert.equal(seed.accepted,false)
   assert.equal(pending.size,0)
 })
+
+test('rendered cards release the model once, but only an unexpired author action can create', async()=>{
+  const owner=Object.assign(new EventEmitter(),{mainFrame:{},getURL:()=> 'dsh-app://app/',isDestroyed:()=>false,send(){}})
+  const replies=[]
+  const child=Object.assign(new EventEmitter(),{connected:true,send:r=>replies.push(r.result)})
+  const channel=new StudioChannel(()=>owner)
+  const deliver=channel.attach(child,{stopping:()=>false})
+  const created=[]
+  const create=async item=>{created.push(item);return {ok:true,message:'done'}}
+  for(const decision of ['cancel','approve','disconnect']){
+    const id=randomUUID()
+    deliver({type:'mediadesk-studio:request',request:{requestId:id,sessionId:'a',expiresAt:Date.now()+3000,args}})
+    const show={ok:false,code:'project_review_ready',message:'ready'}
+    const count=replies.length
+    await channel.reply(owner,id,show,create)
+    await channel.reply(owner,id,show,create)
+    assert.equal(replies.length,count+1)
+    assert.equal(replies.at(-1).data?.status,'awaiting_author')
+    assert.equal(replies.at(-1).data.cardCount,2)
+    if(decision==='disconnect')child.emit('disconnect')
+    await channel.reply(owner,id,{ok:decision!=='cancel',message:'choice'},create)
+    await channel.reply(owner,id,{ok:true,message:'duplicate'},create)
+    assert.equal(created.length,decision==='cancel'?0:1)
+    assert.equal(replies.length,count+1)
+  }
+})
