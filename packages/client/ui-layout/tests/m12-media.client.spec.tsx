@@ -648,7 +648,11 @@ it('M13 uses the actual foreground draft and invalidates stale revisions even af
   view('one')
   await screen.findByText('2 / 3')
   expect(api.update(draft!,photos[1]!,'删除第二张').ok).toBe(false)
+  const beforeReturn = api.get().data!
+  fireEvent(window,new Event('mediadesk:projects-changed'))
   const now = api.get().data!
+  expect(now.revision).not.toBe(beforeReturn.revision)
+  expect(api.update(beforeReturn,photos[1]!,'删除第二张').ok).toBe(false)
   for (const op of ['删除第二张','删除第一张和第二张','第二张调暖','删除作品','删除第 99 张']) {
     expect(api.update(now,photos[0]!,op).ok).toBe(false)
   }

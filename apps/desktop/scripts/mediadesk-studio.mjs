@@ -108,7 +108,7 @@ function requestedProject(text) {
     && !/[吗呢么?？]\s*[。！!]*$/.test(text)
 }
 
-function proposesProject(text) {
+function proposesProject(text, requested = false) {
   const plain = text.replace(/[*_]/g, '').replace(/「[^」]{1,120}」|《[^》]{1,120}》|“[^”]{1,120}”/g, '…').trim()
   // A generic “同意吗？” may refer to the preceding proposal, a different question cannot.
   const end = Math.max(plain.lastIndexOf('?'), plain.lastIndexOf('？')) + 1
@@ -119,9 +119,14 @@ function proposesProject(text) {
   if (/^(?:请|你|您)?(?:是否)?(?:确认|同意|可以|好|行|这样可以)(?:吗|呢)?$/.test(prompt)) {
     prompt = (sentences.at(-2) ?? '') + '，' + prompt
   }
+  if (/还是|或者|二选一|[，,]或|\bor\b/i.test(prompt)) return false
   if (consulting.test(prompt) || /项目(?:之|以)?(?:前|后)|(?:是否|允许|能否|可否|要不要|可以)[^，。！？]{0,8}(?:先|只|仅)?(?:改动|调整|修改|确认|核对)(?:一下)?(?:标题|文案|原稿|正文|图片)/.test(prompt)) return false
+  // With a fresh creation brief, a question about both the proposed project name and plan
+  // can omit the verb. Neither an isolated yes nor approval of a title suffices.
+  const plan = requested && /项目名/.test(prompt) && /方案|计划|方向|构思|大纲/.test(prompt)
+    && /同意|确认|可以吗|好吗|是否可行/.test(prompt) && !/只|仅|先不|修改|调整|换个/.test(prompt)
   return !refused.test(prompt) && !/已经?(?:新建|创建|建立)|只改|仅修改|改名|重命名|(?:打开|移除|删除)[^，。！？]{0,8}新建/.test(prompt)
-    && (newProject.test(prompt) || /项目(?:名|名称)?[^。！？\n]{0,36}(?:新建|创建)|(?:作为|建成|做成|开设)(?:一个)?独立项目/.test(prompt))
+    && (plan || newProject.test(prompt) || /开设(?:这个|一个)?项目/.test(prompt) || /项目(?:名|名称)?[^。！？\n]{0,36}(?:新建|创建)|(?:作为|建成|做成|开设)(?:一个)?独立项目/.test(prompt))
     && (end > 0 || /确认|同意|建议|是否|可以吗|好吗|要不要|shall we|would you/i.test(prompt))
 }
 
@@ -168,8 +173,11 @@ function projectIntent(history, consumed) {
   if (affirmative.test(text)) {
     const previous = events.findLast(event => event.seq >= start && event.seq < turn
       && (event.type === 'assistant/message' || isInput(event)))
+    const brief = events.findLast(event => event.seq >= start && event.seq < turn && isInput(event))
+    const requested = brief?.data.source?.kind === 'user' && fresh(brief) && (consumed === undefined || brief.seq > consumed)
+      && requestedProject(textOf(brief.data.content))
     const creating = previous?.type === 'assistant/message' && !previous.data.interrupted
-      && fresh(previous) && proposesProject(textOf(previous.data.message.content))
+      && fresh(previous) && proposesProject(textOf(previous.data.message.content), requested)
     return { turn, text, creating }
   }
   if (newProject.test(text)) {
@@ -181,7 +189,7 @@ function projectIntent(history, consumed) {
   const brief = events.findLast(event => event.seq >= start && event.seq < turn && isInput(event))
   const request = textOf(brief?.data.content)
   const creating = brief?.data.source?.kind === 'user' && fresh(brief) && (consumed === undefined || brief.seq > consumed)
-    && requestedProject(request)
+    && requestedProject(request) && !/[?？吗呢]\s*[。！!]*$/.test(text)
     && /受众|面向|给.{1,12}看|小红书|抖音|项目名|核对新项目|切入角度/.test(text)
   return { turn, text, creating }
 }

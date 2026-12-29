@@ -105,3 +105,10 @@ it('M13 validates a numbered removal against the supplied file and rejects contr
 it('M13 binds a page number to the album even if a different page is currently selected',() => {
   expect(photoTarget('第二页调暖一点',0)).toEqual({ index:1,text:'调暖一点' })
 })
+
+it('accepts a trim request with an explicit right pane and a keep-the-rest qualifier', () => {
+  const movie = cleanMovie(18)
+  const result = moviePrompt(movie,bounds(movie),'把右侧视频剪掉开头 2 秒，保留其余部分')
+  expect(result.edit.cuts.map(c => [c.start,c.end])).toEqual([[2,18]])
+  expect(() => moviePrompt(movie,bounds(movie),'把右侧视频剪掉开头 2 秒，保留前三秒')).toThrow()
+})

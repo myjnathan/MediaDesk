@@ -169,6 +169,8 @@ export function moviePrompt(movie: MovieEdit,selected: Range,input: string) {
   if (!validAdjustment(movie)) throw Error('视频编辑记录损坏，请重新打开原件')
   const quote = /[「“"]([^「」“”"]+)[」”"]$/.exec(input)
   const text = compact(quote ? input.slice(0,quote.index) : input)
+    .replace(/^右侧(?:的)?(?:这条)?视频/,'')
+    .replace(/[，,]?(?:保留其余部分|保留剩余部分|其余部分不变|其余不变)$/,'')
   const whole = bounds(movie)
   const span = /^(?:选取|选中)?(\d+(?:\.\d{1,3})?)秒?(?:到|至|[-–~])(\d+(?:\.\d{1,3})?)秒[，,]?/.exec(text)
     ?? /(\d+(?:\.\d{1,3})?)秒?(?:到|至|[-–~])(\d+(?:\.\d{1,3})?)秒$/.exec(text)

@@ -294,6 +294,8 @@ test('a proposal can name the project before the verb and survives assistant pro
 })
 
 for (const [title, prompt, previous, response] of [
+  ['ambiguous alternative', userBrief, '新建项目，还是沿用原稿？', '确认'],
+  ['an unrelated platform question', topic, '先确定要给谁看？', '小红书可以发视频吗？'],
   ['unrelated', userBrief, '需要把当前标题改短一些吗？', '确认'],
   ['negative', userBrief, proposal, '取消'],
   ['withdrawal after the question', userBrief, '是否新建项目？先不建，我们只确认标题。', '确认'],
@@ -534,4 +536,22 @@ test('main accepts only preview receipts for media edits, rechecks arguments and
   active = undefined
   assert.equal(dispatch(mediaGet).ok, false)
   assert.deepEqual(deliveries, [mediaGet, mediaUpdate, mediaUpdate])
+})
+
+test('accept the proposed name and plan only in direct response to a live creation brief', async t => {
+  const { say, suggest, run, requests } = await projectTool(t)
+  const question = '建议项目名：摄影笔记。你同意这个方案和项目名吗？也可以直接告诉我想调整的地方。'
+  say('为当前稿件起个标题。')
+  suggest(question)
+  say('确认')
+  await assert.rejects(run(payload))
+  say('新建一个项目，先给我看方案。')
+  suggest('建议项目名：摄影。你同意项目名和方案吗？暂时不建项目。')
+  say('确认')
+  await assert.rejects(run(payload))
+  say('新建一个项目，先给我看方案。')
+  suggest(question)
+  say('确认')
+  await run(payload)
+  assert.deepEqual(requests, [payload])
 })

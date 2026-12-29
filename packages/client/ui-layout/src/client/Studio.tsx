@@ -574,7 +574,14 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   })
   const visibleMedia = page === '创作' && mode === 'view' && !batch && !reviewing && !pending && !receiving
   const enabled = visibleMedia && !mediaHidden && !blocked && !importing
-  const revision = useMemo(() => randomUUID(),[session,cwd,visibleId,scope,active,index,journalToken,enabled])
+  // A project can return with its renderer still mounted and identical editor state.
+  const [activation,renew] = useState(0)
+  useLayoutEffect(() => {
+    const invalidate = () => { renew(value => value+1) }
+    window.addEventListener('mediadesk:projects-changed',invalidate)
+    return () => { window.removeEventListener('mediadesk:projects-changed',invalidate) }
+  },[])
+  const revision = useMemo(() => randomUUID(),[session,cwd,visibleId,scope,active,index,journalToken,enabled,activation])
   const adjustment = useMediaAdjustment({
     scope:JSON.stringify([session,cwd,work.id,visibleId,active,current.version]),
     sessionId:session, files:receiving ? [] : ordered, index, pick:selectPage,
