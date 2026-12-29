@@ -596,3 +596,12 @@ for (const prompt of [
     assert.deepEqual(requests, [payload])
   })
 }
+
+test('open an independent new project with a name and a proposal', async t => {
+  const { say, suggest, run, requests } = await projectTool(t)
+  say(userBrief)
+  suggest('你是否同意以「摄影」为项目名，按这九页方案开设独立新项目？目前还没有创建项目。')
+  say('确认')
+  await run(payload)
+  assert.deepEqual(requests, [payload])
+})

@@ -128,7 +128,7 @@ function proposesProject(text, requested = false) {
   const plan = requested && (namedPlan || firstDraft) && /同意|确认|可以吗|好吗|是否可行/.test(prompt)
     && !/(?:只|仅)(?!用|使用|提交|保存)|先不|修改|调整|换个|原稿|当前项目|沿用/.test(prompt)
   return !refused.test(prompt) && !/已经?(?:新建|创建|建立)|只改|仅修改|改名|重命名|(?:打开|移除|删除)[^，。！？]{0,8}新建/.test(prompt)
-    && (plan || newProject.test(prompt) || /开设(?:这个|一个)?项目/.test(prompt) || /项目(?:名|名称)?[^。！？\n]{0,36}(?:新建|创建)|(?:作为|建成|做成|开设)(?:一个)?独立项目/.test(prompt))
+    && (plan || newProject.test(prompt) || /开设[^，。！？,;]{0,18}项目/.test(prompt) || /项目(?:名|名称)?[^。！？\n]{0,36}(?:新建|创建)|(?:作为|建成|做成|开设)(?:一个)?独立项目/.test(prompt))
     && (end > 0 || /确认|同意|建议|是否|可以吗|好吗|要不要|shall we|would you/i.test(prompt))
 }
 
