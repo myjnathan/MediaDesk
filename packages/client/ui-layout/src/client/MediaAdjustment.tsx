@@ -102,11 +102,12 @@ export function MediaAdjustment({ state, files, index, title, setTitle, large, e
     if (e.key === 'ArrowLeft') navigate(-1)
     if (e.key === 'ArrowRight') navigate(1)
   }
+  const pictureReady = visible?.kind === 'picture' && loaded?.kind === 'picture'
   const transport = <div className={css.row}>
     {movie ? <textarea className={css.title} rows={1} value={title} maxLength={120} placeholder="视频标题" aria-label="标题"
       onChange={(e) => { setTitle(e.target.value) }} /> : <div className={css.pager} onKeyDown={onPageKey}>
       {multiple && <button type="button" aria-label={sample ? '上一页' : '上一张'} disabled={locked} onClick={() => { navigate(-1) }}>‹</button>}
-      <output>{index+1} / {count}</output>
+      <output>{pictureReady && <>{index+1} / {count}</>}</output>
       {multiple && <button type="button" aria-label={sample ? '下一页' : '下一张'} disabled={locked} onClick={() => { navigate(1) }}>›</button>}
       {preview && <span>修改预览</span>}
     </div>}
@@ -129,7 +130,7 @@ export function MediaAdjustment({ state, files, index, title, setTitle, large, e
     {movie && !loaded && loading}
     {!movie &&
       <div className={css.image} onKeyDown={onPageKey}>
-        {visible?.kind === 'picture' && loaded?.kind === 'picture' ?
+        {pictureReady ?
           <button type="button" className={css.zoom} aria-label={large ? '显示配文' : '放大看图'} onClick={() => { enlarge(!large) }}>
             <Picture image={loaded.image} edit={visible}/>
           </button>

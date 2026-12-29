@@ -37,6 +37,8 @@ it('reveals the selected thumbnail inside its own strip after restoring an edito
   const ui = render(<MediaAdjustment state={state} files={Array.from({ length:9 },(_,i)=>i+'.png')}
     index={8} title="" setTitle={vi.fn()} large={false} enlarge={vi.fn()} pick={vi.fn()}
     edit={undefined} remove={undefined} move={vi.fn()} sample={false} />)
+  expect(ui.getByText('正在读取素材…')).toBeTruthy()
+  expect(ui.queryByText('9 / 9')).toBeNull()
   const selected = ui.getByRole('button',{ name:'第 9 张配图' })
   expect(selected.parentElement?.scrollLeft).toBe(49)
 })
