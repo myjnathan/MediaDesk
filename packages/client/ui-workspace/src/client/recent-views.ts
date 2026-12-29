@@ -14,7 +14,8 @@ import { orderByRecency, visibleSessionIds } from './tree.ts'
  * The candidate order starts with at most one visible alternate history in Studio, then follows the order
  * in which Sessions left the main view. {@link RecentSessionViews.sync} derives the Sessions to hold from that state and the current Session,
  * Workspace, and status snapshots, then retains the missing ones before releasing the rest. Each held Session has
- * one `recentViews` reference without facets, so its history stays loaded but nothing is derived from it.
+ * one `recentViews` reference. Studio also keeps the most recently left running conversation assembled
+ * while its editor is open and recent views are enabled.
  *
  * A Session that is running, awaits the user, or has an unread completion is neither counted nor evicted; beyond
  * the limit, the least recently left unpinned Session is evicted first, then the least recently left pinned one.
@@ -25,7 +26,7 @@ export class RecentSessionViews {
   /** Candidates in most-recent-first order. */
   private order: SessionId[] = []
   private current: SessionId | undefined
-  private readonly held = new Map<SessionId, SessionReference>()
+  private readonly held = new Map<SessionId, { reference: SessionReference; conversation: boolean }>()
   private syncing = false
   /** Incremented by every sync request, so a running pass repeats while requests arrive during it. */
   private requests = 0
@@ -36,12 +37,14 @@ export class RecentSessionViews {
    * @param status - unified Session UI status deciding which Sessions need attention.
    * @param limit - Host-synced count of Sessions needing no attention kept besides the main-view Session;
    * absent until a value arrives.
+   * @param studio - Keep one running conversation assembled in Alca.
    */
   constructor(
     private readonly sessions: Pick<ISessions, 'list' | 'retain' | 'subagentAddress'>,
     private readonly workspaces: Pick<IWorkspaces, 'list'>,
     private readonly status: ObservableSnapshot<SessionStatusSnapshot>,
     private readonly limit: ObservableSnapshot<number | undefined>,
+    private readonly studio = false,
   ) {}
 
   /**
@@ -70,10 +73,10 @@ export class RecentSessionViews {
     if (!next) return
     this.order.push(next)
     this.sync()
-    const reference = this.held.get(next)
+    const reference = this.held.get(next)?.reference
     if (!reference) return
     void reference.ready.catch(() => {
-      if (this.held.get(next) !== reference) return
+      if (this.held.get(next)?.reference !== reference) return
       this.order = this.order.filter(id => id !== next)
       this.sync()
     })
@@ -113,10 +116,15 @@ export class RecentSessionViews {
         handled = this.requests
         this.order = this.selected()
         const wanted = new Set(this.order)
+        const running = this.runningConversation()
         for (const sessionId of this.order) {
-          if (!this.held.has(sessionId)) this.acquire(sessionId)
+          const previous = this.held.get(sessionId)
+          const conversation = sessionId === running
+          if (previous?.conversation === conversation) continue
+          this.acquire(sessionId, conversation)
+          previous?.reference.release()
         }
-        for (const [sessionId, reference] of [...this.held]) {
+        for (const [sessionId, { reference }] of [...this.held]) {
           if (wanted.has(sessionId)) continue
           this.held.delete(sessionId)
           reference.release()
@@ -149,13 +157,25 @@ export class RecentSessionViews {
     return eligible.filter(id => kept.has(id) || !countedIds.has(id))
   }
 
-  private acquire(sessionId: SessionId): void {
+  private runningConversation(): SessionId | undefined {
+    if (!this.studio || !this.current || !this.limit.getSnapshot()) return
+    const { byId } = this.sessions.list.getSnapshot()
+    const status = this.status.getSnapshot()
+    return this.order.find(id => status.get(id)?.running ?? byId[id]?.running)
+  }
+
+  private acquire(sessionId: SessionId, conversation: boolean): void {
     const target = this.sessions.subagentAddress(sessionId) ?? sessionId
     try {
-      this.held.set(sessionId, this.sessions.retain(target, { source: 'recentViews' }))
+      const reference = this.sessions.retain(target, {
+        source: 'recentViews',
+        ...(conversation ? { facets: { conversation: true } } : {}),
+      })
+      this.held.set(sessionId, { reference, conversation })
     } catch (error: unknown) {
       // Without the reference the Session is released with its main-view reference; navigation continues.
       console.warn('recent Session view retention failed:', error)
+      this.held.delete(sessionId)
       this.order = this.order.filter(id => id !== sessionId)
       this.requests++
     }

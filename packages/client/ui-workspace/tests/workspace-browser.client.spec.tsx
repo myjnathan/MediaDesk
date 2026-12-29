@@ -3161,3 +3161,31 @@ it('M12-W returns to the exact startup blank without creating a new chat or surf
   ]))} />)
   expect(rail.queryByText('新对话草稿')).toBeNull()
 })
+
+it('Alca keeps the oldest background task in the recent rail while a sixth conversation runs', () => {
+  const rows = Array.from('ABCDEF', (name, index) => summary(name, index, { running: name === 'F' }))
+  const status = (patch: Partial<SessionStatus>) => hook<SessionStatusSnapshot>(new Map([[sid('A'), {
+    running: false, completionUnread: false, completionFailed: false, pendingInteraction: undefined, ...patch,
+  }]]))
+  const { props, view } = mount({
+    recent: true, useSessions: hook(sessionState(rows, { main: sid('F') })), useSessionStatus: status({ running: true }),
+  }, StudioHistory)
+  const rail = within(screen.getByRole('region', { name: '最近对话' }))
+  expect(rail.getAllByRole('button')).toHaveLength(6)
+  fireEvent.click(rail.getByRole('button', { name: 'F 进行中' }))
+  expect(props.open).not.toHaveBeenCalled()
+  fireEvent.click(rail.getByRole('button', { name: 'A 进行中' }))
+  expect(vi.mocked(props.open).mock.calls).toEqual([['A']])
+  const update = (patch: Partial<SessionStatus>) => view.rerender(<StudioHistory {...props} useSessionStatus={status(patch)} />)
+  update({ pendingInteraction: { key: 'question:1', kind: 'question', sessionId: sid('A') } as SessionPendingInteraction })
+  expect(rail.getByRole('button', { name: 'A 等待确认' })).toBeTruthy()
+  update({ completionUnread: true })
+  expect(rail.getByRole('button', { name: 'A 未读' })).toBeTruthy()
+  update({ completionUnread: true, completionFailed: true })
+  expect(rail.getByRole('button', { name: 'A 运行出错' })).toBeTruthy()
+  view.rerender(<StudioHistory {...props} useWorkspaces={hook(workspaceState([], [sid('A')]))} />)
+  expect(rail.queryByText('A')).toBeNull()
+  update({})
+  expect(rail.getAllByRole('button')).toHaveLength(5)
+  expect(props.startSession).not.toHaveBeenCalled()
+})

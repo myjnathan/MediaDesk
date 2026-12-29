@@ -85,8 +85,13 @@ function RecentChats({ useSessions, useSessionStatus, useWorkspaces, open, t }: 
   const draft = studioDraft(list, workspace, visited)
   if (draft !== visited) remember(draft)
   const rows = useMemo(() => {
-    const recent = orderByRecency(visibleSessionIds(list, archived, 'default'), list.byId).slice(0, 5)
-    if (current && !recent.includes(current)) recent.push(current)
+    const ordered = orderByRecency(visibleSessionIds(list, archived, 'default'), list.byId)
+    const recent = ordered.filter((id, index) => {
+      if (index < 5 || id === current) return true
+      const status = statuses.get(id)
+      return (status?.running ?? list.byId[id]?.running) || status?.pendingInteraction !== undefined
+        || status?.completionUnread || status?.completionFailed
+    })
     return deriveFlat(list, recent, {
       pinnedSessionIds: [], archivedSessionIds: archived, archivedFilter: 'default',
     }, statuses)
@@ -98,11 +103,16 @@ function RecentChats({ useSessions, useSessionStatus, useWorkspaces, open, t }: 
     </button>}
     {rows.map((row) => {
       const name = row.blank ? t('history.draft') : row.title || t('session.untitled')
+      let status: string | undefined
+      if (row.pendingInteraction) status = t('history.waiting')
+      else if (row.running) status = t('history.running')
+      else if (row.failed) status = t('status.failed')
+      else if (row.completed) status = t('status.unread')
       return <button type="button" key={row.id} title={name} aria-current={row.id === current || undefined}
-        onClick={() => { open(row.id); returnToChat() }}>
+        aria-label={status ? `${name} ${status}` : name}
+        onClick={() => { if (row.id !== current) open(row.id); returnToChat() }}>
         <span>{name}</span>
-        {row.pendingInteraction && <small>{t('history.waiting')}</small>}
-        {!row.pendingInteraction && row.running && <small>{t('history.running')}</small>}
+        {status && <small>{status}</small>}
       </button>
     })}
     {list.phase !== 'ready' && <small role="status">{t('history.loading')}</small>}
