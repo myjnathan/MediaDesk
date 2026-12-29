@@ -652,3 +652,20 @@ test('a staged review is not a successful project creation',async t=>{
   assert.match(result.nextStep,/确认新建/)
   assert.doesNotMatch(result.nextStep,/已打开新项目/)
 })
+
+for(const offer of [
+  '是否同意新建《海边》项目并写入这版 8 张图文首稿？请不要写入。',
+  '是否同意把新建项目的计划写入草稿箱？',
+  '是否同意新建项目并把首稿写入当前项目？',
+  '是否同意新建项目并写入首稿？不必再写入。',
+  '是否同意将新建项目的方案写入资料库？',
+]) {
+  test('reject withdrawn writes or a different destination '+offer,async t=>{
+    const {say,suggest,run,requests}=await projectTool(t)
+    say('改成八张')
+    suggest(offer)
+    say('同意，立即写入')
+    await assert.rejects(run(revised))
+    assert.equal(requests.length,0)
+  })
+}

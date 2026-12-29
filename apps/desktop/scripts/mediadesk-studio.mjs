@@ -121,7 +121,10 @@ function proposesProject(text, requested = false, writing = false) {
   if (/^(?:请|你|您)?(?:是否)?(?:确认|同意|可以|好|行|这样可以)(?:吗|呢)?$/.test(prompt)) {
     prompt = (sentences.at(-2) ?? '') + '，' + prompt
   }
-  if (/(?:不要|暂不|不再|不|无需|取消|拒绝|禁止|先别|别)(?:立即|直接|重新)?写入/.test(prompt)) return false
+  const noWrite = /(?:不要|暂不|不再|不必|不|无需|取消|拒绝|禁止|别)(?:立即|直接|重新|再)?写入/
+  if (noWrite.test(prompt) || (end && noWrite.test(tail))) return false
+  // A note about a project or a destination in the old workspace is not a first draft.
+  if (/(?:把|将)新建[^，。！？]{0,24}项目的[^，。！？]{1,16}写入|写入(?:到|至)?(?:当前|现有|原有|原|旧|已有|另一个)项目|写入(?:到|至)?(?:资料库|草稿箱|笔记)/.test(prompt)) return false
   if (writing && (!/写入/.test(prompt) || !newProject.test(prompt))) return false
   if (/还是|或者|二选一|[，,]或|\bor\b/i.test(prompt)) return false
   if (consulting.test(prompt) || /项目(?:之|以)?(?:前|后)|(?:是否|允许|能否|可否|要不要|可以)[^，。！？]{0,8}(?:先|只|仅)?(?:改动|调整|修改|确认|核对)(?:一下)?(?:标题|文案|原稿|正文|图片)/.test(prompt)) return false
