@@ -18,7 +18,7 @@ next_action: "M14 按连续编辑规格开发并独立验证并发改稿、项�
 
 ## M14 · 连续创作与并发改稿 · 2026-12-29
 
-本轮授权以 M13 8ed56ac9 为开发基线，已安装仍为 61b1cf07。Nathan 确认优先解决启动、切换、后台并行和图文视频协作，发布前仍可介入。按[设计与风险](pai/changes/studio-m14/design.md)、[工作包](pai/changes/studio-m14/tasks.md)、[行为规格](pai/changes/studio-m14/specs/live-editing/spec.md)及[执行契约](pai/changes/studio-m14/execution.json)推进。沿用作者采用权，具体比较方式作为本机试做。授权真实 DeepSeek 与签名客户端隔离验证。完成工程检查、独立回执和真实样本后才推送个人分支 version/m14 并原位更新。不得发布、清空资料、退出账号或合并主线。前期方案与旧限制留作追溯。
+本轮授权以 M13 8ed56ac9 为开发基线，已安装仍为 61b1cf07。Nathan 确认优先解决启动、切换、后台并行和图文视频协作，发布前仍可介入。按[设计与风险](pai/changes/studio-m14/design.md)、[工作包](pai/changes/studio-m14/tasks.md)、[行为规格](pai/changes/studio-m14/specs/live-editing/spec.md)及[执行契约](pai/changes/studio-m14/execution.json)推进。作者已选定未冲突的字段和素材直接采用并可单独撤销，冲突时保留双方供选择。授权真实 DeepSeek 与签名客户端隔离验证。完成工程检查、独立回执和真实样本后才推送个人分支 version/m14 并原位更新。不得发布、清空资料、退出账号或合并主线。前期方案与旧限制留作追溯。
 
 ## M13-A / B / V · 交付与首稿恢复 · 2026-12-29
 

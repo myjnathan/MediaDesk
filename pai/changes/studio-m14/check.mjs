@@ -33,6 +33,11 @@ if (stage === 'FLOW') {
     assert(!['手写标题',before,''].includes(await title.inputValue()))
     await button('prepare')
     assert.match(await status.innerText(),/已准备/)
+    await button('warm')
+    await page.locator('#body').fill('保留手动正文')
+    await button('undo')
+    assert.equal(await page.locator('#body').inputValue(),'保留手动正文')
+    assert.match(await status.innerText(),/重新准备|已失效|待更新/)
   } finally { await browser.close() }
 } else {
   const layout = 'packages/client/ui-layout/tests/'
@@ -45,7 +50,7 @@ if (stage === 'FLOW') {
   const ui = (...tests) => run(join(root,'node_modules/.bin/vitest'),'run','--maxWorkers=1',...tests)
   switch (stage) {
     case 'HOST':
-      unit(...['m8-single-app','m11-switch','studio-seed'].map(n=>'apps/desktop/tests/'+n+'.test.mjs'))
+      unit(...['m8-single-app','m11-switch','studio-seed','mediadesk-studio-transport'].map(n=>'apps/desktop/tests/'+n+'.test.mjs'))
       break
     case 'MERGE':
       unit(layout+'studio-merge.test.mjs')

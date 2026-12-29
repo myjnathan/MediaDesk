@@ -2,7 +2,7 @@
   "schema": "pai-spec/v1",
   "id": "studio-m14",
   "title": "Alca M14 连续编辑与项目切换",
-  "version": 1,
+  "version": 2,
   "status": "approved",
   "approved_by": "Nathan",
   "approved_at": "2026-12-29",
@@ -13,7 +13,7 @@
     "pai/changes/studio-m14/check.mjs",
     "**/package.json",
     "pnpm-lock.yaml",
-    "apps/desktop/tests/m13-live.mjs"
+    "scripts/build.ts"
   ],
   "requirements": [
     {
@@ -61,7 +61,7 @@
       "title": "同稿文字协作",
       "kind": "user_visible",
       "user_action": "小雀提出文字修改后作者继续改稿",
-      "outcome": "按字段核对变更前值，独立字段在作者采用后合并，同处冲突展示差异供选择",
+      "outcome": "按字段核对变更前值，不同字段直接合入本机暂存并能单独撤销，同处冲突展示差异供选择",
       "preconditions": [
         "隔离数据，原有作者确认和账户授权边界"
       ],
@@ -81,7 +81,7 @@
       "title": "图片与视频连续编辑",
       "kind": "user_visible",
       "user_action": "从对话调整第二张或剪辑片段，同时改正文",
-      "outcome": "保留同稿文字编辑和可核对的素材预览，采用正确的素材或选段并可撤销",
+      "outcome": "小雀对未冲突素材直接采用并支持撤销，手改正文继续保留，手动预览保留原控制",
       "preconditions": [
         "隔离数据，原有作者确认和账户授权边界"
       ],
@@ -234,7 +234,7 @@
           "id": "OP-C",
           "kind": "adapter",
           "input": "小雀提出文字修改后作者继续改稿",
-          "output": "按字段核对变更前值，独立字段在作者采用后合并，同处冲突展示差异供选择",
+          "output": "按字段核对变更前值，不同字段直接合入本机暂存并能单独撤销，同处冲突展示差异供选择",
           "errors": [
             "取消保留作者最新输入，过期或其他稿件拒写"
           ],
@@ -246,7 +246,7 @@
           "id": "OP-D",
           "kind": "adapter",
           "input": "从对话调整第二张或剪辑片段，同时改正文",
-          "output": "保留同稿文字编辑和可核对的素材预览，采用正确的素材或选段并可撤销",
+          "output": "小雀对未冲突素材直接采用并支持撤销，手改正文继续保留，手动预览保留原控制",
           "errors": [
             "目标移动或失效时按身份重定位或明确作废，晚到渲染不能覆盖新改动"
           ],
@@ -497,7 +497,10 @@
         "packages/client/ui-layout/src/client/Publish*",
         "packages/client/ui-layout/tests/m12-media.client.spec.tsx",
         "packages/client/ui-layout/tests/m14-media*",
-        "packages/client/ui-layout/tests/studio-delivery.client.spec.ts"
+        "packages/client/ui-layout/tests/studio-delivery.client.spec.ts",
+        "packages/client/ui-layout/tests/app-frame.client.spec.tsx",
+        "packages/client/ui-layout/src/client/studio-publish*",
+        "packages/client/ui-layout/src/client/Studio.module.css"
       ],
       "requirement_ids": [
         "REQ-004",
@@ -518,6 +521,7 @@
         "packages/client/ui-layout/src/client/StudioRequests.tsx",
         "packages/client/ui-layout/src/client/StudioRequests.module.css",
         "packages/client/ui-layout/src/client/StudioConflict*",
+        "packages/client/ui-layout/src/client/StudioText*",
         "packages/client/ui-layout/tests/studio-requests.client.spec.tsx"
       ],
       "requirement_ids": [
