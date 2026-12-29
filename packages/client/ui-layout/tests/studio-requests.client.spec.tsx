@@ -3,6 +3,9 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AppFrameProps } from '../src/client/AppFrame.tsx'
+import { planStudio } from '../src/client/studio-actions.ts'
+import { readShelf, type Copy } from '../src/client/studio-store.ts'
+import { readJournal, writeJournal } from '../src/client/draft-journal.ts'
 import { StudioRequests } from '../src/client/StudioRequests.tsx'
 
 type Request = { requestId:string;sessionId:string;expiresAt:number;args:unknown }
@@ -31,7 +34,7 @@ function mounted() {
 beforeEach(()=>{
   vi.useFakeTimers()
 })
-afterEach(()=>{cleanup(); vi.unstubAllGlobals();vi.useRealTimers();vi.restoreAllMocks()})
+afterEach(()=>{cleanup();localStorage.clear(); vi.unstubAllGlobals();vi.useRealTimers();vi.restoreAllMocks()})
 it('rejects a wrong session before any reads and will not replace a pending approval',()=>{
   const a=mounted()
   a.send('unknown','foreign')
@@ -180,4 +183,147 @@ it('supersedes only an uncommitted album of the same name and rejects the old cl
   expect(a.reply.mock.calls.some(([_,result])=>result.ok)).toBe(false)
   fireEvent.click(screen.getByRole('button',{ name:'确认新建 · 2 张' }))
   expect(a.reply).toHaveBeenLastCalledWith('revised',expect.objectContaining({ ok:true }))
+})
+
+function writing(area:'works'|'creation'='creation') {
+  let receive!: (r:Request) => void
+  let cancel!: (id:string) => void
+  const reply = vi.fn()
+  vi.stubGlobal('mediaDeskStudio',{
+    subscribe:(handler:typeof receive)=>{ receive=handler; return ()=>{} },
+    onCancel:(handler:typeof cancel)=>{ cancel=handler; return ()=>{} }, reply,
+  })
+  const shelf = readShelf()
+  const id = shelf.current
+  const original = shelf.works.find(row => row.id === id)!.revisions[0]!
+  const active = () => readJournal(localStorage).entries[0] ?? original
+  const prepare = (args:unknown) => planStudio(args,{ shelf:readShelf(),journal:readJournal(localStorage),changed:vi.fn() })
+  const write = (patch:Partial<Copy>) => {
+    const { title, body, tags } = { ...active(), ...patch }
+    const note = { id,base:id,version:original.version,kind:'current' as const,channel:'小红书' as const,title,body,tags }
+    writeJournal(localStorage,readJournal(localStorage),[note],id,{ [id]:2 })
+  }
+  if (area==='creation') write({ title:'初稿',body:'海边',tags:'#夏天' })
+  const ids = ['one','two'] as SessionId[]
+  const apply = vi.fn((patch:Partial<Copy>) => { write(patch); app.rerender(view()); return true })
+  const view = (session='one') => {
+    const useSessions:AppFrameProps['useSessions'] = select => select({
+      ids,phase:'ready',projectionsBySession:{},
+      byId:Object.fromEntries(ids.map(id=>[id,{ id,displayTitle:id,running:true,
+        retainedBy:{ mainView:Number(session===id) },blank:false,updatedAt:1 }])),
+    })
+    return <StudioRequests layout={{ useSessions }} prepare={prepare} blocked={false}
+      textEditor={{ id,scope:'current',text:active(),apply }}/>
+  }
+  const app = render(view())
+  const send = (args:unknown,sessionId='one',ttl=1500) => {
+    reply.mockClear()
+    act(()=>{ receive({ args,sessionId,requestId:'edit',expiresAt:Date.now()+ttl }) })
+    return reply.mock.calls[0]?.[1]
+  }
+  const read = (action='get') => {
+    const result = send({ area,action,...(action==='get' && { id }) })
+    const row = action==='get' ? result.data : result.data.find((r:{id:string})=>r.id===id)
+    return { area,id,revision:row.revision,action:'update' }
+  }
+  return { read,send,active,apply,shelf,cancel:()=>act(()=>{cancel('edit')}),
+    manual:(patch:Partial<Copy>) => { write(patch); app.rerender(view()) },
+    swap:(session:string) => { app.rerender(view(session)) } }
+}
+const undoLabel = '撤销小雀的文字修改'
+const clickText = (name:string) => fireEvent.click(screen.getByRole('button',{ name }))
+
+for (const area of ['works','creation'] as const) {
+  it('merges a title after a manual paragraph and undoes just that title from '+area,()=>{
+    const a = writing(area)
+    const { title, body } = a.active()
+    const token = a.read(area==='works'?'list':'get')
+    a.manual({ body:'手写正文' })
+    const args = { ...token,title:'后来的标题',body }
+    expect(a.send(args)).toMatchObject({ ok:true })
+    expect(a.apply).toHaveBeenCalledExactlyOnceWith({ title:'后来的标题' })
+    expect(screen.queryByLabelText('确认工作室操作')).toBeNull()
+    expect(a.send(args)).toMatchObject({ ok:false })
+    a.manual({ tags:'#新话题' })
+    clickText(undoLabel)
+    expect(a.active()).toMatchObject({ title,body:'手写正文',tags:'#新话题' })
+    expect(readShelf()).toEqual(a.shelf)
+    expect(readJournal(localStorage).positions).toEqual({ 'sample-0':2 })
+  })
+}
+it('keeps conflicts inline with the latest text and applies only the author’s choice',()=>{
+  const a = writing()
+  const token = a.read()
+  a.manual({ title:'作者' })
+  a.send({ ...token,title:'建议',tags:'#日落' })
+  expect(a.active()).toMatchObject({ title:'作者',tags:'#日落' })
+  expect(screen.queryByLabelText('确认工作室操作')).toBeNull()
+  a.manual({ title:'新标题',body:'我在写' })
+  const compare = screen.getByRole('region',{ name:'文字修改对比' })
+  expect(compare.textContent).toContain('新标题')
+  expect(compare.textContent).toContain('建议')
+  clickText('采用小雀的建议')
+  expect(a.active()).toMatchObject({ title:'建议',body:'我在写' })
+  clickText(undoLabel)
+  expect(a.active()).toMatchObject({ title:'新标题',body:'我在写' })
+})
+for (const end of ['keep','switch','expire','cancel']) {
+  it('retires a conflicting proposal after '+end,()=>{
+    const a = writing()
+    const token = a.read()
+    a.manual({ title:'作者' })
+    a.send({ ...token,title:'建议' })
+    const stale = screen.getByRole('button',{ name:'采用小雀的建议' })
+    if (end==='keep') clickText('保留我的修改')
+    if (end==='switch') { a.swap('two'); a.swap('one') }
+    if (end==='expire') act(()=>{ vi.advanceTimersByTime(1600) })
+    if (end==='cancel') a.cancel()
+    expect(stale.isConnected).toBe(false)
+    fireEvent.click(stale)
+    expect(a.apply).not.toHaveBeenCalled()
+    expect(a.active().title).toBe('作者')
+  })
+}
+it('rejects background, expired, forged, returned and failed writes without offering whole-work approval',()=>{
+  const a = writing()
+  const args = { ...a.read(),title:'改标题' }
+  expect(a.send(args,'two')).toMatchObject({ ok:false })
+  expect(a.send(args,'one',-1)).toMatchObject({ ok:false })
+  expect(a.send({ ...args,revision:'forged' })).toMatchObject({ ok:false })
+  a.swap('two'); a.swap('one')
+  expect(a.send(args)).toMatchObject({ ok:false })
+  expect(a.apply).not.toHaveBeenCalled()
+  a.apply.mockReturnValueOnce(false)
+  expect(a.send({ ...a.read(),title:'无法保存' })).toMatchObject({ ok:false })
+  expect(a.active().title).toBe('初稿')
+  expect(screen.queryByLabelText('确认工作室操作')).toBeNull()
+  expect(screen.queryByRole('button',{ name:undoLabel })).toBeNull()
+})
+it('requires the usual separate decision to delete an entire draft after a read',()=>{
+  const a = writing()
+  a.send({ ...a.read(),action:'delete' })
+  expect(screen.getByRole('region',{ name:'确认工作室操作' })).toBeTruthy()
+  expect(a.apply).not.toHaveBeenCalled()
+  clickText('取消')
+  expect(a.active().title).toBe('初稿')
+})
+
+it('retires a manually replaced field even if the author later restores the same words',()=>{
+  const a = writing()
+  expect(a.send({ ...a.read(), title:'小雀标题',tags:'#海风' })).toMatchObject({ ok:true })
+  a.manual({ title:'手写' })
+  a.manual({ title:'小雀标题' })
+  clickText(undoLabel)
+  expect(a.active()).toMatchObject({ title:'小雀标题',tags:'#夏天' })
+})
+
+it('keeps echoed or empty text from overwriting the active work and saves no spurious undo step',()=>{
+  const a = writing()
+  const args = a.read()
+  a.manual({ title:'我改过了' })
+  a.send({ ...args,title:'初稿',body:'海边' })
+  expect(a.send({ ...a.read(),title:'',body:'' })).toMatchObject({ ok:false })
+  expect(a.apply).not.toHaveBeenCalled()
+  expect(a.active()).toMatchObject({ title:'我改过了',body:'海边' })
+  expect(screen.queryByRole('button',{ name:undoLabel })).toBeNull()
 })

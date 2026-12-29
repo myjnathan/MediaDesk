@@ -1,6 +1,7 @@
 /** Reply only to the live desktop Host and its single foreground conversation. */
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type { StudioChange, StudioResult } from './studio-contract.ts'
+import { useStudioText } from './StudioText.tsx'
+import type { StudioChange, StudioResult, StudioTextEditor } from './studio-contract.ts'
 import type { AppFrameProps } from './AppFrame.tsx'
 import { focusReview, ImageBatch } from './ImageBatch.tsx'
 import { projectDraft } from './studio-actions.ts'
@@ -56,7 +57,8 @@ export function useStudioSession(layout: Pick<AppFrameProps,'useSessions'>) {
 }
 
 /** A model cannot approve its own request by filling an argument. */
-export function StudioRequests({ layout, prepare, blocked, onReview, onFailure }: {
+export function StudioRequests({ layout, prepare, blocked, onReview, onFailure, textEditor }: {
+  textEditor?: StudioTextEditor | undefined
   layout: Pick<AppFrameProps,'useSessions'>
   prepare: (args: unknown) => StudioChange | StudioResult
   blocked: boolean
@@ -64,6 +66,7 @@ export function StudioRequests({ layout, prepare, blocked, onReview, onFailure }
   onReview?: (visible: boolean) => void
 }) {
   const { current, cwd } = useStudioSession(layout)
+  const { prepareText, dismiss, panel } = useStudioText(textEditor,current,cwd,blocked,onFailure)
   const sessions = layout.useSessions(list => list.byId)
   const ids = layout.useSessions(list => list.ids)
   const latest = useRef({ prepare, blocked, onReview, onFailure, current, cwd, sessions, ids })
@@ -103,6 +106,7 @@ export function StudioRequests({ layout, prepare, blocked, onReview, onFailure }
     const bridge = candidate
     const pending = inbox.current
     const cancel = bridge.onCancel((id) => {
+      dismiss(id)
       for (const item of pending.values()) {
         if (item.request.requestId !== id || item.local) continue
         if (Date.now() >= item.request.expiresAt) item.expire()
@@ -148,7 +152,7 @@ export function StudioRequests({ layout, prepare, blocked, onReview, onFailure }
             || JSON.stringify(proposal.batch) === JSON.stringify(existing.plan.batch)) return unavailable()
           existing.finish(false,'已由同项目的新提案替换。')
         }
-        const plan = proposal ?? state.prepare(args)
+        const plan = proposal ?? prepareText(request,foreground(),state.prepare)
         if (!('commit' in plan)) { respond(plan); return }
         if (read) return unavailable()
         const key = plan.canSaveCards ? JSON.stringify(plan.batch) : undefined
@@ -214,7 +218,7 @@ export function StudioRequests({ layout, prepare, blocked, onReview, onFailure }
       cancel()
       for (const item of pending.values()) item.finish(false,'已关闭工作区。')
     }
-  }, [sync])
+  }, [sync,dismiss,prepareText])
   const approveImages = useCallback(async (ids: string[]) => {
     if (!review) return '请求已失效。'
     const stamp = generation.current
@@ -226,7 +230,7 @@ export function StudioRequests({ layout, prepare, blocked, onReview, onFailure }
     return review.finish(true, undefined, ids, review.local)
   }, [review])
   const cancelImages = useCallback((reason?: string) => { review?.finish(false,reason) },[review])
-  if (!review) return null
+  if (!review) return panel ?? null
   if (review.source && review.plan.batch) return <ImageBatch key={review.request.requestId}
     source={review.source} existing={review.plan.batch.existing} post={review.plan.batch}
     title={review.plan.title} detail={review.plan.detail}

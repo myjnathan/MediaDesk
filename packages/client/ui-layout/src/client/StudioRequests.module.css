@@ -1,0 +1,34 @@
+.inline {
+  box-sizing: border-box;
+  min-width: 0;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--alca-line);
+  border-radius: var(--dsw-radius-md);
+  background: var(--desk-paper);
+  font-size: 13px;
+  max-height: 34vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.diff { display: grid; gap: 8px; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 8px; }
+.pair > div { padding: 8px; background: var(--desk-glass); border-radius: var(--dsw-radius-sm); }
+.pair > div:last-child { background: var(--desk-blue); }
+.pair b { color: var(--desk-muted); font-size: 12px; }
+.pair p { white-space: pre-wrap; margin: 3px 0; max-height: 11vh; overflow: auto; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.actions span { margin-right: auto; }
+.diff + .actions { margin-top: 8px; }
+.actions button {
+  background: var(--desk-paper);
+  color: var(--desk-tint);
+  border: 1px solid var(--alca-line);
+  border-radius: var(--dsw-radius-sm);
+  font: inherit;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+.diff .actions button:last-child { background: var(--desk-tint); color: var(--desk-paper); }
+.actions button:focus-visible { outline: 2px solid var(--desk-tint); outline-offset: 1px; }
+.actions button:disabled { opacity: .6; cursor: default; }
