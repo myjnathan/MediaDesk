@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>雾中的远山 · Alca 海雀</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:#eff3f8; color:#192b42; font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif }
+button,input,textarea { color:inherit; font:inherit }
+button { padding:8px 14px; border:1px solid #d3dfe9; border-radius:10px; background:white; cursor:pointer }
+button:enabled:hover { border-color:#385adc }
+button:disabled { cursor:default; opacity:.58 }
+:focus-visible { outline:3px solid #577ddf; outline-offset:3px }
+.primary { background:#3057d5; color:white; border-color:transparent }
+.primary:enabled:hover { background:#2148bd }
+header,footer,.row { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+header { min-height:72px; padding:12px 4vw; background:#ffffffd9; border-bottom:1px solid #dee4ed }
+header strong { font-size:24px; letter-spacing:-1px }
+small,aside p,footer,label { color:#52677c }
+main,footer { width:min(1220px,94%); margin:auto }
+main { margin-block:4vh 22px; display:grid; grid-template-columns:minmax(262px,27%) minmax(0,1fr); gap:18px }
+aside,article { min-width:0; border:1px solid #d9e1eb; border-radius:19px; padding:24px; background:white }
+article { background:linear-gradient(143deg,#dbe9fb,#f3f6fa 53%,#faf2e9) }
+h1,h2 { margin:0; font-size:18px }
+h2 { margin-bottom:10px }
+hr { margin:24px 0; border:none; border-top:1px solid #e3e9ef }
+#status { color:#284dac; margin-left:auto }
+#status.stale { color:#965421 }
+#prepare { margin-left:auto }
+#review { background:#edf3ff; padding:14px; border-radius:14px; overflow-wrap:anywhere; margin:16px 0 }
+.choice { padding:10px; background:white; border-radius:9px; margin:9px 0 }
+.choice small { display:block }
+#snapshot { white-space:pre-wrap; overflow-wrap:anywhere; max-height:190px; overflow:auto }
+#snapshot.stale { color:#805121 }
+.stage { display:grid; grid-template-columns:43% minmax(0,1fr); gap:20px; align-items:center; margin-top:24px }
+.paper { min-width:0; background:white; border-radius:16px; padding:22px; box-shadow:0 6px 24px #24334209 }
+input,textarea { display:block; width:100%; border:none; padding:6px 0; background:transparent; margin-bottom:12px }
+input { font-size:clamp(18px,1.45vw,22px); font-weight:650 }
+textarea { resize:vertical; min-height:175px; line-height:1.85 }
+label { font-size:13px }
+#latest { font-size:14px; color:#305e5c }
+figure { min-width:0; margin:0 }
+figcaption { margin-top:12px }
+.art { position:relative; aspect-ratio:3/4; border-radius:12px; overflow:hidden; color:white; background:linear-gradient(#183e59,#90b4be 52%,#f8ddac 76%) }
+.art svg { position:absolute; inset:0; width:100%; height:100% }
+.art b { position:absolute; left:8%; top:22%; font:600 clamp(26px,3vw,44px)/1.32 "Songti SC",serif; letter-spacing:.05em }
+.art small,.art span { position:absolute; left:8%; color:white; letter-spacing:.1em }
+.art small { top:6%; font-size:11px }
+.art span { bottom:6%; font-size:13px }
+.warm { filter:sepia(.62) saturate(1.45) }
+footer { padding-bottom:22px; font-size:13px }
+@media(max-width:980px) {
+  main { grid-template-columns:1fr }
+  aside,article { padding:18px }
+  .art { max-width:320px; margin:auto }
+}
+@media(max-width:650px) {
+  main { margin-top:12px }
+  .stage { grid-template-columns:minmax(0,1fr) }
+  #status { width:100% }
+  .paper { padding:16px }
+}
+</style>
+</head>
+<body>
+<header><strong>Alca</strong> 海雀　/　创作台 <small>雾中的远山</small><span id="status" role="status"></span></header>
+<main>
+  <aside>
+    <h2>小雀 · 我的分身</h2>
+    <p>我来改标题，你可以继续写正文。如果你也改了标题，我会把两份放在一起，等你选。</p>
+    <div class="row">
+      <button id="suggest">请小雀改标题</button>
+      <button id="undoTitle" hidden>撤销标题修改</button>
+    </div>
+    <section id="review" aria-labelledby="hint" hidden>
+      <b id="hint">标题有两版，想保留哪一版？</b>
+      <div class="choice"><small>我的标题</small><b id="mine"></b></div>
+      <div class="choice"><small>小雀的建议</small><b id="theirs"></b></div>
+      <div class="row"><button id="keep">保留我的</button><button class="primary" id="apply">采用建议</button></div>
+    </section>
+    <hr>
+    <h2>准备交给小红书</h2>
+    <div id="snapshot">尚未准备。编辑完成后，点「准备这版」核对图文。</div>
+    <hr>
+    <small>试一试，先准备这版，再改正文，让小雀改标题。随后手写一个新标题，再请小雀改一次。</small>
+  </aside>
+  <article>
+    <div class="row"><h1>小红书 · 图文</h1><button id="prepare" class="primary">准备这版</button></div>
+    <div class="stage">
+      <figure>
+        <div class="art" id="art">
+          <svg viewBox="0 0 300 400" aria-hidden="true">
+            <circle id="sun" cx="231" cy="109" r="33" fill="#ffedc0"/>
+            <path fill="#6b8e99" d="M0 242L28 217 59 229 103 210 136 217 196 199 229 177 244 181 300 156V400H0Z"/>
+            <path fill="#436b7a" d="M0 200L47 213 76 230 98 228 164 257 212 241 252 248 300 228V400H0Z"/>
+            <path fill="#234c5a" d="M0 299L63 261 97 276 185 248 203 226 230 230 274 201 300 208V400H0Z"/>
+            <path fill="#123343" d="M0 256Q66 289 96 285T203 322L300 307V400H0Z"/>
+            <path fill="#0d2531" d="M0 382L65 347 114 343 212 303 260 291 300 264V400H0Z"/>
+          </svg>
+          <small>FIELD JOURNAL　/　02</small><b>把晨光<br>留在山间</b><span>沿山而行 · 第 2 张</span>
+        </div>
+        <figcaption class="row">
+          <button id="warm">第 2 张调暖</button>
+          <button id="undo" hidden>撤销调色</button>
+          <small id="tone">原色</small>
+        </figcaption>
+      </figure>
+      <div class="paper">
+        <label for="title">标题</label>
+        <input id="title" value="清晨的山谷">
+        <label for="body">正文</label>
+        <textarea id="body">六点出门，云还挂在半山腰。&#10;&#10;我把镜头放低了一点，让第一束光落在画面的右边。</textarea>
+        <small>#山间日记　#摄影</small>
+        <hr>
+        <div id="latest" role="status">直接编辑，标题和调色可以分别撤销。</div>
+      </div>
+    </div>
+  </article>
+</main>
+<footer>离线交互原型 · 小雀使用固定示例 · 刷新后还原 · 不会上传或发布</footer>
+<script>
+const el = id => document.getElementById(id)
+const title = el('title')
+const body = el('body')
+const suggestion = '六点的山谷，藏着第一束光'
+let version = 1
+let prepared
+let baseTitle = title.value
+let undoTitle
+let comparing = false
+let warm = false
+
+function render(message) {
+  const stale = prepared !== undefined && prepared.version !== version
+  let status = '本机编辑中 · 版本 ' + version
+  if (prepared) {
+    status = stale ? '原准备已失效 · 请重新准备' : '已准备 · 版本 ' + version
+    const tag = stale ? '旧版已失效' : '已准备'
+    el('snapshot').textContent = [
+      tag + ' · 版本 ' + prepared.version,
+      '第 2 张 · ' + prepared.tone,
+      prepared.title,
+      prepared.body,
+    ].join('\n')
+  }
+  el('status').classList.toggle('stale', stale)
+  el('snapshot').classList.toggle('stale', stale)
+  el('status').textContent = status
+  el('prepare').disabled = comparing
+  el('prepare').textContent = stale ? '重新准备' : '准备这版'
+  el('review').hidden = !comparing
+  el('mine').textContent = title.value || '（空标题）'
+  el('theirs').textContent = suggestion
+  el('suggest').disabled = comparing || title.value === suggestion
+  el('undoTitle').hidden = undoTitle === undefined
+  el('art').classList.toggle('warm', warm)
+  el('tone').textContent = warm ? '暖色副本' : '原色'
+  el('warm').hidden = warm
+  el('undo').hidden = !warm
+  if (message) el('latest').textContent = message
+}
+
+function edit(message) {
+  version++
+  render(message)
+}
+
+function acceptTitle() {
+  undoTitle = title.value
+  title.value = suggestion
+  comparing = false
+  edit('小雀已改标题，正文和配图保持不变。')
+  el('undoTitle').focus()
+}
+
+el('prepare').onclick = () => {
+  baseTitle = title.value
+  prepared = { version, title: title.value, body: body.value, tone: warm ? '暖色副本' : '原色' }
+  render('已按当前图文准备，可以继续编辑。')
+}
+title.oninput = () => {
+  undoTitle = undefined
+  if (title.value === baseTitle || title.value === suggestion) comparing = false
+  edit('已保留你的标题。')
+}
+body.oninput = () => edit('已保留你的正文。')
+el('suggest').onclick = () => {
+  if (title.value === baseTitle) return acceptTitle()
+  comparing = true
+  render('你也改了标题，请选择要保留的一版。')
+  el('keep').focus()
+}
+el('keep').onclick = () => {
+  comparing = false
+  render('已保留你的标题。')
+  el('suggest').focus()
+}
+el('apply').onclick = acceptTitle
+el('undoTitle').onclick = () => {
+  title.value = undoTitle
+  undoTitle = undefined
+  edit('已撤销小雀的标题修改，正文和配图保持不变。')
+  title.focus()
+}
+el('warm').onclick = () => {
+  warm = true
+  edit('第 2 张已调暖，原图保留。')
+  el('undo').focus()
+}
+el('undo').onclick = () => {
+  warm = false
+  edit('第 2 张已恢复原色，文字保持不变。')
+  el('warm').focus()
+}
+render()
+</script>
+</body>
+</html>
