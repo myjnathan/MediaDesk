@@ -697,6 +697,51 @@ for (const [text, instruction] of [
   })
 }
 
+test('the spaced first video reference from concurrent editing retains the exact author command', async t => {
+  const { say, run, requests } = await projectTool(t)
+  say(trimStart)
+  await run({ ...clip, instruction: '剪掉第 1 个视频开头 2 秒，保留其余部分' })
+  await assert.rejects(run({ ...clip, instruction: '剪掉首个视频开头 3 秒' }))
+  assert.deepEqual(requests, [{ ...clip, instruction: trimStart }])
+})
+
+test('first video references are independent of the original action and its time values', async t => {
+  const { say, append, run, requests } = await projectTool(t)
+  for (const label of ['第一个', '第1条', '第 1 段', '第一部', '第 １ 支', '第 1 张', '第 一 页', '首个', '首条', '首段']) {
+    for (const [author, instruction] of [
+      [trimStart, `把右侧${label}视频剪掉开头 7 秒`],
+      ['剪掉片尾 1.5 秒', `剪去${label} 视频的结尾两秒`],
+      [clip.instruction, `只保留${label}视频第 2 秒到第 5 秒`],
+    ]) {
+      say(author)
+      append('user/message', { ...ptcReset, content: '剪掉第 2 个视频开头 9 秒' })
+      await run({ ...clip, instruction })
+      assert.deepEqual(requests.splice(0), [{ ...clip, instruction: author }])
+    }
+  }
+})
+
+test('other video ordinals, ambiguous targets and mixed or negated commands never become first video edits', async t => {
+  const { say, run, requests } = await projectTool(t)
+  for (const instruction of [
+    '剪掉第 2 个视频开头 2 秒', '剪掉第十一个视频开头 2 秒', '剪掉第 10 段视频开头 2 秒',
+    '剪掉第 1 个和第 2 个视频开头 2 秒', '剪掉视频第 1 段开头 2 秒', '不要剪掉首个视频开头2秒',
+    '剪掉第 1 条视频开头 2 秒并调暖', '剪掉首个视频结尾 2 秒', '只保留第 1 个视频第 1 秒到第 2 秒',
+  ]) {
+    say(trimStart)
+    await assert.rejects(run({ ...clip, instruction }), instruction)
+  }
+  for (const instruction of ['剪掉第 2 个视频开头 2 秒', '剪掉首个视频开头 2 秒并静音', '不要只保留第 1 条视频第1秒到第2秒']) {
+    say(instruction)
+    await assert.rejects(run({ ...clip, instruction }), instruction)
+  }
+  for (const author of ['不要剪掉视频开头 2 秒', '剪掉第二个视频开头 2 秒', '剪掉视频开头 2 秒并调暖']) {
+    say(author)
+    await assert.rejects(run({ ...clip, instruction: '剪掉首个视频开头 2 秒' }), author)
+  }
+  assert.deepEqual(requests, [])
+})
+
 test('video edits cannot change action, target page or extract one operation from several', async t => {
   const { say, run, requests } = await projectTool(t)
   for (const [text, instruction] of [
