@@ -9,7 +9,7 @@ next_review: 2026-12-31
 approved_baseline: 42c66ad8f4b136db6d5a81f7caa87175d2352071
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M13 从五页误读为零及短确认开始，在隔离客户端逐项验证五个工作包。"
+next_action: "M13 核对独立回执与候选包，下一轮优先测量首稿启动耗时、异常退出恢复和预览提示。"
 ---
 
 # Alca · 海雀 项目状态
@@ -18,7 +18,7 @@ next_action: "M13 从五页误读为零及短确认开始，在隔离客户端�
 
 ## M13 · 统一创作与真实验收 · 2026-12-29
 
-M12 已快进主线 42c66ad8，安装版源码 c41e9e52，二者只差项目状态与验收文档。M12 独立结论只适用于本机成品。Nathan 确认 M13 五项范围，见[产品及技术边界](pai/changes/studio-m13/design.md)、[任务](pai/changes/studio-m13/tasks.md)、[行为规格](pai/changes/studio-m13/specs/studio-control/spec.md)和[执行契约](pai/changes/studio-m13/execution.json)。M13 尚未通过产品验收。原安装版普通对话经真实 DeepSeek 查询当前作品，标题正确，右侧五页返回零页。首要不变量是目标一致、单项修改不会误删整稿。旧版本的状态和授权只供追溯。
+M12 已快进主线 42c66ad8，安装版源码 c41e9e52，二者只差项目状态与验收文档。M12 独立结论只适用于本机成品。Nathan 确认 M13 五项范围，见[产品及技术边界](pai/changes/studio-m13/design.md)、[任务](pai/changes/studio-m13/tasks.md)、[行为规格](pai/changes/studio-m13/specs/studio-control/spec.md)和[执行契约](pai/changes/studio-m13/execution.json)。M13 已完成五包实现与签名包本机回归，产品采纳待确认。原安装版普通对话经真实 DeepSeek 查询当前作品，标题正确，右侧五页返回零页。首要不变量是目标一致、单项修改不会误删整稿。旧版本的状态和授权只供追溯。
 
 ## M12-R3 · 本次验收与入主线授权 · 2026-12-29
 
@@ -214,7 +214,7 @@ Nathan 认为打开整套 DSH 工作区会打断创作，要求参考 LobsterAI 
 
 ## 下一步
 
-先核对 M13 准入与反例，完成 A 目标、B 建项、C 媒体、D 扩展与命令、V 真实任务和独立回归。以下 M12 目标保留。
+M13 见[签名候选与复验记录](pai/changes/studio-m13/acceptance.md)。安装版与候选包分离，后续核对独立回执并优先减少新项目首稿等待。以下 M12 目标保留。
 
 优先完成当前会话文件自动露出、预览即编辑、平台适配及对照验证。真实账号联调单独记录。
 
