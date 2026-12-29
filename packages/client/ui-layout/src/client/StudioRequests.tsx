@@ -98,8 +98,9 @@ export function StudioRequests({ layout, prepare, blocked, onReview, onFailure }
     sync()
   })
   useLayoutEffect(() => {
-    const bridge = (window as Window & { mediaDeskStudio?: Bridge }).mediaDeskStudio
-    if (!bridge) return
+    const candidate = (window as Window & { mediaDeskStudio?: Bridge }).mediaDeskStudio
+    if (!candidate) return
+    const bridge = candidate
     const pending = inbox.current
     const cancel = bridge.onCancel((id) => {
       for (const item of pending.values()) {
