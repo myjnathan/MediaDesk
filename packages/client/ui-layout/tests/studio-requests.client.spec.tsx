@@ -223,7 +223,7 @@ function writing(area:'works'|'creation'='creation') {
   }
   const read = (action='get') => {
     const result = send({ area,action,...(action==='get' && { id }) })
-    const row = action==='get' ? result.data : result.data.find((r:{id:string})=>r.id===id)
+    const row = action==='get' ? result.data : result.data.find((r:{ id:string })=>r.id===id)
     return { area,id,revision:row.revision,action:'update' }
   }
   return { read,send,active,apply,shelf,cancel:()=>act(()=>{cancel('edit')}),

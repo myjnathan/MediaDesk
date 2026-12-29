@@ -163,9 +163,9 @@ export function MediaAdjustment({ state, files, index, title, setTitle, large, e
     </div>}
     {(preview || state.error || busy || state.requested) && <section className={css.confirm} aria-label={preview ? '待采用的修改' : '素材状态'} data-warning={!preview && !busy || undefined}>
       <div>{state.requested && <span role="status">正在生成并核对副本…</span>}
-      {preview && <><strong>{state.compare ? '正在对照原稿' : '修改预览'} · {state.label}</strong>
-        <small>{busy ? '正在生成并核对副本…' : preview.steps.join(' · ')}</small></>}
-      {state.error && <span role="alert">{state.error}</span>}
+        {preview && <><strong>{state.compare ? '正在对照原稿' : '修改预览'} · {state.label}</strong>
+          <small>{busy ? '正在生成并核对副本…' : preview.steps.join(' · ')}</small></>}
+        {state.error && <span role="alert">{state.error}</span>}
       </div>
       {preview && <>
         <button type="button" disabled={busy} onClick={state.discard}>放弃</button>

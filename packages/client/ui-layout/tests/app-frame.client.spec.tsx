@@ -1379,7 +1379,7 @@ it('M12-F keeps a native rightbar mounted while returning from a file to the sam
   expect((input as HTMLTextAreaElement).value).toBe('未发')
 })
 
-it.each(['before','after','exit'])('M14 stops stale publication when a draft changes or the author leaves (%s)',async phase => {
+it.each(['before','after','exit'])('M14 stops stale publication when a draft changes or the author leaves (%s)',async (phase) => {
   vi.stubGlobal('mediaDeskPreview',true)
   localStorage.clear()
   const result = Promise.withResolvers<{ kind:string; message:string }>()

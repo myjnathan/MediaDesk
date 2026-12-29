@@ -90,7 +90,7 @@ it('binds a foreground read to one editable revision even when the saved revisio
   const snapshot = reads.consume(args,editor)
   expect(snapshot?.base).toMatchObject({ body:expect.any(String) })
   expect(snapshot?.base.body).not.toBe('手写正文')
-  expect(snapshot?.revision).toBe((original.data as {revision:string}).revision)
+  expect(snapshot?.revision).toBe((original.data as { revision:string }).revision)
   expect(reads.consume(args,editor)).toBeUndefined()
   expect(reads.observe(read,original,editor,plan).data).not.toEqual(first.data)
   reads.clear()
@@ -105,7 +105,7 @@ it('captures the actual draft on list and rejects invalid or non-text commands b
   if ('commit' in listing) throw Error('expected a list')
   const reads = new StudioTextReads()
   const shown = reads.observe(read,listing,editor,plan)
-  const { revision } = (shown.data as {revision:string}[])[0]!
+  const { revision } = (shown.data as { revision:string }[])[0]!
   const update = { area:'creation', action:'update', revision, id, title:'变化' }
   for (const extra of [{ title:'\n' },{ title:'x'.repeat(121) },{ id:undefined },{ cards:[] },{ action:'delete' },{ area:'tasks' },{ done:true }]) {
     expect(textUpdate({ ...update,...extra })).toBeUndefined()

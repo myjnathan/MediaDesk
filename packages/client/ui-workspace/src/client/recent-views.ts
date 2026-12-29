@@ -12,7 +12,7 @@ import { orderByRecency, visibleSessionIds } from './tree.ts'
  * Attention-ordered retention of non-blank Sessions outside the main view.
  *
  * The candidate order starts with at most one visible alternate history in Studio, then follows the order
- * in which Sessions left the main view. {@link RecentSessionViews.sync} derives the Sessions to hold from that state and the current Session,
+ * in which Sessions left the main view. {@link RecentSessionViews.sync} derives which Sessions to hold from this order and the Session,
  * Workspace, and status snapshots, then retains the missing ones before releasing the rest. Each held Session has
  * one `recentViews` reference. Studio also keeps the most recently left running conversation assembled
  * while its editor is open and recent views are enabled.

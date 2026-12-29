@@ -328,7 +328,8 @@ export function useMediaAdjustment(input:Input) {
     put(index,{ ...history, preview:undefined, range:current.range })
   }
   return {
-    index, request, toolRevision, requested:!!pending, sourceId, loaded, error, fail, retry:() => { report(undefined); reload(n => n+1) }, supported, enabled,
+    index, request, toolRevision, requested:!!pending, sourceId, loaded, error, fail,
+    retry:() => { report(undefined); reload(n => n+1) }, supported, enabled,
     locked:!!preview || busy, busy, compare, toggle, preview, open, expand, label,
     canUndo:!!history.previous.length, canRedo:!!history.future.length,
     range, select, edit, visible, prompt, propose, discard, commit,

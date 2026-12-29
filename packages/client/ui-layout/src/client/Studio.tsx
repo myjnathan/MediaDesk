@@ -672,7 +672,9 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     if (!enabled || !currentDraft()) {
       return { ok:false,code:'conflict',message:'当前稿件不可用，请返回创作后重新读取。' }
     }
-    const result = requestMedia(args,{ id:visibleId,revision:adjustment.toolRevision,media:ordered,title:text.title,channel:active,draft:!!draft },adjustment)
+    const result = requestMedia(args, {
+      id: visibleId, revision: adjustment.toolRevision, media: ordered, title: text.title, channel: active, draft: !!draft,
+    }, adjustment)
     if (result.ok && 'action' in args && args.action === 'update') {
       select('view')
       enlarge(false)

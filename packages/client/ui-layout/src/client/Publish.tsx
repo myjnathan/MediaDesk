@@ -236,10 +236,10 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
     } catch { show(failed(t.verifyFailed)) }
     return false
   }
-  const leavePreparation = () => {
+  const leavePreparation = useStudioEvent(() => {
     state.leave()
     exit()
-  }
+  })
   const compose = useStudioEvent(async () => {
     if (blocked || checking.current || reason || !audit.ready || !current()) return
     show(undefined)

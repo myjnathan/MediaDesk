@@ -61,7 +61,7 @@ export function useStudioText(editor:StudioTextEditor | undefined, session:strin
     return () => { window.clearTimeout(timer) }
   },[pending,dismiss,report])
 
-  const prepareText = useStudioEvent((request:{args:unknown;requestId:string;expiresAt:number},
+  const prepareText = useStudioEvent((request:{ args:unknown;requestId:string;expiresAt:number },
     foreground:boolean, prepare:Read):StudioChange | StudioResult => {
     const { args,requestId,expiresAt } = request
     const update = textUpdate(args)
@@ -117,7 +117,7 @@ export function useStudioText(editor:StudioTextEditor | undefined, session:strin
   const panel = pending || last ? <div className={css.inline}>
     {pending && <section aria-label="文字修改对比" className={css.diff}>
       <strong role="status">你和小雀改了同一处，已保留你的内容</strong>
-      {pending.conflicts.map(({field,proposed}) => <div key={field} className={css.pair}>
+      {pending.conflicts.map(({ field,proposed }) => <div key={field} className={css.pair}>
         <div><b>我的{labels[field]}</b><p>{current[field] || '（空）'}</p></div>
         <div><b>小雀的建议</b><p>{proposed || '（清空）'}</p></div>
       </div>)}

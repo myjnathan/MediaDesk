@@ -1763,7 +1763,7 @@ describe('desktop main startup', () => {
 
   it('Alca prepares its Host while the bundled page is still loading', async () => {
     studioLaunch()
-    const loaded = Promise.withResolvers<void>()
+    const loaded = Promise.withResolvers<undefined>()
     const load = harness.FakeWindow.prototype.loadURL
     vi.spyOn(harness.FakeWindow.prototype, 'loadURL').mockImplementationOnce(async function (this: InstanceType<typeof harness.FakeWindow>, url) {
       await load.call(this, url)
@@ -1775,10 +1775,10 @@ describe('desktop main startup', () => {
       await vi.advanceTimersByTimeAsync(0)
       expect(harness.applyRelease).toHaveBeenCalledOnce()
       expect(harness.windows[0]!.show).not.toHaveBeenCalled()
-    } finally { loaded.resolve() }
+    } finally { loaded.resolve(undefined) }
   })
 
-  it.each(['web', 'host'])('Alca releases a cold project on %s failure before mount', async kind => {
+  it.each(['web', 'host'])('Alca releases a cold project on %s failure before mount', async (kind) => {
     studioLaunch()
     await readyForUpdate()
     await invoke(DESKTOP_IPC.boot)
