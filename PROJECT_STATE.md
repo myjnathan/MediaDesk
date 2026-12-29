@@ -9,7 +9,7 @@ next_review: 2026-12-31
 approved_baseline: 42c66ad8f4b136db6d5a81f7caa87175d2352071
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "按同一 SHA 的独立验收和安装回执核对 M14。未通过先返修。已安装后复测作者常用项目冷启动，记录真实使用反馈。"
+next_action: "M14 按连续编辑规格开发并独立验证并发改稿、项目切换和后台生成。真实候选通过才推送并备份更新。"
 ---
 
 # Alca · 海雀 项目状态
@@ -18,11 +18,7 @@ next_action: "按同一 SHA 的独立验收和安装回执核对 M14。未通过
 
 ## M14 · 连续创作与并发改稿 · 2026-12-29
 
-本轮授权以 M13 8ed56ac9 为开发基线，开工时安装版为 61b1cf07。Nathan 确认优先解决启动、切换、后台并行和图文视频协作，发布前仍可介入。按[设计与风险](pai/changes/studio-m14/design.md)、[工作包](pai/changes/studio-m14/tasks.md)、[行为规格](pai/changes/studio-m14/specs/live-editing/spec.md)及[执行契约](pai/changes/studio-m14/execution.json)推进。作者已选定未冲突的字段和素材直接采用并可单独撤销，冲突时保留双方供选择。授权真实 DeepSeek 与签名客户端隔离验证。完成工程检查、独立回执和真实样本后才推送个人分支 version/m14 并原位更新。不得发布、清空资料、退出账号或合并主线。前期方案与旧限制留作追溯。
-
-[可操作样例](pai/changes/studio-m14/flow.html)与上面的规格共同定义本轮行为。首轮工厂候选 9396709c 已通过六项工程检查。隔离客户端使用真实模型验证过九页改八页、两个任务并行、六会话回切、同标题冲突、文字撤销、调色、剪辑及发布准备时改稿。复核发现素材与文字版本容易混用、直接描述起止秒数有歧义，日历夹具也需提供真实的当前作品。返修后必须用同一份冻结规格和新签名包重新验收。
-
-交付只认与实际提交相同 SHA 的本机 G4、类型检查、模型和部署回执。M14 的本机记录位于相邻 alca-design/M14 目录，包含原件检查和可回退位置。平台账号由本人保管，未授权实发。首启、重启和项目首次加载分别计时，不能用热切换代替。
+本轮授权以 M13 8ed56ac9 为开发基线，已安装仍为 61b1cf07。Nathan 确认优先解决启动、切换、后台并行和图文视频协作，发布前仍可介入。按[设计与风险](pai/changes/studio-m14/design.md)、[工作包](pai/changes/studio-m14/tasks.md)、[行为规格](pai/changes/studio-m14/specs/live-editing/spec.md)及[执行契约](pai/changes/studio-m14/execution.json)推进。作者已选定未冲突的字段和素材直接采用并可单独撤销，冲突时保留双方供选择。授权真实 DeepSeek 与签名客户端隔离验证。完成工程检查、独立回执和真实样本后才推送个人分支 version/m14 并原位更新。不得发布、清空资料、退出账号或合并主线。前期方案与旧限制留作追溯。
 
 ## M13-A / B / V · 交付与首稿恢复 · 2026-12-29
 
