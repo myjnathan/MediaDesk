@@ -652,7 +652,7 @@ async function main(): Promise<void> {
           const opening = projectWindows.select(created)
           refreshProjects()
           await opening
-          if (initialDrafts.has(created)) {
+          if (seed && !seed.accepted) {
             return { ok: false, message: '项目已建，首稿未完整写入。已生成的配图保留在新项目中，请核对后继续。' }
           }
           const media = seed?.media ?? []
@@ -663,7 +663,8 @@ async function main(): Promise<void> {
           }
           return { ok: true, message, data: { projectName: name, channel: draft?.channel, mediaCount: media.length, media } }
         } catch { return { ok: false, message: '已创建项目，打开失败。请从左栏重试，不要重复创建。' } }
-        finally { initialDrafts.delete(created); refreshProjects() }
+        // Keep the approved seed on startup failure. Reopening that project resumes its existing slots.
+        finally { refreshProjects() }
       })
     })
   }
@@ -693,7 +694,8 @@ async function main(): Promise<void> {
         return seed.save(join(sender.home, 'Studio', 'Exports'), payload.index, payload.bytes)
       }
       if (op === 'mounted') {
-        if ('imported' in payload && payload.imported === true && seed?.matches('media' in payload ? payload.media : undefined)) {
+        if (seed && sender.mounted) {
+          seed.mounted('imported' in payload && payload.imported === true, 'media' in payload ? payload.media : undefined)
           initialDrafts.delete(sender.id)
         }
         sender.mounted?.()
@@ -2136,7 +2138,9 @@ async function main(): Promise<void> {
           pane.ready = ready
         })
         pane.starting = starting
-        try { await waitForProject(Promise.all([starting, contents.loadURL(applicationUrl), mounted.promise])) }
+        // Cold first drafts render and store up to twelve cards before reporting a full mount.
+        const firstDraftTimeout = initialDrafts.has(id) ? 90_000 : undefined
+        try { await waitForProject(Promise.all([starting, contents.loadURL(applicationUrl), mounted.promise]), firstDraftTimeout) }
         finally { delete pane.mounted; delete pane.starting }
         if (contents.isDestroyed() || pane.failed || isQuitting()) throw Error('项目未能正常启动。')
         return pane

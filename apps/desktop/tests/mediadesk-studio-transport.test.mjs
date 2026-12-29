@@ -294,6 +294,9 @@ test('a proposal can name the project before the verb and survives assistant pro
 })
 
 for (const [title, prompt, previous, response] of [
+  ['retracted decision', userBrief, '要不要新建项目？改主意了，还是保留原项目，只聊标题。', '同意'],
+  ['platform mention in an analysis', topic, '先确定要给谁看？', '仅帮我分析小红书的用户画像。'],
+  ['unrelated platform task', topic, '先确定要给谁看？', '查一下小红书。'],
   ['ambiguous alternative', userBrief, '新建项目，还是沿用原稿？', '确认'],
   ['an unrelated platform question', topic, '先确定要给谁看？', '小红书可以发视频吗？'],
   ['unrelated', userBrief, '需要把当前标题改短一些吗？', '确认'],

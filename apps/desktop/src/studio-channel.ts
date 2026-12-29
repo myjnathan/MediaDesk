@@ -61,6 +61,15 @@ export class ProjectSeed {
     finally { this.pending = undefined }
   }
 
+  private imported = false
+
+  /** A closed view never consumes a seed. Only the receiving project's mounted view can finish it. */
+  mounted(imported: boolean, media: unknown) {
+    this.imported = imported && this.matches(media)
+  }
+
+  get accepted() { return this.imported }
+
   /** Only acknowledge the exact sequence written by this project. */
   matches(media: unknown) {
     if (!this.draft.cards && media === undefined) return true

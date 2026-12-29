@@ -113,7 +113,7 @@ function proposesProject(text, requested = false) {
   // A generic “同意吗？” may refer to the preceding proposal, a different question cannot.
   const end = Math.max(plain.lastIndexOf('?'), plain.lastIndexOf('？')) + 1
   const tail = plain.slice(end)
-  if (end && (refused.test(tail) || /撤回|作废|先别|先不|(?:只|仅|改为)(?:先)?(?:核对|确认|修改|调整)/.test(tail))) return false
+  if (end && (refused.test(tail) || /撤回|撤销|作废|改主意|先别|先不|还是|(?:保留|沿用|留在)(?:原|当前|旧)(?:项目|稿)|(?:只|仅|改为)(?:先)?(?:核对|确认|修改|调整)/.test(tail))) return false
   const sentences = plain.slice(0, end || plain.length).split(/[。！？!?；;]/).map(part => part.trim()).filter(Boolean)
   let prompt = sentences.at(-1) ?? ''
   if (/^(?:请|你|您)?(?:是否)?(?:确认|同意|可以|好|行|这样可以)(?:吗|呢)?$/.test(prompt)) {
@@ -195,7 +195,9 @@ function projectIntent(history, consumed) {
   const request = textOf(brief?.data.content)
   const creating = brief?.data.source?.kind === 'user' && fresh(brief) && (consumed === undefined || brief.seq > consumed)
     && requestedProject(request) && !/[?？吗呢]\s*[。！!]*$/.test(text)
-    && /受众|面向|给.{1,12}看|小红书|抖音|项目名|核对新项目|切入角度/.test(text)
+    // A network name alone also occurs in unrelated questions and research tasks.
+    && !/^(?:只|仅|先|请先|帮我查|查一下|分析|介绍一下)/.test(text)
+    && /受众(?:是|为|[：:])|面向.{1,30}|给.{1,12}看|项目名(?:叫|定为|就叫|[：:])|核对新项目|切入角度[：:]/.test(text)
   return { turn, text, creating }
 }
 

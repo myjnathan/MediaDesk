@@ -88,7 +88,11 @@ async function ensureConversation(p){
   const toggle=p.getByRole('button',{name:'改文案',exact:true}).first()
   await p.getByRole('navigation',{name:'工作空间'}).waitFor({timeout:90000})
   await p.locator('canvas[aria-label="作品配图"]:visible').first().waitFor({timeout:60000})
-  if(await toggle.isVisible())await toggle.click()
+  // The selected thumbnail can mount its local editor after the rest of the frame.
+  await until(async()=>{
+    if(await toggle.isVisible())await toggle.click({ timeout:1500 }).catch(()=>{})
+    return p.locator('[data-composer-input][contenteditable=true]:visible').first().isVisible()
+  },'initial composer',55000)
 }
 try {
   browser=await chromium.connectOverCDP(await until(()=>endpoint,'local app CDP',85000))
@@ -284,7 +288,7 @@ const expectedTags=await review.locator('article strong').last().textContent()
 await capture('confirm')
 await review.getByRole('button',{name:/确认新建.*9 张/}).click()
 page=await until(()=>browser.contexts().flatMap(c=>c.pages()).find(p=>p!==before&&p.url().startsWith('dsh-app://app/')),'new project')
-const value=async name=>await page.getByRole('textbox',{name,exact:true}).inputValue({timeout:45000})
+const value=async name=>await page.getByRole('textbox',{name,exact:true}).inputValue({timeout:95000})
 const opened=Date.now()
 assert.equal(await value('标题'),title,'first editable title')
 await until(async()=>await value('标题')===title,'target title',20000)

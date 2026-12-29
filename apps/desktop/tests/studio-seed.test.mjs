@@ -45,6 +45,32 @@ test('only complete ordered copies can acknowledge a new project, retries are id
   assert(b.ok && b.file)
   assert(!seed.matches([b.file,a.file]))
   assert(seed.matches([a.file,b.file]))
+  seed.mounted(true,[b.file,a.file])
+  assert.equal(seed.accepted,false)
+  seed.mounted(true,[a.file,b.file])
+  assert.equal(seed.accepted,true)
   assert.equal((await seed.save(folder,2,bytes)).ok,false)
   assert.equal((await readdir(folder)).length,2)
+})
+
+test('a startup timeout retains the approved first draft for the same project until its next mount', async () => {
+  const { ProjectSeed } = await import('../src/studio-channel.ts')
+  const { ProjectWindows, waitForProject } = await import('../src/studio-windows.ts')
+  const seed = new ProjectSeed(args)
+  const pending = new Map([['new',seed]])
+  let attempts=0
+  const windows=new ProjectWindows('old',{},async id=>{
+    if(!attempts++) await waitForProject(new Promise(()=>{}),5)
+    assert.equal(pending.get(id),seed)
+    seed.mounted(false,[])
+    pending.delete(id)
+    return {}
+  },()=>{})
+  await assert.rejects(windows.select('new'),/超时/)
+  assert.equal(windows.current,'old')
+  assert.equal(seed.accepted,false)
+  assert.equal(await windows.select('new'),true)
+  assert.equal(windows.current,'new')
+  assert.equal(seed.accepted,false)
+  assert.equal(pending.size,0)
 })
