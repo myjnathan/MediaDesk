@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it } from 'vitest'
-import { planStudio } from '../src/client/studio-actions.ts'
+import { planStudio, StudioTextReads, textUpdate } from '../src/client/studio-actions.ts'
 import { readJournal, writeJournal } from '../src/client/draft-journal.ts'
 import { readShelf } from '../src/client/studio-store.ts'
 
@@ -71,4 +71,46 @@ it('reports visible sample pages in order without treating them as publishable a
   expect(plan({ area:'works',action:'list' })).toMatchObject({ data:[
     { mediaCount:5 }, { mediaCount:4 }, { mediaCount:5 },
   ] })
+})
+
+it('binds a foreground read to one editable revision even when the saved revision is unchanged', () => {
+  const id = 'sample-0'
+  const read = { area:'works' as const, action:'get' as const, id }
+  const original = plan(read)
+  if ('commit' in original) throw Error('expected a read')
+  const editor = { id, scope:'session 1', text:{ title:'海', body:'手写正文', tags:'' }, apply:() => false }
+  const reads = new StudioTextReads()
+  const first = reads.observe(read,original,editor,plan)
+  expect(first.data).not.toEqual(original.data)
+  const { revision } = first.data as { revision:string }
+  const args = { area:'works', action:'update', id, revision, title:'早晨' }
+  expect(reads.consume({ ...args, area:'creation' },editor)).toBeUndefined()
+  expect(reads.consume({ ...args, id:'wrong' },editor)).toBeUndefined()
+  expect(reads.consume(args,{ ...editor,scope:'session 2' })).toBeUndefined()
+  const snapshot = reads.consume(args,editor)
+  expect(snapshot?.base).toMatchObject({ body:expect.any(String) })
+  expect(snapshot?.base.body).not.toBe('手写正文')
+  expect(snapshot?.revision).toBe((original.data as {revision:string}).revision)
+  expect(reads.consume(args,editor)).toBeUndefined()
+  expect(reads.observe(read,original,editor,plan).data).not.toEqual(first.data)
+  reads.clear()
+  expect(reads.consume(args,editor)).toBeUndefined()
+})
+
+it('captures the actual draft on list and rejects invalid or non-text commands before merging', () => {
+  const { id } = result({ area:'creation', action:'create', title:'草稿', body:'写稿', tags:'#风' })
+  const editor = { id, scope:'session 1', text:{ title:'草稿', body:'写稿', tags:'#风' }, apply:() => false }
+  const read = { area:'creation' as const, action:'list' as const }
+  const listing = plan(read)
+  if ('commit' in listing) throw Error('expected a list')
+  const reads = new StudioTextReads()
+  const shown = reads.observe(read,listing,editor,plan)
+  const { revision } = (shown.data as {revision:string}[])[0]!
+  const update = { area:'creation', action:'update', revision, id, title:'变化' }
+  for (const extra of [{ title:'\n' },{ title:'x'.repeat(121) },{ id:undefined },{ cards:[] },{ action:'delete' },{ area:'tasks' },{ done:true }]) {
+    expect(textUpdate({ ...update,...extra })).toBeUndefined()
+  }
+  expect(textUpdate(update)).toEqual({ title:'变化' })
+  expect(reads.consume(update,editor)?.base).toEqual(editor.text)
+  expect(readJournal(localStorage).entries[0]?.title).toEqual('草稿')
 })
