@@ -942,6 +942,64 @@ test('open an independent new project with a name and a proposal', async t => {
 
 const revisedProposal = '是否同意新建《海边摄影》项目，并写入这版 8 张图文首稿？'
 const revised = { ...payload, projectName:'海边摄影', cards:payload.cards.filter((_,i)=>i!==1) }
+const namedWrite = '是否同意新建小红书项目「海边摄影」，并把以上八张知识卡的改版提案写入新版首稿？'
+const followup = '确认后我会用同一项目名一次性提交新版图文和话题，不发布。'
+for (const offer of [
+  '**' + namedWrite + '**\n\n' + followup,
+  '是否同意创建项目《海边摄影》，并将这版图文写入首稿？',
+  '是否同意新建小红书项目“海边摄影”并写入新版首稿？',
+  '是否同意新建《海边摄影》项目，并把以上 8 张知识卡写入新版首稿？',
+]) {
+  test('a named project and paired write opens only one final author review for ' + offer, async t => {
+    const { say, suggest, host, run } = await projectTool(t)
+    const received = []
+    host.send = ({ request }) => {
+      received.push(request.args)
+      host.emit('message', { type: 'mediadesk-studio:result', requestId: request.requestId,
+        result: { ok: true, data: { status: 'awaiting_author', cardCount: 8 } } })
+    }
+    say('删除第二张图片，其他的编号也修改一下啊')
+    suggest(offer)
+    await assert.rejects(run(revised))
+    say('写入')
+    await assert.rejects(run(sample), /不要修改旧项目/)
+    const receipt = JSON.parse(await run(revised))
+    assert.equal(receipt.data.status, 'awaiting_author')
+    assert.match(receipt.nextStep, /确认新建/)
+    await assert.rejects(run(revised))
+    say('写入')
+    await assert.rejects(run(revised))
+    assert.deepEqual(received, [revised])
+  })
+}
+
+test('a named write rejects a changed destination, unrelated source, ambiguity and withdrawn consent', async t => {
+  const { say, suggest, run, requests } = await projectTool(t)
+  for (const offer of [
+    namedWrite.replace('海边摄影', '另一个项目'),
+    namedWrite.replace('新版首稿', '当前项目的首稿'),
+    namedWrite.replace('新版首稿', '另一个项目的新版首稿'),
+    namedWrite.replace('新版首稿', '资料库'),
+    namedWrite.replace('以上八张知识卡的改版提案', '旧稿'),
+    namedWrite.replace('以上八张知识卡的改版提案', '另一个项目的知识卡'),
+    namedWrite.replace('并把', '不要把'),
+    namedWrite.replace('并把', '或者把'),
+    namedWrite.replace('写入', '不写入'),
+    namedWrite.replace('新建', '不新建'),
+    namedWrite.replace('新建', '介绍如何新建'),
+    namedWrite.replace('新建', '将新建项目的说明附在'),
+    namedWrite + '改为保存到旧项目。',
+    namedWrite + '撤回这个提案。',
+    namedWrite + '还是先只看图文？',
+    namedWrite + '不要写入。',
+  ]) {
+    suggest(offer)
+    say('写入')
+    await assert.rejects(run(revised), offer)
+  }
+  assert.deepEqual(requests, [])
+})
+
 for (const answer of ['写入','同意，立即写入','重新写入']) {
   test('revised draft accepts a scoped write reply ' + answer,async t=>{
     const { say, suggest, run, requests }=await projectTool(t)

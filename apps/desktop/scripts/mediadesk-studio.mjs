@@ -125,7 +125,7 @@ function requestedProject(text) {
     && !/[吗呢么?？]\s*[。！!]*$/.test(text)
 }
 
-function proposesProject(text, requested = false, writing = false) {
+function proposesProject(text, requested = false, writing = false, projectName) {
   const plain = text.replace(/[*_]/g, '').replace(/「[^」]{1,120}」|《[^》]{1,120}》|“[^”]{1,120}”/g, '…').trim()
   // A generic “同意吗？” may refer to the preceding proposal, a different question cannot.
   const end = Math.max(plain.lastIndexOf('?'), plain.lastIndexOf('？')) + 1
@@ -142,9 +142,26 @@ function proposesProject(text, requested = false, writing = false) {
   if (/(?:把|将)[^，。！？]{0,8}新建[^，。！？]{0,24}项目(?:的|说明)|写入(?:到|至)?(?:当前|现有|原有|原|旧|已有|另一个)(?:项目|作品|稿件)/.test(prompt)) return false
   if (writing) {
     // Accept only a paired operation, not any two mentions of a project and a write.
-    const paired = /(?:新建|另建|创建|建立|开设|新开)[^，。！？,;\n]{0,24}项目[，,\s]*(?:并且?|再|同时|然后|和)?(?:直接|立即|重新)?写入([^。！？\n]{1,80})$/u.exec(prompt)
-    if (!paired || !/(?:首稿|初稿|图文|知识卡|卡片|文稿|稿件|文案)(?:吗|呢|吧|可以吗)?$/u.test(paired[1].trim())
-      || /(?:资料库|草稿箱|备忘录|笔记|原稿|旧稿|说明|清单|写入|不要|不用|取消)/.test(paired[1])) return false
+    const paired = /(?:新建|另建|创建|建立|开设|新开)([^，。！？,;\n]{0,24})项目\s*(…)?[，,\s]*(?:并且?|再|同时|然后|和)?(?:直接|立即|重新)?(?:[把将]([^，。！？,;\n]{1,32}))?写入([^。！？\n]{1,80})$/u.exec(prompt)
+    if (!paired) return false
+    const [, kind, named, subject, draft] = paired
+    if (named || subject) {
+      // A fronted object must be the proposed content, never another record or destination.
+      const lead = prompt.slice(0, paired.index).split('\n').at(-1).trim()
+      if (!/^(?:请问)?(?:你|您)?(?:是否)?(?:同意|确认|可以|允许)?(?:现在|立即|直接)?$/u.test(lead)
+        || /项目|写入|不要|不再|当前|现有|原有|旧|另一个|或/.test(kind)
+        || /改为|改成|转到|另一个|其他项目|当前项目|原项目|旧项目|已有项目|现有项目|或者/.test(tail)) return false
+      if (subject && !/^(?:以上|上述|这份|这版|这组|这套|这|本次|上面)?(?:[一二两三四五六七八九十0-9]{1,3}[张页])?(?:知识卡|卡片|图文|文案|内容|提案|方案)(?:的?(?:新版|改版|修订版)?(?:提案|方案))?$/u.test(subject.replace(/\s/g, ''))) return false
+      if (!/^(?:这版|新版|修订版|改版)?(?:图文)?(?:首稿|初稿)(?:吗|呢|吧|可以吗)?$/u.test(draft.trim())) return false
+      // Other tools have no project name. They still need to see the pending intent and refuse old-project edits.
+      if (projectName !== undefined && (named || kind.includes('…'))) {
+        const titles = [...text.matchAll(/项目\s*(「[^」]+」|《[^》]+》|“[^”]+”)|(「[^」]+」|《[^》]+》|“[^”]+”)\s*项目/gu)]
+        if (typeof projectName !== 'string' || !titles.length ||
+          titles.some(match => (match[1] ?? match[2]).slice(1, -1) !== projectName.trim())) return false
+      }
+    }
+    if (!/(?:首稿|初稿|图文|知识卡|卡片|文稿|稿件|文案)(?:吗|呢|吧|可以吗)?$/u.test(draft.trim())
+      || /(?:资料库|草稿箱|备忘录|笔记|原稿|旧稿|说明|清单|写入|不要|不用|取消)/.test(draft)) return false
   }
   if (/还是|或者|二选一|[，,]或|\bor\b/i.test(prompt)) return false
   if (consulting.test(prompt) || /项目(?:之|以)?(?:前|后)|(?:是否|允许|能否|可否|要不要|可以)[^，。！？]{0,8}(?:先|只|仅)?(?:改动|调整|修改|确认|核对)(?:一下)?(?:标题|文案|原稿|正文|图片)/.test(prompt)) return false
@@ -159,7 +176,7 @@ function proposesProject(text, requested = false, writing = false) {
     && (end > 0 || /确认|同意|建议|是否|可以吗|好吗|要不要|shall we|would you/i.test(prompt))
 }
 
-function approvedCard(call, result) {
+function approvedCard(call, result, projectName) {
   if (result.data.error || result.data.message.isError || !call.data.callId
     || call.data.callId !== result.data.message.toolCallId) return false
   const questions = parseCard(call.data.arguments)?.questions
@@ -173,7 +190,7 @@ function approvedCard(call, result) {
   const [selected] = answer.selected
   if (typeof selected !== 'string') return false
   const answerText = selected.trim().replace(/并(?:生成|制作|提交)[一二三四五六七八九十\d]{0,2}[张页]?(?:知识卡片?|卡片|图文|初稿)[。！!]?$/, '')
-  const accepts = affirmative.test(answerText) || (writeReply.test(answerText) && proposesProject(question.question, false, true))
+  const accepts = affirmative.test(answerText) || (writeReply.test(answerText) && proposesProject(question.question, false, true, projectName))
   return accepts && question.options.some(option =>
     typeof option?.label === 'string' && option.label.replace(/\s*[(（](?:recommended|推荐)[)）]\s*$/i, '') === selected)
 }
@@ -219,7 +236,7 @@ function videoInstruction(input, args) {
 }
 
 // Only a reply in this live Session can open a review. Restored and forked prefixes carry no permission.
-function projectIntent(events, start, consumed, mediaInstruction) {
+function projectIntent(events, start, consumed, mediaInstruction, projectName) {
   let latest = events.findLast(event => event.seq >= start && isInput(event))
   if (mediaInstruction !== undefined && latest?.type === 'user/message' && latest.data.source?.kind === 'ptc-mode') {
     // A restored tool environment may follow a verbatim edit. Never take instructions from the notice.
@@ -233,7 +250,7 @@ function projectIntent(events, start, consumed, mediaInstruction) {
   if (latest.type === 'tool/call') {
     const result = events.findLast(event => event.seq > turn && event.type === 'tool/result'
       && event.data.message.toolCallId === latest.data.callId)
-    if (result && fresh(latest) && fresh(result) && approvedCard(latest, result)) return { turn: result.seq, creating: true }
+    if (result && fresh(latest) && fresh(result) && approvedCard(latest, result, projectName)) return { turn: result.seq, creating: true }
     return { turn }
   }
   if (latest.data.source?.kind !== 'user') return { turn }
@@ -247,7 +264,7 @@ function projectIntent(events, start, consumed, mediaInstruction) {
     const requested = brief?.data.source?.kind === 'user' && fresh(brief) && (consumed === undefined || brief.seq > consumed)
       && requestedProject(textOf(brief.data.content))
     const creating = previous?.type === 'assistant/message' && !previous.data.interrupted
-      && fresh(previous) && proposesProject(textOf(previous.data.message.content), requested, writing)
+      && fresh(previous) && proposesProject(textOf(previous.data.message.content), requested, writing, projectName)
     return { turn, text, creating }
   }
   if (newProject.test(text)) {
@@ -375,7 +392,7 @@ export function apply(ctx) {
       const editingMedia = args.area === 'media' && args.action === 'update'
       const video = editingMedia ? videoInstruction(mediaInput(events, start), args) : undefined
       const { turn, text, creating, needsReply, empty, withdrawn } = projectIntent(events, start, handoff?.turn,
-        editingMedia ? video ?? args.instruction : undefined)
+        editingMedia ? video ?? args.instruction : undefined, args.projectName)
       if (handoff && handoff.turn === turn) throw new ToolArgsError([handoff.nextStep])
       if (needsReply) {
         throw new ToolArgsError(['请先和作者沟通受众、平台和角度，等待回复。不要建项目、操作电脑或改动旧稿。'])
