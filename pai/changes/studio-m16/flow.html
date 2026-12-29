@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alca 海雀 · 项目切换</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#1c292c;--quiet:#617072;--line:#e3e9e7;--jade:#16675a;--mint:#e2f1eb}
+body{margin:0;color:var(--ink);font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+button,textarea{font:inherit;color:inherit}
+button{background:transparent;cursor:pointer;border:0;padding:7px 12px;border-radius:9px}
+button:hover{background:#e9efed}
+button:disabled{cursor:default}
+button:focus-visible{outline:2px solid var(--jade);outline-offset:2px}
+[hidden]{display:none!important}
+svg{display:block;flex:none}
+.icon{width:19px;height:19px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;fill:none}
+h1,h2,p{margin:0}
+h1,h2{font-size:15px;font-weight:600}
+small,.caption{font-size:12px;color:var(--quiet)}
+.row,header,nav button,.brand{display:flex;align-items:center;gap:9px}
+.fill{flex:1}
+.brand{height:62px;font-size:23px;font-weight:700;letter-spacing:-.8px;margin-left:10px}
+.bird{width:29px;height:29px}
+main{height:100dvh;display:grid;grid-template-columns:clamp(207px,18vw,264px) minmax(340px,1fr) minmax(360px,39%)}
+nav,aside,.feed{overflow:auto;scrollbar-width:thin}
+nav{display:flex;flex-direction:column;background:#f7f9f8;padding:0 13px 20px;border-right:1px solid var(--line)}
+.caption{margin:22px 10px 10px;letter-spacing:.4px}
+nav button{width:100%;text-align:left;padding:10px;margin-bottom:3px;white-space:nowrap;font-size:13px}
+nav button[aria-current]{background:var(--mint);color:var(--jade);font-weight:600}
+nav button small{margin-left:auto;color:var(--jade);font-size:11px}
+hr{border:0;border-top:1px solid var(--line);margin:15px 10px 0}
+#tasks{margin:6px 10px;font-size:13px}
+#tasks small{display:block;margin:2px 0 0 19px}
+.dot{display:inline-block;width:7px;height:7px;background:#299473;border-radius:50%;margin-right:6px}
+.demo{padding:13px 10px 0;border-top:1px solid var(--line);margin-top:24px}
+.demo p{margin:6px 0 12px;font-size:12px;color:var(--quiet)}
+.demo button{border:1px solid #dbe4df;padding:7px 10px;justify-content:center;background:white}
+.demo button:hover{border-color:#84aea1}
+.chat{min-width:0;display:flex;flex-direction:column;min-height:0}
+header{height:62px;flex:none;border-bottom:1px solid var(--line);padding:0 22px}
+header .bird{width:24px;height:24px}
+.feed{flex:1;padding:clamp(22px,5vh,55px) clamp(22px,3vw,50px) 18px}
+.question{margin:0 0 32px auto;background:#f0f3f3;width:fit-content;max-width:89%;padding:12px 17px;border-radius:16px 16px 4px 16px}
+.reply{line-height:1.95;white-space:pre-line;margin-top:12px}
+#opening{max-width:405px;margin:4vh auto 0;text-align:center}
+#opening h2{margin:10px 0 6px;font-size:19px}
+#symbol{width:48px;height:48px;display:grid;place-items:center;margin:auto;background:var(--mint);border-radius:16px;color:var(--jade)}
+#symbol svg{width:26px;height:26px}
+#opening p{color:var(--quiet);font-size:13px;line-height:1.85}
+.actions{display:flex;justify-content:center;gap:9px;margin-top:18px}
+.primary{background:var(--ink);color:white}
+.primary:hover{background:var(--jade)}
+.write{margin:0 clamp(16px,2vw,30px) 19px}
+#notice{font-size:13px;color:var(--jade);flex-wrap:wrap;margin-bottom:9px;min-height:34px}
+#notice button{font-size:12px;padding:4px 9px;background:var(--mint)}
+.composer{border:1px solid #cfd9d6;border-radius:18px;box-shadow:0 3px 12px #23403809;padding:12px 15px}
+.composer:focus-within{border-color:#75a79a;box-shadow:0 0 0 3px #e6f3ef}
+#attachment{display:flex;width:fit-content;align-items:center;gap:7px;padding:5px 10px 5px 5px;font-size:12px;border-radius:9px;background:#f0f4f3}
+#attachment svg{width:38px;height:32px;border-radius:5px}
+textarea{resize:vertical;display:block;border:0;outline:none;width:100%;height:94px;min-height:56px;max-height:35vh;padding:7px 0;font-size:15px;background:transparent}
+#destination{font-size:12px;font-weight:600;color:var(--jade)}
+.lock{border-radius:50%;background:#edf1f0;color:#73827f;padding:7px}
+aside{background:#f9fafa;border-left:1px solid var(--line)}
+aside header{background:white}
+article{margin:clamp(18px,3vh,34px) auto;width:min(86%,466px);padding-bottom:24px}
+#cover{position:relative;overflow:hidden;border-radius:14px}
+#counter{position:absolute;bottom:12px;right:12px;background:#0d1c258c;color:white;font-size:12px;border-radius:18px;padding:2px 10px}
+.landscape{width:100%;aspect-ratio:4/3}
+#thumbs{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin:13px 0 24px}
+#thumbs button{padding:0;overflow:hidden;border-radius:6px}
+#thumbs [aria-pressed=true]{outline:2px solid var(--jade);outline-offset:2px}
+article h2{margin:13px 0 10px;font-size:21px;letter-spacing:.5px}
+article p{line-height:1.95;white-space:pre-line}
+#tags{color:var(--jade);margin-top:15px;font-size:13px}
+#status[data-error]{color:#9a451f}
+@media(max-width:920px){
+ main{grid-template-columns:205px 1fr}aside{display:none}
+}
+@media(max-width:620px){
+ main{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+ nav{display:grid;grid-template-columns:repeat(3,1fr);padding:8px;border-bottom:1px solid var(--line);border-right:0}
+ nav button{font-size:12px;gap:4px;padding:8px 4px;justify-content:center;flex-wrap:wrap}
+ nav button small{width:100%;text-align:center;height:17px}
+ nav .icon,.brand,#tasks,.caption,hr,.demo p{display:none}
+ .demo{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding:7px 0 0;margin:5px 0 0;font-size:12px}
+ .demo button{width:auto;padding:4px 8px;margin:0}
+ .demo strong{margin-right:auto;font-weight:500;color:var(--quiet)}
+ header{height:45px;padding:0 15px}.feed{padding:12px 17px}#opening{margin:4px auto}
+ textarea{height:75px}.write{margin-bottom:12px}.question{margin-bottom:16px}
+}
+</style>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+<defs>
+<symbol id="bird" viewBox="0 0 32 32"><path fill="#18272a" d="M2 27Q6 23 6 14C6-2 27-1 27 13L23 16C24 29 14 32 2 27Z"/><path fill="white" d="M11 16Q9 7 17 6C23 5 24 10 23 14L22 19Q21 29 10 27Q17 21 11 16Z"/><path fill="#18272a" d="M21 10L32 14L20 17Z"/><circle cx="17.5" cy="10.5" r="1.65"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M2 7q0-2 2-2h6l2 2h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2ZM3 11h18"/></symbol>
+<symbol id="send" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+</defs>
+</svg>
+<main>
+<nav aria-label="我的项目">
+ <div class="brand"><svg class="bird"><use href="#bird"/></svg>Alca</div>
+ <h2 class="caption">我的项目</h2>
+ <button id="first"><svg class="icon"><use href="#folder"/></svg>海岸手记<small></small></button>
+ <button id="second"><svg class="icon"><use href="#folder"/></svg>湖畔清晨<small></small></button>
+ <button id="third"><svg class="icon"><use href="#folder"/></svg>山居日常<small></small></button>
+ <hr><h2 class="caption">生成任务</h2>
+ <div id="tasks"><span class="dot"></span>海岸手记<small id="activity">正在整理拍摄笔记</small></div>
+ <div class="fill"></div>
+ <section class="demo" aria-label="原型控制">
+  <strong>原型演示</strong>
+  <p id="guide"></p>
+  <button id="ready">完成加载</button><button id="failure">模拟失败</button>
+  <button id="restart">模拟重新打开</button>
+  <button id="finish">完成后台任务</button>
+ </section>
+</nav>
+<section class="chat" aria-label="与小雀对话">
+ <header><svg class="bird"><use href="#bird"/></svg><h1>小雀</h1><small>我的分身</small><span class="fill"></span><small id="topic"></small></header>
+ <div class="feed">
+  <div id="history">
+   <p class="question" id="question"></p>
+   <div class="row"><svg class="bird"><use href="#bird"/></svg><b>小雀</b></div>
+   <p class="reply" id="answer"></p>
+   <p class="reply" id="result" hidden>拍摄笔记已整理好。建议在日落前半小时到达西侧的栈桥，那里能看到归港的帆船。</p>
+  </div>
+  <div id="opening" hidden>
+   <div id="symbol"><svg class="icon"><use href="#folder"/></svg></div>
+   <h2 id="headline"></h2><p id="hint"></p>
+   <div class="actions"><button id="retry" class="primary">重试</button><button id="cancel">取消切换</button></div>
+  </div>
+ </div>
+ <section class="write" aria-label="未发送的文字">
+  <div class="row" id="notice"><span role="status" id="status"></span><button id="undo">撤销追加</button></div>
+  <div class="composer">
+   <div id="attachment"></div>
+   <textarea id="draft" aria-describedby="status"></textarea>
+   <div class="row"><span id="destination"></span><span class="fill"></span><small>仅编辑 · 不发送</small>
+    <button disabled aria-label="发送" class="lock"><svg class="icon"><use href="#send"/></svg></button>
+   </div>
+  </div>
+ </section>
+</section>
+<aside aria-label="当前作品">
+ <header><h2 id="name"></h2><small>／ 创作</small><span class="fill"></span><small id="kept"></small></header>
+ <article>
+  <div id="cover"><div id="picture"></div><span id="counter"></span></div>
+  <div id="thumbs" aria-label="作品配图"></div>
+  <small>小红书　·　图文笔记</small>
+  <h2 id="title"></h2><p id="copy"></p><p id="tags"></p>
+ </article>
+</aside>
+</main>
+<script>
+const $ = id => document.getElementById(id)
+const projects = {
+ first: { name:'海岸手记', topic:'傍晚的渔港', title:'去海边，等最后一艘船回来',
+  question:'想用这八张照片，记下傍晚港口的光。', answer:'把远处的船帆放在第一张吧。\n\n按天色从亮到暗排列，最后留一张没有人的海面。这样读到最后，刚好夜幕降临。',
+  copy:'五点半，码头的摊位已经收了。\n\n我坐在栏杆边，看一艘小船穿过橘色的海面。岸上的人没说话，只是抬手挥了挥。', tags:'#沿海散步　#日落时分　#渔港',
+  draft:'保留日落前的那一帧。', file:'码头.jpg', palette:['#75b3cb','#ffd2a4','#487e8c','#174956'], warm:true },
+ second: { name:'湖畔清晨', topic:'第一缕晨光', title:'六点的湖面，慢慢亮起来',
+  question:'这次不写攻略，想写清晨的声音。', answer:'从第一声鸟鸣写起，再让水声接进来。照片里有大片留白，开头可以短一点。',
+  copy:'湖水拍在木板上，响了一声。\n\n有人解开小船的绳结，晨光从船头慢慢漾开。', tags:'#湖畔日记　#清晨散步',
+  draft:'开头留一句鸟鸣。', file:'湖岸.jpg', palette:['#72b8be','#fbefc8','#548f86','#1c534d'] },
+ third: { name:'山居日常', topic:'薄雾里的山', title:'沿着山脚走了一段',
+  question:'能让这组山景看起来更安静吗？', answer:'先放远景，再切到树梢和水边。把颜色最淡的那张留在结尾。',
+  copy:'下了一夜的雨，山脊只露出了一半。\n\n我绕开积水，在石阶上听了好一会儿雨声。', tags:'#山居　#雨后',
+  draft:'', palette:['#b5b2cf','#f9dcc8','#796e8e','#403956'] },
+}
+for(const p of Object.values(projects)) Object.assign(p,{held:'',page:0})
+let source=projects.first, target=source, state='active', running=true
+let composing=false, queued, revision=0
+const field=$('draft')
+function scene(p,i) {
+ const [sky,sun,sea,rock]=p.palette
+ i%=8
+ const x=350-(i*39)%315, y=79+i*9
+ return `<svg class="landscape" viewBox="0 0 480 360" aria-hidden="true">
+  <defs><linearGradient id="sky${i}" x2="0" y2="1"><stop stop-color="${sky}"/><stop offset="1" stop-color="${sun}"/></linearGradient>
+  <linearGradient id="sea${i}" x2="0" y2="1"><stop stop-color="${sky}"/><stop offset="1" stop-color="${sea}"/></linearGradient></defs>
+  <path fill="url(#sky${i})" d="M0 0h480v210H0z"/>
+  <circle fill="#fff8dd" cx="${x}" cy="${y}" r="34"/>
+  <path opacity=".4" fill="${sea}" d="M0 180L77 133 162 171 215 152 298 190 400 139 480 168V210H0Z"/>
+  <path opacity=".86" fill="${sea}" d="M0 110L55 144 96 153 174 197 265 204 362 188 411 160 480 128V210H0Z"/>
+  <path fill="url(#sea${i})" d="M0 206h480v154H0z"/>
+  <path fill="${rock}" d="M0 166L53 178 102 207 0 213ZM480 151L433 181 390 200 352 207 480 216Z"/>
+  <g stroke="#ffedc7" opacity=".65">${Array.from({length:31},(_,n)=>`<path stroke-width="${1+n%3}" d="M${x-15-n%5*6+Math.sin(n)*n} ${209+n*5}h${18+n%6*5}"/>`).join('')}</g>
+  <g transform="translate(${130+i*23} 249)"><path fill="${rock}" d="M-30 0h63l-10 6h-47Z"/><path fill="#fff8e4" d="M0-70L-23-5H0ZM4-54V-5H25Z"/><path stroke="${rock}" d="M2 0v-75"/></g>
+  <path stroke="${rock}" stroke-width="2" fill="none" d="M104 78q8 0 12 6q3-7 12-9m8-14q8 0 11 6q4-7 12-8"/>
+ </svg>`
+}
+function preview(){
+ const p=source
+ $('name').textContent=p.name
+ $('kept').textContent=target===source?'已暂存':'保留原稿'
+ for(const key of ['title','copy','tags']) $(key).textContent=p[key]
+ $('picture').innerHTML=scene(p,p.page)
+ $('counter').textContent=(p.page+1)+' / 8'
+ $('thumbs').replaceChildren(...Array.from({length:8},(_,i)=>{
+  const button=document.createElement('button')
+  button.setAttribute('aria-label','第 '+(i+1)+' 张')
+  button.setAttribute('aria-pressed',String(i===p.page))
+  button.innerHTML=scene(p,i+8)
+  button.onclick=()=>{ p.page=i; preview(); $('thumbs').children[i].focus() }
+  return button
+ }))
+}
+function menu(){
+ for(const [key,p] of Object.entries(projects)){
+  $(key).toggleAttribute('aria-current',p===target)
+  if(p===target) $(key).setAttribute('aria-current','true')
+  $(key).querySelector('small').textContent=p===target&&state!=='active'?(state==='error'?'待重试':'加载中'):p===source?'当前':p.held?'已留字':p.warm?'已加载':''
+ }
+ $('activity').textContent=running?'正在整理拍摄笔记':'拍摄笔记已完成'
+ $('result').hidden=running||source!==projects.first
+ $('finish').hidden=!running
+}
+function paint(message){
+ const pending=state!=='active', error=state==='error'
+ const p=target
+ menu()
+ $('topic').textContent=pending?p.name:p.topic
+ $('history').hidden=pending
+ $('opening').hidden=!pending
+ $('question').textContent=source.question
+ $('answer').textContent=source.answer
+ $('headline').textContent=(error?'未能打开':'正在打开')+'「'+p.name+'」'
+ $('hint').textContent=error?'文字还在，可以继续编辑。重试或稍后再打开这个项目。':'可以先在下方输入。载入后，文字会接在这个项目原有的草稿后面。'
+ $('retry').hidden=!error
+ $('cancel').textContent=error?'返回'+source.name:'取消切换'
+ $('ready').hidden=$('failure').hidden=state!=='loading'
+ $('restart').hidden=pending
+ $('guide').textContent=error?'点击重试，继续演示。':pending?'输入几句话，再选择加载结果。也可以直接改选其他项目。':'点击其他项目，体验加载时输入。已加载的项目可直接切回。'
+ $('status').textContent=message||(error?'加载失败，文字已保留':pending?'只暂存在「'+p.name+'」':'')
+ $('status').toggleAttribute('data-error',error)
+ $('undo').hidden=pending||!p.undo
+ $('attachment').hidden=pending||!p.file
+ if(!pending&&p.file) $('attachment').innerHTML=scene(p,16)+p.file
+ $('destination').textContent=p.name+' · '+(pending?'临时草稿':'普通对话')
+ field.setAttribute('aria-label',p.name+'的未发送文字')
+ field.placeholder=pending?'先为「'+p.name+'」写几句…':'继续和小雀讨论这篇作品…'
+ const value=pending?p.held:p.draft
+ if(field.value!==value) field.value=value
+ preview()
+ field.focus({preventScroll:true})
+ field.setSelectionRange(value.length,value.length)
+}
+function storeText(){
+ if(state==='active'){
+  if(target.draft!==field.value) {target.undo=undefined; $('undo').hidden=true; $('status').textContent=''}
+  target.draft=field.value
+ }else target.held=field.value
+}
+function choose(p){
+ storeText()
+ revision++
+ target=p
+ state=p.warm?'active':'loading'
+ if(p.warm) source=p
+ paint()
+}
+function ready(){
+ if(state!=='loading')return
+ storeText()
+ const p=target
+ if(p.held){
+  p.undo={before:p.draft}
+  p.draft+=(p.draft?'\n':'')+p.held
+  p.held=''
+ }
+ p.warm=true
+ source=p
+ state='active'
+ revision++
+ paint(p.undo?'文字已接入当前草稿，尚未发送。':'已打开「'+p.name+'」')
+}
+function afterComposition(action){
+ const ticket=revision
+ const apply=()=>{if(revision===ticket)action()}
+ if(!composing){apply();return}
+ queued=apply
+ $('status').textContent='请先完成中文输入，文字将留在「'+target.name+'」。'
+}
+field.oninput=storeText
+field.addEventListener('compositionstart',()=>{composing=true})
+field.addEventListener('compositionend',()=>{
+ composing=false
+ const action=queued
+ queued=undefined
+ queueMicrotask(()=>{if(!composing){storeText();action?.()}})
+})
+field.onkeydown=e=>{
+ if(e.key==='Escape'&&!composing&&!e.isComposing&&state!=='active'){
+  e.preventDefault()
+  choose(source)
+ }
+}
+for(const [id,p] of Object.entries(projects)) $(id).onclick=()=>afterComposition(()=>choose(p))
+$('cancel').onclick=()=>afterComposition(()=>choose(source))
+$('failure').onclick=()=>afterComposition(()=>{
+ if(state!=='loading')return
+ storeText()
+ state='error'
+ revision++
+ paint()
+})
+$('retry').onclick=()=>afterComposition(()=>choose(target))
+$('ready').onclick=()=>afterComposition(ready)
+$('undo').onclick=()=>afterComposition(()=>{
+ const item=source.undo
+ if(!item||source!==target)return
+ source.draft=item.before
+ source.undo=undefined
+ paint('已恢复原有草稿。')
+})
+$('restart').onclick=()=>afterComposition(()=>{
+ storeText()
+ for(const p of Object.values(projects)) p.warm=p===source
+ paint('已重新打开「'+source.name+'」，保留原稿和配图。')
+})
+$('finish').onclick=()=>{running=false;menu()}
+paint()
+</script>
+</html>
