@@ -110,5 +110,6 @@ it('accepts a trim request with an explicit right pane and a keep-the-rest quali
   const movie = cleanMovie(18)
   const result = moviePrompt(movie,bounds(movie),'把右侧视频剪掉开头 2 秒，保留其余部分')
   expect(result.edit.cuts.map(c => [c.start,c.end])).toEqual([[2,18]])
+  expect(moviePrompt(movie,bounds(movie),'剪掉视频开头 2 秒，保留其余部分')).toEqual(result)
   expect(() => moviePrompt(movie,bounds(movie),'把右侧视频剪掉开头 2 秒，保留前三秒')).toThrow()
 })

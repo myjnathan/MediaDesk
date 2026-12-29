@@ -577,3 +577,22 @@ test('runtime metadata cannot displace a real project brief or a numbered edit',
   await run({ ...warm, instruction:'将第一张调暖一点，轻微偏暖，保留自然肤色和原有细节' })
   assert.deepEqual(requests, [payload, warm])
 })
+
+for (const prompt of [
+  '你确认这个方案和项目名后，我会只用工作室工具提交首稿，不发布。你同意吗？',
+  '确认现在创建并写入这套首稿吗？',
+  '是否同意按上述方案创建首稿？',
+]) {
+  test('a creation brief can bind a local first-draft proposal: ' + prompt, async t => {
+    const { say, suggest, run, requests } = await projectTool(t)
+    say('帮我优化这篇作品。')
+    suggest(prompt)
+    say('确认')
+    await assert.rejects(run(payload))
+    say('新建一个项目，介绍摄影。请先问我是否同意方案和项目名，不用问题卡。确认后只用工作室工具提交，不发布。')
+    suggest(prompt)
+    say('确认')
+    await run(payload)
+    assert.deepEqual(requests, [payload])
+  })
+}

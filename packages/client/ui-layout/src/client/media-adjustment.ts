@@ -192,7 +192,7 @@ export function moviePrompt(movie: MovieEdit,selected: Range,input: string) {
       /[<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(caption)) throw Error('请用「加字幕」加引号和 1 至 16 字')
     return apply({ caption:{ text:caption, position:'底部', tone:'白色' } })
   }
-  const trim = /^(?:剪掉|删掉|去掉|剪去|删除|裁掉)(开头|前面|片头|前|结尾|最后|末尾|片尾|后)([\d.零一二两三四五六七八九十百千万]+)秒$/.exec(verb)
+  const trim = /^(?:剪掉|删掉|去掉|剪去|删除|裁掉)(?:(?:右侧)?视频(?:的)?)?(开头|前面|片头|前|结尾|最后|末尾|片尾|后)([\d.零一二两三四五六七八九十百千万]+)秒$/.exec(verb)
   if (trim?.[1] && trim[2] && !span) {
     const delta = quantity(trim[2])
     if (!delta) throw Error('请指定要剪掉的秒数')
