@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { unpackStudioZip, selectedPackImages } from './pack-files.ts'
 import { decodeMedia, media, png, readCopy, suffix } from './studio-media.ts'
 import { renderCard } from './render-card.ts'
+import { rememberCard } from './card-edit.ts'
 import { Album } from './MediaPreview.tsx'
 import type { StudioChange } from './studio-contract.ts'
 import { rememberImages } from './media-names.ts'
@@ -173,6 +174,8 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
         ids.push(result.file)
         saved++
       }
+      if (!active()) return
+      for (const { file } of selected) await rememberCard(file)
       if (!active()) return
       const issue = await commit(ids)
       if (issue) { if (active()) fail(issue); return }

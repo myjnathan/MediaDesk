@@ -4,9 +4,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { bounds, cleanMovie, cleanPhoto, clock, mediaInstruction, moviePrompt, photoPrompt, photoTarget, type Adjustment, type Range } from './media-adjustment.ts'
 import { decodeMedia, readCopy, type Asset } from './studio-media.ts'
 import { readAdjustment, renderAdjustment, restoreSource } from './media-render.ts'
+import { CardFailure, cardRequest, rewriteCard } from './card-edit.ts'
 import { useStudioEvent } from './useStudioEvent.ts'
 
-type Preview = { edit:Adjustment; steps:string[]; remove?:true }
+type Preview = { card?:NonNullable<ReturnType<typeof cardRequest>> & { revision:string }; edit:Adjustment; steps:string[]; remove?:true }
 type Requested = { revision:string; index:number; preview:Preview; range?:Range }
 
 function appendStep(previous:Preview | undefined, edit:Adjustment, instruction:string, range?:Range):Preview {
@@ -18,7 +19,7 @@ function appendStep(previous:Preview | undefined, edit:Adjustment, instruction:s
   steps.push(scope + instruction)
   return { edit, steps:steps.slice(-24) }
 }
-type Adopted = { file:string; edit?:Adjustment; range?:Range }
+type Adopted = { file:string; source?:string; cardEdit?:{ revision:string; original:string; from:string; to:string }; edit?:Adjustment; range?:Range }
 type History = {
   saved?:ReturnType<typeof readAdjustment>
   failure?:string
@@ -47,7 +48,7 @@ function initial(file:string): History {
     const saved = readAdjustment(file)
     if (!saved) return clean
     const { source,edit,range } = saved
-    return { ...clean,saved,source,current:{ file,edit,...(range && { range }) },range }
+    return { ...clean,saved,source,current:{ file,source,edit,...(range && { range }) },range }
   } catch (reason) { return { ...clean,failure:explain(reason) } }
 }
 
@@ -68,7 +69,7 @@ export function useMediaAdjustment(input:Input) {
   const key = (i:number) => JSON.stringify([scope,i,files[i]])
   const at = (i:number) => records.get(key(i)) ?? initial(files[i] ?? '')
   const [asset,setAsset] = useState<{ id:string; media:Asset }>()
-  const [fault,report] = useState<{ id:string; message:string }>()
+  const [fault,report] = useState<{ id:string; message:string; card?:true }>()
   const [retry,reload] = useState(0)
   const restored = useMemo(() => initial(file),[file,retry])
   const history = records.get(key(index)) ?? restored
@@ -86,8 +87,11 @@ export function useMediaAdjustment(input:Input) {
   const requestFault = fault?.id === revision ? fault : undefined
   const error = failure ?? requestFault?.message ?? (fault?.id === sourceId ? fault.message : '')
   const fail = (message:string) => { report({ id:sourceId, message }) }
-  const rejectRequest = () => {
-    report({ id:revision,message:'这次素材修改未能完成，原稿未变。请核对素材后重试。' })
+  const rejectRequest = (reason?:unknown) => {
+    const card = pending?.preview.card
+    const message = card ? (reason instanceof CardFailure ? reason : new CardFailure()).message :
+      '这次素材修改未能完成，原稿未变。请核对素材后重试。'
+    report({ id:revision,message,...(card && { card:true as const }) })
     setRequested(undefined)
   }
   useEffect(() => {
@@ -193,8 +197,14 @@ export function useMediaAdjustment(input:Input) {
       if (!/\.(jpg|png)$/.test(files[i] ?? '')) throw Error('请选择图片或视频。')
       const photo = record.current.edit ?? cleanPhoto
       if (photo.kind !== 'picture') throw Error('请核对配图的编辑记录。')
+      const card = cardRequest(instruction,i)
       const op = mediaInstruction(instruction,i)
-      if (op.remove) {
+      if (card) {
+        if (record.current.edit || record.source !== files[i] || !record.source.endsWith('.png')) {
+          throw new CardFailure('请先选择未经调色或裁切的知识卡原图。')
+        }
+        setRequested({ revision,index:i,preview:{ card:{ ...card,revision:toolRevision },edit:photo,steps:['重新排版第 '+String(i+1)+' 页'] } })
+      } else if (op.remove) {
         const summary = '移除第 ' + String(i+1) + ' 张，保留其余 ' + String(files.length-1) + ' 张。原件保留。'
         setRequested({ revision,index:i,preview:{ remove:true,edit:photo,steps:[summary] } })
       } else {
@@ -275,12 +285,19 @@ export function useMediaAdjustment(input:Input) {
           setRequested(undefined)
           return
         }
-        output = await renderAdjustment(loaded,preview.edit,range)
-        const result = output.file
-        if (files.includes(result)) throw Error('副本标识重复，请重新渲染')
+        let next:Adopted
+        if (preview.card) {
+          const { from,to } = preview.card
+          const result = await rewriteCard(loaded.file,preview.card,index,files.length)
+          next = { file:result,cardEdit:{ revision:preview.card.revision,original:file,from,to } }
+        } else {
+          output = await renderAdjustment(loaded,preview.edit,range)
+          next = { file:output.file,source,edit:preview.edit,...(range && { range }) }
+        }
+        if (files.includes(next.file)) throw Error('副本标识重复，请重新渲染')
         updated = {
-          source, previous:[current,...history.previous].slice(0,20), future:[],
-          current:{ file:result, edit:preview.edit, ...(range && { range }) }, range,
+          source:next.source ?? next.file, previous:[current,...history.previous].slice(0,20), future:[],
+          current:next, range,
         }
       } else {
         if (preview) return
@@ -289,7 +306,7 @@ export function useMediaAdjustment(input:Input) {
         if (!prior) return
         if (!(await readCopy(prior.file)).size) throw Error('未找到之前的副本')
         updated = {
-          source, current:prior, range:prior.range,
+          source:prior.source ?? prior.file, current:prior, range:prior.range,
           previous:undo ? history.previous.slice(1) : [current,...history.previous],
           future:undo ? [current,...history.future] : history.future.slice(1),
         }
@@ -301,7 +318,7 @@ export function useMediaAdjustment(input:Input) {
       put(index,updated)
     } catch (reason) {
       if (live().mounted && live().revision === revision) {
-        if (pending) rejectRequest()
+        if (pending) rejectRequest(reason)
         else fail(explain(reason))
       }
     } finally { run(active => active === revision ? undefined : active) }
@@ -329,9 +346,10 @@ export function useMediaAdjustment(input:Input) {
   }
   return {
     index, request, toolRevision, requested:!!pending, sourceId, loaded, error, fail,
+    cardFailure:requestFault?.card ? requestFault.message : undefined, cardEdit:current.cardEdit,
     retry:() => { report(undefined); reload(n => n+1) }, supported, enabled,
     locked:!!preview || busy, busy, compare, toggle, preview, open, expand, label,
-    canUndo:!!history.previous.length, canRedo:!!history.future.length,
+    canUndo:!!loaded && !!history.previous.length, canRedo:!!loaded && !!history.future.length,
     range, select, edit, visible, prompt, propose, discard, commit,
   }
 }

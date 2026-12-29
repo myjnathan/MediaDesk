@@ -1,6 +1,12 @@
 /** Text-only layout. Neither markup, remote fonts nor executable drawing commands are accepted. */
 import { png } from './studio-media.ts'
 
+type Card = { text:string; index:number; count:number }
+const prepared = new WeakMap<File,Card>()
+
+/** @param file - Locally rendered preview. @returns The source for this exact render, if any. */
+export function preparedCard(file:File) { return prepared.get(file) }
+
 const family = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif'
 const number = (n: number) => String(n).padStart(2, '0')
 const glyphs = new Intl.Segmenter('zh', { granularity: 'grapheme' })
@@ -100,7 +106,9 @@ export async function renderCard(value: string, index: number, count: number): P
       ctx.arc(876 + 26 * ring, 117, 35, -Math.PI * 0.7, Math.PI * 0.7)
       ctx.stroke()
     }
-    return new File([await png(canvas)], '图文卡片-' + number(index + 1) + '.png', { type: 'image/png' })
+    const file = new File([await png(canvas)], '图文卡片-' + number(index + 1) + '.png', { type: 'image/png' })
+    prepared.set(file,{ text:title+'\n'+explanation,index,count })
+    return file
   } finally {
     canvas.width = canvas.height = 0
   }

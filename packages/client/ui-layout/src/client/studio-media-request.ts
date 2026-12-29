@@ -25,7 +25,7 @@ export function requestMedia(args:object,target:Target,editor:MediaAdjustmentSta
     let message = '当前稿件的素材按右侧顺序排列，序号从 1 开始。'
     if (editor.error) {
       status = 'error'
-      message = '素材读取或处理失败，未采用本次修改。请在右侧核对素材后再试。'
+      message = editor.cardFailure ?? '素材读取或处理失败，未采用本次修改。请在右侧核对素材后再试。'
     } else if (editor.requested || editor.busy) {
       status = 'applying'
       message = '仍在处理素材，暂存结果待核对。请勿重复提交。'
@@ -34,11 +34,12 @@ export function requestMedia(args:object,target:Target,editor:MediaAdjustmentSta
       id:target.id,revision:target.revision,title,channel,media,mediaCount:media.length,
       source:target.draft ? 'draft' : saved, sample, selected:media.length ? editor.index+1 : 0,
       status, message,
+      ...(status === 'ready' && editor.cardEdit && { cardEdit:{...editor.cardEdit,file:media[editor.index],page:editor.index+1} }),
       handoff:media.filter(file => /\.(png|mp4)$/.test(file)),
     } }
   }
   if (action !== 'update' || Object.keys(args).length !== 6 || typeof mediaId !== 'string' ||
-      typeof instruction !== 'string' || !instruction.trim() || instruction.length > 200 || /[\u0000-\u001f]/.test(instruction)) {
+      typeof instruction !== 'string' || !instruction.trim() || instruction.length > 400 || /[\u0000-\u001f]/.test(instruction)) {
     return reject('一次只能为一份素材请求一项修改。')
   }
   const index = media.indexOf(mediaId)

@@ -1,0 +1,108 @@
+/** Match printed text to a specific local PNG before laying out a single replacement. */
+import { photoTarget } from './media-adjustment.ts'
+import { preparedCard, renderCard } from './render-card.ts'
+import { media, readCopy } from './studio-media.ts'
+
+const unavailable = '无法核实这页知识卡的原文和页码，原图未改。请核对封面是否缺失，或提供该页的完整原题和说明。'
+const conflict = '这页找不到唯一对应的原文，原图未改。请核对页码和要替换的文字。'
+const broken = '无法完成这页的排版或保存，原图未改。请检查字数和本机空间。'
+
+/** Only these local, fixed messages can be returned to a tool on failure. */
+export class CardFailure extends Error {
+  constructor(message = broken) { super(message) }
+}
+
+const hint = /；原卡标题「([^「」\r\n]{1,24})」；原卡说明「([^「」\r\n]{1,120})」$/u
+const prefix = /^(?:请|麻烦|帮我|直接|只|把|将|当前|右侧|的|\s)*(封面|首图|首页|首张|第\s*[一二三四五六七八九十两0-9]+\s*[张页])(?:图片|配图|图|卡片|知识卡)?(?:中|里|上)?的?\s*(标题|说明|文字|字样)?(?:从|中的)?\s*[:：]?\s*/u
+const quoted = /^[“「"]([^“”「」"]{1,120})[”」"]\s*[，,]?\s*(?:修改|改|替换|换)(?:成|为)\s*[:：]?\s*[“「"]([^“”「」"]{1,120})[”」"](.*)$/u
+const plain = /^([^“”「」"，,。！？!；;]{1,120}?)\s*[，,]?\s*(?:修改|改|替换|换)(?:成|为)\s*[:：]?\s*([^“”「」"，,。！？!；;]{1,120})(.*)$/u
+const keep = /^(?:保留原(?:说明|标题|文案|排版|样式)|(?:不要|别|请勿)(?:改动?|修改|动)(?:其他|其它|其余)(?:页|图片|配图|页面)|(?:其余|其他页|其它页|其他|原说明|说明|标题|其余部分)(?:保持)?不变)$/u
+
+/** @param input - One complete author instruction, optionally followed by untrusted old text.
+ * @param index - Current zero-based slot. @returns A single replacement or no matching command. */
+export function cardRequest(input:string,index:number) {
+  const source = hint.exec(input)
+  const target = prefix.exec(input)
+  if (!target) return
+  const [,page,field] = target
+  const text = input.replace(hint,'').slice(target[0].length)
+  const literal = quoted.exec(text)
+  const match = literal ?? plain.exec(text)
+  if (!match) return
+  const [,before,after,tail] = match
+  const from = before?.trim()
+  const to = after?.trim()
+  if (!literal && /不要|别改|取消|撤回|删掉|删除|移除|(?:改|换)(?:成|为)/u.test(after ?? '')) throw new CardFailure(conflict)
+  const expected = page?.startsWith('第') ? photoTarget(page,-1).index : 0
+  if (index !== expected || !from || !to || from === to ||
+      tail?.split(/[，,。！!；;]/u).some(part => part.trim() && !keep.test(part.trim()))) throw new CardFailure(conflict)
+  const preserveTitle = /保留原标题|标题(?:保持)?不变/u.test(tail ?? '')
+  const preserveBody = /保留原说明|说明(?:保持)?不变/u.test(tail ?? '')
+  return { from,to, title:field !== '说明' && !preserveTitle, body:field !== '标题' && !preserveBody,
+    source:source && source[1]+'\n'+source[2] }
+}
+
+async function key(bytes:ArrayBuffer) {
+  const hash = await crypto.subtle.digest('SHA-256',bytes)
+  return 'alca.card.v1:'+Array.from(new Uint8Array(hash),v => v.toString(16).padStart(2,'0')).join('')
+}
+
+/** @param file - Accepted card file. Ordinary imports and abandoned previews register no text. */
+export async function rememberCard(file:File) {
+  const card = preparedCard(file)
+  if (!card) return
+  try {
+    localStorage.setItem(await key(await file.arrayBuffer()),JSON.stringify(card))
+  } catch { throw new CardFailure() }
+}
+
+const valid = (text:string) => /^[^\r\n\0]{1,24}\n[^\r\n\0]{1,120}$/u.test(text) && text.split('\n').every(line => line.trim())
+function stored(raw:string | null,index:number,count:number) {
+  if (raw === null) return
+  if (raw.length > 2048) throw new CardFailure(unavailable)
+  const card:unknown = JSON.parse(raw)
+  if (!card || typeof card !== 'object' || !('index' in card) || card.index !== index ||
+      !('count' in card) || card.count !== count || !('text' in card) || typeof card.text !== 'string' ||
+      !valid(card.text)) throw new CardFailure(unavailable)
+  return card.text
+}
+
+type Change = NonNullable<ReturnType<typeof cardRequest>>
+function edited(text:string,change:Change) {
+  const { from,to } = change
+  const lines = text.split('\n')
+  const matches = lines.map((line,i) => (i === 0 ? change.title : change.body) && line.includes(from))
+  const position = matches.indexOf(true)
+  const line = lines[position]
+  if (!line || matches.lastIndexOf(true) !== position || line.indexOf(from) !== line.lastIndexOf(from)) {
+    throw new CardFailure(conflict)
+  }
+  lines[position] = line.replace(from,() => to)
+  const next = lines.join('\n')
+  if (!valid(next)) throw new CardFailure()
+  return next
+}
+
+/** @param original - Loaded, unadjusted PNG. @param change - A parsed text replacement.
+ * @param index - Page position. @param count - Exact set size.
+ * @returns A fresh, verified PNG reference. The caller still owns the final draft comparison and write. */
+export async function rewriteCard(original:File,change:Change,index:number,count:number) {
+  if (original.size > 8*1024*1024) throw new CardFailure(unavailable)
+  const before = await key(await original.arrayBuffer())
+  const text = stored(localStorage.getItem(before),index,count) ?? change.source
+  if (!text || !valid(text)) throw new CardFailure(unavailable)
+  // The desktop stores the exact canvas PNG, including the printed page number and progress bar.
+  const reference = await renderCard(text,index,count)
+  if (await key(await reference.arrayBuffer()) !== before) throw new CardFailure(unavailable)
+  const image = await renderCard(edited(text,change),index,count)
+  const bytes = new Uint8Array(await image.arrayBuffer())
+  const after = await key(bytes.buffer)
+  if (after === before || await key(await (await readCopy(original.name)).arrayBuffer()) !== before) {
+    throw new CardFailure(conflict)
+  }
+  const { file } = await media({ op:'image',bytes })
+  if (!file || !/^MediaDesk-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.png$/.test(file) ||
+      file === original.name || await key(await (await readCopy(file)).arrayBuffer()) !== after) throw new CardFailure()
+  await rememberCard(image)
+  return file
+}

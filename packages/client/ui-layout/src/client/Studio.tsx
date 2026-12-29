@@ -11,6 +11,7 @@ import { StudioIcon } from './StudioIcon.tsx'
 import { RemovedTasks } from './ProjectNotes.tsx'
 import { planStudio, projectDraft } from './studio-actions.ts'
 import { renderCard } from './render-card.ts'
+import { rememberCard } from './card-edit.ts'
 import { ImageBatch } from './ImageBatch.tsx'
 import type { StudioTextEditor } from './studio-contract.ts'
 import { StudioRequests, useStudioSession } from './StudioRequests.tsx'
@@ -566,6 +567,8 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
           if (!writable() || !result || typeof result !== 'object' || !('ok' in result) || result.ok !== true
             || !('file' in result) || typeof result.file !== 'string' || !/^MediaDesk-[a-f0-9-]{36}\.png$/.test(result.file)
             || media.includes(result.file)) return
+          await rememberCard(image)
+          if (!writable()) return
           media.push(result.file)
         }
         imported = importDraft(draft, media) === true
@@ -702,6 +705,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   const prepareRequest = useStudioEvent((args:unknown) => {
     if (receiving) return { ok:false,code:'busy',message:'正在接收首稿，请稍后重新读取。' }
     if (!args || typeof args !== 'object' || !('area' in args) || args.area !== 'media') return prepare(args)
+    if (storageError) return { ok:false,code:'storage',message:'暂存不可用，无法核实修改。请检查本机空间和右侧暂存状态，勿重复提交。' }
     if (!enabled || !currentDraft()) {
       return { ok:false,code:'conflict',message:'当前稿件不可用，请返回创作后重新读取。' }
     }
