@@ -1,6 +1,6 @@
 /** Shared with the manual editor. No file handles, executable strings or workspace selectors. */
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import { latest, platforms, persist, readShelf, reviseWork, type Shelf, type Work, type Channel, type Copy } from './studio-store.ts'
+import { latest, pagesOf, platforms, persist, readShelf, reviseWork, type Shelf, type Work, type Channel, type Copy } from './studio-store.ts'
 import { readJournal, writeJournal, restoreAttachments, type Snapshot, type Note } from './draft-journal.ts'
 import { planAuxiliary } from './studio-auxiliary.ts'
 import type { StudioChange, StudioInput, StudioResult } from './studio-contract.ts'
@@ -78,9 +78,12 @@ function decode(raw: unknown) {
 
 function record(row: Work | Note, removed: boolean, revision: string, active: string | null, full = false) {
   const text = 'revisions' in row ? latest(row) : row
-  const media = text.media ?? []
+  const media = 'revisions' in row ? pagesOf(row) : row.media ?? []
+  const attachmentCount = media.filter(file => !file.startsWith('Sample-')).length
+  let source = 'draft'
+  if ('revisions' in row) source = row.id.startsWith('sample-') ? 'sample' : 'work'
   return { id: row.id, channel: row.channel, title: text.title, removed, revision, active: !removed && active === row.id,
-    mediaCount: media.length, media,
+    mediaCount: media.length, media, source, attachmentCount,
     ...(full ? { body: text.body, tags: text.tags, version: text.version } : {}) }
 }
 const display = (text: Copy) => [text.title || '未命名',text.body,text.tags].filter(Boolean).join('\n')

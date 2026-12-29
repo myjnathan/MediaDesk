@@ -1,6 +1,7 @@
 /** Private command-management worker; macOS mutation targets are fixed before elevation. */
 
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -20,9 +21,10 @@ try {
     throw new CommandInstallationError('EPERM', 'Manage the command as a regular desktop user.')
   }
   if (process.platform === 'darwin' || process.platform === 'linux') {
+    const name = existsSync(join(resources, '..', 'MacOS', 'Alca')) ? 'alca' : 'dsh'
     const options = process.platform === 'linux'
       ? await linuxCommandOptions(homedir(), process.env.APPIMAGE, process.env.XDG_DATA_HOME, operation)
-      : { destination: '/usr/local/bin/dsh', launcher: join(resources, 'runtime', 'cli', 'bin', 'dsh'),
+      : { destination: join('/usr/local/bin', name), launcher: join(resources, 'runtime', 'cli', 'bin', name),
         linkHelper: join(resources, 'runtime', 'cli', 'link-entry') }
     const state = operation === 'inspect' ? await inspectFileCommand(options)
       : operation === 'install' ? await installFileCommand(options, fingerprint) : await removeFileCommand(options, fingerprint)

@@ -115,10 +115,11 @@ export function presentCommandManagement(
   }
 }
 
-async function shellCommand(): Promise<{ activeCommand?: string; selectionUnknown?: boolean }> {
+async function shellCommand(destination: string): Promise<{ activeCommand?: string; selectionUnknown?: boolean }> {
   const shell = userInfo().shell
   if (shell === null) return { selectionUnknown: true }
-  const script = "printf '\\0DSH_COMMAND\\0'; command -v dsh; printf '\\0'"
+  const name = destination.endsWith('/alca') ? 'alca' : 'dsh'
+  const script = "printf '\\0DSH_COMMAND\\0'; command -v " + name + "; printf '\\0'"
   const query = promisify(execFile)(shell, ['-ilc', script], { env: scrubbedParentEnv(), timeout: 5000, killSignal: 'SIGKILL', maxBuffer: 65536 })
   query.child.stdin?.end()
   const { stdout } = await query
@@ -181,7 +182,7 @@ export class DesktopCommandManager {
     const state = await this.worker('inspect')
     if (state.registrationError || (process.platform !== 'darwin' && process.platform !== 'linux')) return state
     try {
-      return { ...state, ...await shellCommand() }
+      return { ...state, ...await shellCommand(state.destination) }
     } catch {
       // A custom login shell can fail or wait for interaction; its output is not a diagnostic.
       return { ...state, selectionUnknown: true }

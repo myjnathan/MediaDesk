@@ -13,6 +13,17 @@ done
 resources=$(CDPATH= cd -- "$(dirname -- "$launcher")/../../.." && pwd -P)
 case "$(uname -s)" in
   Linux) executable="$resources/../deepseek-harness" ;;
-  *) executable="$resources/../MacOS/DeepSeek Harness" ;;
+  *)
+    executable="$resources/../MacOS/Alca"
+    if [ -x "$executable" ]; then
+      export ALCA_USER_DATA="${ALCA_USER_DATA:-$HOME/Library/Application Support/Alca}"
+      export DSH_HOME="${DSH_HOME:-$ALCA_USER_DATA/harness}"
+      case "${1:-}" in
+        ""|--help|-h|--version|-v|studio)
+          ELECTRON_RUN_AS_NODE=1 exec "$executable" "$resources/runtime/cli/alca.cjs" "$@" ;;
+      esac
+    else
+      executable="$resources/../MacOS/DeepSeek Harness"
+    fi ;;
 esac
 ELECTRON_RUN_AS_NODE=1 exec "$executable" --expose-internals "$resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js" "$@"

@@ -6,6 +6,14 @@ description: "Desktop runs the Harness workspace in a native application. This r
 
 English | [中文](README.zh.md)
 
+## Alca on macOS
+
+Use `alca --help` and `alca --version` with the bundled launcher in `Contents/Resources/runtime/cli/bin`. While the studio is open, `alca studio current` reads the active editor and its ordered media as JSON. A missing or changing target can fail. Read again after the desired project is visible. The assistant uses this same target to preview a single removal, color change or video trim. Only adopting the preview changes the local draft.
+
+The extension center accepts trusted, self-contained local bundles. Confirm the package, fully quit Alca and reopen the project to apply the pending change. After quitting, check desktop packages with `alca plugin --profile desktop list --depth 0 --json`. Disabled packages remain installed.
+
+Run `node apps/desktop/tests/m13-live.mjs` from the repository root with `ALCA_APP_DIR` set to the directory containing the signed Alca.app and `DEEPSEEK_API_KEY` supplied by the environment. This costs real API usage and requires ffmpeg and ffprobe. Each case uses synthetic fixtures in a new temporary profile, without platform login or publishing.
+
 ## Summary
 
 MediaDesk Preview opens the studio without a provider key. Its process and Host use an isolated profile and disable upstream product and feedback telemetry, even after login-shell resolution. Media exports and editor handoffs create independent copies. Official platform windows use separate sessions and require author submission. See the [local preview guide](../../docs/plans/muse-studio.md).

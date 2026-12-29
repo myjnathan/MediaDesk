@@ -48,7 +48,7 @@ export function latest(work: Work): Revision {
 /** Resolve an implicit starter album to the same page ids used by the media editor. */
 export function pagesOf(work: Work) {
   const list = latest(work).media
-  if (list?.length || !work.id.startsWith('sample-')) return list ?? []
+  if (list !== undefined || !work.id.startsWith('sample-')) return list ?? []
   const en = work.channel === 'X 英文'
   return Array.from({ length: en ? 4 : 5 }, (_, i) => 'Sample-' + (en ? 'en-' : 'zh-') + String(i) + '.jpg')
 }
@@ -182,10 +182,12 @@ export function reviseWork(original: Work, copy: Copy & { media?: string[] }): W
   const title = copy.title.trim(), body = copy.body.trim(), tags = copy.tags.trim()
   if (!title || !body) throw Error('请填写标题和正文')
   const old = original.revisions[0]
-  const media = 'version' in copy || 'media' in copy ? copy.media ?? [] : old?.media ?? []
-  if (old && (old.media ?? []).join() === media.join() && old.title === title && old.body === body && old.tags === tags) return original
+  const media = 'version' in copy || 'media' in copy ? copy.media : old?.media
+  if (old && old.media?.join() === media?.join() && old.title === title && old.body === body && old.tags === tags) return original
   const version = (old?.version ?? 0) + 1
-  return { ...original, revisions: [{ title, body, tags, version, reviewed: false, media }, ...original.revisions.slice(0, 12)] }
+  return { ...original, revisions: [
+    { title, body, tags, version, reviewed: false, ...(media ? { media } : {}) }, ...original.revisions.slice(0, 12),
+  ] }
 }
 
 /** @param work - Saved or fresh work. @returns Platform family, including pre-family profile data. */

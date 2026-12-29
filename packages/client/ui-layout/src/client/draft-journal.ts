@@ -1,5 +1,5 @@
 /** A project profile owns its own storage. Do not duplicate attachments or revision bodies here. */
-import type { Channel, Copy, Work } from './studio-store.ts'
+import { pagesOf, type Channel, type Copy, type Work } from './studio-store.ts'
 
 const key = 'mediadesk.local-drafts.v1'
 type Store = Pick<Storage, 'getItem' | 'setItem'>
@@ -15,8 +15,10 @@ export type Note = Copy & {
 // Older drafts only referenced the original revision. Preserve its media when editing or appending.
 export function restoreAttachments(note: Note, source: Work | undefined): Note {
   if (note.media || note.kind === 'fresh' || source?.id !== note.base) return note
-  const media = source.revisions.find(r => r.version === note.version)?.media
-  return media?.length ? { ...note, media } : note
+  const revision = source.revisions.find(r => r.version === note.version)
+  if (!revision) return note
+  const media = pagesOf({ ...source, revisions: [revision] })
+  return media.length || revision.media ? { ...note, media } : note
 }
 
 type Journal = { revision: string; removed: Note[]; entries: Note[]; active: string | null; positions: Record<string, number> }

@@ -14,7 +14,7 @@ type Props = { works: Work[]; choose: (w: Work) => void; current: string; create
 function Card({ work, choose, current }: { work: Work; choose: Props['choose']; current: string }) {
   const revision = latest(work)
   const file = revision.media?.[0]
-  const src = file ? starterImage(file) : work.id.startsWith('sample-') ? galleryFor(work)[0][0] : undefined
+  const src = file ? starterImage(file) : revision.media === undefined && work.id.startsWith('sample-') ? galleryFor(work)[0][0] : undefined
   return <button type="button" className={ui.item} onClick={() => { choose(work) }} aria-current={work.id === current || undefined}>
     {src ? <img alt="" src={src} /> : <b>{file ? file.split('.').at(-1)?.toUpperCase() : '文'}</b>}
     <span><strong>{revision.title}</strong>

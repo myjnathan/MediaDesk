@@ -7,6 +7,8 @@ import { ProjectWindows, waitForProject } from './studio-windows.ts'
 import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
 import type { DesktopHostReady } from './host-process.ts'
 import { extensions } from './studio-extensions.ts'
+import { StudioPlugins } from './studio-plugins.ts'
+import { serveCurrentStudio } from './studio-current.ts'
 import { editorTarget, openEditorCopy } from './studio-editor.ts'
 import { StudioPlatforms } from './studio-platform-windows.ts'
 import { isAlbumRead, processMedia, mediaPath } from './studio-media.ts'
@@ -454,6 +456,7 @@ async function main(): Promise<void> {
   const journalDirectory = process.env.DSH_DESKTOP_UPDATE_JOURNAL_DIR
   const updateJournal = journalDirectory === undefined ? undefined : new DesktopUpdateJournal(journalDirectory, app.getVersion())
   const resources = runtimeResources()
+  const studioPlugins = mediaDeskPreview ? new StudioPlugins(resources, dialog) : undefined
   const paths = resolveDesktopPaths()
   const development = !app.isPackaged
   const primaryRuntime = development
@@ -626,8 +629,16 @@ async function main(): Promise<void> {
       ? undefined : mainWindow.webContents) : undefined
   const initialDrafts = new Map<string, ProjectSeed>()
   if (studioChannel) {
+    const current = process.platform === 'darwin' ? serveCurrentStudio(app.getPath('userData'), () => {
+      if (quitting || shuttingDown || !mainWindow || mainWindow.isDestroyed()) return
+      const pane = currentPane()
+      if (pane && initialDrafts.has(pane.id)) return
+      return foreground()
+    }) : undefined
+    if (current) app.once('will-quit', current.close)
     ipcMain.handle(DESKTOP_IPC.studioReply, (event, id: unknown, result: unknown) => {
       assertProductSender(event)
+      if (current?.reply(event.sender, id, result)) return
       projectSender(event).channel.reply(event.sender, id, result, async ({ name, draft }) => {
         if (!registry || !projectWindows || quitting || shuttingDown) {
           return { ok: false, message: '工作室正在切换，请稍后再试。' }
@@ -664,7 +675,7 @@ async function main(): Promise<void> {
       return pane
     }
     ipcMain.handle(DESKTOP_IPC.studioExtensions, (event, payload: unknown) => {
-      return extensions(payload, join(owned(event).home, 'Studio', 'Exports'))
+      return extensions(payload, join(owned(event).home, 'Studio', 'Exports'), studioPlugins)
     })
     ipcMain.handle(DESKTOP_IPC.studioProjects, async (event, payload: unknown) => {
       if (!payload || typeof payload !== 'object') return { ok: false }
@@ -945,6 +956,7 @@ async function main(): Promise<void> {
       let restoring: Promise<void> | undefined
       await backend.start(async () => {
         await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
+        await studioPlugins?.apply(paths.profile)
         const last = registry?.restore()
         if (projectWindows && last && last !== projectWindows.current && !isQuitting()) {
           // Start both Hosts in parallel. Never expose the default editor as the restored project.
@@ -2064,6 +2076,7 @@ async function main(): Promise<void> {
       const localPaths = resolveDesktopPaths(home)
       const profileManager = new DesktopProjectManager(localPaths, resources)
       await profileManager.applyRelease()
+      await studioPlugins?.apply(localPaths.profile)
       if (quitting || shuttingDown) throw Error('正在退出工作室。')
       const store = session.fromPath(row.home)
       let owner: WebContentsView | undefined

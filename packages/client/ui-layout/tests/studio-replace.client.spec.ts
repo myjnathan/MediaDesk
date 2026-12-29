@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Return from the media editor only to the exact work, revision and page selected. */
 import { afterEach, expect, it } from 'vitest'
-import { examples, persist, readShelf, replaceAt, reviseWork, selectWork, workTarget } from '../src/client/studio-store.ts'
+import { examples, pagesOf, persist, readShelf, replaceAt, reviseWork, selectWork, workTarget } from '../src/client/studio-store.ts'
 
 afterEach(() => { localStorage.clear() })
 const png = 'MediaDesk-ff177dbf-c161-4455-b435-d7a190335a87.png'
@@ -15,7 +15,9 @@ it('retains adjacent pages, invalidates review and restores the starter only on 
   expect(next.revisions[0]!.media).toEqual(['Sample-zh-0.jpg', png, 'Sample-zh-2.jpg', 'Sample-zh-3.jpg', 'Sample-zh-4.jpg'])
   expect(next.revisions[0]!.reviewed).toBe(false)
   expect(next.revisions[1]!.reviewed).toBe(true)
-  expect(reviseWork(next, next.revisions[1]!).revisions[0]!.media).toEqual([])
+  const restored = reviseWork(next, next.revisions[1]!)
+  expect(pagesOf(restored)).toEqual(pagesOf(work))
+  expect(pagesOf(reviseWork(restored, { ...restored.revisions[0]!, media: [] }))).toEqual([])
   persist(start, selectWork(start, next))
   expect(readShelf().works[0]).toEqual(next)
   expect(replaceAt(readShelf(), selection, png)).toBeUndefined()
