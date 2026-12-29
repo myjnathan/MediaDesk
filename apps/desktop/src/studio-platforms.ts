@@ -32,7 +32,7 @@ export type Handoff = Draft | { op: 'dashboard' | 'clear' | 'focus'; platform: P
 export type Step = 'check' | 'select' | 'write' | 'verify'
 export type HandoffLease = { id: string; deadline: number }
 export type Attachment = { mime: 'image/png' | 'video/mp4'; bytes: string }
-export type Progress = 'wait' | 'occupied' | 'ready' | 'selected' | 'written' | 'matched' | 'preview' | 'unavailable'
+export type Progress = 'login' | 'wait' | 'occupied' | 'ready' | 'selected' | 'written' | 'matched' | 'preview' | 'unavailable'
 
 function insist(ok: unknown, message: string): asserts ok {
   if (!ok) throw Error(message)
@@ -113,10 +113,13 @@ async function editorStep(onRoute: typeof editorRoute, origin: string, routes: s
   const current = () => !lease || (Date.now() < lease.deadline && document.visibilityState === 'visible'
     && (globalThis as { revokedHandoff?: string }).revokedHandoff !== lease.id)
   if (!current()) return 'unavailable'
-  if (location.origin !== origin || !onRoute(platform, routes, location) || window.top !== window) return 'unavailable'
+  if (location.origin !== origin || window.top !== window) return 'unavailable'
+  if (!onRoute(platform, routes, location)) return /^\/login\/?$/.test(location.pathname) ? 'login' : 'unavailable'
   const visible = (node: HTMLElement) => node.getClientRects().length && getComputedStyle(node).visibility === 'visible'
     && !node.closest('[hidden],[inert],[aria-hidden=true]')
-  if (Array.from(document.querySelectorAll<HTMLElement>('input[type=password],.login-mask,.login-modal,[role=dialog][aria-label*="登录"]')).some(visible)) return 'unavailable'
+  const login = 'input[type=password],.login-mask,.login-modal,[role=dialog][aria-label*="登录"]'
+  const selectorForLogin = platform === 'douyin' ? login + ',[class*="douyin-login-container-"]' : login
+  if (Array.from(document.querySelectorAll<HTMLElement>(selectorForLogin)).some(visible)) return 'login'
   const scope = platform === 'youtube' ? document.querySelector('ytcp-uploads-dialog')
     : platform === 'instagram' ? document.querySelector('[role=dialog]') : document
   if (!scope || (scope instanceof HTMLElement && !visible(scope))) return 'wait'

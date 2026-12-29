@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AppFrameProps } from './AppFrame.tsx'
 import alca from './assets/alca.svg'
+import { ChatDivider } from './ChatDivider.tsx'
 import { AlcaRightPane } from './AlcaRightPane.tsx'
 import { pageLabels, workspaceView, type Page } from './alca-navigation.ts'
 import { Identity } from './CreatorAgenda.tsx'
@@ -34,6 +35,14 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
   const [notice, report] = useState('')
   const [preview, markPreview] = useState(false)
   const native = layout.useStore(state => state.layoutInfo.rightbarShown)
+  const viewport = layout.useStore(state => state.layoutInfo.viewportWidth)
+  const chat = useRef<HTMLElement>(null)
+  const closeDetails = useCallback(() => {
+    const back = chat.current?.querySelector<HTMLButtonElement>('[data-studio-return-chat]')
+    if (!back || back.closest('[inert]')) return false
+    back.click()
+    return true
+  }, [])
   const fullChat = useCallback(() => {
     // Retain the tab stack, but let even a second click on an already open file reveal it again.
     if (native) window.dispatchEvent(new Event('mediadesk:preview-dismiss'))
@@ -89,7 +98,16 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
     const resize = () => { showRail(breakpoint.matches) }
     const keyboard = (event: KeyboardEvent) => {
       if (event.defaultPrevented || document.querySelector('dialog[open]')) return
-      if (event.key === 'Escape') dismiss()
+      if (event.key === 'Escape') {
+        if (event.isComposing || event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey
+          || document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"], [data-studio-review]')
+          || chat.current?.querySelector('[data-history]')) return
+        if (rail && window.innerWidth < 1160) { dismiss(); return }
+        if (operations || focused || fullscreen || (!wide && (window.innerWidth <= 850
+          || (event.target instanceof Element && event.target !== document.body && !chat.current?.contains(event.target))))) return
+        if (closeDetails()) event.preventDefault()
+        else if (wide) { expand(false); event.preventDefault() }
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         window.dispatchEvent(new Event('mediadesk:history'))
@@ -101,8 +119,9 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
       if (typeof breakpoint.removeEventListener === 'function') breakpoint.removeEventListener('change', resize)
       window.removeEventListener('keydown', keyboard)
     }
-  }, [dismiss])
+  }, [dismiss, rail, operations, focused, fullscreen, wide, closeDetails])
   useEffect(() => {
+    const afterDetails = () => { if (window.innerWidth > 850) expand(false) }
     const reveal = () => { closeOperations(); focusWork(false); dismiss(); if (window.innerWidth <= 850) fullChat() }
     const open = () => {
       markPreview(true)
@@ -120,7 +139,7 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
       back()
       focusWork(false)
     }
-    const handlers = { tasks, 'work-ready': workReady, history: reveal, 'new-chat': reveal, conversation: reveal,
+    const handlers = { tasks, 'trajectory-closed': afterDetails, 'work-ready': workReady, history: reveal, 'new-chat': reveal, conversation: reveal,
       'preview-open': open, 'preview-close': restore, 'edit-file': materials }
     for (const [name,fn] of Object.entries(handlers)) window.addEventListener('mediadesk:' + name,fn)
     return () => { for (const [name,fn] of Object.entries(handlers)) window.removeEventListener('mediadesk:' + name,fn) }
@@ -153,7 +172,7 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
           <Identity layout={layout} close={close}/>
         </dialog>}
         {notice && <button className={css.alert} type="button" onClick={() => { report('') }}>{notice} ×</button>}
-        <section className={css.muse} aria-label="小雀">
+        <section ref={chat} className={css.muse} aria-label="小雀">
           <header className={css.chatHead} data-window-drag>
             <button className={css.companion} type="button" aria-label="我的分身" title="Alca · 小雀，我的分身" onClick={() => { toggle(true) }}>
               <img className={css.portrait} src={alca} alt="" />
@@ -163,10 +182,13 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
               <StudioIcon name="history"/></button>
             <button type="button" aria-label="新对话" title="新建对话" onClick={() => { window.dispatchEvent(new Event('mediadesk:new-chat')) }}>
               <StudioIcon name="edit"/></button>
-            <button type="button" aria-expanded={wide} aria-label={chatAction} title={chatAction} onClick={() => { if (wide) expand(false); else fullChat() }}>
+            <button type="button" aria-expanded={wide} aria-label={chatAction} title={chatAction} onClick={() => {
+              if (wide) { closeDetails(); expand(false) } else fullChat()
+            }}>
               <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                 <path d={wide ? 'M18 8h-6V2m0 6 6-6M2 12h6v6m0-6-6 6' : 'M12 3h5v5m0-5-6 6M8 17H3v-5m0 5 6-6'}/>
               </svg>
+              {wide && <span>返回工作台</span>}
             </button>
           </header>
           <div className={css.frame} data-muse-expanded={wide || undefined} data-muse-compact={!wide || undefined}>
@@ -174,6 +196,7 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
           </div>
           <DeskTask layout={layout} hidden={false}/>
         </section>
+        {viewport > 850 && !wide && !operations && !focused && !fullscreen && <ChatDivider viewport={viewport} rail={rail}/>}
         <MusePreview layout={layout} showShelf={!!session}>{(files, panel) =>
           <div className={css.right} hidden={wide}>
             <header className={css.header} data-window-drag>

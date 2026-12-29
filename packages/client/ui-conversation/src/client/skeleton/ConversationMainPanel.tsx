@@ -33,7 +33,7 @@ export function ConversationMainPanel(props: ConversationSlotProps) {
 
   return (
     <div className={css.root} data-phase={layoutPhase ?? phase}>
-      {!studio && renderSlot('conversation.header', {})}
+      {renderSlot('conversation.header', {})}
       {renderFactorySlot('conversation.content', {
         variant: 'main',
         phase,

@@ -8,7 +8,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   ConversationSessionHeaderSlotProps, ConversationSessionSlotProps, ConversationViewActionsOwnerProps,
 } from '../contract/slots.ts'
-import { resolveActiveView } from '../view-selection.ts'
+import { DEFAULT_VIEW_ID, resolveActiveView, TRAJECTORY_VIEW_ID } from '../view-selection.ts'
 import { FIXED_VIEW_ID } from '../view-pins.ts'
 import { DefaultConversationViews } from './DefaultConversationViews.tsx'
 import css from './ConversationRoot.module.css'
@@ -108,7 +108,7 @@ function equalBreadcrumbs(left: readonly Breadcrumb[], right: readonly Breadcrum
  * @returns Session navigation controls, with title and tabs after conversation starts.
  */
 export function ConversationSessionHeader({
-  sessionId, hideChrome, useSessions, useConversationViews, useStore,
+  sessionId, hideChrome, useSessions, useConversationViews, useStore, actions,
   renderSlot, renderFactorySlot, open, useContextMenu, selectView, setPinned, t, useEntryPins, useEntryActions,
 }: ConversationSessionHeaderProps) {
   const { getTriggerProps } = useContextMenu()
@@ -150,6 +150,18 @@ export function ConversationSessionHeader({
     const visibleIds = new Set(visibleTabs.map(tab => tab.id))
     return { visibleTabs, moreTabs: tabs.filter(tab => !visibleIds.has(tab.id)) }
   }, [tabs, unpinned, hasEntryActions, visibleViewLimit])
+  if (typeof window !== 'undefined' && 'mediaDeskPreview' in window && window.mediaDeskPreview === true) {
+    if (active?.id !== TRAJECTORY_VIEW_ID) return null
+    return <div className={css.studioDetails}>
+      <button type="button" aria-keyshortcuts="Escape" data-studio-return-chat="" onClick={() => {
+        actions.completeViewRequest()
+        selectView(DEFAULT_VIEW_ID)
+        window.dispatchEvent(new Event('mediadesk:trajectory-closed'))
+      }}><span aria-hidden="true">←</span> 返回对话</button>
+      <kbd>Esc</kbd>
+      <span>运行详情</span>
+    </div>
+  }
   const currentInMore = moreTabs.some(tab => tab.id === active?.id)
   return (
     <>

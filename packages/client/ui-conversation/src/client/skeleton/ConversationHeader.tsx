@@ -14,6 +14,10 @@ export function ConversationHeader({ sessionId, useSession, useConversation, ren
   const conversation = useConversation(s => s)
   const blank = session === undefined || conversation === undefined
     || (session.blank && conversationPhase(session, conversation) === 'blank')
+  // Studio supplies its own window chrome. The active session still owns view navigation.
+  if (typeof window !== 'undefined' && 'mediaDeskPreview' in window && window.mediaDeskPreview === true) {
+    return sessionId === undefined || blank ? null : renderSlot('conversation.session.header', { hideChrome: false })
+  }
   return (
     <header className={clsx(css.header, blank && css.headerBlank)} data-window-drag>
       <div className={css.headerLeading} data-conversation-header-leading="">

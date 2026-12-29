@@ -42,13 +42,27 @@ function assertJournal(s: Journal) {
   }
 }
 
+/**
+ * @param note - A local edit or an independent draft.
+ * @returns Whether there is work to resume. Clearing an existing edition is itself an edit.
+ */
+export function canResumeNote(note: Note): boolean {
+  return note.kind !== 'fresh' || !!(note.title.trim() || note.body.trim() || note.tags.trim() || note.media?.length)
+}
+
+function resumeSelection(journal: Journal) {
+  const note = journal.entries.find(entry => entry.id === journal.active)
+  return note && canResumeNote(note) ? note.id : null
+}
+
 /** Restore a validated local snapshot. Never silently reset unreadable input. */
 export function readJournal(storage: Store): Snapshot {
   const token = storage.getItem(key)
   if (token === null) return emptyJournal()
   const value = { revision: '', removed: [], ...JSON.parse(token) } as Journal
   assertJournal(value)
-  return { ...value, token }
+  // Keep the original token for conflict detection. Only a subsequent edit persists this selection.
+  return { ...value, active: resumeSelection(value), token }
 }
 
 /** Only replace the revision this editor has actually seen. */
@@ -57,6 +71,7 @@ export function writeJournal(storage: Store, seen: Snapshot, entries: Note[], ac
   if (storage.getItem(key) !== seen.token) throw Error('其他窗口已更新临时稿。请先复制当前修改，再重新打开。')
   const value = { entries, active, positions, removed, revision: globalThis.crypto.randomUUID() }
   assertJournal(value)
+  value.active = resumeSelection(value)
   const token = JSON.stringify(value)
   storage.setItem(key, token)
   return { ...value, token }

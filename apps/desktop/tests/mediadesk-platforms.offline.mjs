@@ -75,7 +75,7 @@ function fixture(platform, url) {
     : mode === 'jump' ? '()=>{uploads++;location.replace("/unavailable")}' : '()=>uploads++'
   if (mode === 'login' && !url.includes('/login')) return '<script>location.replace("/login")</script>'
   if (mode === 'login') return '登录'
-  const wrap = mode === 'overlay' ? '<div class="login-mask">登录</div>' : platform === 'wechat' ? '<div id="js_editor">' : platform === 'youtube' ? '<ytcp-uploads-dialog>' : platform === 'instagram' ? '<div role="dialog">' : ''
+  const wrap = mode === 'douyin-login' ? '<div class="douyin-login-container-sl0M7z">扫码登录</div>' : mode === 'overlay' ? '<div class="login-mask">登录</div>' : platform === 'wechat' ? '<div id="js_editor">' : platform === 'youtube' ? '<ytcp-uploads-dialog>' : platform === 'instagram' ? '<div role="dialog">' : ''
   return '<!doctype html><meta charset=utf-8><body><h2>Offline creator fixture</h2>' + wrap + '<input type=file multiple accept="image/*,video/*">'
     + field + '<button onclick="posted++">发布</button><script>let posted=0,uploads=0; const field=document.querySelector("[contenteditable]");'
     + 'document.querySelector("[type=file]").onchange=' + handler + ';' + init + ';' + intercept + '</script>'
@@ -243,8 +243,17 @@ async function run() {
   }
   await current().destroy()
   console.log('PASS login overlay and switching project while page is loading block all writes')
+  mode = 'douyin-login'
+  const loggedOut = await handle({ ...red, platform: 'douyin' })
+  assert.equal(loggedOut.kind, 'manual')
+  assert.match(loggedOut.message, /登录抖音.*打开并填稿/)
+  assert.equal((await inspect()).uploads,0)
+  assert.equal((await inspect()).text.trim(),'')
+  await current().destroy()
   mode = 'login'
-  assert.equal((await handle(red)).kind, 'manual')
+  const redirected = await handle(red)
+  assert.equal(redirected.kind, 'manual')
+  assert.match(redirected.message, /登录小红书.*打开并填稿/)
   mode = 'empty'
   await current().loadURL('https://creator.xiaohongshu.com/publish/publish?target=image')
   assert.equal((await handle(red)).kind,'handover')

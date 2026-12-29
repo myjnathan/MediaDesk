@@ -618,7 +618,7 @@ function conversation() {
 
 const samples = [0,1,2,3,4].map(i => 'Sample-zh-' + String(i) + '.jpg')
 for (const files of [samples,[1,2,3,4,5].map(i => stem(i)+'.png'),[1,2,3,4,5,6,7,8,9].map(i => stem(i)+'.png')]) {
-  it('M13 previews one removal, cancels and retries without changing adjacent files in ' + files[0] + ' × ' + String(files.length),async () => {
+  it('M13 previews one removal, cancels and retries without changing adjacent files in ' + String(files[0]) + ' × ' + String(files.length),async () => {
     const api = conversation()
     studio(files === samples ? null : files)
     await waitFor(() => { expect(target).not.toBe('') })
@@ -750,4 +750,70 @@ it('M13 drops a pending preview when the originating session is no longer in fro
   expect(screen.queryByRole('region',{ name:'待采用的修改' })).toBeNull()
   expect(api.update(first,photos[1]!,'删除第二张').ok).toBe(false)
   expect(draftFiles()).toBeUndefined()
+})
+
+const eightPhotos = Array.from({ length:8 },(_,i) => stem(i+1) + '.png')
+const journalKey = 'mediadesk.local-drafts.v1'
+
+it('M13-A1 starts a blank work without claiming a save or adding an unfinished item', async () => {
+  const api = conversation()
+  const view = studio(eightPhotos)
+  await screen.findByText('1 / 8')
+  click('第 4 张配图')
+  const before = readJournal(localStorage)
+  click('＋ 新建')
+  expect(screen.getByLabelText<HTMLTextAreaElement>('标题').value).toBe('')
+  expect(screen.queryByText('已在本机暂存')).toBeNull()
+  expect(readJournal(localStorage)).toEqual(before)
+  click('抖音')
+  expect(readJournal(localStorage).entries).toEqual([])
+  view('two')
+  expect(api.get('two').data).toMatchObject({ id:'entry',media:eightPhotos,selected:4 })
+  view('one')
+  expect(readJournal(localStorage).entries).toEqual([])
+  cleanup()
+  studio(null)
+  expect(api.get('').data).toMatchObject({ id:'entry',media:eightPhotos,selected:4 })
+  click('＋ 新建')
+  fireEvent.change(screen.getByLabelText('话题'),{ target:{ value:'#新稿' } })
+  expect(activeNote()).toMatchObject({ tags:'#新稿',kind:'fresh' })
+  cleanup()
+  studio(null)
+  expect(screen.getByLabelText<HTMLTextAreaElement>('话题').value).toBe('#新稿')
+  expect(screen.getByText('已恢复上次暂存的修改')).toBeDefined()
+})
+
+it('M13-A1 recovers the saved eight-page work, then changes pages, edits and saves without reviving a blank draft', async () => {
+  const api = conversation()
+  const shelf = readShelf()
+  const version = { version:1, title:'八张照片', body:'正文', tags:'#照片', media:eightPhotos, reviewed:false }
+  shelf.works.unshift({ id:'album', channel:'小红书', revisions:[version] })
+  shelf.current = 'album'
+  persist(readShelf(),shelf)
+  const blank = { id:'placeholder', base:'album', kind:'fresh', channel:'小红书', version:1, title:'', body:'', tags:'' }
+  const other = { ...blank, id:'keep', body:'另一个草稿' }
+  const original = JSON.stringify({ revision:'r1', entries:[other,blank], active:blank.id, positions:{ album:4 }, removed:[] })
+  localStorage.setItem(journalKey,original)
+  const view = studio(null)
+  expect(screen.getByLabelText<HTMLTextAreaElement>('标题').value).toBe(version.title)
+  expect(screen.queryByText('已恢复上次暂存的修改')).toBeNull()
+  expect(localStorage.getItem(journalKey)).toBe(original)
+  expect(api.get('').data).toMatchObject({ id:'album',source:'work',selected:5,media:eightPhotos })
+  expect(api.get().data).toEqual(api.get('').data)
+  await screen.findByText('5 / 8')
+  click('第 6 张配图')
+  expect(readJournal(localStorage).active).toBeNull()
+  expect(JSON.parse(localStorage.getItem(journalKey)!)).toMatchObject({ active:null })
+  view('two')
+  view('one')
+  expect(api.get('').data).toMatchObject({ id:'album',selected:6,media:eightPhotos })
+  fireEvent.change(screen.getByLabelText('正文'),{ target:{ value:'修改后的正文' } })
+  expect(activeNote()).toMatchObject({ kind:'current', id:'album',media:eightPhotos })
+  click('保存版本')
+  cleanup()
+  studio(null)
+  expect(api.get('').data).toMatchObject({ id:'album',source:'work',selected:6,media:eightPhotos })
+  expect(screen.getByLabelText<HTMLTextAreaElement>('正文').value).toBe('修改后的正文')
+  expect(readJournal(localStorage)).toMatchObject({ active:null,entries:[other,blank] })
+  expect(readShelf().works[0]?.revisions[1]).toEqual(version)
 })

@@ -25,7 +25,7 @@
 .body {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
-  grid-template-columns: clamp(330px, 32vw, 490px) minmax(0, 1fr);
+  grid-template-columns: var(--chat) minmax(0, 1fr);
   min-width: 0;
   height: 100%;
   position: relative;
@@ -51,6 +51,28 @@
   border-right: 1px solid var(--alca-line);
   background: color-mix(in srgb, var(--desk-muted) 3%, var(--desk-paper));
 }
+.divider {
+  position: absolute;
+  grid-column: -2 / -1;
+  inset: 0 auto 0 -6px;
+  width: 12px;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-app-region: no-drag;
+  display: grid;
+  place-items: center;
+}
+.divider::after {
+  content: '';
+  width: 4px;
+  height: 38px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--desk-muted) 46%, var(--desk-paper));
+}
+.divider:is(:hover, :focus-visible, :active)::after { background: var(--desk-tint); }
+.chatHead button[aria-expanded='true'] { padding-inline: 8px; color: var(--desk-tint); }
 .frame {
   --desk-conversation: transparent;
   --dsh-frame-top-clearance: 0px;
@@ -265,4 +287,5 @@
   .breadcrumb span, .breadcrumb svg { display: none; }
   .breadcrumb { gap: 0; }
   .chatHead .companion { column-gap: 5px; }
+  .chatHead button[aria-expanded='true'] span { display: none; }
 }

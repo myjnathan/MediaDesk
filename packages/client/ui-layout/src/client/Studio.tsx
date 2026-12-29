@@ -1,5 +1,5 @@
 /** Local studio. The conversation is a sibling, so browsing never moves its editor. */
-import { emptyJournal, readJournal, restoreAttachments, writeJournal, type Note, type Snapshot } from './draft-journal.ts'
+import { canResumeNote, emptyJournal, readJournal, restoreAttachments, writeJournal, type Note, type Snapshot } from './draft-journal.ts'
 import { collectStyle } from './style-notebook.ts'
 import { DraftShelf, WorkLibrary } from './WorkLibrary.tsx'
 import { useStudioEvent } from './useStudioEvent.ts'
@@ -204,6 +204,9 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   }
   const track = (entries: Note[], active: string | null, pages = cache.current.positions) => {
     if (recovery.error || initial.error) return false
+    // An untouched new editor is local to the open pane. Existing entries must still record erasures.
+    const selected = entries.find(entry => entry.id === active)
+    if (selected && !canResumeNote(selected) && !cache.current.entries.some(entry => entry.id === active)) return true
     try {
       // A new edit of a saved work can reuse its id. Keep its older removed copy restorable as a separate draft.
       const removed = cache.current.removed.map(d => entries.some(e => e.id === d.id)
@@ -231,7 +234,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     // An imported draft may have been saved in another conversation while this one was away.
     const saved = shelf.works.find(w => w.id === cursor?.active)
     const base = saved ?? shelf.works.find(w => w.id === cursor?.work) ?? work
-    const note = entries.find(d => d.base === base.id && d.id === cursor?.active)
+    const note = entries.find(d => d.base === base.id && d.id === cursor?.active && canResumeNote(d))
       ?? entries.find(d => d.base === base.id && d.kind === 'current' && d.id === base.id)
     const next = note?.id ?? null
     const id = next ?? base.id
@@ -246,7 +249,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       if (selected !== shelf) setShelf(selected)
       if (updated !== pages) remember(updated)
     } catch (reason) { fail(reason instanceof Error ? reason.message : '切换作品失败'); return }
-    if (base.id !== work.id || active !== next) {
+    if (base.id !== work.id || active !== next || (draft && !active)) {
       setDraft(note ? resume(note,base) : undefined)
       markResumed(!!note)
       allowLearning(false)
@@ -277,7 +280,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     const { entries, active } = cache.current
     const remaining = entries.filter(d => d.id !== active)
     // An imported document is independent. Resume the underlying draft before another keystroke can overwrite it.
-    const prior = remaining.findLast(d => d.base === work.id && (d.id === work.id || d.id === draft?.previous))
+    const prior = remaining.findLast(d => d.base === work.id && canResumeNote(d) && (d.id === work.id || d.id === draft?.previous))
     if (!track(remaining, prior?.id ?? null) && !recovery.error) return
     allowLearning(false)
     markResumed(!!prior)
@@ -335,7 +338,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     if (draft && !record(draft, work)) return
     const entries = cache.current.entries
     const prior = entries.find((d) => {
-      if (d.channel !== target) return false
+      if (d.channel !== target || !canResumeNote(d)) return false
       // An explicit library selection must never match an import anchored to this saved work.
       if (target === base.channel) return d.kind === 'current' && d.id === base.id && d.base === base.id
       if (d.kind === 'current') return false
@@ -356,7 +359,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     } else track(entries, null)
     setDraft(next); markResumed(!!prior); allowLearning(false)
     execute(undefined); preview(undefined); retain(undefined); enlarge(false); select('view'); fail('')
-    report(draft ? '离开前已在本机暂存，返回可继续。' : '')
+    report(draft && entries.some(d => d.id === draft.work.id && canResumeNote(d)) ? '离开前已在本机暂存，返回可继续。' : '')
     back()
   }
   const choose = (next: Work) => { browse(next, next.channel) }
@@ -367,7 +370,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     try {
       if (shelf.current !== base.id) setShelf(persist(shelf,selectWork(shelf,base)))
       if (!track(cache.current.entries,note.id)) return
-      setDraft(resume(note,base)); markResumed(true); allowLearning(false)
+      setDraft(resume(note,base)); markResumed(canResumeNote(note)); allowLearning(false)
       execute(undefined); preview(undefined); select('view'); enlarge(false); fail(''); report(''); back()
     } catch (reason) { message(reason) }
   })
@@ -384,12 +387,13 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       if (!record(draft,work)) return
       const family = familyOf(draft.work)
       const saved = cache.current.entries
-      const prior = saved.find(d => d.kind === 'fresh' && (d.family ?? d.id) === family && d.channel === channel)
+      const prior = saved.find(d => d.kind === 'fresh' && (d.family ?? d.id) === family && d.channel === channel && canResumeNote(d))
       const next = prior ?? { id:randomUUID(), family, base:work.id, version:current.version, channel, kind:'fresh' as const,
         title:draft.text.title, body:draft.text.body, tags:draft.text.tags, ...(draft.text.media ? { media:[...draft.text.media] } : {}) }
       if (track(prior ? saved : [...saved,next],next.id)) {
         setDraft(resume(next, work)); markResumed(!!prior); allowLearning(false); fail('')
-        report(prior ? '已找回这个平台的临时稿。' : '已带入稿件。各平台分别暂存。')
+        if (canResumeNote(next)) report(prior ? '已找回这个平台的临时稿。' : '已带入稿件。各平台分别暂存。')
+        else report('')
       }
       return
     }
@@ -486,6 +490,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       id, family:id, base: work.id, version: current.version, kind: 'fresh',
       channel: platforms.find(item => item === channel) ?? active, title, body, tags, ...(media?.length ? { media } : {}),
     }
+    if (!canResumeNote(note)) return
     if (!track([...cache.current.entries, note], note.id)) { back(); return }
     setDraft({ ...resume(note, work), ...(draft && { previous: draft.work.id }) })
     markResumed(false); allowLearning(false)
@@ -655,6 +660,15 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       pick={selectPage} move={move} large={large} enlarge={enlarge} />}
   </>
   const album = !!files.length && files.every(item => /\.(?:png|jpg)$/i.test(item))
+  const editorStatus = () => {
+    if (draft) {
+      if (storageError) return '尚未暂存'
+      if (resumed) return '已恢复上次暂存的修改'
+      return cache.current.active === draft.work.id ? '已在本机暂存' : '新建作品'
+    }
+    if (album) return active + ' · 图文'
+    return isSample ? '示例作品 · 配文' : '发布文案'
+  }
   const extra = moreChannels.find(channel => channel === active)
   const saveControls = <div className={ui.line}>
     <button type="button" disabled={locked} onClick={discard}>取消</button>
@@ -761,8 +775,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
               }
             }}>
               <div className={ui.line}>
-                <strong>{draft ? resumed ? '已恢复上次暂存的修改' : storageError ? '尚未暂存' : '已在本机暂存'
-                  : album ? active + ' · 图文' : isSample ? '示例作品 · 配文' : '发布文案'}</strong>
+                <strong>{editorStatus()}</strong>
                 <button type="button" aria-label="复制" title="复制" onClick={() => { void copy() }}><StudioIcon name="copy" /></button>
               </div>
               {!movieTitle && <textarea className={ui.headline} aria-label="标题" placeholder="标题" rows={1} maxLength={120}

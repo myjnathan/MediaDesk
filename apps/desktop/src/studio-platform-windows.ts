@@ -65,16 +65,21 @@ async function fill(entry: Entry, draft: Draft, copies: Attachment[], active: ()
   const { win } = entry
   const expected = copies.map(item => createHash('sha256').update(item.bytes,'base64').digest('hex'))
   const run = async (step: Step): Promise<Progress> => {
-    if (!active() || win.isDestroyed() || !win.isVisible() || !eligibleEditor(draft.platform, win.webContents.getURL())) return 'unavailable'
+    if (!active() || win.isDestroyed() || !win.isVisible()) return 'unavailable'
+    const url = win.webContents.getURL()
+    if (!eligibleEditor(draft.platform, url)) {
+      return allowedPage(draft.platform, url) && /^\/login\/?$/.test(new URL(url).pathname) ? 'login' : 'unavailable'
+    }
     const visual = step === 'verify' && ['red','douyin'].includes(draft.platform) && copies.every(f => f.mime === 'image/png')
     const code = fillScript(draft, step, step === 'select' || visual ? copies : [], step === 'verify' || step === 'write' ? expected : [], lease)
     const result: unknown = await win.webContents.executeJavaScriptInIsolatedWorld(1005, [{ code }])
     if (!active()) return 'unavailable'
-    if (typeof result === 'string' && ['wait', 'occupied', 'ready', 'selected', 'written', 'matched', 'preview'].includes(result)) return result as Progress
+    if (typeof result === 'string' && ['login', 'wait', 'occupied', 'ready', 'selected', 'written', 'matched', 'preview'].includes(result)) return result as Progress
     return 'unavailable'
   }
   if (entry.filled) return manual('这份稿件已交接过。请在当前官网窗口核对，不重复写入。')
   if (entry.selected) return manual('上次已尝试选择素材，上传结果不明。请在官网确认或手动补齐，不再自动填写。')
+  const login = () => manual('请先在右侧登录' + sites[draft.platform].name + '，然后点「打开并填稿」继续。')
   const conflict = () => manual('发现已有内容或素材，已停止。请在官网核对，避免覆盖或重复上传。')
   const waitFor = async (step: Step) => {
     for (let i = 0; i < 24; i++) {
@@ -86,6 +91,7 @@ async function fill(entry: Entry, draft: Draft, copies: Attachment[], active: ()
   }
   if (copies.length) {
     const check = await waitFor('check')
+    if (check === 'login') return login()
     if (check === 'occupied') return conflict()
     if (check !== 'ready') return unavailable(draft.platform)
     // A navigation error after dispatch is ambiguous. Never repeat an attachment automatically.
@@ -94,7 +100,8 @@ async function fill(entry: Entry, draft: Draft, copies: Attachment[], active: ()
   }
   const result = await waitFor(draft.platform === 'x' ? 'verify' : 'write')
   if (result === 'occupied') return conflict()
-  if (result === 'unavailable') return entry.selected ? manual('未能核对全部附件。请在官网检查数量和顺序，不要重复上传。') : unavailable(draft.platform)
+  if (result === 'login' && !entry.selected) return login()
+  if (result === 'unavailable' || result === 'login') return entry.selected ? manual('未能核对全部附件。请在官网检查数量和顺序，不要重复上传。') : unavailable(draft.platform)
   if (result === 'written' || result === 'matched') {
     await delay(480)
     const check = await run('verify')

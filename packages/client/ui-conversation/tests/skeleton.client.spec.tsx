@@ -1286,3 +1286,18 @@ describe('ConversationRoot resident composer', () => {
     expect(b.view.container.querySelector('[data-width-handle]')).toBeNull()
   })
 })
+
+it('M13-A2 returns from inspected Studio tool calls without losing the composer or exposing native tabs', () => {
+  vi.stubGlobal('mediaDeskPreview', true)
+  const b = mount(sessionSnapshotOf())
+  const input = b.view.getByRole('textbox')
+  expect(b.view.queryByRole('tablist')).toBeNull()
+  act(() => { b.store.actions.openView('trajectory', { kind: 'tool-call', callId: 'call-1' }) })
+  expect(b.view.getByTestId('view-trajectory')).toBeTruthy()
+  expect(b.view.getByText('运行详情')).toBeTruthy()
+  fireEvent.click(b.view.getByRole('button', { name: '返回对话' }))
+  expect(b.view.getByTestId('view-chat')).toBeTruthy()
+  expect(b.store.store.getSnapshot()).toMatchObject({ view: 'chat', viewRequest: null })
+  expect(b.view.queryByText('运行详情')).toBeNull()
+  expect(b.view.getByRole('textbox')).toBe(input)
+})

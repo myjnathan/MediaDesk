@@ -829,3 +829,25 @@
   font-size: 13px;
   line-height: 1.6;
 }
+
+.studioDetails {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--dsw-alias-border-l3);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+}
+.studioDetails button {
+  min-height: 30px;
+  padding: 0 10px;
+  background: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-bg-base);
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  font: inherit;
+  cursor: pointer;
+}
+.studioDetails kbd { margin-right: auto; font-size: 11px; }
