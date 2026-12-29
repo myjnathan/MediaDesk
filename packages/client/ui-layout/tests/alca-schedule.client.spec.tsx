@@ -7,7 +7,7 @@ import { agendaSnapshot } from '../src/client/creator-plans.ts'
 import { DraftShelf, WorkLibrary } from '../src/client/WorkLibrary.tsx'
 import { Publish } from '../src/client/Publish.tsx'
 import { RemovedTasks } from '../src/client/ProjectNotes.tsx'
-import { examples, reviseWork } from '../src/client/studio-store.ts'
+import { examples, persist, readShelf, reviseWork, selectWork, type Work } from '../src/client/studio-store.ts'
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals() })
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
@@ -124,12 +124,18 @@ it('shows the exact saved text of legacy tasks, never the latest as a fallback',
   expect(screen.queryByText('新文案')).toBeNull()
 })
 
+// Use the same persisted selection and revision as Studio, including across remounts.
+function saveCurrent(work: Work) {
+  const shelf = readShelf()
+  return persist(shelf, selectWork(shelf, work)).stamp
+}
+
 it('lets publishing preparation save only a local platform edition and returns to the author', () => {
   const bridge = vi.fn()
   vi.stubGlobal('mediaDeskPlatforms', bridge)
   const work = examples().works[1]!
   const exit = vi.fn()
-  render(<Publish work={work} stamp="" materials={vi.fn()} exit={exit} />)
+  render(<Publish work={work} stamp={saveCurrent(work)} materials={vi.fn()} exit={exit} />)
   click('用这版安排')
   type('平台正文', '另一份独立文案')
   type('发布平台', 'YouTube')
@@ -217,7 +223,7 @@ it('uses only checked pages in publication order and excludes reference document
   stubDirectory()
   const media = [photos[0]!, 'Sample-zh-2.jpg', photos[1]!, photos[0]!.replace('.png', '.pdf'), photos[2]!]
   const work = reviseWork(original, { ...original.revisions[0]!, media })
-  render(<Publish work={work} stamp="" materials={vi.fn()} exit={vi.fn()} />)
+  render(<Publish work={work} stamp={saveCurrent(work)} materials={vi.fn()} exit={vi.fn()} />)
   await screen.findByText(/本机交接上限/)
   fireEvent.click(screen.getByRole('checkbox', { name: '第 2 张配图' }))
   click('用这版安排')
@@ -289,7 +295,8 @@ it('persists platform drafts through navigation and saving only the other channe
 it('reopens a partial checked selection without resurrecting unchecked media and accepts a new selection', async () => {
   const bridge = stubDirectory()
   const work = reviseWork(original, { ...original.revisions[0]!, media: photos })
-  const mount = () => render(<Publish work={work} stamp="" materials={vi.fn()} exit={vi.fn()} />)
+  const stamp = saveCurrent(work)
+  const mount = () => render(<Publish work={work} stamp={stamp} materials={vi.fn()} exit={vi.fn()} />)
   const first = mount()
   await screen.findByText(/本机交接上限/)
   fireEvent.click(screen.getByRole('checkbox', { name: '第 2 张配图' }))
@@ -335,12 +342,30 @@ it('keeps a partial plan adjustment separate from a new draft until the author s
 })
 
 const accountWork = reviseWork(original, { ...original.revisions[0]!, media: photos.slice(0, 2) })
-const mountPreparation = () => render(<Publish work={accountWork} stamp="" materials={vi.fn()} exit={vi.fn()} />)
+const mountPreparation = (stamp: string) => render(<Publish work={accountWork} stamp={stamp} materials={vi.fn()} exit={vi.fn()} />)
 const togglePage = (page: number) => fireEvent.click(screen.getByRole('checkbox', { name: '第 ' + String(page) + ' 张配图' }))
+
+it.each([
+  { change: 'a new version', next: reviseWork(accountWork, { title: '新版', body: '新文案', tags: '' }) },
+  { change: 'another current work', next: examples().works[1]! },
+])('refuses an old preparation after $change without scheduling or contacting an account', async ({ next }) => {
+  const bridge = stubDirectory()
+  mountPreparation(saveCurrent(accountWork))
+  await screen.findByText(/本机交接上限/)
+  togglePage(2)
+  const before = agendaSnapshot().state
+  saveCurrent(next)
+  click('用这版安排')
+  expect(screen.getByRole('alert').textContent).toContain('作品已更新')
+  expect(screen.queryByRole('button', { name: '存到日历' })).toBeNull()
+  expect(agendaSnapshot().state).toEqual(before)
+  expect(bridge).not.toHaveBeenCalled()
+})
 
 it('restores both account selections without persisting navigation or replacing a saved page', async () => {
   const bridge = stubDirectory()
-  mountPreparation()
+  const stamp = saveCurrent(accountWork)
+  mountPreparation(stamp)
   await screen.findByText(/本机交接上限/)
   togglePage(2)
   click('用这版安排')
@@ -380,7 +405,8 @@ it('restores both account selections without persisting navigation or replacing 
 
 it('never preselects a named account’s pending media or copy at an unassigned publish entry', async () => {
   const bridge = stubDirectory()
-  const first = mountPreparation()
+  const stamp = saveCurrent(accountWork)
+  const first = mountPreparation(stamp)
   await screen.findByText(/本机交接上限/)
   togglePage(2)
   click('用这版安排')
@@ -389,7 +415,7 @@ it('never preselects a named account’s pending media or copy at an unassigned 
   type('平台标题', '仅摄影账号')
   first.unmount()
   bridge.mockClear()
-  mountPreparation()
+  mountPreparation(stamp)
   await screen.findByText(/本机交接上限/)
   expect(bridge).not.toHaveBeenCalled()
   expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2)
@@ -406,7 +432,8 @@ it('never preselects a named account’s pending media or copy at an unassigned 
 
 it('keeps a different platform’s checked media on switch and sends no automatic account or website changes', async () => {
   const bridge = stubDirectory()
-  mountPreparation()
+  const stamp = saveCurrent(accountWork)
+  mountPreparation(stamp)
   await screen.findByText(/本机交接上限/)
   togglePage(2)
   click('用这版安排')

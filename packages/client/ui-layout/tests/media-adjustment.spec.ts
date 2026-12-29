@@ -113,3 +113,45 @@ it('accepts a trim request with an explicit right pane and a keep-the-rest quali
   expect(moviePrompt(movie,bounds(movie),'剪掉视频开头 2 秒，保留其余部分')).toEqual(result)
   expect(() => moviePrompt(movie,bounds(movie),'把右侧视频剪掉开头 2 秒，保留前三秒')).toThrow()
 })
+
+it.each([
+  '只保留视频第1秒到第4秒',
+  '请只保留视频的第 1 秒至第 4 秒。',
+  '只保留从第一秒到第四秒',
+  '把右侧视频第1秒到第4秒，保留',
+  '请把视频的第1秒至第4秒保留',
+  '保留原片第1至4秒',
+  '只保留1到4秒',
+])('keeps source seconds 1–4 of a seven-second movie for %s', (input) => {
+  const movie = cleanMovie(7)
+  const result = moviePrompt(movie,bounds(movie),input)
+  expect(result.affected).toEqual({ start:1,end:4 })
+  expect(result.range).toEqual({ start:1,end:4 })
+  expect(result.edit.cuts).toMatchObject([{ start:1,end:4,speed:1 }])
+  expect(outputTime(result.edit)).toBe(3)
+  expect(outputTime(movie)).toBe(7)
+})
+
+it('honors the retained source limits, manual selection and minimum clip size', () => {
+  const movie = cleanMovie(7)
+  const manual = { start:2,end:5 }
+  expect(moviePrompt(movie,manual,'只保留选段').range).toEqual(manual)
+  expect(moviePrompt(movie,manual,'保留第0秒到第0.1秒').range).toEqual({ start:0,end:.1 })
+  const last = moviePrompt(movie,manual,'保留视频第6.9秒到第7秒')
+  expect(outputTime(last.edit)).toBe(.1)
+  expect(() => moviePrompt(last.edit,last.range,'只保留视频第1秒到第4秒')).toThrow(/范围/)
+  const removed = moviePrompt(movie,manual,'剪掉视频第1秒至第4秒')
+  expect(removed.edit.cuts.map(c => [c.start,c.end])).toEqual([[0,1],[4,7]])
+  expect(() => moviePrompt(removed.edit,removed.range,'只保留视频第1秒到第4秒')).toThrow(/已剪|已经剪除/)
+})
+
+it.each([
+  '不要只保留视频第1秒到第4秒','只保留视频第-1秒到第4秒','只保留视频第4秒到第1秒',
+  '只保留视频第4秒到第4秒','只保留视频第1秒到第1.099秒','只保留视频第1秒到第7.1秒',
+  '只保留视频第1秒到第4秒并调暖','保留第1秒到第4秒和第5秒到第6秒','保留视频第1秒到',
+  '第1秒到第4秒不要静音','保留视频第1秒到第4秒全片','只保留视频第一2秒到第4秒',
+])('rejects unsafe video ranges with a video-specific message for %s', (input) => {
+  const movie = cleanMovie(7)
+  expect(() => moviePrompt(movie,bounds(movie),input)).toThrow(/范围|请只指定|视频|时间|选段/)
+  expect(movie.cuts).toMatchObject([{ start:0,end:7 }])
+})

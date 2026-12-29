@@ -128,12 +128,12 @@ const commands: [RegExp, keyof Grade, number, number, number][] = [
   [/^(?:放大|推近)$/, 'zoom',15,100,180], [/^缩小$/, 'zoom',-15,100,180],
 ]
 
-function tune(input:string) {
+function tune(input:string, unsupported = '一次只改一项。试试「调暖一点」「提亮 12%」或「放大 15%」') {
   const phrase = input.replace(/^(?:请|帮我|再|稍微|画面)+/,'').replace(/(?:一点|一些|点|吧|。)+$/,'')
   const amount = /(\d{1,3})[%％]$/.exec(phrase)
   const verb = phrase.replace(/\d{1,3}[%％]$/,'')
   const match = commands.find(([rule]) => rule.test(verb))
-  if (!match) throw Error('一次只改一项。试试「调暖一点」「提亮 12%」或「放大 15%」')
+  if (!match) throw Error(unsupported)
   const [, key, step, min, max] = match
   const by = amount ? Math.sign(step) * Number(amount[1]) : step
   return (old:Grade):Grade => {
@@ -163,6 +163,12 @@ export function photoPrompt(current:PhotoEdit,input:string):PhotoEdit {
   return { ...current, grade:tune(text)(current.grade) }
 }
 
+// Match a whole range at one edge only. The remainder must still be one exact command.
+const seconds = String.raw`(\d+(?:\.\d{1,3})?|[零一二两三四五六七八九十]{1,3})`
+const interval = `(?:从)?第?${seconds}秒?(?:到|至|[-–~])第?${seconds}秒`
+const leadingInterval = new RegExp(`^(?:选取|选中|的)?${interval}[，,]?`)
+const trailingInterval = new RegExp(`(?:(?:右侧)?(?:视频|原片)的?)?${interval}$`)
+
 /** @param movie - Retained source. @param selected - Current handles. @param input - One local instruction.
  * @returns New plan and the range affected in original seconds. */
 export function moviePrompt(movie: MovieEdit,selected: Range,input: string) {
@@ -172,14 +178,17 @@ export function moviePrompt(movie: MovieEdit,selected: Range,input: string) {
     .replace(/^右侧(?:的)?(?:这条)?视频/,'')
     .replace(/[，,]?(?:保留其余部分|保留剩余部分|其余部分不变|其余不变)$/,'')
   const whole = bounds(movie)
-  const span = /^(?:选取|选中)?(\d+(?:\.\d{1,3})?)秒?(?:到|至|[-–~])(\d+(?:\.\d{1,3})?)秒[，,]?/.exec(text)
-    ?? /(\d+(?:\.\d{1,3})?)秒?(?:到|至|[-–~])(\d+(?:\.\d{1,3})?)秒$/.exec(text)
+  const span = leadingInterval.exec(text) ?? trailingInterval.exec(text)
   let range = selected
   const full = /全片|整段视频/.test(text)
   const scoped = /选段|这段/.test(text)
   if (full && (scoped || span)) throw Error('请只指定全片或一个选段')
   if (full) range = whole
-  if (span) range = { start:Number(span[1]),end:Number(span[2]) }
+  if (span) {
+    const [,start,end] = span
+    if (!start || !end) throw Error('请指定完整的视频时间范围')
+    range = { start:quantity(start),end:quantity(end) }
+  }
   const verb = text.replace(span?.[0] ?? '', '').replace(/(?:这段|选段|全片|整段视频)/,'')
   const apply = (op:Change) => {
     const edit = splice(movie, range, op)
@@ -219,7 +228,10 @@ export function moviePrompt(movie: MovieEdit,selected: Range,input: string) {
     if (!rates.includes(value)) throw Error('支持 0.5、1、1.5 和 2 倍速')
     return apply({ speed:value })
   }
-  return apply({ tune:tune(verb) })
+  const rangeHelp = span || /秒|保留|剪|删除|删掉|去掉/.test(verb)
+    ? '视频一次只改一项。请指定一个时间范围，例如「只保留视频第 1 秒到第 4 秒」'
+    : undefined
+  return apply({ tune:tune(verb,rangeHelp) })
 }
 
 function object(value:unknown):value is Record<string,unknown> {

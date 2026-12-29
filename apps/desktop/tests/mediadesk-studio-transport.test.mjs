@@ -514,6 +514,66 @@ const malformedMedia = [
   { ...sample, mediaId: 'm2' }, { ...sample, instruction: '删除第二张' },
 ]
 
+test('the public editing instructions distinguish text reads from media revisions', async t => {
+  const { description } = await projectTool(t)
+  assert.match(description, /textTarget.*creation.*works/)
+  assert.match(description, /get.*必带 id/)
+  assert.match(description, /同一 area.*revision.*update/)
+  assert.match(description, /media.get 的 revision 仅用于 media.update/)
+  assert.doesNotMatch(description, /用 creation.update 只传目标/)
+})
+
+test('media.get suggests exactly one compact text read for the current draft or saved work', async t => {
+  const { say, run, host } = await projectTool(t)
+  say('请改当前稿的标题。')
+  const requests = []
+  for (const [source, area] of [['draft', 'creation'], ['work', 'works']]) {
+    const data = { source, id: 'same-id', revision: 'media-only', sample: false, status: 'ready',
+      title: '现有标题', channel: '小红书', media: ['photo.png'], mediaCount: 1, selected: 1, handoff: ['photo.png'] }
+    const mediaResult = { ok: true, message: '当前稿', data }
+    const textResult = { ok: true, message: '文字', data: { ...data, revision: 'text-' + area, body: '正文', tags: '#自然' } }
+    host.send = ({ request }) => {
+      requests.push(request.args)
+      const result = request.args.area === 'media' ? mediaResult : textResult
+      host.emit('message', { type: 'mediadesk-studio:result', requestId: request.requestId, result })
+    }
+    const receipt = JSON.parse(await run(mediaGet))
+    const textTarget = { area, action: 'get', id: data.id }
+    assert.deepEqual(receipt, { ...mediaResult, textTarget })
+    assert.deepEqual(JSON.parse(await run(receipt.textTarget)), textResult)
+    assert.deepEqual(requests.splice(0), [mediaGet, textTarget])
+  }
+})
+
+test('sample, failed and malformed media reads never suggest a text edit', async t => {
+  const { run, host } = await projectTool(t)
+  const valid = { source: 'work', id: 'live', sample: false, status: 'ready', revision: 'media-only' }
+  for (const patch of [
+    { source: 'sample' }, { sample: true, source: 'draft' }, { id: 'sample-0' }, { source: 'other' },
+    { id: null }, { id: '  ' }, { id: 'a\0b' }, { id: 'a'.repeat(129) }, { status: 'error', message: '失败' },
+  ]) {
+    const result = { ok: true, message: '核对', data: { ...valid, ...patch } }
+    host.send = ({ request }) => host.emit('message', { type: 'mediadesk-studio:result', requestId: request.requestId, result })
+    assert.deepEqual(JSON.parse(await run(mediaGet)), result)
+  }
+})
+
+test('a rejected cross-area or media revision is never redirected, rewritten or replayed', async t => {
+  const { say, run, host } = await projectTool(t)
+  say('只改当前作品的标题。')
+  const requests = []
+  host.send = ({ request }) => {
+    requests.push(request.args)
+    const result = { ok: false, code: 'conflict', message: '版本错误' }
+    host.emit('message', { type: 'mediadesk-studio:result', requestId: request.requestId, result })
+  }
+  const wrongArea = { area: 'creation', action: 'update', id: 'saved', revision: 'work-text', title: '新标题' }
+  const wrongRevision = { ...wrongArea, area: 'works', revision: 'media-only' }
+  await assert.rejects(run(wrongArea), /版本错误/)
+  await assert.rejects(run(wrongRevision), /版本错误/)
+  assert.deepEqual(requests, [wrongArea, wrongRevision])
+})
+
 test('media requests accept only a read or a fully addressed preview', async t => {
   const { say, run, requests, description } = await projectTool(t)
   say('删除第二张')
