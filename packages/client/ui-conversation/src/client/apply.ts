@@ -36,6 +36,7 @@ import { ConversationController, UnsupportedImageMediaTypeError, isImageMediaTyp
 import type { IConversation } from './service.ts'
 import { ComposerBlockRegistry } from './input/blocks.ts'
 import type { ComposerBlock } from './contract/composer-blocks.ts'
+import { localAttachments } from './input/attachment-draft.ts'
 import { InputHub } from './input/hub.ts'
 import { createComposerFileIntake } from './input/file-intake.ts'
 import { ComposerSubmissionPolicy } from './input/submission-policy.ts'
@@ -562,7 +563,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
           for (const file of files) {
             const directory = directories.has(file)
             if (bridge === undefined && directory) return t('attachment.directoryDesktopOnly')
-            const path = bridge?.pathFor(file) ?? ''
+            const path = !directory && localAttachments() ? '' : bridge?.pathFor(file) ?? ''
             if (directory && path === '') return t('attachment.pathUnavailable')
             if (path === '' || (!directory && isImageMediaType(file.type))) {
               uploads.push(file)

@@ -26,6 +26,8 @@ import type { InputSubmitMode } from '../contract/composer-submission.ts'
 import type { PopupDismissFace } from './facade.ts'
 import { SessionInputShell } from './facade.ts'
 import { reportMessageSubmission } from './submission-analytics.ts'
+import { AttachmentDraft, localAttachments } from './attachment-draft.ts'
+import type { ConversationController } from '../service.ts'
 import { readConversationDraft } from '../stores.ts'
 
 /** Structural command face for per-session popup resolution. */
@@ -40,7 +42,7 @@ interface InputTriggerServiceFace {
 }
 
 /** Attachment-send face resolved lazily to keep hub/service construction acyclic. */
-interface ConversationAttachmentFace {
+interface ConversationAttachmentFace extends Pick<ConversationController, 'createDrafts' | 'resolveDraftAttachments'> {
   readonly blocks: ComposerBlocks
   sendSession(
     session: SessionFace,
@@ -103,6 +105,7 @@ export class InputHub implements SessionInputResolver {
     private readonly rootCtx: Context,
     private readonly t: TranslateNS<'conversation'>,
   ) {
+    if (localAttachments()) return
     // An unloading page discards the attachments of every draft that holds its Session.
     rootCtx.effect(() => {
       const onHide = (): void => { writeUnloadMarks(this.draftHeldSessions()) }
@@ -225,6 +228,11 @@ export class InputHub implements SessionInputResolver {
         for (const attachmentId of drafts) conversation?.releaseDraftAttachment(attachmentId)
       }
     }, 'conversation.input: session shell')
+    if (localAttachments()) {
+      const draft = new AttachmentDraft(binding, shell, () => this.conversation())
+      shell.attachmentDraft = draft
+      actx.effect(() => draft.start(), 'conversation.input: local attachments')
+    }
     actx.effect(() => this.holdDraft(binding, shell), 'conversation.input: draft hold')
     actx.inject(['inputTriggers'], (scope) => {
       scope.effect(() => {

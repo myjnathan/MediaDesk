@@ -23,6 +23,7 @@ import type {
 import type { InputSubmitMode, MessageSubmission, MessageSubmissionState } from '../contract/composer-submission.ts'
 import type { ComposerBlock } from '../contract/composer-blocks.ts'
 import { serializeDraftPrompt } from './prompt.ts'
+import type { AttachmentDraft } from './attachment-draft.ts'
 import { SubmitMachine } from './machine.ts'
 import { resolveDraftInput, snapshotDraft } from '../draft.ts'
 import { DraftEditorRuntime } from './editor/runtime.ts'
@@ -201,7 +202,16 @@ export class SessionInputShell implements SessionInput {
   private noticeSeq = 0
   private lastPublishedDraft: DraftSnapshot | undefined
   private draftSnapshotCache: { revision: number; value: DraftSnapshot } | undefined
+  attachmentDraft?: AttachmentDraft
   private attachmentIds: readonly DraftAttachmentId[] = []
+
+  /** Complete local recovery in original order, including any live additions made during the read. */
+  restoreAttachments(ids: readonly DraftAttachmentId[]): boolean {
+    if (this.disposed || frozen(this.snapshot.phase) || this.attachmentIds.some(id => !ids.includes(id))) return false
+    this.attachmentIds = ids
+    this.publish()
+    return true
+  }
   private disposed = false
   /** Conversation store writer for the current semantic document. */
   private persistDraft: ((draft: DraftSnapshot) => void) | undefined
@@ -468,6 +478,10 @@ export class SessionInputShell implements SessionInput {
    */
   submit(mode: InputSubmitMode = 'queue', source?: 'click' | 'enter', allowEmpty = false): void {
     if (this.disposed) return
+    if (this.attachmentDraft?.blocked) {
+      this.notify('error', '请先完成本机附件恢复，确认后再发送。')
+      return
+    }
     const timestamp = Date.now()
     let state: MessageSubmissionState | undefined
     if (this.snapshot.phase === 'plain' && (this.snapshot.draft.trim() !== '' || this.attachmentIds.length > 0)) {
