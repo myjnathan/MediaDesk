@@ -5,7 +5,8 @@ import { Photo } from './MediaPreview.tsx'
 import { preflight, previewableImages } from './studio-delivery.ts'
 import { useMediaNames, copyLabel } from './media-names.ts'
 import { latest } from './studio-store.ts'
-import { useEffect, useRef, useState } from 'react'
+import { readJournal } from './draft-journal.ts'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { media, suffix, type MediaFile } from './studio-media.ts'
 import { readShelf, type Work } from './studio-store.ts'
 import css from './Publish.module.css'
@@ -42,7 +43,8 @@ function usePlatform(interrupt?: () => void) {
   const [busy, working] = useState(false)
   const [reply, show] = useState<Receipt>()
   const revision = useRef(0)
-  useEffect(() => () => { revision.current++ }, [])
+  // Retire the ticket on unmount before any pending bridge continuation can record a handoff.
+  useLayoutEffect(() => () => { revision.current++ }, [])
   const leave = () => {
     interrupt?.()
     revision.current++
@@ -64,11 +66,11 @@ function usePlatform(interrupt?: () => void) {
           show(failed('官网区域暂时不可见，请放大窗口后重试。'))
           return
         }
-        if (validate && !validate()) return
         payload = { ...request, dock: bounds }
       }
+      if (validate && !validate()) return
       const result = bridge ? await bridge(payload) : failed('请使用桌面客户端打开官方后台。')
-      if (ticket !== revision.current) return
+      if (ticket !== revision.current || (validate && !validate())) return
       show(result)
       return result
     } catch {
@@ -158,7 +160,7 @@ export function CreatorSites({ works }: { works: Work[] }) {
   </div>
 }
 
-type Props = { work: Work; stamp: string; exit: () => void; materials: () => void }
+type Props = { work: Work; stamp: string; journalToken?: string | null; exit: () => void; materials: () => void }
 
 async function exportsListing() {
   try { return (await media({ op: 'list' })).files ?? null }
@@ -166,7 +168,13 @@ async function exportsListing() {
 }
 
 /** @param props - The saved revision selected by the author. @returns Transfer summary, exclusions and fallbacks. */
-export function Publish({ work, stamp, exit, materials }: Props) {
+export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
+  // A standalone preparation captures its own initial journal. Studio supplies the revision it saw.
+  const [prepared] = useState(() => {
+    if (journalToken !== undefined) return journalToken
+    try { return readJournal(localStorage).token }
+    catch { return undefined }
+  })
   const target = destinations[work.channel]
   const { title, body, tags, version, media: files = [] } = latest(work)
   const { names } = useMediaNames()
@@ -212,12 +220,25 @@ export function Publish({ work, stamp, exit, materials }: Props) {
   const video = chosen.filter(f => suffix(f) === 'mp4').length
   const length = Array.from(post).length
   const reason = publicationRefusal(work.channel, chosen, length)
+  const latestSelection = useStudioEvent(() => chosen)
   const current = () => {
     try {
-      if (readShelf().stamp === stamp) return true
+      const shelf = readShelf()
+      const source = shelf.works.find(item => item.id === work.id)
+      const currentFiles = source && latest(source).media
+      if (prepared !== undefined && readJournal(localStorage).token === prepared
+        && shelf.stamp === stamp && shelf.current === work.id && source?.channel === work.channel
+        && latest(source).version === version && latest(source).title === title
+        && latest(source).body === body && latest(source).tags === tags
+        && JSON.stringify(currentFiles ?? []) === JSON.stringify(files)
+        && latestSelection() === chosen) return true
       show(failed(t.sourceChanged))
     } catch { show(failed(t.verifyFailed)) }
     return false
+  }
+  const leavePreparation = () => {
+    state.leave()
+    exit()
   }
   const compose = useStudioEvent(async () => {
     if (blocked || checking.current || reason || !audit.ready || !current()) return
@@ -239,6 +260,7 @@ export function Publish({ work, stamp, exit, materials }: Props) {
     const result = await invoke({ op: 'compose', workId: work.id, platform: target.id, version,
       title, body: post, files: chosen }, current)
     if (result?.kind !== 'handover' && result?.kind !== 'manual') return
+    if (!current()) return
     try {
       const row = { work: work.id, version, target: target.name, time: Date.now(), state: result.kind }
       localStorage.setItem(key, JSON.stringify([row, ...history()].slice(0, 20)))
@@ -262,12 +284,12 @@ export function Publish({ work, stamp, exit, materials }: Props) {
     if (saved) schedule(saved)
   })
   if (state.dock.slot) return <section className={css.webPanel} aria-label="发布准备">
-    <Website site={target} state={state} exit={exit} retry={compose} />
+    <Website site={target} state={state} exit={leavePreparation} retry={compose} />
     {hint && <p role="status">{hint}</p>}
   </section>
   if (arranging) return <Arrange work={work} selection={chosen} close={finishArrangement} />
   if (scheduled?.edition) return <section className={css.prepare} aria-label="本地计划">
-    <div className={css.row}><strong>已存到运营日历</strong><button type="button" onClick={exit}>返回文案</button></div>
+    <div className={css.row}><strong>已存到运营日历</strong><button type="button" onClick={leavePreparation}>返回文案</button></div>
     <h2>{scheduled.edition.title}</h2>
     <p>{scheduled.edition.channel} · {scheduled.edition.account?.name ?? '未指定账号'} · 版本 {scheduled.version}</p>
     <p>{new Date(scheduled.at).toLocaleString('zh-CN')} · 本地提醒，不自动发布。</p>
@@ -277,7 +299,7 @@ export function Publish({ work, stamp, exit, materials }: Props) {
   return <section className={css.prepare} aria-label="发布准备">
     <div className={css.row}><strong>{target.name} · 版本 {version}</strong>
       <button type="button" disabled={blocked} onClick={() => { if (current()) arrange(true) }}>用这版安排</button>
-      <button type="button" onClick={exit}>返回文案</button></div>
+      <button type="button" onClick={leavePreparation}>返回文案</button></div>
     <h2>{target.id === 'x' ? '帖子预览' : title}</h2>
     <p className={css.post}>{post}</p>
     <p>{length} 字符 · 已选 {chosen.length} / {available.length} 份素材（{chosen.length - video} 张图片，{video} 条视频）</p>

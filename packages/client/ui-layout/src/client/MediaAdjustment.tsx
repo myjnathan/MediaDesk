@@ -69,7 +69,8 @@ type Props = {
 
 /** @param props - Current scoped editor and media list. @returns Media, tuning and adoption controls in one grid. */
 export function MediaAdjustment({ state, files, index, title, setTitle, large, enlarge, pick, edit, remove, move, sample }:Props) {
-  const { loaded,visible,preview,range,locked,busy,enabled } = state
+  const { loaded,visible,range,locked,busy,enabled } = state
+  const preview = state.requested ? undefined : state.preview
   const movie = files[index]?.endsWith('.mp4')
   const count = files.length
   const multiple = count > 1
@@ -160,8 +161,9 @@ export function MediaAdjustment({ state, files, index, title, setTitle, large, e
           onClick={() => { pick(i) }}>{picture ? <Photo picture={{ file }} /> : label}<small>{i+1}</small></button>
       })}</div>}
     </div>}
-    {(preview || state.error || busy) && <section className={css.confirm} aria-label={preview ? '待采用的修改' : '素材状态'} data-warning={!preview && !busy || undefined}>
-      <div>{preview && <><strong>{state.compare ? '正在对照原稿' : '修改预览'} · {state.label}</strong>
+    {(preview || state.error || busy || state.requested) && <section className={css.confirm} aria-label={preview ? '待采用的修改' : '素材状态'} data-warning={!preview && !busy || undefined}>
+      <div>{state.requested && <span role="status">正在生成并核对副本…</span>}
+      {preview && <><strong>{state.compare ? '正在对照原稿' : '修改预览'} · {state.label}</strong>
         <small>{busy ? '正在生成并核对副本…' : preview.steps.join(' · ')}</small></>}
       {state.error && <span role="alert">{state.error}</span>}
       </div>
