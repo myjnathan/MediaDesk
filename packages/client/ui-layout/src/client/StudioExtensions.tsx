@@ -12,6 +12,12 @@ function entries(list:Listing|undefined,enabled:boolean) {
   const items:CatalogItem[]=[{ id:'plugin-documents',page:'plugins',origin,name:'文档工具',
     summary:'Word 导出与套件内的数字复核。停用不会影响项目搜索或已导出的文件。',enabled,status:enabled?'已启用':'未启用' }]
   if (!list) return items
+  for (const plugin of list.plugins ?? []) {
+    const status = plugin.enabled ? '已启用' : '已停用'
+    items.push({ id:'bundle:'+plugin.name, page:'plugins', name:plugin.name, origin:plugin.source,
+      summary:[plugin.version,plugin.source,'当前项目'].filter(Boolean).join(' · '),
+      enabled:plugin.enabled, status:plugin.unavailable ? '无法加载' : status })
+  }
   for (const source of list.connectors) {
     items.push({ id:'source-'+source.id,page:'connectors',name:source.name,summary:source.description,origin,
       enabled:source.id==='local'||source.id==='github',status:source.status })
@@ -28,21 +34,67 @@ export function useStudioTools() {
   const [list,present]=useState<Listing>()
   const [tick,refresh]=useState(0)
   const [warning,warn]=useState('')
+  const [busy,setBusy]=useState(false)
+  const [notice,setNotice]=useState('')
+  const [failure,setFailure]=useState('')
+  async function change(action:'install'|'remove'|'disable'|'enable'|'cancel', id?:string) {
+    setBusy(true)
+    setNotice('')
+    setFailure('')
+    try {
+      const result=await extensionRequest(id ? { op:'plugin',action,id } : { op:'plugin',action })
+      if (typeof result.pending === 'string') {
+        const pending=result.pending
+        present(previous => previous && { ...previous,pending,pluginError:'' })
+      }
+      setNotice(result.text ?? '')
+    } catch (error) { setFailure(reason(error)) }
+    finally { setBusy(false) }
+  }
   useEffect(()=>{
     let current=true
     async function load() {
       try {
-        const { skills,suites,connectors }=await extensionRequest({ op:'list' })
+        const result=await extensionRequest({ op:'list' })
+        const { skills,suites,connectors }=result
         if (!skills || !suites || !connectors) throw Error('扩展目录不完整。')
-        if (current) {present({ skills,suites,connectors });warn('')}
+        if (current) {present({ ...result,skills,suites,connectors });warn('')}
       } catch (error) { if (current) warn(reason(error)) }
     }
     void load()
     return ()=>{ current=false }
   },[tick])
   const items=entries(list,!state.documentsDisabled)
-  return { items,list,message:warning || (!list?'正在读取工作室目录…':''),
+  return { items,list,busy,change,notice,failure,message:warning || (!list?'正在读取工作室目录…':''),
     retry:warning ? ()=>{warn('');refresh(tick+1)}:undefined }
+}
+
+type Tools = ReturnType<typeof useStudioTools>
+
+/** @param props - Shared project inventory and the selected bundle, if any.
+ * @returns Native confirmation actions and outstanding changes for this project. */
+export function PluginActions({ catalog,item }:{ catalog:Tools;item?:CatalogItem }) {
+  const { list,busy,change,notice,failure }=catalog
+  if (!list?.plugins) return null
+  const plugin=list.plugins.find(row=>'bundle:'+row.name===item?.id)
+  const error=failure || list.pluginError
+  return <>
+    {!plugin && <p>本地插件仅安装到当前项目。请选择不需要下载依赖的 DSH 插件文件夹。</p>}
+    {plugin?.unavailable && <p role="alert">插件缺少文件或与当前版本不兼容。请卸载后重新安装。</p>}
+    <div className={css.actions} aria-busy={busy}>
+      {!plugin && <button type="button" className={css.primary} disabled={busy || !!list.pending}
+        onClick={()=>{void change('install')}}>安装本地插件</button>}
+      {plugin && <>
+        {!plugin.unavailable && <button type="button" disabled={busy || !!list.pending}
+          onClick={()=>{void change(plugin.enabled ? 'disable':'enable',plugin.name)}}>{plugin.enabled?'停用插件':'启用插件'}</button>}
+        <button type="button" disabled={busy || !!list.pending} onClick={()=>{void change('remove',plugin.name)}}>卸载插件</button>
+      </>}
+      {list.pending && <button type="button" disabled={busy} onClick={()=>{void change('cancel')}}>撤销变更</button>}
+    </div>
+    {busy && <p role="status">正在核对插件…</p>}
+    {error && <p role="alert">{error}</p>}
+    {(list.pending || notice) && <p role="status">{list.pending || notice}</p>}
+  </>
 }
 
 type Detail = {
@@ -58,6 +110,7 @@ export function StudioToolDetail({ item,catalog,inspect,navigate,onOpenArtifact 
   const { state,save }=usePreferences()
   const [warning,warn]=useState('')
   const connectors = useCallback(() => { navigate('connectors') }, [navigate])
+  if (item.id.startsWith('bundle:')) return <PluginActions catalog={catalog} item={item}/>
   if (item.page==='plugins') return <>
     <div className={css.actions}>
       <button type="button" onClick={()=>{

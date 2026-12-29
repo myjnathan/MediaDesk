@@ -5,7 +5,7 @@ import { CreatorSettings } from './CreatorSettings.tsx'
 import { pinnedTools, pinTool, resolveTool, usePreferences, writingRequest } from './creator-tools.ts'
 import { catalog, sectionNames, searchCatalog, trial, type CatalogItem, type Section } from './extension-catalog.ts'
 import { latest } from './studio-store.ts'
-import { StudioToolDetail, useStudioTools } from './StudioExtensions.tsx'
+import { PluginActions, StudioToolDetail, useStudioTools } from './StudioExtensions.tsx'
 import { FactCheck } from './StudioDocuments.tsx'
 import { excerpt } from './creator-facts.ts'
 import { StudioIcon } from './StudioIcon.tsx'
@@ -172,6 +172,7 @@ function Center({ initial, dismiss, onOpenArtifact }: Preview & { initial: Secti
               <Items rows={active} inspect={inspect} />
               {!active.length && <p>暂时没有启用的工具。</p>}
             </>}
+            {!searching && section === 'plugins' && <PluginActions catalog={studio}/>}
             {!searching && tools.length>0 && <>
               <h3>{section === 'connectors' ? '工作室资料源' : sectionNames[section]}</h3>
               <Items rows={tools.filter(row=>row.status!=='未提供')} inspect={inspect} />

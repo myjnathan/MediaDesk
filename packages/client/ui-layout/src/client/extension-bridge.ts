@@ -3,8 +3,9 @@ type Entry = { id: string; name:string; description:string }
 type Skill = Entry & { dependency:string }
 type Suite = Entry & { skillIds:string[] }
 type Connector = Entry & { status:string }
+type Plugin = { name:string; version:string; source:string; enabled:boolean; unavailable:boolean }
 /** One catalog snapshot. Credentials and document text do not belong here. */
-export type Listing = { skills:Skill[];suites:Suite[];connectors:Connector[] }
+export type Listing = { skills:Skill[];suites:Suite[];connectors:Connector[];plugins?:Plugin[];pending?:string;pluginError?:string }
 type Reply = Partial<Listing> & { ok:boolean;file?:string;text?:string;error?:string;grant?:string;until?:number }
 type Bridge = Window & { mediaDeskExtensions?: (request: object)=>Promise<Reply> }
 

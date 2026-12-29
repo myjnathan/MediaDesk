@@ -1,4 +1,5 @@
 /** First-party tasks are available even when the desktop has no optional apps. */
+import type { StudioPlugins } from './studio-plugins.ts'
 import { feishu } from './studio-extensions-feishu.ts'
 import { writeDocument } from './studio-extensions-word.ts'
 import { constants } from 'node:fs'
@@ -19,12 +20,12 @@ const services = [
 
 function catalog() {
   const skills = [
-    {id:'docx', name:'Word 文档', description:'导入文字或使用当前稿，核对差异，将正文与配图另存为 Word。',dependency:'本机可运行'},
-    {id:'facts', name:'数字复核', description:'比较来源和文稿中的数字与单位，定位有差异的行。',dependency:'本机可运行'},
+    { id:'docx', name:'Word 文档', description:'导入文字或使用当前稿，核对差异，将正文与配图另存为 Word。',dependency:'本机可运行' },
+    { id:'facts', name:'数字复核', description:'比较来源和文稿中的数字与单位，定位有差异的行。',dependency:'本机可运行' },
   ]
-  const suites = [{id:'documents',name:'文档与数据',description:'核对数字、校订正文，生成一份带图的 Word 文件。',skillIds:['docx','facts']}]
-  const connectors = services.map(([id,name,description,status])=>({id,name,description,status,dependency:description}))
-  return {ok:true,skills,suites,connectors}
+  const suites = [{ id:'documents',name:'文档与数据',description:'核对数字、校订正文，生成一份带图的 Word 文件。',skillIds:['docx','facts'] }]
+  const connectors = services.map(([id,name,description,status])=>({ id,name,description,status,dependency:description }))
+  return { ok:true,skills,suites,connectors }
 }
 
 async function readBounded(path: string, max: number) {
@@ -61,21 +62,25 @@ async function github(repo: string) {
   if (typeof data.full_name !== 'string' || data.full_name.toLowerCase() !== repo.toLowerCase() || data.private !== false) throw Error()
   return { ok: true, text: [data.full_name,data.description,data.html_url,data.default_branch].filter(x => typeof x === 'string').join('\n').slice(0,1400) }
 }
-/** @param payload - Explicit catalog request. @param root - Project export folder. @returns Public data or actionable limits. */
-export async function extensions(payload: unknown, root: string) {
+/** @param payload - Explicit catalog request. @param root - Project export folder.
+ * @param manager - Available in packaged Alca only.
+ * @returns Public data or actionable limits. */
+export async function extensions(payload: unknown, root: string, manager?: StudioPlugins) {
   if (!payload || typeof payload !== 'object') return { ok: false }
   const data = payload as Record<string,unknown>
-  const {op,id,query} = data
+  const { op,id,query } = data
   try {
-    if (op === 'list') return catalog()
+    const profile = join(root,'../../harness/profiles/desktop')
+    if (op === 'list') return { ...catalog(), ...manager?.list(profile) }
+    if (op === 'plugin' && manager) return await manager.request(profile, data)
     if (op === 'export' && id === 'docx') return await writeDocument(data,root)
     if (id === 'feishu') return await feishu(data,root)
     const service = services.find(row => row[0] === id)
     if (!service) return { ok: false, error: '未知连接器。' }
-    if (service[3] === '未提供') return {ok:false,error:service[2]}
+    if (service[3] === '未提供') return { ok:false,error:service[2] }
     if (op === 'test' && id === 'local') {
-      const files = await readdir(root,{withFileTypes:true}).catch(() => [])
-      return {ok:true,text:'当前项目可见副本 ' + String(files.filter(x => x.isFile() && owned.test(x.name)).length) + ' 份。'}
+      const files = await readdir(root,{ withFileTypes:true }).catch(() => [])
+      return { ok:true,text:'当前项目可见副本 ' + String(files.filter(x => x.isFile() && owned.test(x.name)).length) + ' 份。' }
     }
     if (op === 'test' && id === 'github') return await github('octocat/Hello-World')
     if (op === 'query' && typeof query === 'string' && query.trim() && query.length <= 160) {
@@ -83,7 +88,7 @@ export async function extensions(payload: unknown, root: string) {
       if (id === 'local') return { ok: true, text: await search(root,query.trim()) }
     }
   } catch {
-    return {ok:false,error:op === 'export' ? '未能导出，请检查标题、正文、配图大小及本机可用空间，修正后重试。' : '未能读取，请核对资源是否存在、权限或网络状态。'}
+    return { ok:false,error:op === 'export' ? '未能导出，请检查标题、正文、配图大小及本机可用空间，修正后重试。' : '未能读取，请核对资源是否存在、权限或网络状态。' }
   }
   return { ok: false, error: '请检查所选服务和查询内容。' }
 }
