@@ -676,6 +676,58 @@ test('an accepted edit must be read back before reporting a change', async t => 
 const clip = { ...mediaUpdate, mediaId: 'original.mp4', instruction: '只保留视频第1秒到第4秒' }
 const ptcReset = { source: { kind: 'ptc-mode' }, content: 'This session has a fresh persistent PTC environment.' }
 
+const trimStart = '把右侧视频剪掉开头 2 秒，保留其余部分'
+const modelStart = '把第一张视频剪掉开头 2 秒，保留其余部分'
+
+for (const [text, instruction] of [
+  [trimStart, modelStart],
+  [clip.instruction, '只保留第1页视频第1秒到第4秒'],
+  [trimStart, '把第一张视频剪掉开头 4 秒'],
+  ['请剪掉视频的片尾 2.5 秒。', '剪掉结尾3秒'],
+  [clip.instruction, '只保留第一张视频第2秒到第5秒'],
+  ['把右侧视频第1秒到第4秒，保留', '保留第1至3秒'],
+]) {
+  test('video edits retain the author’s command and target when the model sends ' + instruction, async t => {
+    const { say, append, run, requests } = await projectTool(t)
+    say(text)
+    if (instruction !== modelStart) append('user/message', { ...ptcReset, content: '剪掉开头 9 秒' })
+    await run({ ...clip, instruction })
+    await assert.rejects(run({ ...clip, instruction: text }))
+    assert.deepEqual(requests, [{ ...clip, instruction: text }])
+  })
+}
+
+test('video edits cannot change action, target page or extract one operation from several', async t => {
+  const { say, run, requests } = await projectTool(t)
+  for (const [text, instruction] of [
+    [trimStart, '剪掉结尾2秒'], ['剪掉片尾1秒', modelStart],
+    [clip.instruction, modelStart], [trimStart, clip.instruction],
+    [trimStart, '把第二张视频剪掉开头2秒'], [trimStart, '剪掉开头2秒并静音'],
+    ['剪掉开头2秒和结尾1秒', modelStart], ['不要只保留视频第1秒到第4秒', clip.instruction],
+    ['把第二张视频剪掉开头2秒', modelStart], ['请解释怎么剪掉开头2秒', modelStart],
+  ]) {
+    say(text)
+    await assert.rejects(run({ ...clip, instruction }))
+  }
+  assert.deepEqual(requests, [])
+})
+
+test('a video command never borrows the identity or wording of a later synthetic input', async t => {
+  const { say, append, run, requests } = await projectTool(t)
+  append('user/message', { source: { kind: 'user' }, content: trimStart }, Date.now() - 120001)
+  append('user/message', ptcReset)
+  await assert.rejects(run({ ...clip, instruction: modelStart }))
+  say(trimStart)
+  await assert.rejects(run({ ...clip, instruction: modelStart, mediaId: 'photo.png' }))
+  append('user/message', { source: { kind: 'unknown' }, content: trimStart })
+  append('user/message', { ...ptcReset, content: modelStart })
+  await assert.rejects(run({ ...clip, instruction: modelStart }))
+  say('只保留视频第1秒到第4秒')
+  append('user/message', { ...ptcReset, content: modelStart })
+  await assert.rejects(run({ ...clip, instruction: modelStart }))
+  assert.deepEqual(requests, [])
+})
+
 test('a restored media edit survives the PTC notice without authorizing a replay or a project', async t => {
   const { say, append, run, requests } = await projectTool(t)
   say(clip.instruction)
