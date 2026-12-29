@@ -130,11 +130,13 @@ export function MediaAdjustment({ state, files, index, title, setTitle, large, e
     {movie && !loaded && loading}
     {!movie &&
       <div className={css.image} onKeyDown={onPageKey}>
-        {pictureReady ?
-          <button type="button" className={css.zoom} aria-label={large ? '显示配文' : '放大看图'} onClick={() => { enlarge(!large) }}>
-            <Picture image={loaded.image} edit={visible}/>
-          </button>
-          : loading}
+        {/* Keep the keyboard target mounted while the next picture decodes. */}
+        <button type="button" className={css.zoom} aria-label={large ? '显示配文' : '放大看图'}
+          tabIndex={pictureReady ? 0 : -1} aria-disabled={!pictureReady}
+          onClick={() => { if (pictureReady) enlarge(!large) }}>
+          {pictureReady && <Picture image={loaded.image} edit={visible}/>}
+        </button>
+        {!pictureReady && loading}
       </div>}
     {visible?.kind === 'movie' && loaded?.kind === 'movie' && range &&
       <MediaTimeline key={state.sourceId} state={state} movie={visible} url={loaded.url} selected={range} />}

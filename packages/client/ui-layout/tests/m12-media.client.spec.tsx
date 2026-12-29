@@ -570,6 +570,19 @@ it('opens a separate companion video and returns to the exact unsaved photo text
   expect(draftFiles()).toEqual(photos)
 })
 
+it('keeps keyboard focus on the artwork as the next picture loads', async () => {
+  studio(photos)
+  await screen.findByText('1 / 3')
+  const zoom = screen.getByRole('button', { name:'放大看图' })
+  zoom.focus()
+  fireEvent.keyDown(zoom, { key:'ArrowRight' })
+  await screen.findByText('2 / 3')
+  expect(document.activeElement === zoom).toBe(true)
+  fireEvent.keyDown(zoom, { key:'ArrowRight' })
+  await screen.findByText('3 / 3')
+  expect(document.activeElement === zoom).toBe(true)
+})
+
 it('keeps focus on the album controls across loads so an arrow key can follow a click', async () => {
   studio(photos)
   await screen.findByText('1 / 3')
