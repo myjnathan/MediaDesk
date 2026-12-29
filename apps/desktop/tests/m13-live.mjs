@@ -162,6 +162,13 @@ const restart = async target => {
         rect.left>=parent.left-1 && rect.right<=parent.right+1
     }),'restored thumbnail fully visible',8000)
   }
+  if(mode==='video'){
+    await page.getByText(/^16 秒 ·/).first().waitFor()
+    assert.equal(await page.getByRole('spinbutton',{name:'入点'}).inputValue(),'2')
+    assert.equal(await page.getByRole('spinbutton',{name:'出点'}).inputValue(),'18')
+    await button('播放短片').click({trial:true,timeout:60000})
+  }
+  await page.getByText(/^正在加载设置/).first().waitFor({state:'hidden',timeout:60000})
   await capture('restart')
   console.log('PASS same editor, media identities and order after restart')
 }
@@ -271,7 +278,6 @@ if (mode==='media'||mode==='import') {
   await run('ffmpeg',['-v','error','-xerror','-i',paths[0],'-f','null','-'])
  }
  await restart(clip.after)
- await page.getByText(/^16 秒 ·/).first().waitFor()
  console.log('PASS decoded both original video and local trimmed copy')
 } else {
 const before=page
