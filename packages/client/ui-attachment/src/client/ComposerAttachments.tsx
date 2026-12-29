@@ -27,11 +27,12 @@ export interface ComposerAttachmentsInjected {
 
 /** The owner share and locale seat the attachment rail reads from its slot props. */
 type ComposerAttachmentsInput = Pick<ComposerAttachmentsProps,
-  | 'attachments' | 'canAcceptDrop' | 'onAddFiles' | 'onRemoveAttachment' | 'uploads' | 'onRetryFile'
+  | 'localSession' | 'attachments' | 'canAcceptDrop' | 'onAddFiles' | 'onRemoveAttachment' | 'uploads' | 'onRetryFile'
   | 'uploadFailureText' | 'dropLimits' | 't' | 'useDocumentPortal'>
 
 /** One rail item: the pending-file card, or the image thumbnail with its progress and removal. */
-function ComposerRailCard({ attachment, uploads, t, uploadFailureText, onRemove, onRetry, onOpenPreview }: {
+function ComposerRailCard({ attachment, uploads, localSession, t, uploadFailureText, onRemove, onRetry, onOpenPreview }: {
+  readonly localSession: boolean
   readonly attachment: ComposerAttachment
   readonly uploads: ComposerAttachmentsInput['uploads']
   readonly t: ComposerAttachmentsInput['t']
@@ -54,7 +55,7 @@ function ComposerRailCard({ attachment, uploads, t, uploadFailureText, onRemove,
         {...upload?.status === 'uploading' && upload.total !== undefined && upload.total > 0
           ? { progress: upload.loaded / upload.total }
           : {}}
-        labels={fileCardLabels(t, attachment.file.name)}
+        labels={fileCardLabels(t, attachment.file.name, localSession)}
         onRemove={remove}
         onRetry={retry}
       />
@@ -64,6 +65,7 @@ function ComposerRailCard({ attachment, uploads, t, uploadFailureText, onRemove,
   // control, except one the Host refused, which explains why and leaves removal as the way out.
   // The refusal is the only explanation of its warning, so a tap or click also pins it.
   const name = attachment.file.name || t('image.pending')
+  const labels = fileCardLabels(t, name, localSession)
   const refusal = upload?.status === 'error' && upload.reason !== undefined
     ? uploadFailureText(upload.reason)
     : undefined
@@ -84,11 +86,11 @@ function ComposerRailCard({ attachment, uploads, t, uploadFailureText, onRemove,
         )
         : upload?.status === 'error'
           ? (
-            <Tooltip label={t('file.uploadFailed')} side="top" delayMs={300} portal>
+            <Tooltip label={labels.failed} side="top" delayMs={300} portal>
               <button
                 type="button"
                 className={`${css.thumbnail} ${css.thumbnailFailed}`}
-                aria-label={t('file.retry', { name })}
+                aria-label={labels.retry}
                 onClick={() => { onRetry(attachment.id) }}
               >
                 <img src={attachment.previewUrl} alt="" />
@@ -131,8 +133,8 @@ function ComposerRailCard({ attachment, uploads, t, uploadFailureText, onRemove,
 
 /** Draft image previews, pending-file cards, drop target, and original-image preview. */
 export function ComposerAttachments({
-  attachments, canAcceptDrop, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, dropLimits, t, readFileDrag,
-  useDocumentPortal,
+  localSession = false, attachments, canAcceptDrop, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, dropLimits,
+  t, readFileDrag, useDocumentPortal,
 }: ComposerAttachmentsInput & InjectFace<ComposerAttachmentsInjected>) {
   const Portal = useDocumentPortal()
   const [preview, setPreview] = useState<ComposerImageAttachment | null>(null)
@@ -155,13 +157,14 @@ export function ComposerAttachments({
     <ComposerRailCard
       attachment={item.attachment}
       uploads={uploads}
+      localSession={localSession}
       t={t}
       uploadFailureText={uploadFailureText}
       onRemove={onRemoveAttachment}
       onRetry={onRetryFile}
       onOpenPreview={setPreview}
     />
-  ), [onRemoveAttachment, onRetryFile, setPreview, t, uploadFailureText, uploads])
+  ), [localSession, onRemoveAttachment, onRetryFile, setPreview, t, uploadFailureText, uploads])
 
   return (
     <>

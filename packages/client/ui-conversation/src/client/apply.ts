@@ -550,6 +550,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       return {
         registerFileIntake: fileIntake,
         keyboard: shell,
+        ...shell.attachmentDraft ? { localDraft: shell.attachmentDraft } : {},
         appendProjectDraft: prompt => !!primary(sessionId) && shell.canInsertReferences()
           && shell.requestDraftInitialization({ prompt, whenDraftExists: 'append' }, true) === 'applied',
         addFiles: (files, directories = new Set()) => {

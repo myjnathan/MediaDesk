@@ -1,13 +1,13 @@
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import type { DraftAttachmentId } from '../contract/input.ts'
+import type { LocalAttachmentStatus as Status } from '../contract/slots.ts'
+import type { DraftAttachmentId, InputNotice } from '../contract/input.ts'
 import type { ConversationController } from '../service.ts'
 import { attachmentBytes } from './attachment-bytes.ts'
 import type { SessionInputShell } from './facade.ts'
 
 type Drafts = Pick<ConversationController, 'createDrafts' | 'resolveDraftAttachments' | 'releaseDraftAttachment'>
-type Status = 'empty' | 'loading' | 'missing' | 'saving' | 'unsaved' | 'saved'
 interface Entry {
   key: string
   id?: DraftAttachmentId
@@ -37,6 +37,8 @@ function flush(): void {
  */
 export class AttachmentDraft {
   readonly state = createSnapshotStore<Status>('empty')
+  restored = false
+  notice: InputNotice | null = null
   private readonly index: string
   private entries: Entry[] = []
   private readonly deleting = new Map<string, 'pending' | 'running' | 'failed'>()
@@ -49,6 +51,7 @@ export class AttachmentDraft {
     private readonly binding: SessionBinding,
     private readonly shell: SessionInputShell,
     private readonly drafts: () => Drafts,
+    private readonly ready: Promise<void>,
   ) {
     this.index = `alca.attachments.1.${binding.sessionId}`
   }
@@ -70,6 +73,10 @@ export class AttachmentDraft {
       stopInput()
       stopSession()
     }
+  }
+
+  get cleanupFailed(): boolean {
+    return [...this.deleting.values()].includes('failed') && this.entries.every(entry => entry.saved) && !this.indexFailed
   }
 
   get blocked(): boolean {
@@ -111,6 +118,7 @@ export class AttachmentDraft {
     const { sessionId } = this.binding
     const pending = this.entries.filter(entry => !entry.id)
     const files = await Promise.allSettled(pending.map(entry => attachmentBytes.read(sessionId, entry.key)))
+    await this.ready
     if (this.closed) return
     // This shell is owned by the original binding, never whichever session is now foreground.
     for (const [index, file] of files.entries()) {
@@ -130,6 +138,7 @@ export class AttachmentDraft {
       }
     }
     this.loading = false
+    this.restored = pending.length === this.entries.length && pending.every(entry => entry.id !== undefined)
     this.report()
   }
 
@@ -141,6 +150,7 @@ export class AttachmentDraft {
       if (!entries.some(entry => entry.id === id)) entries.push({ key: randomUUID(), id, saved: false })
     }
     if (entries.length === this.entries.length && entries.every((entry, i) => this.entries[i] === entry)) return
+    this.restored = false
     this.replace(entries)
   }
 
@@ -203,8 +213,10 @@ export class AttachmentDraft {
     if (this.closed) return
     const status = this.status()
     if (this.state.getSnapshot() === status) return
-    this.state.set(status)
     if (status === 'unsaved') this.shell.notify('error', '本机附件保存或清理失败。请检查磁盘空间并重试。')
     if (status === 'missing') this.shell.notify('error', '部分本机附件无法恢复。请重试或移除缺失的附件。')
+    // The inline recovery controls replace this fallback toast in the assembled composer.
+    if (status === 'missing' || status === 'unsaved') this.notice = this.shell.notices.getSnapshot()
+    this.state.set(status)
   }
 }

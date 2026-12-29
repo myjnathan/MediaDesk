@@ -53,15 +53,16 @@ export function dropOverlayLabels(
  * Resolve pending-file card strings from the conversation namespace.
  * @param t - conversation namespace translator.
  * @param name - browser file name interpolated into remove/retry labels.
+ * @param localSession - whether the Host is preparing a local Session receipt.
  * @returns translated file-card labels.
  */
-export function fileCardLabels(t: TranslateNS<'conversation'>, name: string): FileCardLabels {
+export function fileCardLabels(t: TranslateNS<'conversation'>, name: string, localSession = false): FileCardLabels {
   return {
     label: t('file.pending'),
     remove: t('file.remove', { name }),
-    uploading: t('file.uploading'),
-    failed: t('file.uploadFailed'),
-    retry: t('file.retry', { name }),
+    uploading: localSession ? '准备中…' : t('file.uploading'),
+    failed: localSession ? '准备失败，点击重试' : t('file.uploadFailed'),
+    retry: localSession ? `重新准备 ${name}` : t('file.retry', { name }),
   }
 }
 

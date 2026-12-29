@@ -95,6 +95,7 @@ function takeUnloadMark(sessionId: SessionId): boolean {
 
 /** Session-addressed input facade registry (SessionInputResolver face + composer-layer extras). */
 export class InputHub implements SessionInputResolver {
+  private readonly attachmentServiceReady?: Promise<void>
   private readonly shells = new WeakMap<SessionBinding, SessionInputShell>()
 
   /**
@@ -105,7 +106,14 @@ export class InputHub implements SessionInputResolver {
     private readonly rootCtx: Context,
     private readonly t: TranslateNS<'conversation'>,
   ) {
-    if (localAttachments()) return
+    if (localAttachments()) {
+      // A retained Session may create its shell before the root Conversation service registers.
+      // Only rehydration depends on that service. Leave the editor and project handoff synchronous.
+      this.attachmentServiceReady = new Promise<void>((resolve) => {
+        rootCtx.inject(['conversation'], () => { resolve() })
+      })
+      return
+    }
     // An unloading page discards the attachments of every draft that holds its Session.
     rootCtx.effect(() => {
       const onHide = (): void => { writeUnloadMarks(this.draftHeldSessions()) }
@@ -228,8 +236,8 @@ export class InputHub implements SessionInputResolver {
         for (const attachmentId of drafts) conversation?.releaseDraftAttachment(attachmentId)
       }
     }, 'conversation.input: session shell')
-    if (localAttachments()) {
-      const draft = new AttachmentDraft(binding, shell, () => this.conversation())
+    if (this.attachmentServiceReady) {
+      const draft = new AttachmentDraft(binding, shell, () => this.conversation(), this.attachmentServiceReady)
       shell.attachmentDraft = draft
       actx.effect(() => draft.start(), 'conversation.input: local attachments')
     }

@@ -4,7 +4,7 @@
  * @see [Shell and standard props](../../../README.md#shell-and-standard-props)
  */
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, KeyboardEvent, MouseEvent } from 'react'
 import clsx from 'clsx'
 import {
@@ -40,9 +40,12 @@ import css from './InputBar.module.css'
 
 export type InputBarProps = ComposerBarProps<keyof typeof inputBarChildren>
 
+const noSubscription = () => () => {}
+const emptyStatus = () => 'empty' as const
+
 export const InputBar = memo(function InputBar({
   useSession, useInput, inputActions, keyboard, appendProjectDraft, addFiles, removeAttachment, resolveDraftAttachments,
-  retryFileUpload, registerFileIntake,
+  retryFileUpload, registerFileIntake, localDraft,
   toggleCommandMenu, stop, retry, resumeQueue, t,
   renderSlot, renderSlotChain, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
   useAccess, useMobile, useDocumentPortal,
@@ -103,6 +106,10 @@ export const InputBar = memo(function InputBar({
     [resolveDraftAttachments, input?.attachmentIds],
   )
   const empty = draft.trim() === '' && attachments.length === 0
+  const storage = useSyncExternalStore(localDraft?.state.subscribe ?? noSubscription,
+    localDraft?.state.getSnapshot ?? emptyStatus)
+  const cleanupFailed = localDraft?.cleanupFailed || !attachments.length
+  const recovering = storage === 'loading' || storage === 'missing'
   const uploads = useFileUploads(snapshot => snapshot)
   // Send waits for every picked file and every uploading image: uploading and
   // failed drafts both hold the gate (a failed upload is retried or removed,
@@ -126,8 +133,9 @@ export const InputBar = memo(function InputBar({
   // Enter while uploads hold the send explains the first failed draft; a Host refusal names its reason.
   const failedUpload = attachments.map(attachment => uploads[attachment.id]).find(upload => upload?.status === 'error')
   const uploadsHeldText = failedUpload?.status !== 'error'
-    ? t('file.stillUploading')
-    : failedUpload.reason === undefined ? t('file.uploadFailed') : attachmentErrorText(t, failedUpload.reason, imageLimits)
+    ? localDraft ? '附件正在为当前会话准备，请稍后再发送' : t('file.stillUploading')
+    : failedUpload.reason !== undefined ? attachmentErrorText(t, failedUpload.reason, imageLimits)
+      : localDraft ? '附件准备失败，请重试' : t('file.uploadFailed')
   // Keep the failed draft and announce unresolved prompt errors once per mount because the toast is
   // transient. Use localized rejection and writer recovery messages where available.
   useEffect(() => {
@@ -142,8 +150,8 @@ export const InputBar = memo(function InputBar({
       : `${error.message} (${error.code})`)
   }, [promptError, showToast, t, imageLimits])
   useEffect(() => {
-    if (notice?.level === 'error') showToast(notice.text)
-  }, [notice, showToast])
+    if (notice?.level === 'error' && notice !== localDraft?.notice) showToast(notice.text)
+  }, [notice, localDraft, showToast])
   const rowRef = useRef<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
     const row = rowRef.current
@@ -164,6 +172,12 @@ export const InputBar = memo(function InputBar({
   const machineBusy = input?.phase === 'adjudicating' || input?.phase === 'submitting' || input?.phase === 'sending'
   // The message waits for the Host to accept it; Send shows progress instead of the arrow.
   const sending = input?.phase === 'sending'
+  // Saving a local copy, preparing a Session receipt and submitting a message are independent steps.
+  const savedText = sending ? '正在发送附件…'
+    : failedUpload ? '本机副本已保留，附件准备失败，尚未发送'
+      : uploadsPending ? '本机副本已保留，正在为当前会话准备附件，尚未发送'
+        : localDraft?.restored ? `已恢复 ${attachments.length} 个附件，尚未发送`
+          : `${attachments.length} 个附件已保存到本机，尚未发送`
   // The no-workspace surface remains the resident DOM node but acts as the
   // existing picker trigger. Message controls stay locked until a Session
   // exists; the trigger itself is read-only rather than disabled so pointer
@@ -377,7 +391,8 @@ export const InputBar = memo(function InputBar({
   const primaryContinues = primaryRetries || primaryResumesQueue
   // Disabled native buttons may omit mouseleave; their tooltip must close from state.
   const primaryDisabled = primaryStops ? stopAction === undefined
-    : commandDraft || (!primaryContinues && empty) || disabled || machineBusy || uploadsPending || (primaryResumesQueue && resumingQueue)
+    : recovering || commandDraft || (!primaryContinues && empty) || disabled || machineBusy || uploadsPending
+      || (primaryResumesQueue && resumingQueue)
   const interruptible = running && steeringAvailable && sending
   const primarySubmitMode = resolveSubmitMode(busyEnter, running, 'enter', steeringAvailable)
   const plainMessageDraft = !empty && input?.phase === 'plain' && !draft.trimStart().startsWith('/')
@@ -398,6 +413,7 @@ export const InputBar = memo(function InputBar({
       stopAction?.()
       return
     }
+    if (recovering) return
     if (primaryResumesQueue) {
       /* v8 ignore next -- defensive: the primary button is disabled while a queue resume is in flight. */
       if (resumingQueue) return
@@ -513,6 +529,7 @@ export const InputBar = memo(function InputBar({
         )}
         {accessory !== undefined && <div className={css.accessory}>{accessory}</div>}
         {renderSlot('conversation.input.attachments', {
+          localSession: localDraft !== undefined,
           attachments,
           canAcceptDrop,
           onAddFiles: intakeFiles,
@@ -525,6 +542,28 @@ export const InputBar = memo(function InputBar({
             size: imageSizeText(imageLimits.maxImageBytes),
           },
         })}
+        {localDraft && !removed && !inert && storage !== 'empty' && (
+          <div className={css.localDraft} data-attachment-state={storage}>
+            <span role="status">
+              {storage === 'saving' && '附件正在保存到本机，请稍后退出'}
+              {storage === 'loading' && '正在恢复本机附件，可继续输入'}
+              {storage === 'saved' && savedText}
+              {storage === 'missing' && '有附件未能恢复，其他内容已保留'}
+              {storage === 'unsaved' && (cleanupFailed
+                ? '附件已移除，本机副本未能清理' : '附件未能保存到本机，退出后可能丢失')}
+            </span>
+            {(storage === 'missing' || storage === 'unsaved') && (
+              <button type="button" onMouseDown={keepFocus} onClick={() => { localDraft.retry() }}>
+                {storage === 'missing' ? '重试恢复' : cleanupFailed ? '重试清理' : '重试保存'}
+              </button>
+            )}
+            {storage === 'missing' && (
+              <button type="button" onMouseDown={keepFocus} onClick={() => { localDraft.forgetMissing() }}>
+                移除缺失附件
+              </button>
+            )}
+          </div>
+        )}
         {/* One scrollport, one text surface: the contenteditable grows with
             its content and .scroll — capped at 14 lines in CSS — is the only
             thing that scrolls. Chips are decorator portals inside the same

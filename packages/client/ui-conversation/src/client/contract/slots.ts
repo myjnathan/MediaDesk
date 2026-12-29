@@ -75,6 +75,8 @@ export type DraftFileUploads = Readonly<Record<string, DraftFileUpload>>
 
 /** Input state handed to the optional attachment presentation plugin. */
 export interface ComposerAttachmentsOwnerProps {
+  /** The local desktop Host prepares receipts for this Session without sending a message. */
+  localSession?: boolean
   /** Browser-owned draft attachments in input order. */
   attachments: readonly ComposerAttachment[]
   /** Whether a document-level file drop may add attachments now. */
@@ -662,8 +664,19 @@ export interface ComposerFileIntakeTarget {
  */
 export type ComposerFileIntake = (target: ComposerFileIntakeTarget) => () => void
 
+export type LocalAttachmentStatus = 'empty' | 'loading' | 'missing' | 'saving' | 'unsaved' | 'saved'
+
 /** Package-private operations injected into the resident composer bar. */
 export interface ComposerBarInjected {
+  /** Alca's per-session storage. The regular file upload status is independent. */
+  localDraft?: {
+    readonly state: ObservableSnapshot<LocalAttachmentStatus>
+    readonly restored: boolean
+    readonly cleanupFailed: boolean
+    readonly notice: InputNotice | null
+    retry(): void
+    forgetMissing(): void
+  }
   /** Only an editable, retained primary session can receive an unsent project switch draft. */
   appendProjectDraft?: (text: string) => boolean
   /** Document paste routing across mounted composers. */
@@ -671,7 +684,7 @@ export interface ComposerBarInjected {
   keyboard: ComposerKeyboard | undefined
   /**
    * Register one picked batch; resolves to the rejection copy or null. Where
-   * the browser shell reports host paths (the Desktop application), files
+   * the browser shell reports host paths (except for Alca file copies), files
    * and folders with a real path become `@path` references in the draft
    * instead of uploads; `directories` names the members the drop source
    * identified as directories.
