@@ -12,6 +12,7 @@ import { DESKTOP_IPC, type DesktopUpdateState } from '../src/ipc.ts'
 import { WELCOME_IPC } from '../src/welcome-api.ts'
 import { MANDATORY_IPC } from '../src/mandatory-update-ipc.ts'
 import { DesktopHostFatalError, DesktopHostUncleanExitError } from '../src/host-process.ts'
+import { projects } from '../src/studio-projects.ts'
 import { en, zh } from '../src/locale.ts'
 import { DesktopUpdatePreparationError } from '../src/update-error.ts'
 import { writeCrashReport } from '../src/crash-report.ts'
@@ -96,6 +97,7 @@ const harness = await vi.hoisted(async () => {
       id: 42,
       session: { flushStorageData: vi.fn<() => void>() },
       setWindowOpenHandler: vi.fn(),
+      setBackgroundThrottling: vi.fn(),
       insertCSS: vi.fn(async () => 'blur'),
       removeInsertedCSS: vi.fn(async () => {}),
       openDevTools: vi.fn(),
@@ -242,7 +244,7 @@ const harness = await vi.hoisted(async () => {
     windows, views, hosts, handlers, app, FakeWindow, FakeView, FakeHost, powerMonitor, nativeTheme, analytics,
     trays, FakeTray, backgroundNotice, shellDialog,
     menu, popup, socketHeaders: vi.fn(), connectWelcome: vi.fn(), removeLegacyHostCookies: vi.fn(async () => {}), hostCookies: {},
-    loginShell, readLoginShell, updateCheck, updateDownload, updateInstall,
+    deferred, loginShell, readLoginShell, updateCheck, updateDownload, updateInstall,
     platformDispose,
     platformCloseAndWait,
 
@@ -1827,6 +1829,133 @@ describe('desktop main startup', () => {
       expect(harness.applyRelease).toHaveBeenCalledOnce()
       expect(harness.windows[0]!.show).not.toHaveBeenCalled()
     } finally { loaded.resolve(undefined) }
+  })
+
+  it('Alca can boot the authenticated default editor while window preferences are loading', async () => {
+    studioLaunch()
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    const host = harness.hosts[0]!
+    const preferences = Promise.withResolvers<Response>()
+    host.fetch.mockReturnValueOnce(preferences.promise)
+    host.ready.resolve()
+    const boot = vi.fn()
+    const pending = Promise.resolve(invoke(DESKTOP_IPC.boot)).then(boot)
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(host.fetch).toHaveBeenCalledOnce()
+      expect(harness.windows[0]!.show).not.toHaveBeenCalled()
+      expect(boot).toHaveBeenCalledWith({ injections: [], streamBaseUrl: 'http://127.0.0.1:3080' })
+    } finally {
+      preferences.resolve(Response.json({ hasApiKey: true, writable: true, localePreference: null, themePreference: 'system' }))
+      await pending
+    }
+  })
+
+  it('Alca starts the selected page during login without booting it under the default identity', async () => {
+    studioLaunch()
+    vi.stubEnv('ALCA_STARTUP_TIMING', '1')
+    const registry = projects(harness.app.getPath('userData'))
+    const selected = registry.create('Selected workspace')
+    registry.remember(selected.id)
+    const login = harness.deferred()
+    harness.loginShell.mockImplementation(async (base) => { await login.promise; return harness.readLoginShell(base) })
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    try {
+      await vi.waitFor(() => { expect(harness.views[0]?.urls).toEqual(['dsh-app://app/']) })
+      for (const host of harness.hosts) expect(host.start).not.toHaveBeenCalled()
+      expect(harness.windows[0]!.contentView.addChildView).not.toHaveBeenCalled()
+      const sender = harness.views[0]!.webContents
+      const event = { sender, senderFrame: sender.mainFrame }
+      const boot = harness.handlers.get(DESKTOP_IPC.boot)!(event)
+      login.resolve()
+      await vi.waitFor(() => { expect(harness.hosts).toHaveLength(2) })
+      const child = harness.hosts.find(host => host.options.previewHome === join(selected.home, 'harness'))!
+      expect(child.options.environment?.DSH_TEST_LOGIN_SHELL).toBe('login')
+      child.url = 'http://127.0.0.1:9980/'
+      for (const host of harness.hosts) host.ready.resolve()
+      await expect(boot).resolves.toMatchObject({ streamBaseUrl: 'http://127.0.0.1:9980' })
+      await harness.handlers.get(DESKTOP_IPC.studioProjects)!(event, { op: 'mounted' })
+      await invoke(DESKTOP_IPC.boot)
+      expect(harness.windows[0]!.contentView.addChildView).toHaveBeenCalledWith(harness.views[0])
+      expect(sender.setBackgroundThrottling).toHaveBeenLastCalledWith(true)
+      expect(console.warn).toHaveBeenCalledWith(expect.stringMatching(/^\[alca-startup\] project-1 mounted \d+ms$/))
+    } finally {
+      login.resolve()
+      if (!harness.windows[0]!.contentView.addChildView.mock.calls.length) harness.views[0]?.webContents.emit('render-process-gone')
+    }
+  })
+
+  it('Alca loads a cold page during profile preparation and ignores a superseded activation', async () => {
+    studioLaunch()
+    await readyForUpdate()
+    await invoke(DESKTOP_IPC.boot)
+    const created = await invoke(DESKTOP_IPC.studioProjects, 'app', { op: 'create', name: 'New' }) as { created: string }
+    const open = (id: string) => invoke(DESKTOP_IPC.studioProjects, 'app', { op: 'open', id })
+    const preparation = harness.deferred()
+    harness.applyRelease.mockReturnValueOnce(preparation.promise)
+    const opening = open(created.created)
+    try {
+      await vi.waitFor(() => { expect(harness.applyRelease).toHaveBeenCalledTimes(2) })
+      const view = harness.views[0]!
+      expect(view?.urls).toEqual(['dsh-app://app/'])
+      const sender = view.webContents
+      const event = { sender, senderFrame: sender.mainFrame }
+      const request = harness.handlers.get(DESKTOP_IPC.studioProjects)!
+      const boot = harness.handlers.get(DESKTOP_IPC.boot)!(event)
+      expect(harness.hosts[1]!.start).not.toHaveBeenCalled()
+      await expect(request(event, { op: 'active' })).resolves.toEqual({ ok: false })
+      await expect(request(event, { op: 'mounted' })).resolves.toMatchObject({ ok: false })
+      await open('default')
+      preparation.resolve()
+      await vi.waitFor(() => { expect(harness.hosts[1]!.start).toHaveBeenCalledOnce() })
+      harness.hosts[1]!.ready.resolve()
+      await boot
+      await request(event, { op: 'mounted' })
+      await opening
+      expect(harness.windows[0]!.contentView.addChildView).not.toHaveBeenCalled()
+      await expect(request(event, { op: 'active' })).resolves.toEqual({ ok: false })
+      await open(created.created)
+      await expect(request(event, { op: 'active' })).resolves.toEqual({ ok: true })
+      expect(harness.hosts).toHaveLength(2)
+      expect(console.warn).not.toHaveBeenCalledWith(expect.stringContaining('[alca-startup]'))
+    } finally {
+      preparation.resolve()
+      if (!harness.windows[0]!.contentView.addChildView.mock.calls.length) harness.views[0]?.webContents.emit('render-process-gone')
+    }
+  })
+
+  it('Alca can retry after a cold page closes before its profile becomes available', async () => {
+    studioLaunch()
+    await readyForUpdate()
+    await invoke(DESKTOP_IPC.boot)
+    const row = await invoke(DESKTOP_IPC.studioProjects, 'app', { op: 'create', name: 'Retry' }) as { created: string }
+    const open = () => invoke(DESKTOP_IPC.studioProjects, 'app', { op: 'open', id: row.created })
+    const profile = harness.deferred()
+    harness.applyRelease.mockReturnValueOnce(profile.promise)
+    const first = open()
+    await vi.waitFor(() => { expect(harness.views).toHaveLength(1) })
+    const old = harness.views[0]!
+    old.webContents.emit('render-process-gone')
+    await expect(first).resolves.toMatchObject({ ok: false })
+    expect(old.destroyed).toBe(true)
+    await expect(invoke(DESKTOP_IPC.studioProjects, 'app', { op: 'active' })).resolves.toEqual({ ok: true })
+    profile.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(harness.hosts[1]!.start).not.toHaveBeenCalled()
+    const retry = open()
+    await vi.waitFor(() => { expect(harness.hosts).toHaveLength(3) })
+    harness.hosts[2]!.ready.resolve()
+    const sender = harness.views[1]!.webContents
+    const event = { sender, senderFrame: sender.mainFrame }
+    await harness.handlers.get(DESKTOP_IPC.boot)!(event)
+    await harness.handlers.get(DESKTOP_IPC.studioProjects)!(event, { op: 'mounted' })
+    await expect(retry).resolves.toMatchObject({ ok: true })
+    expect(harness.windows[0]!.contentView.addChildView).toHaveBeenCalledWith(harness.views[1])
   })
 
   it.each(['web', 'host'])('Alca releases a cold project on %s failure before mount', async (kind) => {

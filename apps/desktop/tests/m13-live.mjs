@@ -85,13 +85,11 @@ async function capture(name) {
   writeFileSync(join(root,name+'.txt'),await page.locator('body').ariaSnapshot())
 }
 async function ensureConversation(p){
-  const toggle=p.getByRole('button',{name:'改文案',exact:true}).first()
   await p.getByRole('navigation',{name:'工作空间'}).waitFor({timeout:90000})
   await p.locator('canvas[aria-label="作品配图"]:visible').first().waitFor({timeout:60000})
-  // A fresh sample always opens the local media editor after the thumbnail decodes.
-  // Wait for that mode before choosing the normal composer.
-  await toggle.waitFor({timeout:60000})
-  await toggle.click()
+  assert.equal(await p.getByRole('button',{name:'改文案',exact:true}).isVisible(),false,'sample must open in chat')
+  await p.locator('[data-composer-input][contenteditable=true]:visible').first().waitFor({timeout:30000})
+  assert(await p.getByRole('button',{name:'发送消息',exact:true}).first().isVisible(),'normal composer must be available')
 }
 try {
   browser=await chromium.connectOverCDP(await until(()=>endpoint,'local app CDP',85000))
@@ -99,17 +97,17 @@ try {
   page.setDefaultTimeout(35000)
   await page.setViewportSize({width:1440,height:900})
   await ensureConversation(page)
-  await page.locator('[data-composer-input][contenteditable=true]:visible').first().waitFor({timeout:30000})
   assert(existsSync(join(profile,'harness/profiles/desktop')))
   assert(!existsSync(join(root,'unrelated')))
 
 const normalChat=async()=>{
  const input=page.locator('[data-composer-input][contenteditable=true]:visible').first()
  await until(async()=>{
-   if(await button('改文案').isVisible())await button('改文案').click({timeout:2000}).catch(()=>{})
+   assert.equal(await button('改文案').isVisible(),false,'media must not take over the composer')
    if(!await input.isVisible() || !await button('发送消息').isVisible())return false
    return input.click({timeout:2000}).then(()=>true,()=>false)
  },'normal composer',60000)
+ assert(await input.evaluate(el=>el.contains(document.activeElement)),'normal composer must hold focus')
 }
 const send=async prompt=>{
  await normalChat()

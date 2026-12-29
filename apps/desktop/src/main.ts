@@ -448,6 +448,27 @@ function createWindow(preload: string, show = false, primary = false, storage?: 
 }
 
 async function main(): Promise<void> {
+  // Opt-in diagnostics use elapsed times and process-local ordinals only.
+  function timing(scope: string) {
+    if (!mediaDeskPreview || process.env.ALCA_STARTUP_TIMING !== '1') return
+    const start = performance.now()
+    return (stage: string) => { console.warn(`[alca-startup] ${scope} ${stage} ${Math.round(performance.now() - start)}ms`) }
+  }
+  const rootTiming = timing('root')
+  let projectOrdinal = 0
+  // Dock and Finder launches inherit only launchd's environment; every Host shares one login-shell read.
+  const loginShellRead = new AbortController()
+  // The probe runs in its own process group, which outlives Desktop unless the read is aborted.
+  app.on('will-quit', () => { loginShellRead.abort() })
+  const loginShell = readDesktopLoginShellEnvironment(process.env, resolveDesktopLoginShellConfig(process.env), {
+    signal: loginShellRead.signal,
+  }).then((result) => {
+    for (const failure of result.failures) console.warn(`desktop login shell: ${failure.shell} failed (${failure.reason})`)
+    rootTiming?.('environment')
+    return result.environment
+  })
+  let hostEnvironment: NodeJS.ProcessEnv = process.env
+  const prepareHostEnvironment = async (): Promise<void> => { hostEnvironment = await loginShell }
   const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
   const defaultChannel = typeof manifest === 'object' && manifest !== null
     && 'dshDesktopUpdateChannel' in manifest && manifest.dshDesktopUpdateChannel === 'develop' ? 'develop' : 'stable'
@@ -464,20 +485,10 @@ async function main(): Promise<void> {
     : join(process.resourcesPath, 'runtime', 'primary-runtime')
   const activeProject = paths.profile
   const manager = new DesktopProjectManager(paths, resources)
-  // Dock and Finder launches inherit only launchd's environment; every Host shares one login-shell read.
-  const loginShellRead = new AbortController()
-  // The probe runs in its own process group, which outlives Desktop unless the read is aborted.
-  app.on('will-quit', () => { loginShellRead.abort() })
-  const loginShell = readDesktopLoginShellEnvironment(process.env, resolveDesktopLoginShellConfig(process.env), {
-    signal: loginShellRead.signal,
-  }).then((result) => {
-    for (const failure of result.failures) console.warn(`desktop login shell: ${failure.shell} failed (${failure.reason})`)
-    return result.environment
-  })
-  let hostEnvironment: NodeJS.ProcessEnv = process.env
-  const prepareHostEnvironment = async (): Promise<void> => { hostEnvironment = await loginShell }
   let quitting = false
   let startup: Promise<void> | undefined
+  let defaultBoot: Promise<void> | undefined
+  let restorePreparation: Promise<unknown> | undefined
   let workspaceRecovery: Promise<void> | undefined
   let mainWindow: BrowserWindow | undefined
   let welcomeWindow: BrowserWindow | undefined
@@ -710,6 +721,7 @@ async function main(): Promise<void> {
       }
       const boot = op === 'initialDraft' || op === 'seedImage' || op === 'mounted'
       const sender = boot || op === 'list' ? projectSender(event) : owned(event)
+      if (boot && sender.host && !sender.ready) return { ok: false }
       const seed = initialDrafts.get(sender.id)
       if (op === 'initialDraft') {
         if (damagedSeeds.has(sender.id)) throw Error('首稿交接记录不可用。')
@@ -720,6 +732,7 @@ async function main(): Promise<void> {
         return seed.save(join(sender.home, 'Studio', 'Exports'), payload.index, payload.bytes)
       }
       if (op === 'mounted') {
+        if (!sender.host) rootTiming?.('mounted')
         if (sender.contents === foreground()) prepareRecentProjects()
         if (seed && sender.mounted) {
           const imported = 'imported' in payload && payload.imported === true
@@ -844,7 +857,9 @@ async function main(): Promise<void> {
     })
     return {
       start: async () => {
+        rootTiming?.('host-start')
         const ready = await host.start()
+        rootTiming?.('host-ready')
         const cookie = ready.authenticationCookie
         hostCookie = cookie
         hostUrl = ready.url
@@ -988,19 +1003,24 @@ async function main(): Promise<void> {
 
   const reconcileBackend = (): Promise<void> => {
     startup ??= (async () => {
-      const loading = navigateMain(applicationUrl)
+      rootTiming?.('navigate')
+      const loading = navigateMain(applicationUrl).then(() => { rootTiming?.('page') })
       if (!mediaDeskPreview) await loading
+      const last = registry?.restore()
       let restoring: Promise<void> | undefined
       const starting = backend.start(async () => {
-        await Promise.all([manager.applyRelease(), prepareHostEnvironment()])
-        await studioPlugins?.apply(paths.profile)
-        const last = registry?.restore()
+        const preparation = Promise.all([
+          manager.applyRelease().then(() => studioPlugins?.apply(paths.profile)),
+          prepareHostEnvironment(),
+        ])
         if (projectWindows && last && last !== projectWindows.current && !isQuitting()) {
-          // Start both Hosts in parallel. Never expose the default editor as the restored project.
+          // Overlap both profiles and their bundled pages. Both Hosts still require the login environment.
+          restorePreparation = preparation
           restoring = projectWindows.select(last).then(() => {}, () => {
             if (!isQuitting()) console.warn('MediaDesk could not reopen the last project. Using the default workspace.')
           })
         }
+        await preparation
         if (registry && projectWindows) {
           // Defer the directory scan and speculative Hosts until the selected editor mounts.
           const windows = projectWindows
@@ -1014,6 +1034,9 @@ async function main(): Promise<void> {
           }
         }
       })
+      // The local default editor needs the authenticated Host but can mount during window setup.
+      // During restore keep its boot pending so it cannot become the apparent foreground.
+      if (registry && last === registry.current) defaultBoot = starting
       await Promise.all([loading, starting])
       if (backend.host !== undefined) await openInitialWindow()
       // Show the loading window on schedule. Keep the default renderer's boot response pending during restore.
@@ -1027,7 +1050,7 @@ async function main(): Promise<void> {
       updateJournal?.action('workspace-failed')
       reportFatal(error, 'main')
       throw error
-    }).finally(() => { startup = undefined })
+    }).finally(() => { startup = undefined; defaultBoot = undefined; restorePreparation = undefined })
     return startup
   }
 
@@ -1200,8 +1223,9 @@ async function main(): Promise<void> {
       return { injections: pane.ready.injections, streamBaseUrl: new URL(pane.ready.url).origin }
     }
     if (mediaDeskPreview && event.sender !== initialWindow.webContents) throw Error('工作室窗口不匹配。')
-    await startup
+    await (defaultBoot ?? startup)
     if (backend.host === undefined || hostUrl === undefined) throw new Error('Desktop Host is unavailable')
+    rootTiming?.('boot')
     return { injections, streamBaseUrl: new URL(hostUrl).origin }
   })
 
@@ -2120,6 +2144,8 @@ async function main(): Promise<void> {
     initialWindow.on('enter-full-screen', fullscreen)
     initialWindow.on('leave-full-screen', fullscreen)
     projectWindows = new ProjectWindows<ProjectPane>(initial.id, root, async (id) => {
+      const mark = timing(`project-${++projectOrdinal}`)
+      const restoring = restorePreparation
       const row = registry.get(id)
       // Fail closed if a previous standalone installation is still using this profile.
       const lock = await lstat(join(row.home, 'SingletonLock')).catch((error: unknown) => {
@@ -2140,8 +2166,6 @@ async function main(): Promise<void> {
       const home = join(row.home, 'harness')
       const localPaths = resolveDesktopPaths(home)
       const profileManager = new DesktopProjectManager(localPaths, resources)
-      await profileManager.applyRelease()
-      await studioPlugins?.apply(localPaths.profile)
       if (quitting || shuttingDown) throw Error('正在退出工作室。')
       const store = session.fromPath(row.home)
       let owner: WebContentsView | undefined
@@ -2153,7 +2177,7 @@ async function main(): Promise<void> {
       let pane: ProjectPane | undefined
       const host = new DesktopHostProcess(resources.node, resources.dsh, localPaths.profile, {
         previewHome: home, primaryRuntime, packageManager: resources, frameReceiverPath: resources.frameReceiverPath,
-        environment: { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() },
+        get environment() { return { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() } },
         channels: [presenter.channel, channel],
         onPlatformSession: (next) => {
           account = next
@@ -2169,6 +2193,7 @@ async function main(): Promise<void> {
         },
       })
       let bound = false
+      let started = false
       try {
         owner = new WebContentsView({ webPreferences: {
           session: store, preload: appPreload, additionalArguments: ['--mediadesk-preview'],
@@ -2181,6 +2206,8 @@ async function main(): Promise<void> {
         pane = { id, view: owner, contents, home: row.home, host, channel, account, textures: presenter,
           mounted: mounted.resolve, failMount: mounted.reject, platforms: new StudioPlatforms(join(row.home, 'Studio', 'Exports'), row.id) }
         panes.set(contents, pane)
+        // A detached page is hidden until mount. Run its startup timers at foreground speed only until then.
+        contents.setBackgroundThrottling(false)
         contents.setWindowOpenHandler(({ url }) => {
           if (active() && ['http:', 'https:'].includes(new URL(url).protocol)) void shell.openExternal(url)
           return { action: 'deny' }
@@ -2199,9 +2226,24 @@ async function main(): Promise<void> {
         installMicrophonePermissions(store, () => active()?.webContents)
         // Leave the previous editor on screen until React has actually mounted the next studio.
         // Only bundled assets can load until this project's own Host authenticates.
-        const starting = host.start().then((ready) => {
+        mark?.('navigate')
+        if (mark) contents.once('did-finish-load', () => { mark('page') })
+        // Initiate navigation before synchronous profile validation touches the filesystem.
+        const starting = Promise.resolve().then(async () => {
+          await Promise.all([
+            profileManager.applyRelease().then(() => {
+              if (!pane?.failed && !contents.isDestroyed() && !isQuitting()) return studioPlugins?.apply(localPaths.profile)
+            }),
+            restoring,
+          ])
+          if (!pane || pane.failed || contents.isDestroyed() || quitting || shuttingDown) throw Error('无法载入项目。')
+          mark?.('host-start')
+          started = true
+          return host.start()
+        }).then((ready) => {
           if (!pane || pane.failed || contents.isDestroyed() || !ready.injections || quitting || shuttingDown) throw Error('无法载入项目。')
           pane.ready = ready
+          mark?.('host-ready')
         })
         pane.starting = starting
         // Cold first drafts render and store up to twelve cards before reporting a full mount.
@@ -2209,14 +2251,17 @@ async function main(): Promise<void> {
         try { await waitForProject(Promise.all([starting, contents.loadURL(applicationUrl), mounted.promise]), firstDraftTimeout) }
         finally { delete pane.mounted; delete pane.failMount; delete pane.starting }
         if (contents.isDestroyed() || pane.failed || isQuitting()) throw Error('项目未能正常启动。')
+        contents.setBackgroundThrottling(true)
+        mark?.('mounted')
         return pane
       } catch (error) {
+        if (pane) pane.failed = true
         if (owner) {
           panes.delete(owner.webContents)
           if (!owner.webContents.isDestroyed()) owner.webContents.close()
         }
         if (bound) store.protocol.unhandle(SCHEME)
-        try { await host.stop() } finally { await presenter.dispose() }
+        try { if (started) await host.stop() } finally { await presenter.dispose() }
         throw error
       }
     }, (old, next) => {
