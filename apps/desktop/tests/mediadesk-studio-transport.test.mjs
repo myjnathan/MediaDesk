@@ -90,7 +90,7 @@ async function projectTool(t) {
     say(content) {
       append('user/message', { source: { kind: 'user' }, content })
     },
-    run: args => tool.execute(args, { agent: { session }, signal }),
+    run: (args, requestSignal = signal) => tool.execute(args, { agent: { session }, signal: requestSignal }),
   }
 }
 
@@ -672,6 +672,120 @@ test('an accepted edit must be read back before reporting a change', async t => 
   assert.match(description, /未冲突.*暂存.*撤销/)
   assert.match(description, /error.*message/)
 })
+
+const clip = { ...mediaUpdate, mediaId: 'original.mp4', instruction: '只保留视频第1秒到第4秒' }
+const ptcReset = { source: { kind: 'ptc-mode' }, content: 'This session has a fresh persistent PTC environment.' }
+
+test('a restored media edit survives the PTC notice without authorizing a replay or a project', async t => {
+  const { say, append, run, requests } = await projectTool(t)
+  say(clip.instruction)
+  append('user/message', ptcReset)
+  await run(mediaGet)
+  await run(clip)
+  append('user/message', ptcReset)
+  await assert.rejects(run(clip))
+  say('新建一个空项目')
+  append('user/message', ptcReset)
+  await assert.rejects(run(payload))
+  assert.deepEqual(requests, [mediaGet, clip])
+})
+
+test('PTC cannot supply a media command or cross a refusal, an unknown input or a restored prefix', async t => {
+  const { say, append, session, run, requests } = await projectTool(t)
+  const notice = () => append('user/message', { ...ptcReset, content: clip.instruction })
+  notice()
+  await assert.rejects(run(clip))
+  say('请介绍构图')
+  notice()
+  await assert.rejects(run(clip))
+  say('不要剪辑视频')
+  notice()
+  await assert.rejects(run(clip))
+  say(clip.instruction)
+  append('user/message', { source: { kind: 'unknown' }, content: clip.instruction })
+  notice()
+  await assert.rejects(run(clip))
+  say(clip.instruction)
+  session.firstLifecycleSeq = 10
+  notice()
+  await assert.rejects(run(clip))
+  assert.deepEqual(requests, [])
+})
+
+async function clipReadback(t, ...states) {
+  const { run, say, host } = await projectTool(t)
+  const calls = []
+  host.send = ({ request }) => {
+    calls.push(request.args)
+    const data = request.args.action === 'update'
+      ? { status: 'applying', mediaId: clip.mediaId }
+      : { id: clip.id, media: [clip.mediaId], revision: clip.revision, ...(states.length > 1 ? states.shift() : states[0]) }
+    host.emit('message', { type: 'mediadesk-studio:result', requestId: request.requestId, result: { ok: true, data } })
+  }
+  say(clip.instruction)
+  const start = JSON.parse(await run(clip))
+  assert.equal(start.data.status, 'applying')
+  return { read: async signal => JSON.parse(await run(mediaGet, signal)), calls, say }
+}
+
+test('the first post-edit read waits for the same clip and returns only the final receipt and a stop instruction', async t => {
+  const { read, calls } = await clipReadback(t, { status: 'applying' },
+    { status: 'ready', revision: 'new', media: ['trimmed.mp4'] })
+  const result = await read()
+  assert.deepEqual(result.data.media, ['trimmed.mp4'])
+  assert.match(result.nextStep, /核对.*素材.*停止/)
+  assert.match(result.nextStep, /电脑.*等待/)
+  assert.deepEqual(calls, [clip, mediaGet, mediaGet])
+})
+
+test('readback stops after a bounded wait, reports pending honestly and never polls a new turn', { timeout: 10000 }, async t => {
+  const { read, calls, say } = await clipReadback(t, { status: 'applying' })
+  const pending = await read()
+  assert.equal(pending.data.status, 'applying')
+  assert.match(pending.nextStep, /仍在处理.*停止/)
+  assert.ok(calls.length > 2 && calls.length <= 12)
+  assert.ok(calls.slice(1).every(args => args.action === 'get' && args.area === 'media'))
+  const count = calls.length
+  say('查看当前稿')
+  assert.equal((await read()).nextStep, undefined)
+  assert.equal(calls.length, count + 1)
+})
+
+test('a new author message stops internal polling before its next request', async t => {
+  const { read, calls, say } = await clipReadback(t, { status: 'applying' })
+  const first = read()
+  await new Promise(resolve => setImmediate(resolve))
+  say('请停止')
+  await assert.rejects(first, /作者输入已变化/)
+  assert.deepEqual(calls, [clip, mediaGet])
+})
+
+test('cancellation ends a pending internal read without making another request', async t => {
+  const { read, calls } = await clipReadback(t, { status: 'applying' })
+  const controller = new AbortController()
+  const pending = read(controller.signal)
+  await new Promise(resolve => setImmediate(resolve))
+  controller.abort()
+  await assert.rejects(pending, { name: 'AbortError' })
+  assert.deepEqual(calls, [clip, mediaGet])
+})
+
+test('readback never follows a different draft or retries a write', async t => {
+  const { read, calls } = await clipReadback(t, { status: 'applying' }, { id: 'another', status: 'ready' })
+  await assert.rejects(read(), /稿件.*停止/)
+  assert.deepEqual(calls, [clip, mediaGet, mediaGet])
+})
+
+for (const [status, expected] of [['ready', /无法核实/], ['error', /失败/], ['preview', /预览/]]) {
+  test('readback stops without claiming completion for ' + status + ' with the original clip', async t => {
+    const { read, calls } = await clipReadback(t, { status, message: '核对' })
+    const result = await read()
+    assert.equal(result.data.message, '核对')
+    assert.match(result.nextStep, expected)
+    assert.match(result.nextStep, /停止/)
+    assert.deepEqual(calls, [clip, mediaGet])
+  })
+}
 
 test('main accepts preview and scoped applying receipts, rechecks arguments and refuses inactive panes', async () => {
   const { StudioChannel } = await import('../src/studio-channel.ts')
