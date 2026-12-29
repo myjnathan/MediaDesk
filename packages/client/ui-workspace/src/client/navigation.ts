@@ -214,7 +214,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   ) {
     super(ctx, 'uiWorkspace')
     const studio = typeof window !== 'undefined' && 'mediaDeskPreview' in window && window.mediaDeskPreview === true
-    this.recentViews = new RecentSessionViews(sessions, workspaces, ctx.uiSession.sessionStatus, recentViewLimit, studio)
+    this.recentViews = new RecentSessionViews(sessions, workspaces, ctx.uiSession.sessionStatus, recentViewLimit, studio,
+      (reference) => { ctx.uiSession.bindingSource(reference) })
     ctx.effect(() => {
       const stop = this.watchNavigation()
       const stopRecentViews = this.recentViews.start()
@@ -611,7 +612,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       try {
         this.replaceMain(direct, navigation, 'preserve')
         const ready = this.mainReference?.ready
-        if (!navigation.aborted) this.recentViews.prepareNext()
+        if (!navigation.aborted) this.recentViews.prepareNext(ready)
         await ready
         return
       } catch {
@@ -641,7 +642,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     if (sessionId === undefined && target !== undefined) sessionId = await this.connectWorkspace(target)
     if (sessionId !== undefined && !navigation.aborted) {
       this.replaceMain(sessionId, navigation, 'preserve')
-      if (studio && direct === undefined && !navigation.aborted) this.recentViews.prepareNext()
+      if (studio && direct === undefined && !navigation.aborted) this.recentViews.prepareNext(this.mainReference?.ready)
     }
   }
 

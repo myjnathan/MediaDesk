@@ -14,8 +14,8 @@ import { orderByRecency, visibleSessionIds } from './tree.ts'
  * The candidate order starts with at most one visible alternate history in Studio, then follows the order
  * in which Sessions left the main view. {@link RecentSessionViews.sync} derives which Sessions to hold from this order and the Session,
  * Workspace, and status snapshots, then retains the missing ones before releasing the rest. Each held Session has
- * one `recentViews` reference. Studio also keeps the most recently left running conversation assembled
- * while its editor is open and recent views are enabled.
+ * one `recentViews` reference. With recent views enabled, Studio keeps a running conversation
+ * and one ordinary alternate assembled while its editor is open.
  *
  * A Session that is running, awaits the user, or has an unread completion is neither counted nor evicted; beyond
  * the limit, the least recently left unpinned Session is evicted first, then the least recently left pinned one.
@@ -27,6 +27,10 @@ export class RecentSessionViews {
   private order: SessionId[] = []
   private current: SessionId | undefined
   private readonly held = new Map<SessionId, { reference: SessionReference; conversation: boolean }>()
+  private alternate: SessionId | undefined
+  private waiting: (() => void) | undefined
+  private idle: number | undefined
+  private navigation = 0
   private syncing = false
   /** Incremented by every sync request, so a running pass repeats while requests arrive during it. */
   private requests = 0
@@ -37,7 +41,8 @@ export class RecentSessionViews {
    * @param status - unified Session UI status deciding which Sessions need attention.
    * @param limit - Host-synced count of Sessions needing no attention kept besides the main-view Session;
    * absent until a value arrives.
-   * @param studio - Keep one running conversation assembled in Alca.
+   * @param studio - Enable bounded Conversation reuse in Alca.
+   * @param prepare - Materialize the alternate's session sources without mounting its editor.
    */
   constructor(
     private readonly sessions: Pick<ISessions, 'list' | 'retain' | 'subagentAddress'>,
@@ -45,6 +50,7 @@ export class RecentSessionViews {
     private readonly status: ObservableSnapshot<SessionStatusSnapshot>,
     private readonly limit: ObservableSnapshot<number | undefined>,
     private readonly studio = false,
+    private readonly prepare?: (reference: SessionReference) => void,
   ) {}
 
   /**
@@ -54,7 +60,11 @@ export class RecentSessionViews {
    */
   show(sessionId: SessionId | undefined): void {
     const previous = this.current
+    if (previous !== sessionId) this.cancelStartup()
     if (previous !== undefined && previous !== sessionId) {
+      if (this.studio && !needsAttention(previous, this.sessions.list.getSnapshot().byId, this.status.getSnapshot())) {
+        this.alternate = previous
+      }
       this.order = [previous, ...this.order.filter(id => id !== previous)]
     }
     if (sessionId !== undefined) this.order = this.order.filter(id => id !== sessionId)
@@ -62,9 +72,23 @@ export class RecentSessionViews {
     this.sync()
   }
 
-  /** Prepare one alternate history on Studio startup without opening its editor or changing selection. */
-  prepareNext(): void {
-    if (!this.current || this.order.length || !this.limit.getSnapshot()) return
+  private cancelStartup(): void {
+    this.navigation++
+    this.waiting = undefined
+    if (this.idle !== undefined) window.cancelIdleCallback(this.idle)
+    this.idle = undefined
+  }
+
+  /**
+   * Start one alternate history beside the restored Session, never ahead of it.
+   * @param mainReady - Wait for the foreground history before spending idle time on assembly.
+   */
+  prepareNext(mainReady?: Promise<unknown>): void {
+    if (!this.current || this.order.length) return
+    const navigation = this.navigation
+    const limit = this.limit.getSnapshot()
+    if (this.studio && limit === undefined) this.waiting = () => { this.prepareNext(mainReady) }
+    if (!limit) return
     const list = this.sessions.list.getSnapshot()
     const workspace = this.workspaces.list.getSnapshot()
     if (list.phase !== 'ready' || workspace.phase !== 'ready') return
@@ -75,6 +99,28 @@ export class RecentSessionViews {
     this.sync()
     const reference = this.held.get(next)?.reference
     if (!reference) return
+    const stillCurrent = () => this.navigation === navigation && this.held.get(next)?.reference === reference
+      && !!this.limit.getSnapshot()
+    if (this.studio && typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      void Promise.all([mainReady, reference.ready]).then(() => {
+        if (!stillCurrent()) return
+        this.idle = window.requestIdleCallback(() => {
+          this.idle = undefined
+          if (!stillCurrent()) return
+          this.alternate = next
+          this.sync()
+          const candidate = this.held.get(next)
+          if (!candidate?.conversation || this.navigation !== navigation) return
+          try {
+            this.prepare?.(candidate.reference)
+          } catch {
+            // An unavailable projection should not turn a speculative read into a navigation failure.
+            this.order = this.order.filter(id => id !== next)
+            this.sync()
+          }
+        })
+      }, () => { /* Each history handles its own failure. */ })
+    }
     void reference.ready.catch(() => {
       if (this.held.get(next)?.reference !== reference) return
       this.order = this.order.filter(id => id !== next)
@@ -92,10 +138,16 @@ export class RecentSessionViews {
       this.sessions.list.subscribe(sync),
       this.workspaces.list.subscribe(sync),
       this.status.subscribe(sync),
-      this.limit.subscribe(sync),
+      this.limit.subscribe(() => {
+        const pending = this.waiting
+        this.waiting = undefined
+        this.sync()
+        pending?.()
+      }),
     ]
     return () => {
       for (const stop of stops) stop()
+      this.cancelStartup()
       this.order = []
       this.current = undefined
       this.sync()
@@ -116,10 +168,14 @@ export class RecentSessionViews {
         handled = this.requests
         this.order = this.selected()
         const wanted = new Set(this.order)
+        if (!this.current || !this.limit.getSnapshot() || (this.alternate && !wanted.has(this.alternate))) {
+          this.alternate = undefined
+        }
         const running = this.runningConversation()
         for (const sessionId of this.order) {
           const previous = this.held.get(sessionId)
-          const conversation = sessionId === running
+          const conversation = sessionId === running || (sessionId === this.alternate
+            && !needsAttention(sessionId, this.sessions.list.getSnapshot().byId, this.status.getSnapshot()))
           if (previous?.conversation === conversation) continue
           this.acquire(sessionId, conversation)
           previous?.reference.release()

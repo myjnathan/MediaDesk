@@ -435,6 +435,9 @@ export const InputBar = memo(function InputBar({
     return translated !== hintKey ? translated : rawHint
   })()
 
+  const restoreChat = useCallback(() => {
+    if (editable && editor !== null) focusDraftEditor(editor, () => { revealDraftSelection(scrollRef) })
+  }, [editable, editor])
   const transferToChat = useCallback((text: string) => {
     if (disabled || machineBusy || !inputActions || !keyboard) return false
     const previous = keyboard.snapshot.draft
@@ -463,7 +466,8 @@ export const InputBar = memo(function InputBar({
       }
     } : undefined}>
       {studio && sessionId && !promptDenied && !removed && !inert && <MediaComposer key={sessionId}
-        sessionId={sessionId} busy={machineBusy || running || reader === sessionId} writing={!empty}
+        sessionId={sessionId} busy={machineBusy || running || reader === sessionId}
+        restore={restoreChat}
         transfer={transferToChat} />}
       {commandDraft && <button type="button" className={readerStyle.suggest} onClick={showSkills}>
         内部命令不会发送。选择创作技能，或移除开头的斜线

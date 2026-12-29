@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
   ISessions, SessionListState, SessionReference, SessionSummary,
@@ -47,7 +47,8 @@ function bench(ids: readonly SessionId[], limit = 10, studio = false) {
   const workspaceController: Pick<IWorkspaces, 'list'> = { list: workspaces }
   const status = createSnapshotStore<SessionStatusSnapshot>(new Map())
   const recentViewLimit = createSnapshotStore<number | undefined>(limit)
-  const recent = new RecentSessionViews(sessions, workspaceController, status, recentViewLimit, studio)
+  const prepare = vi.fn()
+  const recent = new RecentSessionViews(sessions, workspaceController, status, recentViewLimit, studio, prepare)
   const stop = recent.start()
   const update = (id: SessionId, patch: Partial<SessionSummary>): void => {
     const state = list.getSnapshot()
@@ -67,7 +68,7 @@ function bench(ids: readonly SessionId[], limit = 10, studio = false) {
   }
   return {
     recent, stop, list, workspaces, retain, subagentAddress, update, retained, setOnRetain, setStatus, visit,
-    recentViewLimit, assembled,
+    recentViewLimit, assembled, prepare,
   }
 }
 
@@ -267,26 +268,27 @@ describe('M11-P first alternate history', () => {
 })
 
 describe('Alca running conversation retention', () => {
-  it('keeps just the most recently left running conversation assembled and releases it on return', () => {
+  it('retains the last running conversation independently from the ordinary alternate', () => {
     const b = bench(['a', 'b', 'c', 'd', 'e', 'f'].map(sid), 5, true)
     b.update(sid('a'), { running: true })
     b.setStatus(sid('f'), { running: true })
     b.visit(['a', 'b', 'c', 'd', 'e'].map(sid), sid('f'))
-    expect([...b.assembled]).toEqual([sid('a')])
-    expect(b.retain).toHaveBeenCalledTimes(5)
+    expect([...b.assembled].sort()).toEqual([sid('a'), sid('e')])
+    // Each of b, c and d downgraded to history-only once after the editor moved on.
+    expect(b.retain).toHaveBeenCalledTimes(8)
     b.recent.show(sid('a'))
-    expect(b.retain).toHaveBeenCalledTimes(6)
-    expect([...b.assembled]).toEqual([sid('f')])
+    expect(b.retain).toHaveBeenCalledTimes(9)
+    expect([...b.assembled].sort()).toEqual([sid('e'), sid('f')])
     b.recent.show(sid('a'))
     b.update(sid('a'), { title: 'edited' })
-    expect(b.retain).toHaveBeenCalledTimes(6)
+    expect(b.retain).toHaveBeenCalledTimes(9)
     b.recent.show(sid('c'))
-    expect([...b.assembled]).toEqual([sid('a')])
+    expect([...b.assembled].sort()).toEqual([sid('a'), sid('e')])
     expect(b.retained()).toContain(sid('f'))
     b.workspaces.set({ ...b.workspaces.getSnapshot(), archivedSessionIds: [sid('a')] })
-    expect([...b.assembled]).toEqual([sid('f')])
+    expect([...b.assembled].sort()).toEqual([sid('e'), sid('f')])
     b.setStatus(sid('f'), { running: false, completionUnread: true })
-    expect([...b.assembled]).toEqual([])
+    expect([...b.assembled]).toEqual([sid('e')])
     expect(b.retained()).toContain(sid('f'))
     b.setStatus(sid('f'), { running: true })
     b.recent.show(undefined)
@@ -303,4 +305,73 @@ describe('Alca running conversation retention', () => {
     b.stop()
     expect(b.retained()).toEqual([])
   })
+})
+
+describe('M15 Studio first switch', () => {
+  it('holds only the last ordinary conversation beside a running one and releases at zero', () => {
+    const b = bench(['a', 'b', 'c', 'd'].map(sid), 3, true)
+    b.update(sid('a'), { running: true })
+    b.visit(['a', 'b', 'c'].map(sid), sid('d'))
+    expect([...b.assembled].sort()).toEqual([sid('a'), sid('c')])
+    b.recent.show(sid('c'))
+    expect([...b.assembled].sort()).toEqual([sid('a'), sid('d')])
+    b.recentViewLimit.set(0)
+    expect([...b.assembled]).toEqual([])
+    expect(b.retained()).toEqual([sid('a')])
+    b.stop()
+    expect(b.retained()).toEqual([])
+  })
+
+  it.each(['ready', 'navigate', 'disable', 'dispose', 'archive'])('defers the alternate until idle and honors %s', async (event) => {
+    let idle: (() => void) | undefined
+    const schedule = vi.fn((callback: () => void) => { idle = callback; return 13 })
+    vi.stubGlobal('window', { requestIdleCallback: schedule, cancelIdleCallback: vi.fn() })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const b = bench(['a', 'b'].map(sid), 2, true)
+    const main = Promise.withResolvers<boolean>()
+    b.recentViewLimit.set(undefined)
+    b.recent.show(sid('a'))
+    b.recent.prepareNext(main.promise)
+    expect(b.retained()).toEqual([])
+    b.recentViewLimit.set(2)
+    expect(b.retained()).toEqual([sid('b')])
+    await Promise.resolve()
+    expect(schedule).not.toHaveBeenCalled()
+    main.resolve(true)
+    await main.promise
+    await Promise.resolve()
+    expect(schedule).toHaveBeenCalledOnce()
+    expect(b.prepare).not.toHaveBeenCalled()
+    if (event === 'navigate') b.recent.show(sid('b'))
+    if (event === 'dispose') b.stop()
+    if (event === 'disable') b.recentViewLimit.set(0)
+    if (event === 'archive') b.workspaces.set({ ...b.workspaces.getSnapshot(), archivedSessionIds: [sid('b')] })
+    idle?.()
+    expect(b.prepare).toHaveBeenCalledTimes(event === 'ready' ? 1 : 0)
+    if (event === 'ready') {
+      expect([...b.assembled]).toEqual([sid('b')])
+      expect(b.prepare).toHaveBeenCalledWith(expect.objectContaining({ sessionId: sid('b') }))
+    }
+    if (event !== 'dispose') b.stop()
+    expect(b.retained()).toEqual([])
+  })
+})
+
+it('M15 retires the startup warmup even when the user returns to the first session before it opens', async () => {
+  const schedule = vi.fn()
+  vi.stubGlobal('window', { requestIdleCallback: schedule, cancelIdleCallback: vi.fn() })
+  onTestFinished(() => { vi.unstubAllGlobals() })
+  const b = bench(['a', 'b', 'c'].map(sid), 3, true)
+  const main = Promise.withResolvers<boolean>()
+  b.recent.show(sid('a'))
+  b.recent.prepareNext(main.promise)
+  const other = b.retained()[0] === sid('b') ? sid('c') : sid('b')
+  b.recent.show(other)
+  b.recent.show(sid('a'))
+  main.resolve(true)
+  await main.promise
+  await Promise.resolve()
+  expect(schedule).not.toHaveBeenCalled()
+  expect([...b.assembled]).toEqual([other])
+  b.stop()
 })

@@ -327,7 +327,8 @@ function bench(options: BenchOptions = {}) {
   const view = createWorkspaceViewStore().create()
   const notify = vi.fn<(toast: RowToast) => void>()
   const status = new MutableSource<SessionStatusSnapshot>(new Map())
-  ctx.provide('uiSession', { sessionStatus: status } as never)
+  const bindingSource = vi.fn()
+  ctx.provide('uiSession', { sessionStatus: status, bindingSource } as never)
   const openEditProject = vi.fn<(workspaceId: WorkspaceId) => void>()
   const uiWorkspace = new UiWorkspaceService(
     ctx,
@@ -340,7 +341,8 @@ function bench(options: BenchOptions = {}) {
     openEditProject,
   )
   return {
-    ctx, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify, requestDraftInitialization, status,
+    ctx, bindingSource, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify,
+    requestDraftInitialization, status,
     openEditProject,
   }
 }
@@ -2122,4 +2124,32 @@ it('Alca transfers running conversations before release without creating or relo
   expect(b.sessions.create).not.toHaveBeenCalled()
   await b.ctx.fiber.dispose()
   for (const item of b.sessions.retained) expect(item.release).toHaveBeenCalledOnce()
+})
+
+it('M15 prepares the alternate conversation only after the foreground history is ready, without selecting it', async () => {
+  let idle: (() => void) | undefined
+  const schedule = vi.fn((callback: () => void) => { idle = callback; return 8 })
+  vi.stubGlobal('window', { mediaDeskPreview: true, requestIdleCallback: schedule, cancelIdleCallback: vi.fn() })
+  const saved = persistSelection({ sessionId: sid('active') })
+  const opened = Promise.withResolvers<SessionReference['binding']>()
+  const b = bench({
+    workspaces: workspaceState([workspace('a', [sid('active'), sid('other')])]),
+    sessions: sessionState([summary('active'), summary('other')]),
+    configureSessions: (sessions) => {
+      const retain = sessions.retain.getMockImplementation()!
+      sessions.retain.mockImplementationOnce((id, opts) => ({ ...retain(id, opts), ready: opened.promise }))
+    },
+  })
+  await setImmediate()
+  expect(schedule).not.toHaveBeenCalled()
+  const reference = b.sessions.retain.mock.results[0]?.value as SessionReference
+  opened.resolve(reference.binding)
+  await setImmediate()
+  expect(schedule).toHaveBeenCalledOnce()
+  expect(b.bindingSource).not.toHaveBeenCalled()
+  idle?.()
+  expect(b.bindingSource).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sessionId: sid('other') }))
+  expect(b.sessions.retain).toHaveBeenLastCalledWith(sid('other'), { source: 'recentViews', facets: { conversation: true } })
+  expect(JSON.parse(saved.get('dsh.sessions.current')!)).toEqual({ sessionId: 'active' })
+  expect(b.sessions.create).not.toHaveBeenCalled()
 })
