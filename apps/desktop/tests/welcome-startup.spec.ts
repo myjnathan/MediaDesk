@@ -13,6 +13,7 @@ import { DESKTOP_IPC } from '../src/ipc.ts'
 const state = vi.hoisted(() => ({
   appListeners: new Map<string, (...args: unknown[]) => void>(),
   dialogLocale: undefined as (() => DesktopLocale) | undefined,
+  initializeWorkspace: vi.fn(async () => {}),
   beforeRead: vi.fn(async () => {}),
   beforeWelcome: vi.fn(async () => {}),
   copy: vi.fn(),
@@ -98,7 +99,7 @@ vi.mock('electron', () => ({
   },
   nativeTheme: state.nativeTheme,
   session: { defaultSession: {
-    on: vi.fn(), cookies: {},
+    on: vi.fn(), cookies: {}, protocol: { handle: vi.fn() },
     setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), webRequest: { onBeforeSendHeaders: vi.fn() },
   } },
   protocol: { registerSchemesAsPrivileged: vi.fn(), handle: vi.fn() },
@@ -137,6 +138,7 @@ vi.mock('../src/host-process.ts', () => ({
 }))
 vi.mock('../src/welcome-backend.ts', () => ({
   connectDesktopWelcome: () => ({
+    initializeWorkspace: state.initializeWorkspace,
     analyticsEnabled: async () => false,
     readLocalePreference: async () => state.preference,
     read: async () => {
@@ -234,6 +236,7 @@ it.each([['darwin', false], ['linux', false], ['win32', true]] as const)('starts
   }
   await vi.waitFor(() => { expect(state.operations).toBeDefined() })
   expect(state.startHost).toHaveBeenCalledOnce()
+  expect(state.initializeWorkspace).not.toHaveBeenCalled()
   expect(state.loadWorkspace).toHaveBeenCalledExactlyOnceWith('dsh-app://app/')
   expect(state.showWorkspace).not.toHaveBeenCalled()
   state.loadWorkspace.mockClear()

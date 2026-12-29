@@ -16,6 +16,8 @@ export interface WelcomeState {
 
 /** Narrow operations available to the native welcome flow. */
 export interface DesktopWelcomeBackend {
+  /** Reuse the authenticated, idempotent workspace operation without creating a Session. */
+  initializeWorkspace(): Promise<void>
   /** @returns the current Host policy; every read observes live configuration. */
   analyticsEnabled(): Promise<boolean>
   readonly account: DesktopAccountBackend
@@ -132,6 +134,10 @@ export function connectDesktopWelcome(
   return {
     account,
     read,
+    async initializeWorkspace() {
+      if (!cookie.trim()) return
+      await invoke({ namespace: 'workspace', method: 'initializeDefault', args: {} }, AbortSignal.timeout(1500))
+    },
     async analyticsEnabled() {
       const enabled = await invoke({ namespace: 'productAnalytics', method: 'enabled', args: {} }, AbortSignal.timeout(1000))
       if (typeof enabled !== 'boolean') throw new Error('desktop analytics: invalid collection policy')

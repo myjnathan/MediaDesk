@@ -9,6 +9,7 @@ import { Identity } from './CreatorAgenda.tsx'
 import { readCopy } from './studio-media.ts'
 import { MusePreview } from './MusePreview.tsx'
 import { DeskTask } from './DeskTask.tsx'
+import { useProjectSwitch } from './ProjectSwitch.tsx'
 import { ProjectStrip } from './ProjectStrip.tsx'
 import { ExtensionCenter } from './ExtensionCenter.tsx'
 import { StudioIcon } from './StudioIcon.tsx'
@@ -59,6 +60,7 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
   const session = layout.useSessions(state => Object.values(state.byId).find(s => (s.retainedBy.mainView ?? 0) > 0))
   const focused = focus && !wide
   const dismiss = useCallback(() => { if (window.innerWidth < 1160) showRail(false) }, [])
+  const switching = useProjectSwitch(dismiss)
   const revealWorkspace = useCallback(() => {
     closeOperations()
     dismiss()
@@ -97,7 +99,7 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
     const breakpoint = window.matchMedia('(min-width:1160px)')
     const resize = () => { showRail(breakpoint.matches) }
     const keyboard = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || document.querySelector('dialog[open]')) return
+      if (event.defaultPrevented || document.querySelector('dialog[open],[data-project-switch]')) return
       if (event.key === 'Escape') {
         if (event.isComposing || event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey
           || document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"], [data-studio-review]')
@@ -164,7 +166,7 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
         {rail && <button type="button" aria-label="关闭侧栏" className={css.shade} onClick={dismiss}/>}
         <aside className={css.rail} hidden={!rail}>
           <div className={css.railHead} data-window-drag />
-          <ProjectStrip session={session?.title} dismiss={dismiss} recent={{ renderSlot: layout.renderSlot }}
+          <ProjectStrip switching={switching} session={session?.title} dismiss={dismiss} recent={{ renderSlot: layout.renderSlot }}
             studio={studio} page={view.page} navigate={navigate} onProject={showProject}
             operations={operations} manage={openOperations} />
         </aside>
@@ -172,7 +174,8 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
           <Identity layout={layout} close={close}/>
         </dialog>}
         {notice && <button className={css.alert} type="button" onClick={() => { report('') }}>{notice} ×</button>}
-        <section ref={chat} className={css.muse} aria-label="小雀">
+        {switching.panel}
+        <section inert={!!switching.pending} ref={chat} className={css.muse} aria-label="小雀">
           <header className={css.chatHead} data-window-drag>
             <button className={css.companion} type="button" aria-label="我的分身" title="Alca · 小雀，我的分身" onClick={() => { toggle(true) }}>
               <img className={css.portrait} src={alca} alt="" />
@@ -198,7 +201,7 @@ export function MediaDesk({ frame: Frame, layout }: { frame: typeof import('./Ap
         </section>
         {viewport > 850 && !wide && !operations && !focused && !fullscreen && <ChatDivider viewport={viewport} rail={rail}/>}
         <MusePreview layout={layout} showShelf={!!session}>{(files, panel) =>
-          <div className={css.right} hidden={wide}>
+          <div inert={!!switching.pending} className={css.right} hidden={wide}>
             <header className={css.header} data-window-drag>
               {native && !fullscreen && <button type="button" className={css.back}
                 onClick={() => { window.dispatchEvent(new Event('mediadesk:preview-dismiss')) }}>

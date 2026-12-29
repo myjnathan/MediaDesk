@@ -664,6 +664,8 @@ export type ComposerFileIntake = (target: ComposerFileIntakeTarget) => () => voi
 
 /** Package-private operations injected into the resident composer bar. */
 export interface ComposerBarInjected {
+  /** Only an editable, retained primary session can receive an unsent project switch draft. */
+  appendProjectDraft?: (text: string) => boolean
   /** Document paste routing across mounted composers. */
   registerFileIntake: ComposerFileIntake
   keyboard: ComposerKeyboard | undefined

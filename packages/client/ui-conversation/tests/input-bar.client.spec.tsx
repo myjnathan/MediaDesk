@@ -16,7 +16,7 @@ import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/clien
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { createPortal } from 'react-dom'
-import { $getRoot, $isTextNode } from 'lexical'
+import { $getRoot, $isTextNode, UNDO_COMMAND } from 'lexical'
 import {
   allowAllAccess, bindSnapshotSelector, conversationSnapshot as conversationFixture, makeTranslate, RemoteError,
   sessionSnapshot as sessionFixture,
@@ -221,6 +221,7 @@ function bench(over?: BenchOptions) {
     useInput: bindSnapshotSelector(shell.state),
     inputActions: shell.actions,
     keyboard: shell,
+    appendProjectDraft: prompt => shell.requestDraftInitialization({ prompt, whenDraftExists: 'append' }, true) === 'applied',
     addFiles: over?.addFiles ?? (() => null),
     useFileUploads: bindSnapshotSelector(createSnapshotStore<DraftFileUploads>(over?.fileUploads ?? {})),
     retryFileUpload: undefined,
@@ -2557,4 +2558,100 @@ it.each(['picture', 'movie'])('M15 keeps ordinary chat and IME focus until expli
   expect(view.queryByLabelText('给小雀留言')).toBeNull()
   expect(shell.state.getSnapshot().draft).toBe('雾中的灯塔')
   expect(sink).not.toHaveBeenCalled()
+})
+
+function incomingProject(auto = true) {
+  let waiting = true
+  const bridge = vi.fn(async (request: { op:string;ticket?:number }) => {
+    if (request.op === 'acceptDraft' && request.ticket === 12) waiting = false
+    if (request.op === 'incomingDraft' && waiting) return { ok:true,draft:{ ticket:12, text:'水面',auto } }
+    return { ok:true }
+  })
+  vi.stubGlobal('mediaDeskPreview',true)
+  vi.stubGlobal('mediaDeskProjects',bridge)
+  onTestFinished(()=>{vi.unstubAllGlobals()})
+  return bridge
+}
+
+it('M16 appends once into the actual editor, preserves the attachment and retains undo across duplicate notices',async()=>{
+  const bridge=incomingProject()
+  const image='photo' as DraftAttachmentId
+  const b=bench({ draft:'原有文字',attachments:[{ kind:'image',id:image,file:new File([],'x.png'),previewUrl:'blob:test' }] })
+  await act(async()=>{window.dispatchEvent(new Event('mediadesk:projects-changed'))})
+  expect(b.shell.snapshot.draft).toBe('原有文字\n水面')
+  expect(b.shell.snapshot.attachmentIds).toEqual([image])
+  expect(document.activeElement).toBe(b.textarea)
+  expect(b.sink).not.toHaveBeenCalled()
+  expect(bridge.mock.calls.filter(([r])=>r.op==='acceptDraft')).toHaveLength(1)
+  await act(async()=>{b.shell.editor.dispatchCommand(UNDO_COMMAND,undefined)})
+  await act(async()=>{window.dispatchEvent(new Event('mediadesk:projects-changed'))})
+  expect(b.shell.snapshot.draft).toBe('原有文字')
+  expect(b.shell.snapshot.attachmentIds).toEqual([image])
+})
+
+it('M16 keeps a late arrival available for manual recovery without modifying the user draft',async()=>{
+  incomingProject(false)
+  const b=bench({ draft:'最新文字' })
+  await act(async()=>{window.dispatchEvent(new Event('mediadesk:projects-changed'))})
+  expect(b.shell.snapshot.draft).toBe('最新文字')
+  expect(document.querySelector('[data-project-recovery]')).toBeTruthy()
+  await act(async()=>{fireEvent.click(b.view.getByRole('button',{ name:'加入当前草稿' }))})
+  expect(b.shell.snapshot.draft).toBe('最新文字\n水面')
+  expect(b.sink).not.toHaveBeenCalled()
+})
+
+it('M16 cannot insert into a denied session or switch out of local media editing',async()=>{
+  const denied=incomingProject()
+  const first=bench({ draft:'原稿',deniedEndpoints:['session/prompt'] })
+  await act(async()=>{window.dispatchEvent(new Event('mediadesk:projects-changed'))})
+  expect(first.shell.snapshot.draft).toBe('原稿')
+  expect(denied).not.toHaveBeenCalledWith(expect.objectContaining({ op:'acceptDraft' }))
+  first.view.unmount()
+  const b=bench({ draft:'原稿' })
+  act(()=>{window.dispatchEvent(new CustomEvent('alca:media-target',{ detail:{ sessionId:SID,id:'a',label:'第 1 张',kind:'picture' } }))})
+  fireEvent.click(b.view.getByText('改图片'))
+  const field=b.view.getByLabelText('给小雀留言')
+  fireEvent.change(field,{ target:{ value:'调暖' } })
+  await act(async()=>{window.dispatchEvent(new Event('mediadesk:projects-changed'))})
+  expect(b.shell.snapshot.draft).toBe('原稿')
+  expect(b.view.getByDisplayValue('调暖')).toBe(field)
+  expect(document.querySelector('[data-project-recovery]')).toBeTruthy()
+})
+
+it('M16 declines automatic insertion after a different conversation became primary',async()=>{
+  vi.stubGlobal('mediaDeskPreview',true)
+  vi.stubGlobal('mediaDeskProjects',async ({ op }:{ op:string })=>op==='incomingDraft'
+    ? { ok:true, activation:{ ticket:22,session:'other' }, draft:{ ticket:22,text:'给旧对话',auto:true } } : { ok:true })
+  onTestFinished(()=>{vi.unstubAllGlobals()})
+  const b=bench({ draft:'新会话' })
+  await act(async()=>{window.dispatchEvent(new Event('mediadesk:projects-changed'))})
+  expect(b.shell.snapshot.draft).toBe('新会话')
+  expect(document.querySelector('[data-project-recovery]')).toBeTruthy()
+})
+
+it('M16 restores warm focus once without stealing it on unrelated updates',async()=>{
+  vi.stubGlobal('mediaDeskPreview',true)
+  let activation: { ticket:number; session:string } | undefined = undefined
+  vi.stubGlobal('mediaDeskProjects',async ({ op }:{ op:string })=>op==='incomingDraft'
+    ? { ok:true, activation } : { ok:true })
+  onTestFinished(()=>{vi.unstubAllGlobals()})
+  const b=bench({ draft:'热切换' })
+  await act(async()=>{b.textarea.blur()})
+  activation={ ticket:31, session:SID }
+  await act(async()=>{window.dispatchEvent(new Event('mediadesk:projects-changed'))})
+  expect(document.activeElement).toBe(b.textarea)
+  await act(async()=>{b.textarea.blur();window.dispatchEvent(new Event('mediadesk:projects-changed'))})
+  expect(document.activeElement).not.toBe(b.textarea)
+})
+
+it('M16 can reveal the narrow conversation for ordinary text without changing the media editor',async()=>{
+  incomingProject()
+  vi.stubGlobal('innerWidth',760)
+  const reveal=vi.fn()
+  window.addEventListener('mediadesk:conversation',reveal)
+  onTestFinished(()=>{window.removeEventListener('mediadesk:conversation',reveal)})
+  const b=bench()
+  await act(async()=>{window.dispatchEvent(new Event('mediadesk:projects-changed'))})
+  expect(reveal).toHaveBeenCalledOnce()
+  expect(b.shell.snapshot.draft).toBe('水面')
 })

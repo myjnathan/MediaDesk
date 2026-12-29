@@ -289,3 +289,4 @@
   .chatHead .companion { column-gap: 5px; }
   .chatHead button[aria-expanded='true'] span { display: none; }
 }
+.body:has([data-project-switch]) .toggle { z-index: 30; }

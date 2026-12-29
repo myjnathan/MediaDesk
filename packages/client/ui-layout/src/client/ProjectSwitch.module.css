@@ -1,0 +1,60 @@
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: var(--desk-paper);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 42px 22px 22px;
+  color: var(--desk-ink);
+  overflow: auto;
+  -webkit-app-region: no-drag;
+}
+@media (min-width: 1160px) {
+  [data-rail] .overlay { left: var(--rail); }
+}
+.center {
+  margin: auto;
+  padding: 24px 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.center h2 { font-size: 19px; margin: 0 0 10px; }
+.center p, .card small { color: var(--desk-muted); }
+.actions { display: flex; justify-content: center; gap: 10px; }
+.actions button, .recovery button {
+  font: inherit;
+  padding: 6px 14px;
+  border: 1px solid var(--alca-line);
+  border-radius: 9px;
+  background: var(--desk-paper);
+  color: var(--desk-ink);
+  cursor: pointer;
+}
+.actions button:hover, .recovery button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.card {
+  width: min(560px,100%);
+  padding: 14px 17px;
+  border-radius: 18px;
+  border: 1px solid var(--alca-line);
+  box-shadow: var(--dsw-elevation-panel);
+  overflow-wrap: anywhere;
+}
+.card:focus-within { border-color: var(--desk-tint); }
+.card textarea {
+  resize: vertical;
+  display: block;
+  min-height: 64px;
+  max-height: 40vh;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  outline: none;
+}
+/* Capture even the first keystroke, but do not flash a progress panel on retained pages. */
+.overlay[data-warm]:has(textarea:placeholder-shown) { animation: retained 110ms step-end; }
+@keyframes retained { from { opacity: 0; } to { opacity: 1; } }

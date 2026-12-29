@@ -243,6 +243,7 @@ const harness = await vi.hoisted(async () => {
     failWindow(error: Error) { windowFailure = error },
     windows, views, hosts, handlers, app, FakeWindow, FakeView, FakeHost, powerMonitor, nativeTheme, analytics,
     trays, FakeTray, backgroundNotice, shellDialog,
+    initializeWorkspace: vi.fn(async (_url: unknown) => {}),
     menu, popup, socketHeaders: vi.fn(), connectWelcome: vi.fn(), removeLegacyHostCookies: vi.fn(async () => {}), hostCookies: {},
     deferred, loginShell, readLoginShell, updateCheck, updateDownload, updateInstall,
     platformDispose,
@@ -468,6 +469,7 @@ vi.mock('../src/welcome-backend.ts', () => ({
   connectDesktopWelcome: (...args: unknown[]) => {
     harness.connectWelcome(...args)
     return {
+      initializeWorkspace: () => harness.initializeWorkspace(args[0]),
       analyticsEnabled: async () => harness.analyticsEnabled,
       report: harness.analytics,
       readLocalePreference: async () => null,
@@ -1764,6 +1766,55 @@ describe('desktop main startup', () => {
     for (const key of ['DSH_HOME', 'DSH_TELEMETRY_DISABLED', 'DSH_TELEMETRY_MODE']) vi.stubEnv(key, process.env[key])
   }
 
+  it('M16 boot overlaps fresh workspace initialization once and does not wait for it', async () => {
+    studioLaunch()
+    const pending = harness.deferred()
+    harness.initializeWorkspace.mockReturnValueOnce(pending.promise)
+    const host = await readyForUpdate()
+    expect(harness.initializeWorkspace).not.toHaveBeenCalled()
+    await invoke(DESKTOP_IPC.boot)
+    await invoke(DESKTOP_IPC.boot)
+    pending.resolve()
+    expect(harness.initializeWorkspace).toHaveBeenCalledExactlyOnceWith(host.url)
+  })
+
+  it('M16 ignores an initialization failure and leaves the existing renderer boot intact', async () => {
+    studioLaunch()
+    harness.initializeWorkspace.mockRejectedValueOnce(Error('workspace unavailable'))
+    await readyForUpdate()
+    await expect(Promise.resolve(invoke(DESKTOP_IPC.boot))).resolves.toMatchObject({ injections: [] })
+    await invoke(DESKTOP_IPC.boot)
+    expect(harness.initializeWorkspace).toHaveBeenCalledOnce()
+  })
+
+  it('M16 never initializes workspaces from ordinary non-Alca boot', async () => {
+    await readyForUpdate()
+    await invoke(DESKTOP_IPC.boot)
+    expect(harness.initializeWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('M16 excludes a speculative child boot even when its profile is missing', async () => {
+    studioLaunch()
+    const registry = projects(harness.app.getPath('userData'))
+    const recent = registry.create('Recent')
+    registry.remember(recent.id)
+    registry.remember('default')
+    await readyForUpdate()
+    await invoke(DESKTOP_IPC.boot)
+    await invoke(DESKTOP_IPC.studioProjects, 'app', { op: 'mounted' })
+    expect(harness.initializeWorkspace).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(5001)
+    await vi.waitFor(() => { expect(harness.hosts).toHaveLength(2) })
+    const child = harness.hosts[1]!
+    const sender = harness.views[0]!.webContents
+    const event = { sender, senderFrame: sender.mainFrame }
+    child.ready.resolve()
+    await harness.handlers.get(DESKTOP_IPC.boot)!(event)
+    await harness.handlers.get(DESKTOP_IPC.studioProjects)!(event, { op: 'mounted' })
+    expect(harness.initializeWorkspace).toHaveBeenCalledOnce()
+    expect(harness.windows[0]!.contentView.addChildView).not.toHaveBeenCalled()
+  })
+
   it('Alca flushes only its own project session and can retry a failed request', async () => {
     studioLaunch()
     await readyForUpdate()
@@ -1917,11 +1968,13 @@ describe('desktop main startup', () => {
       await request(event, { op: 'mounted' })
       await vi.waitFor(() => { expect(window.show).toHaveBeenCalledOnce() })
       expect(root.start).toHaveBeenCalledOnce()
+      expect(harness.initializeWorkspace).toHaveBeenCalledExactlyOnceWith(child.url)
       await expect(request(event, { op: 'active' })).resolves.toEqual({ ok: true })
       await expect(harness.handlers.get(DESKTOP_IPC.onboardingApiKey)!(event)).resolves.toBe(true)
       const back = request(event, { op: 'open', id: 'default' })
       root.ready.resolve()
       await invoke(DESKTOP_IPC.boot)
+      expect(harness.initializeWorkspace).toHaveBeenCalledExactlyOnceWith(child.url)
       await vi.advanceTimersByTimeAsync(0)
       expect(window.show).toHaveBeenCalledOnce()
       await expect(request(event, { op: 'active' })).resolves.toEqual({ ok: true })

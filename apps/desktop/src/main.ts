@@ -1,9 +1,9 @@
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
 import { StudioChannel, type ProjectSeed } from './studio-channel.ts'
-import { projects } from './studio-projects.ts'
+import { absentStudioProfile, projects } from './studio-projects.ts'
 import { installDouyinAccess } from './studio-douyin-access.ts'
-import { ProjectWindows, waitForProject } from './studio-windows.ts'
+import { ProjectComposer, ProjectWindows, waitForProject } from './studio-windows.ts'
 import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
 import type { DesktopHostReady } from './host-process.ts'
 import { extensions } from './studio-extensions.ts'
@@ -484,6 +484,8 @@ async function main(): Promise<void> {
     ? developmentPrimaryRuntime()
     : join(process.resourcesPath, 'runtime', 'primary-runtime')
   const activeProject = paths.profile
+  const freshRoot = mediaDeskPreview && await absentStudioProfile(activeProject)
+  let defaultSelected = false
   const manager = new DesktopProjectManager(paths, resources)
   let quitting = false
   let startup: Promise<void> | undefined
@@ -578,6 +580,8 @@ async function main(): Promise<void> {
   let hostUrl: string | undefined
   let hostCookie: string | undefined
   type ProjectPane = {
+    fresh: boolean
+    composer: ProjectComposer
     contents: Electron.WebContents
     view?: WebContentsView
     mounted?: () => void
@@ -721,6 +725,28 @@ async function main(): Promise<void> {
         const pane = projectSender(event)
         return { ok: Object.keys(payload).length === 1 && flushProjectStorage(pane) }
       }
+      if (op === 'composerReady') {
+        const pane = projectSender(event)
+        if (pane.host ? !pane.ready : !backend.host) return { ok: false }
+        if (!('session' in payload) || typeof payload.session !== 'string') return { ok: false }
+        pane.composer.ready(payload.session)
+        return { ok: true }
+      }
+      // A retained source may only close its own completed transfer. Reading requires foreground ownership.
+      if (op === 'deliver' || op === 'acceptDraft' || op === 'incomingDraft') {
+        const pane = projectSender(event)
+        if (!projectWindows || quitting || shuttingDown) return { ok: false }
+        if (op === 'incomingDraft') {
+          if (projectWindows.active !== pane) return { ok: false }
+          return { ok: true, draft: projectWindows.incoming(pane), activation: pane.composer.activation }
+        }
+        const { ticket, text, parked } = payload as Record<string, unknown>
+        if (typeof ticket !== 'number') return { ok: false }
+        if (op === 'acceptDraft') return { ok: projectWindows.accept(pane, ticket) }
+        const ok = typeof text === 'string' && projectWindows.deliver(pane, ticket, text, parked)
+        if (ok && projectWindows.incoming(projectWindows.active)) refreshProjects(projectWindows.active.contents)
+        return { ok }
+      }
       const boot = op === 'initialDraft' || op === 'seedImage' || op === 'mounted'
       const sender = boot || op === 'list' ? projectSender(event) : owned(event)
       if (boot && (sender.host ? !sender.ready : !backend.host)) return { ok: false }
@@ -755,6 +781,17 @@ async function main(): Promise<void> {
       }
       try {
         let created: string | undefined
+        if (op === 'stage' || op === 'activate') {
+          if (!projectWindows || quitting || shuttingDown || typeof id !== 'string') return { ok: false }
+          if (op === 'stage') {
+            const ticket = await projectWindows.stage(id, next => next.composer.wait())
+            return { ok: true, ticket }
+          }
+          const { ticket } = payload as Record<string, unknown>
+          if (typeof ticket !== 'number' || !projectWindows.activate(id, ticket)) return { ok: false }
+          projectWindows.active.composer.activate(ticket)
+          return { ok: true }
+        }
         if (op === 'create') created = registry.create(name).id
         else if (op === 'rename') registry.rename(id, name)
         else if (op === 'open') {
@@ -767,8 +804,9 @@ async function main(): Promise<void> {
           if (!(await lstat(folder)).isDirectory() || await shell.openPath(folder)) throw Error()
         } else if (op !== 'list') return { ok: false }
         if (op === 'create' || op === 'rename') refreshProjects()
+        const warm = new Set(projectWindows?.all.filter(pane => pane.composer.warm).map(pane => pane.id))
         return { ok: true, current: sender.id, opening: projectWindows?.opening, created,
-          rows: registry.list().map(row => ({ id: row.id, name: row.name })) }
+          rows: registry.list().map(row => ({ id: row.id, name: row.name, warm: warm.has(row.id) })) }
       } catch (error) {
         const message = error instanceof Error && /^[一-龥]/.test(error.message) ? error.message : '无法访问项目，请核对本机目录。'
         return { ok: false, error: message }
@@ -1021,6 +1059,7 @@ async function main(): Promise<void> {
       const loading = navigateMain(applicationUrl).then(() => { rootTiming?.('page') })
       if (!mediaDeskPreview) await loading
       const last = registry?.restore()
+      defaultSelected = last === 'default'
       const starting = backend.start(async () => {
         const environment = prepareHostEnvironment()
         const preparation = Promise.all([
@@ -1217,6 +1256,17 @@ async function main(): Promise<void> {
     mediaDeskPreview ? projectSender : undefined)
   app.on('will-quit', () => { shortcuts.dispose() })
 
+  // The normal renderer path still initializes or reuses the Workspace and reports its own errors.
+  function primeWorkspace(pane: ProjectPane, selected: boolean) {
+    if (!pane.fresh) return
+    pane.fresh = false
+    if (!selected || quitting || shuttingDown || pane.failed || pane.contents.isDestroyed()) return
+    const cookie = pane.host ? pane.ready?.authenticationCookie : hostCookie
+    if (!cookie?.trim()) return
+    const service = pane.ready ? connectDesktopWelcome(pane.ready.url, cookie) : welcomeBackend
+    void service?.initializeWorkspace().catch(() => undefined)
+  }
+
   ipcMain.handle(DESKTOP_IPC.boot, async (event) => {
     assertDesktopSender(event, ['app'])
     const pane = panes.get(event.sender)
@@ -1226,11 +1276,15 @@ async function main(): Promise<void> {
       await pane.starting
       if (!pane.ready || pane.failed || panes.get(event.sender) !== pane || pane.contents.isDestroyed()
         || frame !== pane.contents.mainFrame || quitting || shuttingDown) throw Error('项目连接已不可用。')
+      primeWorkspace(pane, projectWindows?.opening === pane.id)
       return { injections: pane.ready.injections, streamBaseUrl: new URL(pane.ready.url).origin }
     }
     if (mediaDeskPreview && event.sender !== initialWindow.webContents) throw Error('工作室窗口不匹配。')
     await (defaultBoot ?? startup)
     if (backend.host === undefined || hostUrl === undefined) throw new Error('Desktop Host is unavailable')
+    if (pane && pane.id === 'default' && event.senderFrame && event.senderFrame === pane.contents.mainFrame) {
+      primeWorkspace(pane, defaultSelected && currentPane() === pane && !projectWindows?.opening)
+    }
     rootTiming?.('boot')
     return { injections, streamBaseUrl: new URL(hostUrl).origin }
   })
@@ -2145,7 +2199,9 @@ async function main(): Promise<void> {
   const initialWindow = mainWindow
   if (registry && studioChannel) {
     const initial = registry.get(registry.current)
-    const root: ProjectPane = { contents: mainWindow.webContents, id: initial.id, home: initial.home, channel: studioChannel,
+    const root: ProjectPane = { fresh: freshRoot, composer: new ProjectComposer(),
+      contents: mainWindow.webContents, id: initial.id,
+      home: initial.home, channel: studioChannel,
       platforms: new StudioPlatforms(join(initial.home, 'Studio', 'Exports'), initial.id), account: null, textures }
     panes.set(mainWindow.webContents, root)
     const resize = (view = currentPane()?.view) => {
@@ -2179,6 +2235,7 @@ async function main(): Promise<void> {
       }
       const home = join(row.home, 'harness')
       const localPaths = resolveDesktopPaths(home)
+      const fresh = await absentStudioProfile(localPaths.profile)
       const profileManager = new DesktopProjectManager(localPaths, resources)
       if (quitting || shuttingDown) throw Error('正在退出工作室。')
       const store = session.fromPath(row.home)
@@ -2218,7 +2275,8 @@ async function main(): Promise<void> {
         resize(owner)
         const contents = owner.webContents
         const mounted = Promise.withResolvers<void>()
-        pane = { id, view: owner, contents, home: row.home, host, channel, account, textures: presenter,
+        pane = { id, fresh, composer: new ProjectComposer(), view: owner, contents, home: row.home,
+          host, channel, account, textures: presenter,
           mounted: mounted.resolve, failMount: mounted.reject, platforms: new StudioPlatforms(join(row.home, 'Studio', 'Exports'), row.id) }
         panes.set(contents, pane)
         // A detached page is hidden until mount. Run its startup timers at foreground speed only until then.

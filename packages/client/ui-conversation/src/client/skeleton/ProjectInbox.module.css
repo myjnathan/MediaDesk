@@ -1,0 +1,28 @@
+.recovery {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 32;
+  max-width: min(335px, 88vw);
+  padding: 12px;
+  background: var(--dsw-alias-bg-surface, Canvas);
+  color: var(--dsw-alias-text-primary, CanvasText);
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border-radius: 14px;
+  box-shadow: 0 8px 30px #0001;
+  font-size: 13px;
+}
+.recovery p { margin: 0 0 8px; }
+.recovery textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  padding: 6px;
+  resize: vertical;
+  border: none;
+  color: inherit;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.recovery div { display: flex; justify-content: flex-end; gap: 8px; }
+.recovery button { cursor: pointer; font: inherit; padding: 5px 9px; border-radius: 8px; }
+.recovery button:disabled { opacity: .5; cursor: default; }

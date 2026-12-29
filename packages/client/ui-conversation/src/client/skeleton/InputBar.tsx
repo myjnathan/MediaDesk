@@ -22,6 +22,7 @@ import type {} from '@deepseek-ai/dsh-goal/client'
 // api-remotes import already places it in every client program.
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComposerBarProps, inputBarChildren } from '../contract/slots.ts'
+import { ProjectInbox } from './ProjectInbox.tsx'
 import { MediaComposer } from './MediaComposer.tsx'
 import { MuseCaptions } from './MuseCaptions.tsx'
 import readerStyle from './MuseCaptions.module.css'
@@ -40,7 +41,7 @@ import css from './InputBar.module.css'
 export type InputBarProps = ComposerBarProps<keyof typeof inputBarChildren>
 
 export const InputBar = memo(function InputBar({
-  useSession, useInput, inputActions, keyboard, addFiles, removeAttachment, resolveDraftAttachments,
+  useSession, useInput, inputActions, keyboard, appendProjectDraft, addFiles, removeAttachment, resolveDraftAttachments,
   retryFileUpload, registerFileIntake,
   toggleCommandMenu, stop, retry, resumeQueue, t,
   renderSlot, renderSlotChain, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
@@ -58,7 +59,8 @@ export const InputBar = memo(function InputBar({
   // A page whose access snapshot excludes prompting, stopping, or uploading to this Session is offered
   // no Send, no Stop, or no file intake rather than a disabled control. `useAccess` is undefined only
   // without a Session, where the bar is an inert placeholder with no keyboard, stop, or file intake.
-  const promptDenied = useAccess('session/prompt') === false
+  const promptAccess = useAccess('session/prompt')
+  const promptDenied = promptAccess === false
   const cancelDenied = useAccess('session/cancel') === false
   const uploadDenied = useAccess('fileUploads/upload') === false
   const resumeQueueDenied = useAccess('session/resumeQueue') === false
@@ -465,6 +467,8 @@ export const InputBar = memo(function InputBar({
         showSkills()
       }
     } : undefined}>
+      {studio && <ProjectInbox session={sessionId} editor={editor} editable={editable && promptAccess === true}
+        append={appendProjectDraft}/>}
       {studio && sessionId && !promptDenied && !removed && !inert && <MediaComposer key={sessionId}
         sessionId={sessionId} busy={machineBusy || running || reader === sessionId}
         restore={restoreChat}

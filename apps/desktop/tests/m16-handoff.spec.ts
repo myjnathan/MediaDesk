@@ -1,0 +1,103 @@
+import { expect, it, vi } from 'vitest'
+import { ProjectComposer, ProjectWindows } from '../src/studio-windows.ts'
+
+it('waits for the last input even when the project has mounted, and discards obsolete tickets', async () => {
+  const start = Promise.withResolvers<string>()
+  const show = vi.fn()
+  const pool = new ProjectWindows('A', 'pane A', () => start.promise, show)
+  const first = pool.stage('B')
+  expect(pool.opening).toBe('B')
+  start.resolve('pane B')
+  const ticket = await first
+  expect(pool.current).toBe('A')
+  expect(show).not.toHaveBeenCalled()
+  await pool.select('A')
+  expect(pool.activate('B', ticket)).toBe(false)
+  const second = await pool.stage('B')
+  expect(pool.activate('B', ticket)).toBe(false)
+  expect(pool.activate('C', second)).toBe(false)
+  expect(pool.activate('B', second)).toBe(true)
+  expect(pool.activate('B', second)).toBe(false)
+  expect(show).toHaveBeenCalledExactlyOnceWith('pane A', 'pane B')
+})
+
+it('binds text to the two retained panes and consumes each transfer only once', async () => {
+  const pool = new ProjectWindows('A', 'a', async id => id.toLowerCase(), vi.fn())
+  const ticket = await pool.stage('B')
+  pool.activate('B', ticket)
+  expect(pool.deliver('c', ticket, 'wrong')).toBe(false)
+  expect(pool.deliver('a', ticket, '水面')).toBe(true)
+  expect(pool.deliver('a', ticket, 'duplicate')).toBe(false)
+  expect(pool.incoming('a')).toBeUndefined()
+  expect(pool.incoming('b')).toEqual({ ticket, text: '水面', auto: true })
+  await pool.select('C')
+  expect(pool.incoming('b')).toBeUndefined()
+  expect(pool.accept('c', ticket)).toBe(false)
+  await pool.select('B')
+  expect(pool.incoming('b')).toEqual({ ticket, text: '水面', auto: false })
+  expect(pool.accept('b', ticket)).toBe(true)
+  expect(pool.incoming('b')).toBeUndefined()
+})
+
+it('keeps a late draft recoverable on the original destination without stealing focus', async () => {
+  const pool = new ProjectWindows('A', 'a', async id => id.toLowerCase(), vi.fn())
+  const ticket = await pool.stage('B')
+  pool.activate('B', ticket)
+  await pool.select('C')
+  expect(pool.deliver('a', ticket, 'B 稿')).toBe(true)
+  expect(pool.incoming('c')).toBeUndefined()
+  expect(pool.current).toBe('C')
+  await pool.select('B')
+  expect(pool.incoming('b')).toEqual({ ticket, text:'B 稿', auto:false })
+})
+
+it('recovers an abandoned B draft through C without showing any text to C or replaying it after undo', async () => {
+  const pool = new ProjectWindows('A', 'a', async id => id.toLowerCase(), vi.fn())
+  await pool.stage('B')
+  await pool.select('A')
+  const c = await pool.stage('C')
+  pool.activate('C', c)
+  expect(pool.deliver('a', c, '', [{ id:'B', text:'海风' }])).toBe(true)
+  expect(pool.incoming('c')).toBeUndefined()
+  const b = await pool.stage('B')
+  pool.activate('B', b)
+  pool.deliver('c', b, '水面')
+  expect(pool.incoming('b')).toEqual({ ticket:b,text:'海风\n水面',auto:true })
+  pool.accept('b', b)
+  await pool.select('A')
+  await pool.select('B')
+  expect(pool.incoming('b')).toBeUndefined()
+})
+
+it('keeps the source writable after mount until the real target composer reports readiness',async()=>{
+  const composer=Promise.withResolvers<undefined>()
+  const pool=new ProjectWindows('A','a',async id=>id.toLowerCase(),vi.fn())
+  let ready=false
+  const staged=pool.stage('B',()=>composer.promise).then((ticket)=>{ready=true;return ticket})
+  await new Promise(resolve=>setTimeout(resolve,10))
+  expect(ready).toBe(false)
+  await pool.select('A')
+  composer.resolve(undefined)
+  expect(await staged).toBe(0)
+  expect(pool.current).toBe('A')
+})
+
+it('bounds the wait for a permanently unavailable composer and keeps warm switches immediate',async()=>{
+  const gate=new ProjectComposer()
+  await gate.wait(5)
+  await gate.wait()
+  const ready=new ProjectComposer()
+  const waiting=ready.wait()
+  ready.ready()
+  await waiting
+})
+
+it('binds the activation to the editable session present at that exact selection',async()=>{
+  const gate = new ProjectComposer()
+  gate.ready('original')
+  gate.activate(23)
+  gate.ready('later')
+  expect(gate.activation).toEqual({ ticket:23, session:'original' })
+  gate.activate(24)
+  expect(gate.activation).toEqual({ ticket:24, session:'later' })
+})

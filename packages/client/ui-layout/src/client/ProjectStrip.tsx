@@ -1,5 +1,6 @@
 /** Switch retained projects in one workspace window. */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { useProjectSwitch } from './ProjectSwitch.tsx'
 import type { AppFrameProps } from './AppFrame.tsx'
 import { draftCount, pageLabels, pages, type Page } from './alca-navigation.ts'
 import { useAgenda } from './creator-plans.ts'
@@ -14,7 +15,7 @@ const icons = {
 type StudioInfo = { works: number; drafts: number; create: () => void }
 type Navigation = { page?: Page | undefined; navigate: (destination: Page) => void; studio?: StudioInfo | undefined }
 
-function WorkspaceRoutes({ page, navigate, studio }: Navigation) {
+function WorkspaceRoutes({ page, navigate, studio, locked }: Navigation & { locked: boolean }) {
   const raw = useSyncExternalStore(subscribeNotes, notesStamp)
   const notes = useMemo(() => {
     try { return readNotes(raw).filter(note => !note.removed).length }
@@ -27,7 +28,7 @@ function WorkspaceRoutes({ page, navigate, studio }: Navigation) {
     作品: studio?.works,
     运营日历: agenda.error ? undefined : agenda.state.plans.length,
   }
-  return <nav className={css.routes} aria-label="工作空间">
+  return <nav inert={locked} className={css.routes} aria-label="工作空间">
     {pages.map((key) => {
       const count = counts[key]
       const description = key === '资料' ? '项目笔记' : pageLabels[key]
@@ -39,7 +40,7 @@ function WorkspaceRoutes({ page, navigate, studio }: Navigation) {
   </nav>
 }
 
-type Entry = { id: string; name: string }
+type Entry = { id: string; name: string; warm?: boolean }
 type Snapshot = { current: string; rows: Entry[]; created?: string; opening?: string }
 type Reply = (Snapshot & { ok: true }) | { ok: false; error?: string }
 type Bridge = Window & { mediaDeskProjects?: (data: object) => Promise<Reply> }
@@ -47,9 +48,10 @@ const bridge = () => (window as Bridge).mediaDeskProjects
 /** @param props - Use the recent conversation slot when available, otherwise show the current title.
  * @returns Project and conversation navigation.
  */
-export function ProjectStrip({ session, dismiss, recent, page, navigate, onProject, studio, operations, manage }: {
+export function ProjectStrip({ switching, session, dismiss, recent, page, navigate, onProject, studio, operations, manage }: {
   page?: Page | undefined
   navigate?: (destination: Page) => void
+  switching?: ReturnType<typeof useProjectSwitch>
   onProject?: (title: string) => void
   studio?: StudioInfo
   operations?: boolean
@@ -68,7 +70,8 @@ export function ProjectStrip({ session, dismiss, recent, page, navigate, onProje
   const dialog = useRef<HTMLDialogElement>(null)
   const [saving, setSaving] = useState(false)
   const [target, setTarget] = useState<string>()
-  const opening = data?.rows.find(row => row.id === target)
+  const locked = !!switching?.pending
+  const opening = switching?.failed ? undefined : data?.rows.find(row => row.id === (switching?.pending?.target.id ?? target))
   const generation = useRef(0)
   const selection = useRef<{ id: string } | undefined>(undefined)
   useEffect(() => {
@@ -113,7 +116,18 @@ export function ProjectStrip({ session, dismiss, recent, page, navigate, onProje
   }
   const open = async (id: string) => {
     const call = bridge()
-    if (!call || id === target) return
+    if (!call) return
+    const row = data?.rows.find(item => item.id === id)
+    if (switching && data && row && id !== data.current) {
+      if (switching.failed || switching.pending?.target.id !== id) {
+        setNotice('')
+        setTarget(undefined)
+        await switching.select(data.current, row)
+      }
+      return
+    }
+    if (switching?.pending && id === data?.current) { switching.cancel(); return }
+    if (id === target) return
     const request = { id }
     selection.current = request
     generation.current++
@@ -134,7 +148,7 @@ export function ProjectStrip({ session, dismiss, recent, page, navigate, onProje
       }
     }
   }
-  const stay = () => { if (target && data) void open(data.current) }
+  const stay = () => { if (opening && data) void open(data.current) }
   const save = async () => {
     if (saving) return
     setSaving(true)
@@ -146,20 +160,24 @@ export function ProjectStrip({ session, dismiss, recent, page, navigate, onProje
       setData(result)
       onProject?.(result.rows.find(row => row.id === result.current)?.name ?? '')
       dialog.current?.close()
-      if (result.created) void open(result.created)
+      const created = result.rows.find(row => row.id === result.created)
+      if (created && switching) void switching.select(result.current, created)
+      else if (result.created) void open(result.created)
     } catch { setNotice('未能核实操作结果，请刷新项目列表后重试。') }
     finally { setSaving(false) }
   }
   return <nav aria-label="我的项目" className={css.strip} onClickCapture={(event) => {
-    if (event.target instanceof Element && !event.target.closest('[data-select-project]')) stay()
+    if (!(event.target instanceof Element) || event.target.closest('[data-select-project]')) return
+    if (locked) { event.preventDefault(); event.stopPropagation(); return }
+    stay()
   }}>
-    <div className={css.launch}>
+    <div inert={locked} className={css.launch}>
       {studio && <button type="button" onClick={studio.create}><StudioIcon name="edit"/>新建作品</button>}
       <button type="button" aria-label="搜索对话" title="搜索对话 ⌘K" onClick={() => { send('history') }}><StudioIcon name="search"/></button>
     </div>
-    {navigate && <WorkspaceRoutes page={page} navigate={navigate} studio={studio} />}
+    {navigate && <WorkspaceRoutes locked={locked} page={page} navigate={navigate} studio={studio} />}
     <div className={css.label}><strong>我的项目</strong>
-      <button type="button" title="新建项目" aria-label="新项目" onClick={() => { ask() }} disabled={saving}><StudioIcon name="plus" /></button></div>
+      <button type="button" title="新建项目" aria-label="新项目" onClick={() => { ask() }} disabled={saving || locked}><StudioIcon name="plus" /></button></div>
     <span role="status" className={css.progress}>{opening && '正在打开项目 ' + opening.name}</span>
     <div className={css.tabs} ref={tabs}>
       {data?.rows.map(row => <div key={row.id} role="group" aria-label={row.name} className={css.project} data-current={row.id === data.current || undefined}>
@@ -167,29 +185,31 @@ export function ProjectStrip({ session, dismiss, recent, page, navigate, onProje
           data-select-project="" aria-busy={row === opening || undefined} onClick={() => { void open(row.id) }}>
           {row === opening && <span className={css.spinner} aria-hidden="true" />}
           {row !== opening && <StudioIcon name={row.id === data.current ? 'folderOpen' : 'folder'} />}
-          <span>{row.name}</span></button>
+          <span>{row.name}</span>
+          {row !== opening && switching?.hasText(row.id) && <small>已留字</small>}</button>
         {row.id !== 'default' && <button type="button" title={'重命名 ' + row.name} aria-label={'重命名 ' + row.name}
-          disabled={saving} onClick={() => { ask(row) }}><StudioIcon name="edit" /></button>}
-        {row.id === data.current && recent && <div className={css.recent}>
+          disabled={saving || locked} onClick={() => { ask(row) }}><StudioIcon name="edit" /></button>}
+        {row.id === data.current && recent && <div inert={locked} className={css.recent}>
           {recent.renderSlot('sidebar', { collapsed: false, drawer: false, animating: false, width: 0, recent: true })}
         </div>}
-        {row.id === data.current && !recent && <button type="button" className={css.topic} title={session || '当前对话'} onClick={() => { send('conversation') }}>
+        {row.id === data.current && !recent && <button type="button" disabled={locked} className={css.topic}
+          title={session || '当前对话'} onClick={() => { send('conversation') }}>
           <span>{session || '当前对话'}</span>
         </button>}
-        {row.id === data.current && <button type="button" className={css.newChat} onClick={() => { send('new-chat') }}>
+        {row.id === data.current && <button type="button" disabled={locked} className={css.newChat} onClick={() => { send('new-chat') }}>
           <StudioIcon name="plus"/>新建对话
         </button>}
       </div>)}
     </div>
     <span className={css.fill} />
-    <div className={css.utilities}>
+    <div inert={locked} className={css.utilities}>
       <button type="button" onClick={() => { send('files') }} title="项目文件夹" aria-label="项目文件夹"><StudioIcon name="folder" /></button>
       <button type="button" onClick={() => { send('references') }} title="引用资料" aria-label="引用资料"><StudioIcon name="copy" /></button>
       <button type="button" onClick={() => { send('history') }} title="对话历史" aria-label="对话历史"><StudioIcon name="history"/></button>
       {manage && <button type="button" title="内容运营" aria-label="内容运营" aria-current={operations ? 'page' : undefined}
         onClick={manage}><StudioIcon name="manage" /></button>}
     </div>
-    <button type="button" aria-label="扩展中心" className={css.add} onClick={() => {
+    <button type="button" disabled={locked} aria-label="扩展中心" className={css.add} onClick={() => {
       dismiss?.()
       window.dispatchEvent(new CustomEvent('mediadesk:extensions', { detail: 'home' }))
     }}><StudioIcon name="grid" /><span>扩展中心</span><StudioIcon name="arrow" /></button>

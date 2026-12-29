@@ -2,8 +2,15 @@
 import { ProjectSeed, type FirstDraft } from './studio-channel.ts'
 import { SeedReceipt } from './studio-seed-recovery.ts'
 import { randomUUID } from 'node:crypto'
+import { lstat } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+
+/** Probe before the profile manager creates anything. Unknown state must use normal renderer initialization. */
+export async function absentStudioProfile(profile: string): Promise<boolean> {
+  try { await lstat(profile); return false }
+  catch (error) { return !!error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT' }
+}
 
 const container = 'MediaDesk Projects'
 const validId = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
