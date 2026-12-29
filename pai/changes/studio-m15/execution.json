@@ -1,0 +1,413 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "studio-m15",
+  "title": "Alca M15 首次交互与输入意图",
+  "version": 2,
+  "status": "approved",
+  "approved_by": "Nathan",
+  "approved_at": "2026-12-29",
+  "protected_paths": [
+    "scripts/**",
+    "package.json",
+    "pai/changes/studio-m15/execution.json",
+    "pai/changes/studio-m15/check.mjs",
+    "**/package.json",
+    "pnpm-lock.yaml",
+    "scripts/build.ts"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "冷启动",
+      "kind": "user_visible",
+      "user_action": "启动并恢复媒体项目",
+      "outcome": "并行或延后非必要工作，减少首次可用等待，正确恢复目标",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "空壳计作可用或重复启动"
+      ],
+      "recovery": "失败可重试并保留已存稿件",
+      "ui_refs": [
+        "SCREEN-A"
+      ],
+      "backend_refs": [
+        "OP-A"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "title": "首次项目切换",
+      "kind": "user_visible",
+      "user_action": "第一次选择其他项目及快速反选",
+      "outcome": "缩短首切等待，只有最新请求可接管，保持当前项目身份",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "旧项目接管或串发"
+      ],
+      "recovery": "失败回到可操作项目，丢弃迟到结果",
+      "ui_refs": [
+        "SCREEN-B"
+      ],
+      "backend_refs": [
+        "OP-B"
+      ]
+    },
+    {
+      "id": "REQ-003",
+      "title": "首次会话切换",
+      "kind": "user_visible",
+      "user_action": "在已有历史的会话间切换并立即输入",
+      "outcome": "优先响应当前选择并恢复正确输入，减少首切阻塞",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "抢焦点或错误草稿"
+      ],
+      "recovery": "历史未就绪可继续等待或重试，不把输入发到其他会话",
+      "ui_refs": [
+        "SCREEN-C"
+      ],
+      "backend_refs": [
+        "OP-C"
+      ]
+    },
+    {
+      "id": "REQ-004",
+      "title": "输入意图",
+      "kind": "user_visible",
+      "user_action": "普通对话接收图片视频，手动选择媒体再返回",
+      "outcome": "媒体就绪不代替作者切换模式，手动操作可进入并退出，输入留在正确目标",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "自动进入本地编辑或丢字"
+      ],
+      "recovery": "目标失效回到普通对话并隔离旧输入",
+      "ui_refs": [
+        "SCREEN-D"
+      ],
+      "backend_refs": [
+        "OP-D"
+      ]
+    },
+    {
+      "id": "REQ-005",
+      "title": "后台生成",
+      "kind": "user_visible",
+      "user_action": "两个会话并行生成期间切换和输入",
+      "outcome": "后台任务归属正确且不改变前台编辑意图",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "覆盖前台或重复发送"
+      ],
+      "recovery": "停止或失败不连带清空其他会话",
+      "ui_refs": [
+        "SCREEN-E"
+      ],
+      "backend_refs": [
+        "OP-E"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-A",
+          "purpose": "冷启动",
+          "states": [
+            "loading",
+            "editing",
+            "preview",
+            "changed",
+            "error",
+            "cancelled"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-B",
+          "purpose": "首次项目切换",
+          "states": [
+            "loading",
+            "editing",
+            "preview",
+            "changed",
+            "error",
+            "cancelled"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-C",
+          "purpose": "首次会话切换",
+          "states": [
+            "loading",
+            "editing",
+            "preview",
+            "changed",
+            "error",
+            "cancelled"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-D",
+          "purpose": "输入意图",
+          "states": [
+            "loading",
+            "editing",
+            "preview",
+            "changed",
+            "error",
+            "cancelled"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-E",
+          "purpose": "后台生成",
+          "states": [
+            "loading",
+            "editing",
+            "preview",
+            "changed",
+            "error",
+            "cancelled"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-A",
+          "kind": "adapter",
+          "input": "启动并恢复媒体项目",
+          "output": "并行或延后非必要工作，减少首次可用等待，正确恢复目标",
+          "errors": [
+            "失败可重试并保留已存稿件"
+          ],
+          "invariants": [
+            "禁止空壳计作可用或重复启动"
+          ]
+        },
+        {
+          "id": "OP-B",
+          "kind": "adapter",
+          "input": "第一次选择其他项目及快速反选",
+          "output": "缩短首切等待，只有最新请求可接管，保持当前项目身份",
+          "errors": [
+            "失败回到可操作项目，丢弃迟到结果"
+          ],
+          "invariants": [
+            "禁止旧项目接管或串发"
+          ]
+        },
+        {
+          "id": "OP-C",
+          "kind": "adapter",
+          "input": "在已有历史的会话间切换并立即输入",
+          "output": "优先响应当前选择并恢复正确输入，减少首切阻塞",
+          "errors": [
+            "历史未就绪可继续等待或重试，不把输入发到其他会话"
+          ],
+          "invariants": [
+            "禁止抢焦点或错误草稿"
+          ]
+        },
+        {
+          "id": "OP-D",
+          "kind": "adapter",
+          "input": "普通对话接收图片视频，手动选择媒体再返回",
+          "output": "媒体就绪不代替作者切换模式，手动操作可进入并退出，输入留在正确目标",
+          "errors": [
+            "目标失效回到普通对话并隔离旧输入"
+          ],
+          "invariants": [
+            "禁止自动进入本地编辑或丢字"
+          ]
+        },
+        {
+          "id": "OP-E",
+          "kind": "adapter",
+          "input": "两个会话并行生成期间切换和输入",
+          "output": "后台任务归属正确且不改变前台编辑意图",
+          "errors": [
+            "停止或失败不连带清空其他会话"
+          ],
+          "invariants": [
+            "禁止覆盖前台或重复发送"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-FLOW",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FLOW",
+          "command": [
+            "node",
+            "pai/changes/studio-m15/check.mjs",
+            "FLOW"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-HOST",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-HOST",
+          "command": [
+            "node",
+            "pai/changes/studio-m15/check.mjs",
+            "HOST"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-CHAT",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-CHAT",
+          "command": [
+            "node",
+            "pai/changes/studio-m15/check.mjs",
+            "CHAT"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-FLOW",
+      "title": "启动后输入与手动切换原型",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "pai/changes/studio-m15/flow.html"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-FLOW"
+      ]
+    },
+    {
+      "id": "T-HOST",
+      "title": "缩短启动和首次切换的关键路径",
+      "role": "backend",
+      "depends_on": [
+        "T-FLOW"
+      ],
+      "write_scope": [
+        "apps/desktop/src/**",
+        "apps/desktop/tests/**"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-HOST"
+      ]
+    },
+    {
+      "id": "T-CHAT",
+      "title": "会话切换与输入模式稳定",
+      "role": "frontend",
+      "depends_on": [
+        "T-HOST"
+      ],
+      "write_scope": [
+        "packages/client/ui-workspace/**",
+        "packages/client/ui-conversation/**",
+        "packages/client/ui-layout/src/client/**",
+        "packages/client/ui-layout/tests/**"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-CHAT"
+      ]
+    }
+  ]
+}

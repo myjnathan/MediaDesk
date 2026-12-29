@@ -6,15 +6,19 @@ phase: build
 lifecycle: active
 updated: 2026-12-29
 next_review: 2026-12-31
-approved_baseline: 42c66ad8f4b136db6d5a81f7caa87175d2352071
+approved_baseline: a842f0819a452c2fd68b41dc2038a781e3927a36
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M14 按连续编辑规格开发并独立验证并发改稿、项目切换和后台生成。真实候选通过才推送并备份更新。"
+next_action: "M15 启动、首次项目和会话切换、输入意图。签名成品加真实模型通过后再推产品并备份安装。"
 ---
 
 # Alca · 海雀 项目状态
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
+
+## M15 · 首次交互与输入意图 · 2026-12-29
+
+已核对 M14 a842f081、本机安装包和共享分支，原 M14 开工记录归档。M14 本机成品通过，安装资源 SHA-256 为 e436c5acb5596c8e18191fc6b4294f9c60da89db845e9bc7a4a566d09a14736c，首次切换和媒体自动切换仍需改善。Nathan 授权先在 version/m15 共享规格。按[交互与测量](pai/changes/studio-m15/design.md)、[任务](pai/changes/studio-m15/tasks.md)及[执行契约](pai/changes/studio-m15/execution.json)开展。产品代码须经独立本机成品、DeepSeek 和仓库检查通过才推送并覆盖安装。保留现有资料和账号，不发布，不改主线。
 
 ## M14 · 连续创作与并发改稿 · 2026-12-29
 
