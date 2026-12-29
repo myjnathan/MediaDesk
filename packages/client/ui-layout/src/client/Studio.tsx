@@ -12,6 +12,7 @@ import { RemovedTasks } from './ProjectNotes.tsx'
 import { planStudio, projectDraft } from './studio-actions.ts'
 import { renderCard } from './render-card.ts'
 import { ImageBatch } from './ImageBatch.tsx'
+import type { StudioTextEditor } from './studio-contract.ts'
 import { StudioRequests, useStudioSession } from './StudioRequests.tsx'
 import { Agenda } from './CreatorAgenda.tsx'
 import { MediaEditor, type MediaControl } from './MediaEditor.tsx'
@@ -318,7 +319,11 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
           catch { text += '。风格线索未能保存。' }
         }
         const { entries, active } = cache.current
-        track(entries.filter(d => d.id !== active), null)
+        if (!track(entries.filter(d => d.id !== active), null)) {
+          select('view')
+          fail('版本已保存，但暂存记录未能更新。请核对本机记录后重新准备。')
+          return false
+        }
         setDraft(undefined); markResumed(false); allowLearning(false)
       }
       report(text)
@@ -577,8 +582,9 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       void startMovie(items[0])
     } else beginBatch(items)
   })
-  const visibleMedia = page === '创作' && mode === 'view' && !batch && !reviewing && !pending && !receiving
-  const enabled = visibleMedia && !mediaHidden && !blocked && !importing
+  const editing = page === '创作' && (mode === 'view' || mode === 'publish') && !batch && !reviewing && !pending && !receiving
+  const visibleMedia = editing && mode === 'view'
+  const enabled = editing && !mediaHidden && !blocked && !importing
   // A project can return with its renderer still mounted and identical editor state.
   const [activation,renew] = useState(0)
   useLayoutEffect(() => {
@@ -586,39 +592,92 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     window.addEventListener('mediadesk:projects-changed',invalidate)
     return () => { window.removeEventListener('mediadesk:projects-changed',invalidate) }
   },[])
-  const revision = useMemo(() => randomUUID(),[session,cwd,visibleId,scope,active,index,journalToken,enabled,activation])
-  const adjustment = useMediaAdjustment({
-    scope:JSON.stringify([session,cwd,work.id,visibleId,active,current.version]),
-    sessionId:session, files:receiving ? [] : ordered, index, pick:selectPage,
-    enabled, revision,
-    openPicker:() => { mixedPicker.current?.click() },
-    replace: (position,file,output) => {
-      if (readShelf().stamp !== shelf.stamp || readJournal(localStorage).token !== journalToken) {
-        throw Error('作品或暂存稿已变化，请重新打开后再试')
-      }
-      const media = [...ordered]
-      if (file) media[position] = file
-      else media.splice(position,1)
-      const nextPositions = { ...positions,[visibleId]:Math.max(0,Math.min(position,media.length-1)) }
+  const editorScope = JSON.stringify([session,cwd,activation,work.id,current.version,visibleId,active])
+  const order = JSON.stringify(ordered)
+  const revision = useMemo(() => randomUUID(),[editorScope,scope,index,order,enabled])
+  const [removal,rememberRemoval] = useState<{ scope:string; after:string; position:number; file:string }>()
+  const canRestore = removal && removal.scope === editorScope && removal.after === order && draft
+  const currentDraft = () => cache.current.token === journalToken && readShelf().stamp === shelf.stamp
+    && readJournal(localStorage).token === journalToken
+
+  // Only the latest mounted editor can snapshot the author's intervening changes.
+  const applyText = useStudioEvent((patch:Partial<Copy>) => {
+    if (!enabled) return false
+    try {
+      if (!currentDraft()) return false
       const { title,body,tags } = text
-      const next:Edit = { ...draft, work:draft?.work ?? work, text:{ title,body,tags,media } }
-      if (output) saveAdjustment(output)
-      if (!record(next,work,nextPositions)) throw Error('暂存失败，请检查可用空间')
-      remember(nextPositions)
+      const next:Edit = { ...draft,work:draft?.work ?? work,
+        text:{ title,body,tags,...(attachments && { media:attachments }),...patch } }
+      if (!record(next,work)) return false
       setDraft(next)
       markResumed(false)
       end()
+      select('view')
+      enlarge(false)
       fail('')
-      report('已更新暂存稿，原件和已保存版本保持不变')
-    },
+      report('')
+      return true
+    } catch { return false }
+  })
+  const textEditor:StudioTextEditor = { id:visibleId,scope:editorScope,text,apply:applyText }
+  const textProps = enabled ? { textEditor } : {}
+
+  const writeMedia = (media:string[],position:number) => {
+    const nextPositions = { ...positions,[visibleId]:Math.max(0,Math.min(position,media.length-1)) }
+    const { title,body,tags } = text
+    const next:Edit = { ...draft, work:draft?.work ?? work, text:{ title,body,tags,media } }
+    if (!record(next,work,nextPositions)) throw Error('暂存失败，请检查可用空间')
+    remember(nextPositions)
+    setDraft(next)
+    markResumed(false)
+    end()
+    select('view')
+    fail('')
+    report('已更新暂存稿，原件和已保存版本保持不变')
+  }
+  const replaceMedia = useStudioEvent((position:number,file:string|undefined,output?:Parameters<typeof saveAdjustment>[0]) => {
+    const original = ordered[position]
+    if (!original || !enabled || !currentDraft()) throw Error('作品或暂存稿已变化，请重新打开后再试')
+    const media = [...ordered]
+    if (file) media[position] = file
+    else media.splice(position,1)
+    if (output) saveAdjustment(output)
+    writeMedia(media,position)
+    if (!file) {
+      rememberRemoval({ scope:editorScope,after:JSON.stringify(media),position,file:original })
+      report('已从暂存稿移除第 ' + String(position+1) + ' 张，原件保留。')
+    } else rememberRemoval(undefined)
+  })
+  const restoreRemoved = useStudioEvent(() => {
+    if (!canRestore || !removal || !enabled) return
+    try {
+      if (!currentDraft()) throw Error('稿件已变化，请重新打开后核对')
+      const media = [...ordered]
+      media.splice(removal.position,0,removal.file)
+      writeMedia(media,removal.position)
+      rememberRemoval(undefined)
+      report('已撤销移除，文字保持不变。')
+    } catch (reason) { message(reason) }
+  })
+  const adjustment = useMediaAdjustment({
+    scope:editorScope,
+    sessionId:session, files:receiving ? [] : ordered, index, pick:selectPage,
+    enabled, revision,
+    openPicker:() => { mixedPicker.current?.click() },
+    replace:replaceMedia,
   })
   const prepareRequest = useStudioEvent((args:unknown) => {
     if (receiving) return { ok:false,code:'busy',message:'正在接收首稿，请稍后重新读取。' }
     if (!args || typeof args !== 'object' || !('area' in args) || args.area !== 'media') return prepare(args)
-    if (!enabled || readShelf().stamp !== shelf.stamp || readJournal(localStorage).token !== journalToken) {
+    if (!enabled || !currentDraft()) {
       return { ok:false,code:'conflict',message:'当前稿件不可用，请返回创作后重新读取。' }
     }
-    return requestMedia(args,{ id:visibleId,revision,media:ordered,title:text.title,channel:active,draft:!!draft },adjustment)
+    const result = requestMedia(args,{ id:visibleId,revision:adjustment.toolRevision,media:ordered,title:text.title,channel:active,draft:!!draft },adjustment)
+    if (result.ok && 'action' in args && args.action === 'update') {
+      select('view')
+      enlarge(false)
+    }
+    return result
   })
   const inEditor = adjustment.supported && (mode === 'view' && !pending)
   const locked = importing || (inEditor && adjustment.locked)
@@ -756,7 +815,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
                 if (save(next, '已另存一个版本')) retain({ id: work.id, version: latest(next).version })
               }}>采纳修改</button>
             </div>
-          </> : !draft && mode === 'publish' ? <Publish key={work.id + '-' + String(current.version)} work={work} stamp={shelf.stamp}
+          </> : !draft && mode === 'publish' ? <Publish key={editorScope} work={work} stamp={shelf.stamp} journalToken={journalToken}
             exit={exitPanel} materials={materials} />
             : !draft && mode === 'history' ? <>
               <div className={ui.line}><strong>版本记录</strong><button type="button" onClick={() => { select('view') }}>返回文案</button></div>
@@ -812,6 +871,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
           {storageError && <div role="alert" className={ui.error}>{storageError}</div>}
           {undo?.id === work.id && undo.version === current.version && !draft && work.revisions[1] &&
             <button type="button" onClick={() => { const prev = work.revisions[1]; if (prev) save(reviseWork(work, prev), '已恢复修改前的内容') }}>撤销修改</button>}
+          {canRestore && <button type="button" disabled={locked} onClick={restoreRemoved}>撤销移除</button>}
           {note}
         </aside>}
         {inEditor && !large && !adjustment.preview && !adjustment.busy && <footer className={mediaCss.footer}>
@@ -832,7 +892,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       commit={commitBatch} cancel={cancelBatch}
       title={'添加配图到' + (draft ? '临时稿' : '作品') + '「' + (draft ? draft.text.title || '未命名' : current.title) + '」'}
       detail={(draft?.work.channel ?? work.channel) + (draft ? ' · 保留当前编辑，配图将随稿件暂存。' : ' · 保留原稿，另存新版本。')} />}
-    <StudioRequests layout={layout} prepare={prepareRequest} blocked={receiving || blocked || !!batch || locked}
+    <StudioRequests {...textProps} layout={layout} prepare={prepareRequest} blocked={receiving || blocked || !!batch || locked}
       onReview={showReview} onFailure={fail} />
   </>
   return <CreatorContext.Provider value={{ agenda, handoff, fromDocument: fromText, work, scope, run, invoke, end, layout, pages,
@@ -840,7 +900,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     related: visibleMedia && !mediaHidden && <TopicPair current={visibleId} works={shelf.works} notes={cache.current.entries}
       blocked={blocked || locked || !!adjustment.preview}
       open={openTopic} />,
-    mediaPreview: visibleMedia && adjustment.enabled && adjustment.preview ? {
+    mediaPreview: visibleMedia && adjustment.enabled && !adjustment.requested && adjustment.preview ? {
       steps: adjustment.preview.steps, label: adjustment.label, rendering: adjustment.busy,
     } : undefined,
     draft: !!draft, unsaved: !!storageError,

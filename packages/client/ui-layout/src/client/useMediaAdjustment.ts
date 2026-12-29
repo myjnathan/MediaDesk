@@ -74,14 +74,22 @@ export function useMediaAdjustment(input:Input) {
   const history = records.get(key(index)) ?? restored
   const { source, current, saved, failure } = history
   const preview = pending?.preview ?? history.preview
-  const [busy,run] = useState(false)
+  const [working,run] = useState<string>()
+  const busy = working === revision
   const [compare,toggle] = useState(false)
   const [open,expand] = useState(false)
   const supported = /\.(jpg|png|mp4)$/i.test(file)
   const sourceId = useMemo(() => randomUUID(),[scope,source,retry,failure,saved?.checksum])
   const loaded = asset?.id === sourceId ? asset.media : undefined
-  const error = failure ?? (fault?.id === sourceId ? fault.message : '')
-  const fail = (message:string) =>{  report({ id:sourceId, message }) }
+  // A failed request for another photo restores the original cursor. Keep that failure
+  // with the draft revision so a subsequent read cannot mistake it for a successful edit.
+  const requestFault = fault?.id === revision ? fault : undefined
+  const error = failure ?? requestFault?.message ?? (fault?.id === sourceId ? fault.message : '')
+  const fail = (message:string) => { report({ id:sourceId, message }) }
+  const rejectRequest = () => {
+    report({ id:revision,message:'这次素材修改未能完成，原稿未变。请核对素材后重试。' })
+    setRequested(undefined)
+  }
   useEffect(() => {
     toggle(false)
     if (!supported || failure) { setAsset(undefined); return }
@@ -126,7 +134,9 @@ export function useMediaAdjustment(input:Input) {
   const range = pending?.range ?? history.range ?? (edit?.kind === 'movie' ? bounds(edit) : undefined)
   const id = useMemo(() => randomUUID(), [scope,enabled,file,index,sourceId,range?.start,range?.end])
   const mounted = useRef(false)
-  const live = useStudioEvent(() => mounted.current && enabled && loaded ? id : undefined)
+  const live = useStudioEvent(() => ({ mounted:mounted.current, enabled, loaded, id, revision }))
+  // Text is independent. A different time range, manual edit or page invalidates the previous read.
+  const toolRevision = useMemo(() => randomUUID(),[revision,history.range,history.preview,retry,requestFault])
   const usable = !!(enabled && !busy && !pending && loaded && edit)
   const label = range ? clock(range.start) + ' – ' + clock(range.end) : '第 ' + String(index+1) + ' 张 · 共 ' + String(files.length) + ' 张'
   // Stable prompt drafts follow the immutable asset. Event capabilities still rotate on every focus change.
@@ -170,9 +180,9 @@ export function useMediaAdjustment(input:Input) {
     } catch (reason) { fail(explain(reason)); return false }
   }
 
-  // Selecting a different page for a conversation preview must not persist a new cursor on cancellation.
+  // Requesting another asset never persists a new cursor until the operation succeeds.
   const request = (i:number,instruction:string) => {
-    if (!enabled || busy || preview || claimed.current === revision) throw Error('请先处理当前预览，再重新读取。')
+    if (!enabled || busy || preview || claimed.current === toolRevision) throw Error('请先处理当前预览，再重新读取。')
     const record = i === index ? history : at(i)
     if (record.failure || record.preview) throw Error('目标素材暂不可编辑，请先核对原稿。')
     if (files[i]?.endsWith('.mp4')) {
@@ -192,7 +202,8 @@ export function useMediaAdjustment(input:Input) {
         setRequested({ revision,index:i,preview:appendStep(undefined,next,instruction) })
       }
     }
-    claimed.current = revision
+    claimed.current = toolRevision
+    report(undefined)
     toggle(false)
     expand(false)
   }
@@ -240,14 +251,26 @@ export function useMediaAdjustment(input:Input) {
 
   const commit = async (op:'adopt'|'undo'|'redo') => {
     if (busy || !enabled || !loaded) return
-    run(true)
+    run(revision)
     report(undefined)
+    const validate = async () => {
+      const bridge = (window as Window & { mediaDeskProjects?: (request:object) => Promise<{ ok:boolean }> }).mediaDeskProjects
+      if (bridge && !(await bridge({ op:'active' })).ok) throw Error('项目已切换，请回到原项目核对。')
+    }
+    const assertCurrent = () => {
+      const owner = live()
+      if (!owner.mounted || !owner.enabled || !owner.loaded || owner.id !== id || owner.revision !== revision) {
+        throw Error('已切换素材或会话，没有改动暂存稿')
+      }
+    }
     try {
       let updated:History
       let output:ReturnType<typeof readAdjustment>
       if (op === 'adopt') {
         if (!preview) return
         if (preview.remove) {
+          await validate()
+          assertCurrent()
           replace(index,undefined)
           setRequested(undefined)
           return
@@ -271,20 +294,41 @@ export function useMediaAdjustment(input:Input) {
           future:undo ? [current,...history.future] : history.future.slice(1),
         }
       }
-      if (live() !== id) throw Error('已切换素材或会话，没有改动暂存稿')
+      await validate()
+      assertCurrent()
       replace(index,updated.current.file,output)
       setRequested(undefined)
       put(index,updated)
-    } catch (reason) { fail(explain(reason)) }
-    finally { run(false) }
+    } catch (reason) {
+      if (live().mounted && live().revision === revision) {
+        if (pending) rejectRequest()
+        else fail(explain(reason))
+      }
+    } finally { run(active => active === revision ? undefined : active) }
   }
+
+  // An accepted tool operation waits for the identified asset to decode. Manual adjustments
+  // remain previews until explicitly adopted. A failed render never schedules its own retry.
+  const start = useStudioEvent(commit)
+  const started = useRef<Requested | undefined>(undefined)
+  useEffect(() => {
+    if (!pending || started.current === pending || busy) return
+    if (error) {
+      rejectRequest()
+      return
+    }
+    if (!loaded) return
+    started.current = pending
+    void start('adopt')
+  },[pending,busy,loaded,error,start])
+
   const discard = () => {
     if (busy) return
     if (pending) { claimed.current = undefined; setRequested(undefined); toggle(false); return }
     put(index,{ ...history, preview:undefined, range:current.range })
   }
   return {
-    index, request, requested:!!pending, sourceId, loaded, error, fail, retry:() => { reload(n => n+1) }, supported, enabled,
+    index, request, toolRevision, requested:!!pending, sourceId, loaded, error, fail, retry:() => { report(undefined); reload(n => n+1) }, supported, enabled,
     locked:!!preview || busy, busy, compare, toggle, preview, open, expand, label,
     canUndo:!!history.previous.length, canRedo:!!history.future.length,
     range, select, edit, visible, prompt, propose, discard, commit,

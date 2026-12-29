@@ -151,7 +151,7 @@ it('ignores a late copy after switching sessions and rejects a previous target',
   expect(draftFiles()).toBeUndefined()
 })
 
-it('refuses to replace text entered while a requested export is in flight', async () => {
+it('M14 preserves later text while committing an explicitly adopted manual export', async () => {
   studio(photos)
   await waitFor(() =>{  expect(target).not.toBe('') })
   const result = Promise.withResolvers<{ ok:boolean;file:string }>()
@@ -163,9 +163,9 @@ it('refuses to replace text entered while a requested export is in flight', asyn
   fireEvent.change(screen.getByLabelText('正文'), { target:{ value:'还没写完' } })
   await act(async () => { result.resolve({ ok:true,file:changed }) })
   expect(readJournal(localStorage).entries[0]?.body).toBe('还没写完')
-  expect(draftFiles()).toEqual(photos)
-  expect((await screen.findByRole('alert')).textContent).toMatch(/稿|变化/)
-  expect(localStorage.getItem('alca.media-edit.v1:' + changed)).toBeNull()
+  await waitFor(() => { expect(draftFiles()).toEqual([changed,...photos.slice(1)]) })
+  expect(readJournal(localStorage).entries[0]?.body).toBe('还没写完')
+  expect(localStorage.getItem('alca.media-edit.v1:' + changed)).not.toBeNull()
 })
 
 it('imports a clip into a separate draft and keeps the earlier article', async () => {
@@ -618,7 +618,7 @@ function conversation() {
 
 const samples = [0,1,2,3,4].map(i => 'Sample-zh-' + String(i) + '.jpg')
 for (const files of [samples,[1,2,3,4,5].map(i => stem(i)+'.png'),[1,2,3,4,5,6,7,8,9].map(i => stem(i)+'.png')]) {
-  it('M13 previews one removal, cancels and retries without changing adjacent files in ' + String(files[0]) + ' × ' + String(files.length),async () => {
+  it('M14 removes one photo, undoes and retries without changing adjacent files in ' + String(files[0]) + ' × ' + String(files.length),async () => {
     const api = conversation()
     studio(files === samples ? null : files)
     await waitFor(() => { expect(target).not.toBe('') })
@@ -626,18 +626,19 @@ for (const files of [samples,[1,2,3,4,5].map(i => stem(i)+'.png'),[1,2,3,4,5,6,7
     expect(response).toMatchObject({ ok:true,data:{ media:files,mediaCount:files.length,selected:1,source:files===samples?'sample':'work' } })
     expect(api.get('').data).toEqual(response.data)
     const old = readShelf()
-    const before = readJournal(localStorage)
     const second = files[1]!
-    for (const approve of [false,true]) {
-      expect(api.update(api.get().data!,second,'删除第二张')).toMatchObject({ ok:true,data:{ status:'preview',selected:2 } })
-      expect(screen.getByRole('region',{ name:'待采用的修改' }).textContent).toMatch(/移除第 2 张/)
-      expect(readJournal(localStorage)).toEqual(before)
-      expect(api.get().data?.media).toEqual(files)
-      await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button',{ name:'采用到暂存稿' }).disabled).toBe(false) })
-      click(approve?'采用到暂存稿':'放弃')
-    }
     const remaining = [files[0],...files.slice(2)]
-    await waitFor(() => { expect(draftFiles()).toEqual(remaining) })
+    for (const undo of [true,false]) {
+      expect(api.update(api.get().data!,second,'删除第二张')).toMatchObject({ ok:true,data:{ status:'applying',selected:2,mediaId:second } })
+      await waitFor(() => { expect(draftFiles()).toEqual(remaining) })
+      expect(screen.queryByRole('region',{ name:'待采用的修改' })).toBeNull()
+      if (undo) {
+        fireEvent.change(screen.getByLabelText('正文'),{ target:{ value:'新段落' } })
+        click('撤销移除')
+        expect(draftFiles()).toEqual(files)
+        expect(readJournal(localStorage).entries[0]?.body).toBe('新段落')
+      }
+    }
     expect(readShelf()).toEqual(old)
     expect(api.get().data).toMatchObject({ source:'draft',media:remaining })
     expect(api.update(response.data!,second,'删除第二张').ok).toBe(false)
@@ -670,14 +671,11 @@ it('M13 uses the actual foreground draft and invalidates stale revisions even af
     expect(api.update(now,photos[0]!,op).ok).toBe(false)
   }
   expect(api.update(now,photos[0]!,'第一张调暖一点').ok).toBe(true)
-  await screen.findByText('1 / 3')
-  expect(draftFiles()).toEqual(photos)
-  click('采用到暂存稿')
   await waitFor(() => { expect(draftFiles()).toEqual([changed,...photos.slice(1)]) })
   expect(api.get().data).toMatchObject({ title:'暂存的标题',selected:1 })
 })
 
-it('M13 trims only after adoption, using the original sound and video stream',async () => {
+it('M14 trims automatically, preserves edits, and undoes only the video',async () => {
   const api = conversation()
   const clip = vi.fn(async (req:{ op:string }) => req.op==='read'?{ ok:true,bytes:new Uint8Array([1]) }:{ ok:true,file:rendered })
   vi.stubGlobal('mediaDeskMedia',clip)
@@ -685,13 +683,14 @@ it('M13 trims only after adoption, using the original sound and video stream',as
   await waitFor(() => { expect(target).not.toBe('') })
   const reading = api.get()
   expect(reading).toMatchObject({ ok:true,data:{ media:[movie] } })
-  expect(api.update(reading.data!,movie,'剪掉开头 2 秒')).toMatchObject({ ok:true,data:{ status:'preview' } })
-  expect(screen.getByText(/^16 秒 ·/)).toBeTruthy()
-  expect(draftFiles()).toBeUndefined()
-  expect(clip.mock.calls.every(([r]) => r.op==='read')).toBe(true)
-  click('采用到暂存稿')
+  expect(api.update(reading.data!,movie,'剪掉开头 2 秒')).toMatchObject({ ok:true,data:{ status:'applying' } })
+  fireEvent.change(screen.getByLabelText('正文'),{ target:{ value:'新的片尾文字' } })
   await waitFor(() => { expect(draftFiles()).toEqual([rendered]) })
+  expect(screen.getByText(/^16 秒 ·/)).toBeTruthy()
   expect(clip).toHaveBeenCalledWith(expect.objectContaining({ op:'clip',mute:false,cuts:[{ start:2,end:18,speed:1 }] }))
+  click('撤销上次采用')
+  await waitFor(() => { expect(draftFiles()).toEqual([movie]) })
+  expect(readJournal(localStorage).entries[0]?.body).toBe('新的片尾文字')
 })
 
 it('M13 exposes no sample while a new project is loading',async () => {
@@ -726,10 +725,13 @@ it('M13 keeps the implicit album during a text edit, then leaves an explicitly e
   for (const media of [...samples].reverse()) {
     const read = api.get().data!
     expect(api.update(read,media,'删除第'+String(read.media.length)+'张').ok).toBe(true)
-    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button',{ name:'采用到暂存稿' }).disabled).toBe(false) })
-    click('采用到暂存稿')
+    await waitFor(() => { expect(draftFiles()).toEqual(read.media.slice(0,-1)) })
   }
   expect(api.get().data).toMatchObject({ media:[],selected:0 })
+  click('撤销移除')
+  expect(draftFiles()).toEqual(samples.slice(0,1))
+  expect(api.update(api.get().data!,samples[0]!,'删除第一张').ok).toBe(true)
+  await waitFor(() => { expect(draftFiles()).toEqual([]) })
   click('保存版本')
   expect(api.get().data).toMatchObject({ media:[],selected:0,title:'保留示例页' })
   cleanup()
@@ -738,18 +740,70 @@ it('M13 keeps the implicit album during a text edit, then leaves an explicitly e
   expect(screen.getByRole('button',{ name:/保留示例页/ }).querySelector('img')).toBeNull()
 })
 
-it('M13 drops a pending preview when the originating session is no longer in front',async () => {
+it('M14 reports a failed second-photo render after restoring the first selection and allows a fresh retry',async () => {
+  const api = conversation()
+  studio(photos)
+  await screen.findByText('1 / 3')
+  const first = api.get().data!
+  const bridge = Reflect.get(window,'mediaDeskMedia')
+  const image = vi.fn(() => ({ ok:false,error:'无法写入 /private/example.png' }))
+  vi.stubGlobal('mediaDeskMedia', async ({ op }: { op:string }) => op === 'image' ? image() : { ok:true, bytes:new Uint8Array([1]) })
+  expect(api.update(first,photos[1]!,'第二张调暖').ok).toBe(true)
+  await waitFor(() => { expect(image).toHaveBeenCalledOnce() })
+  const failed = api.get().data!
+  expect(failed).toMatchObject({ status:'error',selected:1,media:photos })
+  expect(JSON.stringify(failed)).not.toContain('/private/')
+  expect(draftFiles()).toBeUndefined()
+  expect(api.update(first,photos[1]!,'第二张调暖').ok).toBe(false)
+  vi.stubGlobal('mediaDeskMedia',bridge)
+  expect(api.update(failed,photos[1]!,'第二张调暖').ok).toBe(true)
+  await waitFor(() => { expect(draftFiles()).toEqual([photos[0],changed,photos[2]]) })
+})
+
+it.each(['stay','session','project','journal'] as const)('M14 while rendering the second photo, protect the latest target (%s)',async (mode) => {
   const api = conversation()
   const view = studio(photos)
   await screen.findByText('1 / 3')
   const first = api.get().data!
-  expect(api.update(first,photos[1]!,'删除第二张').ok).toBe(true)
-  await screen.findByText('2 / 3')
-  view('two')
-  view('one')
-  expect(screen.queryByRole('region',{ name:'待采用的修改' })).toBeNull()
+  fireEvent.change(screen.getByLabelText('正文'),{ target:{ value:'先改正文' } })
+  const reply = Promise.withResolvers<{ ok:boolean;file:string }>()
+  const render = vi.fn(() => reply.promise)
+  vi.stubGlobal('mediaDeskMedia', async ({ op }: { op:string }) => op === 'image' ? render() : { ok:true, bytes:new Uint8Array([1]) })
+  expect(api.update(first,photos[1]!,'第二张调暖').ok).toBe(true)
+  await waitFor(() => { expect(render).toHaveBeenCalledOnce() })
+  expect(api.get().data?.status).toBe('applying')
+  fireEvent.change(screen.getByLabelText('正文'),{ target:{ value:'背景文字' } })
+  if (mode === 'session') { view('two'); view('one') }
+  if (mode === 'project') fireEvent(window,new Event('mediadesk:projects-changed'))
+  if (mode === 'journal') localStorage.setItem(journalKey,JSON.stringify({ ...readJournal(localStorage), revision:'external' }))
+  await act(async () => { reply.resolve({ ok:true,file:changed }) })
+  await waitFor(() => { expect(screen.queryByText(/正在生成并核对副本/)).toBeNull() })
+  if (mode === 'stay') {
+    await waitFor(() => { expect(draftFiles()).toEqual([photos[0],changed,photos[2]]) })
+    expect(api.get().data).toMatchObject({ status:'ready',selected:2 })
+    fireEvent.change(screen.getByLabelText('正文'),{ target:{ value:'撤销前再改' } })
+    click('撤销上次采用')
+    await waitFor(() => { expect(draftFiles()).toEqual(photos) })
+    expect(readJournal(localStorage).entries[0]?.body).toBe('撤销前再改')
+  } else {
+    expect(draftFiles()).toEqual(photos)
+    expect(readJournal(localStorage).entries[0]?.body).toBe('背景文字')
+    expect(localStorage.getItem('alca.media-edit.v1:' + changed)).toBeNull()
+  }
   expect(api.update(first,photos[1]!,'删除第二张').ok).toBe(false)
-  expect(draftFiles()).toBeUndefined()
+})
+
+it('M14 accepts a scoped media edit during preparation and returns to the new local draft',async () => {
+  const api = conversation()
+  studio(photos)
+  await screen.findByText('1 / 3')
+  click('发布准备')
+  expect(api.update(api.get().data!,photos[1]!,'删除第二张').ok).toBe(true)
+  await waitFor(() => { expect(draftFiles()).toEqual([photos[0],photos[2]]) })
+  expect(screen.queryByRole('region',{ name:'发布准备' })).toBeNull()
+  expect(readShelf().works[0]?.revisions[0]?.media).toEqual(photos)
+  click('保存并准备')
+  expect(screen.getByRole('region',{ name:'发布准备' }).textContent).toContain('版本 3')
 })
 
 const eightPhotos = Array.from({ length:8 },(_,i) => stem(i+1) + '.png')

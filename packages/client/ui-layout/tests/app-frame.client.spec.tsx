@@ -1378,3 +1378,27 @@ it('M12-F keeps a native rightbar mounted while returning from a file to the sam
   expect(getByLabelText('连续创作输入')).toBe(input)
   expect((input as HTMLTextAreaElement).value).toBe('未发')
 })
+
+it.each(['before','after','exit'])('M14 stops stale publication when a draft changes or the author leaves (%s)',async phase => {
+  vi.stubGlobal('mediaDeskPreview',true)
+  localStorage.clear()
+  const result = Promise.withResolvers<{ kind:string; message:string }>()
+  const invoke = vi.fn(() => result.promise)
+  vi.stubGlobal('mediaDeskPlatforms',invoke)
+  const { getByRole,queryByText } = mountFrame(1280, () => null)
+  const click = (name:string) => fireEvent.click(getByRole('button',{ name }))
+  click('X 英文')
+  click('发布准备')
+  if (phase !== 'before') click('打开并填稿')
+  if (phase === 'exit') click('返回文案')
+  else {
+    const journal = readJournal(localStorage)
+    localStorage.setItem('mediadesk.local-drafts.v1',JSON.stringify({ ...journal, revision:'external' }))
+  }
+  if (phase === 'before') click('打开并填稿')
+  await act(async () => { result.resolve({ kind:'handover', message:'旧稿成功' }) })
+  expect(invoke).toHaveBeenCalledTimes(phase === 'before' ? 0 : 1)
+  expect(queryByText('旧稿成功')).toBeNull()
+  expect(localStorage.getItem('mediadesk.handoffs.v1')).toBeNull()
+  localStorage.clear()
+})
