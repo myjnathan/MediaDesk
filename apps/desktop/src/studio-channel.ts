@@ -2,6 +2,7 @@
 import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import type { DesktopHostChannel, DesktopHostChild } from './host-process.ts'
+import type { SeedReceipt } from './studio-seed-recovery.ts'
 import { processMedia } from './studio-media.ts'
 import { DESKTOP_IPC, SCHEME } from './ipc.ts'
 
@@ -41,7 +42,23 @@ export class ProjectSeed {
   private readonly files: string[] = []
   private pending?: Promise<{ ok: true; file: string } | { ok: false; error: string }> | undefined
 
-  constructor(draft: FirstDraft) { this.draft = draft }
+  private readonly receipt: SeedReceipt | undefined
+
+  constructor(draft: FirstDraft, receipt?: SeedReceipt) {
+    this.draft = draft
+    this.receipt = receipt
+  }
+
+  /** @param receipt - Private record from the destination profile. @returns Previously accepted copy, never a project creation request. */
+  static resume(receipt: SeedReceipt) {
+    const raw = receipt.read()
+    if (raw === undefined) return
+    if (record(raw) && Object.keys(raw).every(k => ['title','channel','body','tags','cards'].includes(k))) {
+      const draft = newProject({ ...raw, area:'projects', action:'create', projectName:'首稿' })?.draft
+      if (draft && !receipt.previous(draft.cards?.length ?? 0)) return new ProjectSeed(draft, receipt)
+    }
+    throw Error('首稿内容无效，请保留原项目。')
+  }
 
   /** Store one card in the receiving project. Concurrent renders may retry the same slot. */
   async save(folder: string, index: unknown, bytes: unknown) {
@@ -52,20 +69,34 @@ export class ProjectSeed {
     const file = this.files[index]
     if (file) return { ok: true, file }
     if (this.pending) return this.pending
-    this.pending = processMedia({ op:'image', bytes }, folder).then((result) => {
-      if (!result.ok) return result
-      if (!result.file) return { ok: false as const, error: '未生成配图。' }
-      this.files.push(result.file)
-      return { ok: true as const, file: result.file }
-    })
+    this.pending = this.store(folder, index, bytes)
     try { return await this.pending }
     finally { this.pending = undefined }
+  }
+
+  private async store(folder: string, index: number, bytes: Uint8Array) {
+    const prior = this.receipt?.previous(index)
+    if (prior) {
+      const copy = await processMedia({ op:'read', file:prior }, folder)
+      if (copy.ok && copy.bytes && Buffer.from(bytes).equals(copy.bytes)) {
+        this.files.push(prior)
+        return { ok: true as const, file:prior }
+      }
+    }
+    const result = await processMedia({ op:'image', bytes }, folder)
+    if (!result.ok) return result
+    if (!result.file) return { ok: false as const, error: '未生成配图。' }
+    try { this.receipt?.record(this.draft, index, result.file) }
+    catch { return { ok: false as const, error:'无法保存首稿进度。' } }
+    this.files.push(result.file)
+    return { ok: true as const, file: result.file }
   }
 
   private imported = false
 
   /** A closed view never consumes a seed. Only the receiving project's mounted view can finish it. */
   mounted(imported: boolean, media: unknown) {
+    this.receipt?.finish()
     this.imported = imported && this.matches(media)
   }
 

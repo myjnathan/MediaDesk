@@ -1,4 +1,6 @@
 /** A project is an Electron profile with its own Studio, host, sessions and storage. */
+import { ProjectSeed, type FirstDraft } from './studio-channel.ts'
+import { SeedReceipt } from './studio-seed-recovery.ts'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, join, resolve } from 'node:path'
 import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
@@ -56,12 +58,14 @@ export function projects(userData: string) {
     if (list().some(row => row.id !== except && row.name.toLowerCase() === name.toLowerCase())) throw Error('已有同名项目，请换个名字。')
     return name
   }
-  function create(input: unknown) {
+  function create(input: unknown, draft?: FirstDraft) {
     const name = check(input)
     const id = randomUUID()
     const home = join(parent, id)
     mkdirSync(home, { mode: 0o700 })
     mkdirSync(join(home, 'Studio','Exports'), { recursive: true, mode: 0o700 })
+    // Publish the name last so the picker never sees a draft project without its receipt.
+    if (draft) new SeedReceipt({ home, id }).start(draft)
     writeFileSync(join(home, 'project-name.txt'), name, { flag: 'wx', mode: 0o600 })
     return get(id)
   }
@@ -131,5 +135,9 @@ export function projects(userData: string) {
     save(last, project.id)
     if (project.id !== current) save(recent, project.id)
   }
-  return { current, get, list, create, rename, restore: () => restore(), previous, warmProjects, remember }
+  function resume(id: string) {
+    if (id === 'default') return
+    return ProjectSeed.resume(new SeedReceipt(get(id)))
+  }
+  return { current, get, list, create, resume, rename, restore: () => restore(), previous, warmProjects, remember }
 }

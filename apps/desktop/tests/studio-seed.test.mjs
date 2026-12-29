@@ -100,3 +100,71 @@ test('rendered cards release the model once, but only an unexpired author action
     assert.equal(replies.length,count+1)
   }
 })
+
+test('an approved first draft survives process loss between project creation and the first render', async t => {
+  const { projects } = await import('../src/studio-projects.ts')
+  const root = await mkdtemp(join(tmpdir(),'approved-first-'))
+  t.after(() => rm(root,{recursive:true, force:true}))
+  const draft = { title:args.title, body:args.body, tags:'#测试', channel:args.channel, cards }
+  const row = projects(root).create('两页首稿',draft)
+  const after = projects(root)
+  assert.throws(() => after.create('两页首稿'))
+  assert.deepEqual(after.resume(row.id)?.draft, draft)
+  assert.equal(after.resume(after.create('空项目').id), undefined)
+})
+
+test('interrupted card writes reuse only matching PNGs in the same project and finish exactly once', async t => {
+  const { projects } = await import('../src/studio-projects.ts')
+  const { readFile, writeFile } = await import('node:fs/promises')
+  const root = await mkdtemp(join(tmpdir(),'first-cards-'))
+  t.after(() => rm(root,{recursive:true,force:true}))
+  const draft = { title:args.title, body:args.body, tags:'', channel:args.channel, cards }
+  const row = projects(root).create('图文首稿',draft)
+  const dir = join(row.home,'Studio','Exports')
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
+  const resume = () => projects(root).resume(row.id)
+  const first = await resume().save(dir,0,png)
+  assert.ok(first.ok)
+  const after = resume()
+  assert.deepEqual(await after.save(dir,0,png),first)
+  const second = await after.save(dir,1,png)
+  assert.ok(second.ok)
+  assert.equal((await readdir(dir)).length,2)
+  await writeFile(join(dir,second.file),'作者的修改')
+  const retry = resume()
+  assert.deepEqual(await retry.save(dir,0,png),first)
+  const replacement = await retry.save(dir,1,png)
+  assert.ok(replacement.ok)
+  assert.notEqual(replacement.file,second.file)
+  assert.equal(await readFile(join(dir,second.file),'utf8'),'作者的修改')
+  retry.mounted(true,[first.file,replacement.file])
+  assert.ok(retry.accepted)
+  assert.equal(resume(),undefined)
+})
+
+test('malformed, misplaced and linked receipts cannot authorize a first draft', async t => {
+  const { projects } = await import('../src/studio-projects.ts')
+  const { readFile, writeFile, symlink, unlink } = await import('node:fs/promises')
+  const root = await mkdtemp(join(tmpdir(),'first-invalid-'))
+  t.after(() => rm(root,{recursive:true,force:true}))
+  const reg = projects(root)
+  const row = reg.create('原项目',{ title:args.title, body:args.body, tags:'', channel:args.channel })
+  const other = reg.create('其他项目')
+  const name = '.alca-first-draft.json'
+  const path = join(other.home,name)
+  const source = join(row.home,name)
+  const data = JSON.parse(await readFile(source,'utf8'))
+  for (const bad of [data,{...data,id:other.id,files:['../other.png']},
+    {...data,id:other.id,draft:{...data.draft,cards:['bad']}},
+    {...data,id:other.id,draft:{...data.draft,projectName:'新项目'}}]) {
+    await writeFile(path,JSON.stringify(bad))
+    assert.throws(() => reg.resume(other.id))
+  }
+  await unlink(path)
+  await symlink(source,path)
+  assert.throws(() => reg.resume(other.id))
+  const declined = reg.resume(row.id)
+  declined.mounted(false,[])
+  assert.equal(reg.resume(row.id),undefined)
+  assert.equal(reg.list().length,3)
+})

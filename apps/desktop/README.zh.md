@@ -6,9 +6,19 @@ description: "Desktop 在原生应用中运行 Harness 工作区。本参考文�
 
 [English](README.md) | 中文
 
+## macOS 上的 Alca
+
+应用内置启动器位于 `Contents/Resources/runtime/cli/bin`，可运行 `alca --help` 和 `alca --version`。工作台打开后，`alca studio current` 以 JSON 返回当前稿件及有序素材。无目标或正在切换时，请等目标项目可见后重读。助手以同一目标预览单图移除、调色和视频裁剪，采用后才改动本机草稿。
+
+扩展中心可安装可信的自包含本地包。确认后彻底退出 Alca 并重开项目以应用修改。退出后可用 `alca plugin --profile desktop list --depth 0 --json` 检查桌面包。停用的包仍然保留。终端默认查询主项目，其他项目请指定对应的 DSH_HOME。
+
+在仓库根目录运行 `node apps/desktop/tests/m13-live.mjs`，用 `ALCA_APP_DIR` 指定签名 Alca.app 所在目录，从环境提供 `DEEPSEEK_API_KEY`。测试消耗真实 API 额度，依赖 ffmpeg 和 ffprobe。每个用例用独立临时目录和合成样本，不登录平台或发布。保留同一应用目录设置，可另行运行 `node apps/desktop/tests/m13-plugins.mjs` 离线测试扩展中心，仅代替原生目录选择和确认操作。
+
 ## 概述
 
 MediaDesk Preview 无需服务商密钥即可打开创作区。应用进程和 Host 使用独立档案，读取登录 shell 后仍禁用上游产品统计和反馈遥测。导出和交接给剪辑软件都会创建独立副本。官方平台窗口分别保存会话，最终由作者提交。参见[本地预览指南](../../docs/plans/muse-studio.zh.md)。
+
+作者确认建项并写入首稿后，Alca 在目标项目中保留一份临时交接记录。传输时意外退出，重新打开同一项目即可在空白编辑区继续接收。内容一致的配图按原序复用，改动过的原图保留。编辑区接收或拒绝后，Alca 清除交接记录。
 
 MediaDesk 会恢复上次使用的项目。打开默认工作室时，后台可提前准备最近使用的一个其他项目。连续点击以最后一次选择为准。小红书和抖音网页登录可跨项目复用。原有独立账号需要本人在账号中心主动共享。开放平台核对单独使用已配置的抖音授权，仅在主动点击时读取。
 

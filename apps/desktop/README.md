@@ -18,6 +18,8 @@ Run `node apps/desktop/tests/m13-live.mjs` from the repository root with `ALCA_A
 
 MediaDesk Preview opens the studio without a provider key. Its process and Host use an isolated profile and disable upstream product and feedback telemetry, even after login-shell resolution. Media exports and editor handoffs create independent copies. Official platform windows use separate sessions and require author submission. See the [local preview guide](../../docs/plans/muse-studio.md).
 
+After the author creates a project with a first draft, Alca keeps a private handoff record in that project until the editor accepts or declines it. If Alca quits during transfer, reopening the project resumes the transfer into an empty editor. It reuses matching images in order and leaves any changed originals intact.
+
 MediaDesk restores the last available project. When the primary studio opens, it can also prepare the most recently used secondary project in the background. Another click supersedes a pending switch. Xiaohongshu and Douyin website identities are reusable across projects. Existing private identities remain private until the owner shares one in Account Center. A separate, optional Douyin profile check reads only a provisioned grant on explicit request.
 
 On this fork, `MEDIADESK_LOCAL=1 pnpm run package:desktop:mac:arm64:unsigned -- --dir` creates MediaDesk Preview in a separate output directory. It keeps Harness data under its own Electron userData, skips system protocol registration and ships without a release feed.

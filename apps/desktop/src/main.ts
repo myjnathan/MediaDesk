@@ -1,6 +1,6 @@
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
-import { StudioChannel, ProjectSeed } from './studio-channel.ts'
+import { StudioChannel, type ProjectSeed } from './studio-channel.ts'
 import { projects } from './studio-projects.ts'
 import { installDouyinAccess } from './studio-douyin-access.ts'
 import { ProjectWindows, waitForProject } from './studio-windows.ts'
@@ -628,6 +628,7 @@ async function main(): Promise<void> {
     quitting || shuttingDown || !mainWindow || mainWindow.isDestroyed() || currentPane()?.host
       ? undefined : mainWindow.webContents) : undefined
   const initialDrafts = new Map<string, ProjectSeed>()
+  const damagedSeeds = new Set<string>()
   if (studioChannel) {
     const current = process.platform === 'darwin' ? serveCurrentStudio(app.getPath('userData'), () => {
       if (quitting || shuttingDown || !mainWindow || mainWindow.isDestroyed()) return
@@ -644,11 +645,12 @@ async function main(): Promise<void> {
           return { ok: false, message: '工作室正在切换，请稍后再试。' }
         }
         let created: string
-        try { created = registry.create(name).id }
-        catch { return { ok: false, message: '无法新建，请检查名称是否重复或包含路径。原项目未变。' } }
-        const seed = draft && new ProjectSeed(draft)
-        if (seed) initialDrafts.set(created, seed)
+        try { created = registry.create(name, draft).id }
+        catch { return { ok: false, message: '无法新建，请检查项目名称和本机存储空间。原项目未变。' } }
         try {
+          const seed = draft && registry.resume(created)
+          if (draft && !seed) throw Error('新建项目缺少首稿。')
+          if (seed) initialDrafts.set(created, seed)
           const opening = projectWindows.select(created)
           refreshProjects()
           await opening
@@ -688,15 +690,25 @@ async function main(): Promise<void> {
       const boot = op === 'initialDraft' || op === 'seedImage' || op === 'mounted'
       const sender = boot || op === 'list' ? projectSender(event) : owned(event)
       const seed = initialDrafts.get(sender.id)
-      if (op === 'initialDraft') return seed?.draft
+      if (op === 'initialDraft') {
+        if (damagedSeeds.has(sender.id)) throw Error('首稿交接记录不可用。')
+        return seed?.draft
+      }
       if (op === 'seedImage') {
         if (!seed || !sender.mounted || !('index' in payload) || !('bytes' in payload)) return { ok: false, error: '首稿已失效。' }
         return seed.save(join(sender.home, 'Studio', 'Exports'), payload.index, payload.bytes)
       }
       if (op === 'mounted') {
         if (seed && sender.mounted) {
-          seed.mounted('imported' in payload && payload.imported === true, 'media' in payload ? payload.media : undefined)
-          initialDrafts.delete(sender.id)
+          const imported = 'imported' in payload && payload.imported === true
+          try {
+            if (imported) event.sender.session.flushStorageData()
+            seed.mounted(imported, 'media' in payload ? payload.media : undefined)
+          } finally {
+            initialDrafts.delete(sender.id)
+            sender.mounted()
+          }
+          return { ok: true }
         }
         sender.mounted?.()
         return { ok: true }
@@ -1642,9 +1654,10 @@ async function main(): Promise<void> {
     locale: () => locale,
     inspect: () => {
       const inspections = [backend.host?.inspectQuit(), ...[...panes.values()].map(pane => pane.host?.inspectQuit())]
-      if (!inspections.some(Boolean)) return undefined
-      return Promise.all(inspections).then(items => ({
-        activeTasks: items.some(item => item?.activeTasks), scheduledTasks: items.some(item => item?.scheduledTasks),
+      const pending = inspections.filter(item => item !== undefined)
+      if (!pending.length) return undefined
+      return Promise.all(pending).then(items => ({
+        activeTasks: items.some(item => item.activeTasks), scheduledTasks: items.some(item => item.scheduledTasks),
       }))
     },
     show: (options) => {
@@ -2069,11 +2082,21 @@ async function main(): Promise<void> {
     projectWindows = new ProjectWindows<ProjectPane>(initial.id, root, async (id) => {
       const row = registry.get(id)
       // Fail closed if a previous standalone installation is still using this profile.
-      const lock = await lstat(join(row.home, 'SingletonLock')).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== 'ENOENT') throw error
+      const lock = await lstat(join(row.home, 'SingletonLock')).catch((error: unknown) => {
+        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error
         return undefined
       })
       if (lock) throw Error('旧窗口仍占用这个项目，请退出旧窗口后重试。')
+      if (!initialDrafts.has(id)) {
+        damagedSeeds.delete(id)
+        try {
+          const pending = registry.resume(id)
+          if (pending) initialDrafts.set(id, pending)
+        } catch {
+          // Never block the rest of an established workspace on an unreadable handoff.
+          damagedSeeds.add(id)
+        }
+      }
       const home = join(row.home, 'harness')
       const localPaths = resolveDesktopPaths(home)
       const profileManager = new DesktopProjectManager(localPaths, resources)
