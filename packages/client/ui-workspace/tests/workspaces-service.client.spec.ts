@@ -2101,3 +2101,25 @@ it('M11-P starts a second history while the restored editor is still reading', a
   await setImmediate()
   expect(JSON.parse(saved.get('dsh.sessions.current')!)).toEqual({ sessionId: 'other' })
 })
+
+it('Alca transfers running conversations before release without creating or reloading a Session', async () => {
+  vi.stubGlobal('window', { mediaDeskPreview: true })
+  const b = bench({ sessions: sessionState([summary('A', { running: true }), summary('F', { running: true })]) })
+  b.uiWorkspace.openSession(sid('A'))
+  b.uiWorkspace.openSession(sid('F'))
+  b.uiWorkspace.openSession(sid('A'))
+  const main = { source: 'mainView', facets: { conversation: true } }
+  const recent = { source: 'recentViews', facets: { conversation: true } }
+  expect(b.sessions.retain.mock.calls).toEqual([
+    [sid('A'), main], [sid('F'), main], [sid('A'), recent], [sid('A'), main], [sid('F'), recent],
+  ])
+  const retained = b.sessions.retain.mock.invocationCallOrder
+  const released = b.sessions.retained.map(item => item.release.mock.invocationCallOrder[0])
+  expect(retained[2]).toBeLessThan(released[0]!)
+  expect(retained[3]).toBeLessThan(released[2]!)
+  expect(retained[4]).toBeLessThan(released[1]!)
+  expect(b.sessions.refreshProjections).not.toHaveBeenCalled()
+  expect(b.sessions.create).not.toHaveBeenCalled()
+  await b.ctx.fiber.dispose()
+  for (const item of b.sessions.retained) expect(item.release).toHaveBeenCalledOnce()
+})

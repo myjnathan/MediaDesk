@@ -213,7 +213,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     private readonly openEditProject: (workspaceId: WorkspaceId) => void,
   ) {
     super(ctx, 'uiWorkspace')
-    this.recentViews = new RecentSessionViews(sessions, workspaces, ctx.uiSession.sessionStatus, recentViewLimit)
+    const studio = typeof window !== 'undefined' && 'mediaDeskPreview' in window && window.mediaDeskPreview === true
+    this.recentViews = new RecentSessionViews(sessions, workspaces, ctx.uiSession.sessionStatus, recentViewLimit, studio)
     ctx.effect(() => {
       const stop = this.watchNavigation()
       const stopRecentViews = this.recentViews.start()

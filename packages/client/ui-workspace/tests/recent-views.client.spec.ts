@@ -16,7 +16,7 @@ function row(id: SessionId, overrides: Partial<SessionSummary> = {}): SessionSum
   return { id, displayTitle: id, running: false, blank: false, updatedAt: 0, retainedBy: {}, ...overrides }
 }
 
-function bench(ids: readonly SessionId[], limit = 10) {
+function bench(ids: readonly SessionId[], limit = 10, studio = false) {
   const list = createSnapshotStore<SessionListState>({
     ids: [...ids], byId: Object.fromEntries(ids.map(id => [id, row(id)])), phase: 'ready', projectionsBySession: {},
   })
@@ -24,16 +24,19 @@ function bench(ids: readonly SessionId[], limit = 10) {
     items: [], archivedSessionIds: [], pinnedSessionIds: [], phase: 'ready', state: 'idle', error: null,
   })
   const held = new Map<SessionId, number>()
+  const assembled = new Set<SessionId>()
   // The Session Controller publishes the list synchronously inside retain; navigation reconciles from it.
   let onRetain = (): void => {}
-  const retain = vi.fn<ISessions['retain']>((target) => {
+  const retain = vi.fn<ISessions['retain']>((target, options) => {
     const sessionId = typeof target === 'string' ? target : target.childSessionId
     held.set(sessionId, (held.get(sessionId) ?? 0) + 1)
+    if (options.facets?.conversation) assembled.add(sessionId)
     onRetain()
     let released = false
     const release = (): void => {
       if (released) return
       released = true
+      if (options.facets?.conversation) assembled.delete(sessionId)
       held.set(sessionId, (held.get(sessionId) ?? 1) - 1)
     }
     const binding = { sessionId } as SessionReference['binding']
@@ -44,7 +47,7 @@ function bench(ids: readonly SessionId[], limit = 10) {
   const workspaceController: Pick<IWorkspaces, 'list'> = { list: workspaces }
   const status = createSnapshotStore<SessionStatusSnapshot>(new Map())
   const recentViewLimit = createSnapshotStore<number | undefined>(limit)
-  const recent = new RecentSessionViews(sessions, workspaceController, status, recentViewLimit)
+  const recent = new RecentSessionViews(sessions, workspaceController, status, recentViewLimit, studio)
   const stop = recent.start()
   const update = (id: SessionId, patch: Partial<SessionSummary>): void => {
     const state = list.getSnapshot()
@@ -64,7 +67,7 @@ function bench(ids: readonly SessionId[], limit = 10) {
   }
   return {
     recent, stop, list, workspaces, retain, subagentAddress, update, retained, setOnRetain, setStatus, visit,
-    recentViewLimit,
+    recentViewLimit, assembled,
   }
 }
 
@@ -258,6 +261,45 @@ describe('M11-P first alternate history', () => {
     expect(b.retained()).toEqual([sid('active')])
     b.recent.show(sid('active'))
     expect(b.retained()).toEqual([sid('alternate')])
+    b.stop()
+    expect(b.retained()).toEqual([])
+  })
+})
+
+describe('Alca running conversation retention', () => {
+  it('keeps just the most recently left running conversation assembled and releases it on return', () => {
+    const b = bench(['a', 'b', 'c', 'd', 'e', 'f'].map(sid), 5, true)
+    b.update(sid('a'), { running: true })
+    b.setStatus(sid('f'), { running: true })
+    b.visit(['a', 'b', 'c', 'd', 'e'].map(sid), sid('f'))
+    expect([...b.assembled]).toEqual([sid('a')])
+    expect(b.retain).toHaveBeenCalledTimes(5)
+    b.recent.show(sid('a'))
+    expect(b.retain).toHaveBeenCalledTimes(6)
+    expect([...b.assembled]).toEqual([sid('f')])
+    b.recent.show(sid('a'))
+    b.update(sid('a'), { title: 'edited' })
+    expect(b.retain).toHaveBeenCalledTimes(6)
+    b.recent.show(sid('c'))
+    expect([...b.assembled]).toEqual([sid('a')])
+    expect(b.retained()).toContain(sid('f'))
+    b.workspaces.set({ ...b.workspaces.getSnapshot(), archivedSessionIds: [sid('a')] })
+    expect([...b.assembled]).toEqual([sid('f')])
+    b.setStatus(sid('f'), { running: false, completionUnread: true })
+    expect([...b.assembled]).toEqual([])
+    expect(b.retained()).toContain(sid('f'))
+    b.setStatus(sid('f'), { running: true })
+    b.recent.show(undefined)
+    expect([...b.assembled]).toEqual([])
+    b.stop()
+    expect(b.retained()).toEqual([])
+  })
+
+  it.each([[false, 5], [true, 0]] as const)('respects ordinary mode and the zero limit (%s, %i)', (studio, limit) => {
+    const b = bench(['a', 'b'].map(sid), limit, studio)
+    b.update(sid('a'), { running: true })
+    b.visit([sid('a')], sid('b'))
+    expect(b.retain.mock.calls).toEqual([[sid('a'), { source: 'recentViews' }]])
     b.stop()
     expect(b.retained()).toEqual([])
   })
