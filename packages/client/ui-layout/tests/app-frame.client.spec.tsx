@@ -1402,3 +1402,109 @@ it.each(['before','after','exit'])('M14 stops stale publication when a draft cha
   expect(localStorage.getItem('mediadesk.handoffs.v1')).toBeNull()
   localStorage.clear()
 })
+
+it.each(['keep','discard draft'])('blocks preparation during unresolved text comparison but keeps editing and exit available (%s)', (mode) => {
+  localStorage.clear()
+  vi.stubGlobal('mediaDeskPreview',true)
+  const reply = vi.fn()
+  let receive!: (request:object) => void
+  vi.stubGlobal('mediaDeskStudio',{
+    subscribe:(callback:typeof receive) => { receive=callback; return () => {} },
+    onCancel:() => () => {},reply,
+  })
+  const { getByRole,getByLabelText,queryByRole } = mountFrame(1280,() => null)
+  const action = (name:string) => getByRole('button',{ name }) as HTMLButtonElement
+  const send = (args:object) => {
+    act(() => { receive({ args,sessionId:selectedSession,turn:4,requestId:'text',expiresAt:Date.now()+30000 }) })
+    return reply.mock.calls.at(-1)?.[1]
+  }
+  const shelf = readShelf()
+  const id = shelf.current
+  const first = send({ area:'works',action:'get',id })
+  expect(first.ok).toBe(true)
+  const title = getByLabelText('标题')
+  fireEvent.change(title,{ target:{ value:'作者标题' } })
+  expect(send({ area:'works',action:'update',id,revision:first.data.revision,title:'小雀标题' }).code).toBe('conflict')
+  expect(action('保存并准备').disabled).toBe(true)
+  expect(action('保存版本').disabled).toBe(true)
+  fireEvent.click(action('保存并准备'))
+  fireEvent.change(title,{ target:{ value:'继续输入的标题' } })
+  fireEvent.keyDown(title,{ key:'s',metaKey:true })
+  expect(readShelf()).toEqual(shelf)
+  expect(getByRole('region',{ name:'文字修改对比' }).textContent).toContain('继续输入的标题')
+  if (mode==='discard draft') {
+    fireEvent.click(action('取消'))
+    expect(action('发布准备').disabled).toBe(true)
+    fireEvent.click(action('发布准备'))
+  }
+  expect(queryByRole('region',{ name:'发布准备' })).toBeNull()
+  fireEvent.click(action('保留我的修改'))
+  const prepare = action(mode==='keep'?'保存并准备':'发布准备')
+  expect(prepare.disabled).toBe(false)
+  fireEvent.click(prepare)
+  expect(getByRole('region',{ name:'发布准备' })).toBeDefined()
+  if (mode==='keep') expect(readShelf().works[0]?.revisions[0]?.title).toBe('继续输入的标题')
+  localStorage.clear()
+})
+
+it('flushes the latest journal after text and media changes, coalesces typing and drains on exit', async () => {
+  localStorage.clear()
+  vi.stubGlobal('mediaDeskPreview',true)
+  vi.stubGlobal('fetch',async () => new Response('sample'))
+  vi.stubGlobal('Image',class { naturalWidth=300; naturalHeight=400; async decode() {} })
+  vi.stubGlobal('URL',class extends URL {
+    static override createObjectURL() { return 'blob:preview' }
+    static override revokeObjectURL() {}
+  })
+  vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue(null)
+  const reply = vi.fn()
+  let receive!: (request:object) => void
+  vi.stubGlobal('mediaDeskStudio',{
+    subscribe:(callback:typeof receive) => { receive=callback; return () => {} },
+    onCancel:() => () => {},reply,
+  })
+  const { getByLabelText,findByText } = mountFrame(1280,() => null)
+  await findByText('1 / 5')
+  const flushed = vi.fn(() => readJournal(localStorage).entries[0])
+  vi.stubGlobal('mediaDeskProjects',async ({ op }:{ op:string }) => {
+    if (op==='flush') {
+      flushed()
+      if (flushed.mock.calls.length===1) throw Error('bridge interrupted')
+    }
+    return op==='initialDraft' ? undefined : { ok:true }
+  })
+  const send = (args:object) => {
+    act(() => { receive({ args,sessionId:selectedSession,turn:5,requestId:'flush',expiresAt:Date.now()+30000 }) })
+    return reply.mock.calls.at(-1)?.[1]
+  }
+  const type = (value:string) => fireEvent.change(getByLabelText('正文'),{ target:{ value } })
+  vi.useFakeTimers()
+  try {
+    type('连')
+    type('连续')
+    type('连续输入')
+    expect(flushed).not.toHaveBeenCalled()
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(flushed).toHaveBeenCalledOnce()
+    expect(flushed).toHaveReturnedWith(expect.objectContaining({ body:'连续输入' }))
+    const id = readShelf().current
+    const { revision } = send({ area:'creation',action:'get',id }).data
+    type('我在输入')
+    expect(send({ area:'creation',action:'update',id,revision,title:'冲印照片' }).ok).toBe(true)
+    expect(flushed).toHaveBeenCalledTimes(2)
+    expect(flushed).toHaveLastReturnedWith(expect.objectContaining({ title:'冲印照片',body:'我在输入' }))
+    const media = send({ area:'media',action:'get' }).data
+    expect(send({ area:'media',action:'update',id,revision:media.revision,mediaId:media.media[0],instruction:'删除第一张' }).ok).toBe(true)
+    await act(async () => { await Promise.resolve() })
+    expect(flushed).toHaveBeenCalledTimes(3)
+    expect(flushed).toHaveLastReturnedWith(expect.objectContaining({ media:media.media.slice(1),body:'我在输入' }))
+    type('离开前最后一句')
+    fireEvent(window,new Event('pagehide'))
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(flushed).toHaveBeenCalledTimes(4)
+    expect(flushed).toHaveLastReturnedWith(expect.objectContaining({ body:'离开前最后一句' }))
+  } finally {
+    vi.useRealTimers()
+    localStorage.clear()
+  }
+})

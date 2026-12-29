@@ -600,6 +600,16 @@ async function main(): Promise<void> {
     if (!pane || pane.failed || event.senderFrame !== event.sender.mainFrame) throw Error('项目页面已失效。')
     return pane
   }
+  function flushProjectStorage(pane: ProjectPane): boolean {
+    if (pane.contents.isDestroyed()) return false
+    try {
+      pane.contents.session.flushStorageData()
+      return true
+    } catch {
+      // A closing storage partition must not interrupt shutdown of the remaining projects.
+      return false
+    }
+  }
   function projectHost() { return currentPane()?.host ?? backend.host }
   const browserGuests = new DesktopBrowserGuests(() => currentPane()?.ready?.url ?? hostUrl)
   let injections: readonly unknown[] = []
@@ -693,6 +703,10 @@ async function main(): Promise<void> {
       if (op === 'active') {
         const pane = projectSender(event)
         return { ok: !quitting && !shuttingDown && pane.contents === foreground() }
+      }
+      if (op === 'flush') {
+        const pane = projectSender(event)
+        return { ok: Object.keys(payload).length === 1 && flushProjectStorage(pane) }
       }
       const boot = op === 'initialDraft' || op === 'seedImage' || op === 'mounted'
       const sender = boot || op === 'list' ? projectSender(event) : owned(event)
@@ -2033,6 +2047,7 @@ async function main(): Promise<void> {
   const finishQuit = (): void => {
     quitting = true
     shuttingDown = true
+    for (const pane of panes.values()) flushProjectStorage(pane)
     updateJournal?.action('quit-requested')
     quitConfirmation.dispose()
     backgroundNotice?.dispose()

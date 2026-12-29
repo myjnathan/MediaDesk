@@ -38,6 +38,7 @@ test('current is a read on the foreground pane only and rejects a switched targe
       assert.equal(topic, 'mediadesk:studio-request')
       assert.deepEqual(request.args, { area:'media', action:'get' })
       assert.equal(request.sessionId, '')
+      assert.equal('turn' in request, false)
       if (switchPane) current = undefined
       assert(bridge.reply(owner, request.requestId,{ok:true,data}))
       assert.equal(bridge.reply(owner, request.requestId,{ok:true,data}),false)

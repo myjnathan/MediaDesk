@@ -7,7 +7,7 @@ import { focusReview, ImageBatch } from './ImageBatch.tsx'
 import { projectDraft } from './studio-actions.ts'
 import css from './Studio.module.css'
 
-type Request = { requestId: string; sessionId: string; args: unknown; expiresAt: number }
+type Request = { turn?: number; requestId: string; sessionId: string; args: unknown; expiresAt: number }
 type Bridge = {
   subscribe: (handle: (r: Request) => void) => () => void
   reply: (id: string, result: StudioResult) => void | Promise<StudioResult | undefined>
@@ -57,16 +57,22 @@ export function useStudioSession(layout: Pick<AppFrameProps,'useSessions'>) {
 }
 
 /** A model cannot approve its own request by filling an argument. */
-export function StudioRequests({ layout, prepare, blocked, onReview, onFailure, textEditor }: {
+export function StudioRequests({ layout, prepare, blocked, onReview, onFailure, textEditor, onComparison }: {
   textEditor?: StudioTextEditor | undefined
   layout: Pick<AppFrameProps,'useSessions'>
   prepare: (args: unknown) => StudioChange | StudioResult
   blocked: boolean
   onFailure?: (message: string) => void
   onReview?: (visible: boolean) => void
+  onComparison?: (visible: boolean) => void
 }) {
   const { current, cwd } = useStudioSession(layout)
-  const { prepareText, dismiss, panel } = useStudioText(textEditor,current,cwd,blocked,onFailure)
+  const { prepareText, dismiss, panel, comparing } = useStudioText(textEditor,current,cwd,blocked,onFailure)
+  useLayoutEffect(() => {
+    if (!comparing) return
+    onComparison?.(true)
+    return () => { onComparison?.(false) }
+  },[comparing,onComparison])
   const sessions = layout.useSessions(list => list.byId)
   const ids = layout.useSessions(list => list.ids)
   const latest = useRef({ prepare, blocked, onReview, onFailure, current, cwd, sessions, ids })

@@ -31,6 +31,35 @@ import { galleryFor, sample } from './studio-gallery.ts'
 import css from './MediaDesk.module.css'
 import ui from './Studio.module.css'
 
+// Local storage has already accepted the journal. Ask Electron to drain its disk
+// queue without delaying keystrokes or turning a disconnected bridge into a failed edit.
+function useJournalFlush() {
+  const timer = useRef<number | undefined>(undefined)
+  const flush = useCallback(async () => {
+    window.clearTimeout(timer.current)
+    timer.current = undefined
+    try {
+      const project = (window as Window & { mediaDeskProjects?: (args:object) => Promise<unknown> }).mediaDeskProjects
+      await project?.({ op:'flush' })
+    } catch { /* A closing bridge must not roll back the local journal. */ }
+  },[])
+  useEffect(() => {
+    const drain = () => { if (timer.current !== undefined) void flush() }
+    window.addEventListener('pagehide',drain)
+    window.addEventListener('beforeunload',drain)
+    return () => {
+      window.removeEventListener('pagehide',drain)
+      window.removeEventListener('beforeunload',drain)
+      drain()
+    }
+  },[flush])
+  return (typing:boolean) => {
+    if (!('mediaDeskProjects' in window)) return
+    if (!typing) void flush()
+    else timer.current ??= window.setTimeout(() => { void flush() },150)
+  }
+}
+
 function Gallery({ index, pick, large, enlarge, sample, edit, move }: {
   move: (delta: -1 | 1) => void
   edit: (() => void) | undefined
@@ -117,6 +146,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     return () => { importOwner.current = false }
   },[])
   const [reviewing, review] = useState(false)
+  const [comparingText, setComparingText] = useState(false)
   const [receiving,setReceiving] = useState(() => typeof window !== 'undefined' && 'mediaDeskProjects' in window && typeof window.mediaDeskProjects === 'function')
   const { current: session, cwd } = useStudioSession(layout)
   const [batch, setBatch] = useState<{
@@ -203,7 +233,8 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       else fail(result.message)
     } catch { fail('未能恢复，请重新核对当前版本。') }
   }
-  const track = (entries: Note[], active: string | null, pages = cache.current.positions) => {
+  const flushJournal = useJournalFlush()
+  const track = (entries: Note[], active: string | null, pages = cache.current.positions, typing = false) => {
     if (recovery.error || initial.error) return false
     // An untouched new editor is local to the open pane. Existing entries must still record erasures.
     const selected = entries.find(entry => entry.id === active)
@@ -213,6 +244,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       const removed = cache.current.removed.map(d => entries.some(e => e.id === d.id)
         ? { ...d, id: randomUUID(), kind: 'fresh' as const } : d)
       cache.current = writeJournal(localStorage, cache.current, entries, active, pages, removed)
+      flushJournal(typing)
       warnStorage('')
       return true
     } catch {
@@ -259,7 +291,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     cursors.current.set(session, { work:base.id, active:next, index })
     owner.current = session
   })
-  const record = (editor: Edit, base: Work, pages = cache.current.positions) => {
+  const record = (editor: Edit, base: Work, pages = cache.current.positions, typing = false) => {
     const { title, body, tags } = editor.text
     const media = editor.text.media ?? editor.work.revisions[0]?.media
     const note: Note = {
@@ -270,10 +302,10 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     if (editor.work.origin && !editor.work.revisions.length) note.kind = 'derived'
     if (note.kind === 'fresh') note.family = familyOf(editor.work)
     const keep = cache.current.entries.filter(d => d.id !== note.id)
-    return track([...keep, note], note.id, pages)
+    return track([...keep, note], note.id, pages, typing)
   }
-  const edit = (editor: Edit, pages = cache.current.positions) => {
-    record(editor, work, pages)
+  const edit = (editor: Edit, pages = cache.current.positions, typing = false) => {
+    record(editor, work, pages, typing)
     markResumed(false)
     setDraft(editor)
   }
@@ -335,7 +367,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     } catch (reason) { message(reason); return false }
   }
   const saveDraft = (destination: 'view' | 'publish') => {
-    if (!draft) return
+    if (!draft || comparingText) return
     try { save(reviseWork(draft.work, draft.text), '已保存到本机', destination) }
     catch (reason) { message(reason) }
   }
@@ -410,7 +442,8 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   const change = (patch: Partial<Copy>) => {
     end()
     const { title, body, tags } = text
-    edit({ ...draft, work: draft?.work ?? work, text: { title, body, tags, ...(attachments && { media:attachments }), ...patch } })
+    const next = { ...draft, work:draft?.work ?? work, text:{ title,body,tags,...(attachments && { media:attachments }),...patch } }
+    edit(next, cache.current.positions, true)
     report(''); fail(''); select('view')
   }
   const publishText = [active === 'X 英文' ? '' : text.title, text.body, text.tags].filter(Boolean).join('\n\n')
@@ -733,15 +766,15 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   const extra = moreChannels.find(channel => channel === active)
   const saveControls = <div className={ui.line}>
     <button type="button" disabled={locked} onClick={discard}>取消</button>
-    <button type="button" disabled={locked} onClick={() => { saveDraft('view') }}>保存版本</button>
-    <button type="button" className={ui.primary} disabled={locked} onClick={() => { saveDraft('publish') }}>保存并准备</button>
+    <button type="button" disabled={locked || comparingText} onClick={() => { saveDraft('view') }}>保存版本</button>
+    <button type="button" className={ui.primary} disabled={locked || comparingText} onClick={() => { saveDraft('publish') }}>保存并准备</button>
   </div>
   const checkControl = <button type="button" aria-pressed={mode === 'check'} aria-label="发布前检查" disabled={locked}
     onClick={() => { select(mode === 'check' ? 'view' : 'check') }}><StudioIcon name="check" />检查</button>
   const versionControls = <div className={ui.line}>
     <button type="button" disabled={locked} onClick={() => { select('history'); report('') }}><StudioIcon name="history" />版本 {current.version}</button>
     {inEditor && checkControl}
-    <button type="button" className={ui.primary} disabled={locked} onClick={() => { select('publish'); report('') }}>发布准备</button>
+    <button type="button" className={ui.primary} disabled={locked || comparingText} onClick={() => { select('publish'); report('') }}>发布准备</button>
   </div>
   const workspace = () => {
     const editor = <MediaEditor startDraft={fromText} startMovie={editMovie} importing={importing} control={mediaControl} matches={matches} substitute={replacePage} layout={layout} visible={page === '资料'} onBack={back} attach={attachCopy} handoff={useInEditor} current={draft ? draft.text.title || '当前临时稿' : current.title}
@@ -882,6 +915,10 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       </div>
     </>
   }
+  const showComparison = useCallback((visible:boolean) => {
+    setComparingText(visible)
+    if (visible) { select('view'); enlarge(false) }
+  }, [])
   const showReview = useCallback((visible: boolean) => {
     review(visible)
     if (visible) back()
@@ -895,7 +932,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       title={'添加配图到' + (draft ? '临时稿' : '作品') + '「' + (draft ? draft.text.title || '未命名' : current.title) + '」'}
       detail={(draft?.work.channel ?? work.channel) + (draft ? ' · 保留当前编辑，配图将随稿件暂存。' : ' · 保留原稿，另存新版本。')} />}
     <StudioRequests {...textProps} layout={layout} prepare={prepareRequest} blocked={receiving || blocked || !!batch || locked}
-      onReview={showReview} onFailure={fail} />
+      onComparison={showComparison} onReview={showReview} onFailure={fail} />
   </>
   return <CreatorContext.Provider value={{ agenda, handoff, fromDocument: fromText, work, scope, run, invoke, end, layout, pages,
     receiving, index:adjustment.index,

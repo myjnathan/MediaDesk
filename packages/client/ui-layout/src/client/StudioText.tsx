@@ -1,5 +1,5 @@
 /** Inline text decisions share the mounted editor. No saved work is rewritten here. */
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { StudioTextReads, textUpdate } from './studio-actions.ts'
 import type { StudioChange, StudioResult, StudioTextEditor } from './studio-contract.ts'
 import { mergeText, undoText, type TextConflict, type TextUndo } from './studio-merge.ts'
@@ -7,6 +7,22 @@ import { useStudioEvent } from './useStudioEvent.ts'
 import css from './StudioRequests.module.css'
 
 type Read = (args:unknown) => StudioChange | StudioResult
+type Turn = { number:number; reads:StudioTextReads; base?:StudioTextEditor['text'] }
+
+// Text reads bind a fresh credential only to a verified active row. A media read
+// sees the same editor but uses its own revision and cannot authorize text writes.
+function sawEditor(args:unknown, original:StudioResult, observed:StudioResult, id:string) {
+  if (!original.ok) return false
+  const before = original.data
+  const after = observed.data
+  if (args && typeof args === 'object' && 'area' in args && args.area === 'media') {
+    return 'action' in args && args.action === 'get' && !!before && typeof before === 'object'
+      && 'id' in before && before.id === id
+  }
+  if (Array.isArray(before) && Array.isArray(after)) return after.some((row,index) => row !== before[index])
+  return before !== after
+}
+
 type Pending = { requestId:string; expiresAt:number; conflicts:TextConflict[] }
 const labels = { title:'标题', body:'正文', tags:'话题' }
 const failed = (message:string):StudioResult => ({ ok:false, code:'conflict', message })
@@ -23,15 +39,17 @@ function write(editor:StudioTextEditor, patch:Partial<StudioTextEditor['text']>)
 /** Keep the latest read per area and a local undo history for this foreground owner. */
 export function useStudioText(editor:StudioTextEditor | undefined, session:string | undefined,
   directory:string | undefined, blocked:boolean, report:((message:string) => void) | undefined) {
-  const [reads] = useState(() => new StudioTextReads())
+  const [legacy] = useState(() => new StudioTextReads())
+  const activeTurn = useRef<Turn | undefined>(undefined)
   const [pending, compare] = useState<Pending>()
   const [history, remember] = useState<TextUndo[][]>([])
   const owner = JSON.stringify([session,directory,editor?.scope,editor?.id])
   useLayoutEffect(() => {
-    reads.clear()
+    legacy.clear()
+    activeTurn.current = undefined
     compare(undefined)
     remember([])
-  },[owner,reads])
+  },[owner,legacy])
 
   // A manual replacement retires that field permanently, even if later keystrokes
   // happen to spell the old suggestion again. Preserve the chain for other fields.
@@ -61,22 +79,39 @@ export function useStudioText(editor:StudioTextEditor | undefined, session:strin
     return () => { window.clearTimeout(timer) }
   },[pending,dismiss,report])
 
-  const prepareText = useStudioEvent((request:{ args:unknown;requestId:string;expiresAt:number },
+  const prepareText = useStudioEvent((request:{ args:unknown;requestId:string;expiresAt:number;turn?:number },
     foreground:boolean, prepare:Read):StudioChange | StudioResult => {
     const { args,requestId,expiresAt } = request
     const update = textUpdate(args)
     if (!foreground || !editor) return update ? failed(stale) : prepare(args)
+    let turn:Turn | undefined
+    if (request.turn !== undefined) {
+      const number = request.turn
+      const prior = activeTurn.current
+      if (!Number.isSafeInteger(number) || number < 0 || (prior && number < prior.number)) return failed(stale)
+      if (!prior || number > prior.number) {
+        legacy.clear()
+        activeTurn.current = { number,reads:new StudioTextReads() }
+      }
+      turn = activeTurn.current
+    }
+    const reads = turn?.reads ?? legacy
     const read = reads.consume(args,editor)
     if (!update) {
       // A read token also works for the existing, separately reviewed non-text operations.
       const original = read && typeof args === 'object' ? { ...args,revision:read.revision } : args
       const plan = prepare(original)
       if ('commit' in plan) return plan
-      return reads.observe(args,plan,editor,prepare)
+      const observed = reads.observe(args,plan,editor,prepare)
+      if (turn && !turn.base && sawEditor(args,plan,observed,editor.id)) {
+        const { title,body,tags } = editor.text
+        turn.base = { title,body,tags }
+      }
+      return observed
     }
-    if (!read || blocked || expiresAt <= Date.now()) return failed(stale)
+    if (!read || (turn && !turn.base) || blocked || expiresAt <= Date.now()) return failed(stale)
     if (pending) return failed('右侧还有一处文字修改待比较，请先由作者选择。')
-    const { patch,conflicts,undo } = mergeText(read.base,editor.text,update)
+    const { patch,conflicts,undo } = mergeText(turn?.base ?? read.base,editor.text,update)
     if (undo.length) {
       if (!write(editor,patch)) return failed(unsaved)
       remember(previous => [undo,...previous].slice(0,20))
@@ -92,7 +127,7 @@ export function useStudioText(editor:StudioTextEditor | undefined, session:strin
     return { ok:true, message:'已合入当前暂存稿，可撤销。已保存版本未变，尚未发布。',data }
   })
 
-  if (!editor) return { prepareText,dismiss }
+  if (!editor) return { prepareText,dismiss,comparing:false }
   const current = editor.text
   const accept = () => {
     if (!pending || blocked) return
@@ -131,5 +166,5 @@ export function useStudioText(editor:StudioTextEditor | undefined, session:strin
       <button type="button" disabled={blocked} onClick={revert}>撤销小雀的文字修改</button>
     </div>}
   </div> : null
-  return { prepareText,dismiss,panel }
+  return { prepareText,dismiss,panel,comparing:!!pending }
 }

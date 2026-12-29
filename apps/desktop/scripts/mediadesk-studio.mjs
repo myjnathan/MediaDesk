@@ -30,7 +30,7 @@ function send(message, failed) {
   catch { failed() }
 }
 
-function requestStudio(sessionId, args, signal) {
+function requestStudio(sessionId, args, signal, turn) {
   const requestId = randomUUID()
   const expiresAt = Date.now() + timeoutMs
   return new Promise((resolve, reject) => {
@@ -69,7 +69,8 @@ function requestStudio(sessionId, args, signal) {
     process.once('disconnect', disconnected)
     signal.addEventListener('abort', abort, { once: true })
     if (signal.aborted) return abort()
-    send({ type: 'mediadesk-studio:request', request: { requestId, sessionId, expiresAt, args } }, disconnected)
+    const request = { requestId, sessionId, expiresAt, args, ...(turn === undefined ? {} : { turn }) }
+    send({ type: 'mediadesk-studio:request', request }, disconnected)
   })
 }
 
@@ -184,9 +185,7 @@ function isInput(event) {
 }
 
 // Only a reply in this live Session can open a review. Restored and forked prefixes carry no permission.
-function projectIntent(history, consumed) {
-  const events = history.snapshotEvents?.(history.firstLifecycleSeq) ?? []
-  const start = history.firstLifecycleSeq ?? 0
+function projectIntent(events, start, consumed) {
   const latest = events.findLast(event => event.seq >= start && isInput(event))
   if (!latest) return {}
   const turn = latest.seq
@@ -291,7 +290,12 @@ export function apply(ctx) {
       const history = exec.agent.session
       validateMedia(args)
       const handoff = completed.get(history)
-      const { turn, text, creating, needsReply, empty, withdrawn } = projectIntent(history, handoff?.turn)
+      const events = history.snapshotEvents?.(history.firstLifecycleSeq) ?? []
+      const start = history.firstLifecycleSeq ?? 0
+      // Approval cards affect project consent, but only a new author message starts a new text comparison.
+      const authorTurn = events.findLast(event => event.seq >= start && event.type === 'user/message'
+        && event.data.source?.kind === 'user')?.seq
+      const { turn, text, creating, needsReply, empty, withdrawn } = projectIntent(events, start, handoff?.turn)
       if (handoff && handoff.turn === turn) throw new ToolArgsError([handoff.nextStep])
       if (needsReply) {
         throw new ToolArgsError(['请先和作者沟通受众、平台和角度，等待回复。不要建项目、操作电脑或改动旧稿。'])
@@ -344,7 +348,7 @@ export function apply(ctx) {
       if (editingMedia) mediaTurns.set(history, turn)
       // Reserve before dispatch. Declines and unknown outcomes require a fresh proposal.
       if (args.area === 'projects') completed.set(history, { turn, nextStep: '此提案已送核对，请勿重试。取消或超时后请重新提议。' })
-      return requestStudio(session, args, AbortSignal.any([exec.signal, lifetime.signal])).then(result => {
+      return requestStudio(session, args, AbortSignal.any([exec.signal, lifetime.signal]), authorTurn).then(result => {
         if (editingMedia) {
           const receipt = JSON.parse(result)
           if (receipt.data?.status === 'applying') {

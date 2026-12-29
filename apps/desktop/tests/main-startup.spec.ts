@@ -94,6 +94,7 @@ const harness = await vi.hoisted(async () => {
     readonly urls: string[] = []
     readonly webContents = Object.assign(new EventEmitter(), {
       id: 42,
+      session: { flushStorageData: vi.fn<() => void>() },
       setWindowOpenHandler: vi.fn(),
       insertCSS: vi.fn(async () => 'blur'),
       removeInsertedCSS: vi.fn(async () => {}),
@@ -1760,6 +1761,56 @@ describe('desktop main startup', () => {
     onTestFinished(() => { harness.app.name = name })
     for (const key of ['DSH_HOME', 'DSH_TELEMETRY_DISABLED', 'DSH_TELEMETRY_MODE']) vi.stubEnv(key, process.env[key])
   }
+
+  it('Alca flushes only its own project session and can retry a failed request', async () => {
+    studioLaunch()
+    await readyForUpdate()
+    await invoke(DESKTOP_IPC.boot)
+    const root = harness.windows[0]!.webContents
+    const flush = root.session.flushStorageData
+    const request = harness.handlers.get(DESKTOP_IPC.studioProjects)!
+    const event = { sender: root, senderFrame: root.mainFrame }
+    await expect(request({ ...event, senderFrame: { ...root.mainFrame } }, { op: 'flush' })).rejects.toThrow()
+    await expect(request(event, { op: 'flush', id: 'other' })).resolves.toMatchObject({ ok: false })
+    expect(flush).not.toHaveBeenCalled()
+    flush.mockImplementationOnce(() => { throw new Error('storage unavailable') })
+    await expect(request(event, { op: 'flush' })).resolves.toMatchObject({ ok: false })
+    await expect(request(event, { op: 'flush' })).resolves.toEqual({ ok: true })
+    expect(flush).toHaveBeenCalledTimes(2)
+  })
+
+  it('Alca requests storage writes for retained and active panes before shutdown even if one fails', async () => {
+    studioLaunch()
+    const host = await readyForUpdate()
+    await invoke(DESKTOP_IPC.boot)
+    const request = harness.handlers.get(DESKTOP_IPC.studioProjects)!
+    const root = harness.windows[0]!.webContents
+    const created = await invoke(DESKTOP_IPC.studioProjects, 'app', { op: 'create', name: 'Flush' }) as { created: string }
+    const opening = invoke(DESKTOP_IPC.studioProjects, 'app', { op: 'open', id: created.created })
+    await vi.waitFor(() => { expect(harness.hosts).toHaveLength(2) })
+    const child = harness.hosts[1]!
+    child.ready.resolve()
+    const active = harness.views[0]!.webContents
+    const event = { sender: active, senderFrame: active.mainFrame }
+    await harness.handlers.get(DESKTOP_IPC.boot)!(event)
+    await request(event, { op: 'mounted' })
+    await expect(opening).resolves.toMatchObject({ ok: true })
+    await expect(request(event, { op: 'flush' })).resolves.toEqual({ ok: true })
+    expect(active.session.flushStorageData).toHaveBeenCalledOnce()
+    expect(root.session.flushStorageData).not.toHaveBeenCalled()
+    await expect(invoke(DESKTOP_IPC.studioProjects, 'app', { op: 'flush' })).resolves.toEqual({ ok: true })
+    expect(root.session.flushStorageData).toHaveBeenCalledOnce()
+    expect(active.session.flushStorageData).toHaveBeenCalledOnce()
+    root.session.flushStorageData.mockImplementationOnce(() => { throw new Error('storage unavailable') })
+    harness.app.quit()
+    await host.stopping.promise
+    await child.stopping.promise
+    expect(root.session.flushStorageData).toHaveBeenCalledTimes(2)
+    expect(active.session.flushStorageData).toHaveBeenCalledTimes(2)
+    host.exited.resolve()
+    child.exited.resolve()
+    await harness.quitCompleted.promise
+  })
 
   it('Alca prepares its Host while the bundled page is still loading', async () => {
     studioLaunch()

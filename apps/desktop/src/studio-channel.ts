@@ -192,13 +192,15 @@ export class StudioChannel implements DesktopHostChannel {
       }
       if (message.type !== 'mediadesk-studio:request') return false
       if (!live() || !record(message.request)) return true
-      const { requestId, sessionId, expiresAt, args } = message.request
+      const { requestId, sessionId, expiresAt, args, turn } = message.request
       if (typeof requestId !== 'string' || !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(requestId)) return true
       const now = Date.now()
       for (const [id, end] of this.recent) if (now >= end) this.recent.delete(id)
       if (this.pending.has(requestId) || this.recent.has(requestId)) return true
       const owner = this.current()
-      if (typeof sessionId !== 'string' || !sessionId.trim() || sessionId.length > 256 || sessionId !== sessionId.trim()
+      if (Object.keys(message.request).some(key => !['requestId', 'sessionId', 'expiresAt', 'args', 'turn'].includes(key))
+        || (turn !== undefined && (typeof turn !== 'number' || !Number.isSafeInteger(turn) || turn < 0))
+        || typeof sessionId !== 'string' || !sessionId.trim() || sessionId.length > 256 || sessionId !== sessionId.trim()
         || /^(pending|new)(:|$)/i.test(sessionId) || !validArgs(args)
         || typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt) || expiresAt <= now || expiresAt > now + 120_000
         || this.pending.size >= 8 || this.recent.size >= 4096 || !owned(owner)) {
@@ -229,7 +231,8 @@ export class StudioChannel implements DesktopHostChannel {
           owner.off('render-process-gone', cancel)
         },
       })
-      try { owner.send(DESKTOP_IPC.studioRequest, { requestId, sessionId, args, expiresAt }) }
+      const request = { requestId, sessionId, args, expiresAt, ...(turn === undefined ? {} : { turn }) }
+      try { owner.send(DESKTOP_IPC.studioRequest, request) }
       catch { cancel() }
       return true
     }

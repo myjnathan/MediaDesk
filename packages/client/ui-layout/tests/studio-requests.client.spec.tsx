@@ -8,7 +8,7 @@ import { readShelf, type Copy } from '../src/client/studio-store.ts'
 import { readJournal, writeJournal } from '../src/client/draft-journal.ts'
 import { StudioRequests } from '../src/client/StudioRequests.tsx'
 
-type Request = { requestId:string;sessionId:string;expiresAt:number;args:unknown }
+type Request = { turn?:number;requestId:string;sessionId:string;expiresAt:number;args:unknown }
 function mounted() {
   const reply=vi.fn()
   const commit=vi.fn(()=>({ ok:true,message:'完成' }))
@@ -197,7 +197,12 @@ function writing(area:'works'|'creation'='creation') {
   const id = shelf.current
   const original = shelf.works.find(row => row.id === id)!.revisions[0]!
   const active = () => readJournal(localStorage).entries[0] ?? original
-  const prepare = (args:unknown) => planStudio(args,{ shelf:readShelf(),journal:readJournal(localStorage),changed:vi.fn() })
+  const prepare = (args:unknown) => {
+    if (args && typeof args==='object' && 'area' in args && args.area==='media' && 'action' in args && args.action==='get') {
+      return { ok:true,message:'素材',data:{ id,revision:'media',title:active().title } }
+    }
+    return planStudio(args,{ shelf:readShelf(),journal:readJournal(localStorage),changed:vi.fn() })
+  }
   const write = (patch:Partial<Copy>) => {
     const { title, body, tags } = { ...active(), ...patch }
     const note = { id,base:id,version:original.version,kind:'current' as const,channel:'小红书' as const,title,body,tags }
@@ -216,9 +221,10 @@ function writing(area:'works'|'creation'='creation') {
       textEditor={{ id,scope:'current',text:active(),apply }}/>
   }
   const app = render(view())
+  let turn:number | undefined
   const send = (args:unknown,sessionId='one',ttl=1500) => {
     reply.mockClear()
-    act(()=>{ receive({ args,sessionId,requestId:'edit',expiresAt:Date.now()+ttl }) })
+    act(()=>{ receive({ args,sessionId,...(turn !== undefined && { turn }),requestId:'edit',expiresAt:Date.now()+ttl }) })
     return reply.mock.calls[0]?.[1]
   }
   const read = (action='get') => {
@@ -226,7 +232,7 @@ function writing(area:'works'|'creation'='creation') {
     const row = action==='get' ? result.data : result.data.find((r:{ id:string })=>r.id===id)
     return { area,id,revision:row.revision,action:'update' }
   }
-  return { read,send,active,apply,shelf,cancel:()=>act(()=>{cancel('edit')}),
+  return { read,send,active,apply,shelf,turn:(next:number | undefined) => { turn=next },cancel:()=>act(()=>{cancel('edit')}),
     manual:(patch:Partial<Copy>) => { write(patch); app.rerender(view()) },
     swap:(session:string) => { app.rerender(view(session)) } }
 }
@@ -326,4 +332,76 @@ it('keeps echoed or empty text from overwriting the active work and saves no spu
   expect(a.apply).not.toHaveBeenCalled()
   expect(a.active()).toMatchObject({ title:'我改过了',body:'海边' })
   expect(screen.queryByRole('button',{ name:undoLabel })).toBeNull()
+})
+
+for (const area of ['works','creation'] as const) {
+  for (const source of ['list','get','media']) {
+    it('preserves author edits between a same-turn '+source+' and '+area+'.get',()=>{
+      const a = writing(area)
+      a.turn(0)
+      if (source==='media') expect(a.send({ area:'media',action:'get' }).ok).toBe(true)
+      else a.read(source)
+      a.manual({ title:'手写标题' })
+      const args = a.read()
+      a.manual({ body:'继续写正文' })
+      expect(a.send({ ...args,title:'替换建议',tags:'#旅行' })).toMatchObject({
+        ok:false,code:'conflict',data:{ fields:['tags'],conflicts:['title'] },
+      })
+      expect(a.active()).toMatchObject({ title:'手写标题',body:'继续写正文',tags:'#旅行' })
+      a.manual({ title:'手写新标题' })
+      clickText('采用小雀的建议')
+      expect(a.active().title).toBe('替换建议')
+      clickText(undoLabel)
+      expect(a.active()).toMatchObject({ title:'手写新标题',body:'继续写正文',tags:'#旅行' })
+      expect(a.send({ ...args,title:'重放' }).ok).toBe(false)
+    })
+  }
+}
+
+it('uses the first editor copy across areas even when works returns a saved revision',()=>{
+  const a = writing()
+  a.turn(3)
+  const work = a.send({ area:'works',action:'get',id:a.shelf.current })
+  expect(work.ok).toBe(true)
+  a.manual({ title:'我的修改' })
+  expect(a.send({ ...a.read(),title:'同回合替换' }).ok).toBe(false)
+  expect(a.active().title).toBe('我的修改')
+  clickText('保留我的修改')
+  expect(a.send({ ...a.read(),title:'再试一次' }).ok).toBe(false)
+  act(()=>{ vi.advanceTimersByTime(1600) })
+  expect(screen.queryByRole('region',{ name:'文字修改对比' })).toBeNull()
+  expect(a.active().title).toBe('我的修改')
+})
+
+it('rejects borrowed credentials and late reads while a new turn gets its own starting copy',()=>{
+  const a = writing()
+  const legacy = a.read()
+  a.turn(3)
+  expect(a.send({ ...legacy,title:'冒用' }).ok).toBe(false)
+  const first = a.read()
+  a.turn(undefined)
+  expect(a.send({ ...first,title:'跳过回合' }).ok).toBe(false)
+  a.turn(4)
+  expect(a.send({ ...first,title:'冒用' }).ok).toBe(false)
+  a.manual({ title:'新指令之前的手写' })
+  const fresh = a.read()
+  a.turn(3)
+  expect(a.send({ area:'creation',action:'list' }).ok).toBe(false)
+  expect(a.send({ ...first,title:'迟到' }).ok).toBe(false)
+  a.turn(4)
+  expect(a.send({ ...fresh,title:'新指令' }).ok).toBe(true)
+  clickText(undoLabel)
+  expect(a.active().title).toBe('新指令之前的手写')
+})
+
+it('ignores empty-session media probes, rejected reads and unrelated works',()=>{
+  const a = writing()
+  a.turn(8)
+  expect(a.send({ area:'media',action:'get' },'').ok).toBe(true)
+  expect(a.send({ area:'creation',action:'get',id:'absent' }).ok).toBe(false)
+  const other = a.shelf.works.find(row => row.id !== a.shelf.current)
+  expect(a.send({ area:'works',action:'get',id:other?.id }).ok).toBe(true)
+  a.manual({ title:'正文写作前' })
+  expect(a.send({ ...a.read(),title:'授权替换' }).ok).toBe(true)
+  expect(a.active().title).toBe('授权替换')
 })

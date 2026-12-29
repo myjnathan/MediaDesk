@@ -234,6 +234,63 @@ test('only the staged creative Host registers the native tool using the publishe
   assert.equal(deliveries, 3)
 })
 
+test('studio requests share the real user turn across reads, tool results and context events', async t => {
+  const { host, say, append, run, session } = await projectTool(t)
+  const sent = []
+  host.send = ({ request }) => {
+    sent.push(request)
+    host.emit('message', { type: 'mediadesk-studio:result', requestId: request.requestId, result: { ok: true } })
+  }
+  const list = { area: 'creation', action: 'list' }
+  const read = { area: 'creation', action: 'get', id: 'draft' }
+  say('修改标题')
+  await run(list)
+  append('tool/call', { name: 'mediadesk_studio', callId: 'list' })
+  append('tool/result', { message: { toolCallId: 'list', content: '列表' } })
+  append('user/message', { source: { kind: 'time-context' }, content: '时间' })
+  await run(read)
+  question(append, '暂不新建')
+  await run({ ...read, action: 'update', revision: 'text', title: '新标题' })
+  await assert.rejects(run({ ...read, turn: 9 }))
+  say('请再核对一次')
+  await run(read)
+  assert.deepEqual(sent.map(item => item.turn), [1, 1, 1, 7])
+  assert.ok(sent.every(item => item.sessionId === 'source' && !('turn' in item.args)))
+  session.firstLifecycleSeq = 8
+  await run(read)
+  assert.ok(!('turn' in sent.at(-1)))
+})
+
+test('studio channel relays only safe turn numbers separately from model arguments and supports legacy requests', async () => {
+  const { StudioChannel } = await import('../src/studio-channel.ts')
+  const child = new EventEmitter()
+  child.connected = true
+  const replies = []
+  child.send = message => replies.push(message.result)
+  const renderer = new Renderer()
+  const channel = new StudioChannel(() => renderer)
+  const receive = channel.attach(child, { stopping: () => false })
+  const delivered = []
+  renderer.on(DESKTOP_IPC.studioRequest, request => delivered.push(request))
+  const send = extra => {
+    const request = { requestId: crypto.randomUUID(), sessionId: 'live', expiresAt: Date.now() + 30000, args: sample, ...extra }
+    receive({ type: 'mediadesk-studio:request', request })
+    channel.reply(renderer, request.requestId, { ok: true, message: '核对' })
+    return request
+  }
+  for (const extra of [{}, { turn: 0 }, { turn: Number.MAX_SAFE_INTEGER }]) {
+    const request = send(extra)
+    assert.deepEqual(delivered.pop(), request)
+    assert.equal(replies.pop().ok, true)
+  }
+  const invalid = [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, NaN, Infinity, null, '1', true].map(turn => ({ turn }))
+  for (const extra of [...invalid, { args: { ...sample, turn: 3 } }, { other: true }]) {
+    send(extra)
+    assert.equal(delivered.length, 0)
+    assert.equal(replies.pop().ok, false)
+  }
+})
+
 test('expiry, renderer loss, host disconnect and replay never complete a pending mutation', { timeout: 3000 }, async () => {
   const { StudioChannel } = await import('../src/studio-channel.ts')
   const child = new EventEmitter()
