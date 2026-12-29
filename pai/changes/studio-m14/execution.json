@@ -1,0 +1,531 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "studio-m14",
+  "title": "Alca M14 连续编辑与项目切换",
+  "version": 1,
+  "status": "approved",
+  "approved_by": "Nathan",
+  "approved_at": "2026-12-29",
+  "protected_paths": [
+    "scripts/**",
+    "package.json",
+    "pai/changes/studio-m14/execution.json",
+    "pai/changes/studio-m14/check.mjs",
+    "**/package.json",
+    "pnpm-lock.yaml",
+    "apps/desktop/tests/m13-live.mjs"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "启动与项目切换",
+      "kind": "user_visible",
+      "user_action": "打开上次项目，快速切往两个项目并遇到加载失败",
+      "outcome": "仅最后选中项目接管，静态资源和后台准备可并行，失败迅速回到可交互的原项目",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "显示错项目、重复启动或等待后台完成"
+      ],
+      "recovery": "拒绝伪造或过期加载结果，可重试正确项目",
+      "ui_refs": [
+        "SCREEN-A"
+      ],
+      "backend_refs": [
+        "OP-A"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "title": "会话与并行生成",
+      "kind": "user_visible",
+      "user_action": "在六个会话中并行请求两次生成，切回旧会话继续输入",
+      "outcome": "运行中和待处理会话可见，保留正确的输入和原任务，切回减少重建",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "串发、抢焦点或后台会话消失"
+      ],
+      "recovery": "关闭、归档和退出后释放额外保留，普通模式不变",
+      "ui_refs": [
+        "SCREEN-B"
+      ],
+      "backend_refs": [
+        "OP-B"
+      ]
+    },
+    {
+      "id": "REQ-003",
+      "title": "同稿文字协作",
+      "kind": "user_visible",
+      "user_action": "小雀提出文字修改后作者继续改稿",
+      "outcome": "按字段核对变更前值，独立字段在作者采用后合并，同处冲突展示差异供选择",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "以旧整稿覆盖新内容"
+      ],
+      "recovery": "取消保留作者最新输入，过期或其他稿件拒写",
+      "ui_refs": [
+        "SCREEN-C"
+      ],
+      "backend_refs": [
+        "OP-C"
+      ]
+    },
+    {
+      "id": "REQ-004",
+      "title": "图片与视频连续编辑",
+      "kind": "user_visible",
+      "user_action": "从对话调整第二张或剪辑片段，同时改正文",
+      "outcome": "保留同稿文字编辑和可核对的素材预览，采用正确的素材或选段并可撤销",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "以页码替代素材身份或丢失正文"
+      ],
+      "recovery": "目标移动或失效时按身份重定位或明确作废，晚到渲染不能覆盖新改动",
+      "ui_refs": [
+        "SCREEN-D"
+      ],
+      "backend_refs": [
+        "OP-D"
+      ]
+    },
+    {
+      "id": "REQ-005",
+      "title": "发布前继续编辑",
+      "kind": "user_visible",
+      "user_action": "准备发布时返回编辑或让小雀提出修改",
+      "outcome": "可在右侧继续修改，旧准备失效，使用最新版本再次准备，实际交接前核对草稿、版本与选图",
+      "preconditions": [
+        "隔离数据，原有作者确认和账户授权边界"
+      ],
+      "forbidden": [
+        "未授权填稿或自动发布"
+      ],
+      "recovery": "遇到修改、过期、退出或保存失败停止旧交接，可保留当前内容重试",
+      "ui_refs": [
+        "SCREEN-E"
+      ],
+      "backend_refs": [
+        "OP-E"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-A",
+          "purpose": "启动与项目切换",
+          "states": [
+            "loading",
+            "editing",
+            "preview",
+            "changed",
+            "error",
+            "cancelled"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-B",
+          "purpose": "会话与并行生成",
+          "states": [
+            "loading",
+            "editing",
+            "preview",
+            "changed",
+            "error",
+            "cancelled"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-C",
+          "purpose": "同稿文字协作",
+          "states": [
+            "loading",
+            "editing",
+            "preview",
+            "changed",
+            "error",
+            "cancelled"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-D",
+          "purpose": "图片与视频连续编辑",
+          "states": [
+            "loading",
+            "editing",
+            "preview",
+            "changed",
+            "error",
+            "cancelled"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-E",
+          "purpose": "发布前继续编辑",
+          "states": [
+            "loading",
+            "editing",
+            "preview",
+            "changed",
+            "error",
+            "cancelled"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-A",
+          "kind": "adapter",
+          "input": "打开上次项目，快速切往两个项目并遇到加载失败",
+          "output": "仅最后选中项目接管，静态资源和后台准备可并行，失败迅速回到可交互的原项目",
+          "errors": [
+            "拒绝伪造或过期加载结果，可重试正确项目"
+          ],
+          "invariants": [
+            "禁止显示错项目、重复启动或等待后台完成"
+          ]
+        },
+        {
+          "id": "OP-B",
+          "kind": "adapter",
+          "input": "在六个会话中并行请求两次生成，切回旧会话继续输入",
+          "output": "运行中和待处理会话可见，保留正确的输入和原任务，切回减少重建",
+          "errors": [
+            "关闭、归档和退出后释放额外保留，普通模式不变"
+          ],
+          "invariants": [
+            "禁止串发、抢焦点或后台会话消失"
+          ]
+        },
+        {
+          "id": "OP-C",
+          "kind": "adapter",
+          "input": "小雀提出文字修改后作者继续改稿",
+          "output": "按字段核对变更前值，独立字段在作者采用后合并，同处冲突展示差异供选择",
+          "errors": [
+            "取消保留作者最新输入，过期或其他稿件拒写"
+          ],
+          "invariants": [
+            "禁止以旧整稿覆盖新内容"
+          ]
+        },
+        {
+          "id": "OP-D",
+          "kind": "adapter",
+          "input": "从对话调整第二张或剪辑片段，同时改正文",
+          "output": "保留同稿文字编辑和可核对的素材预览，采用正确的素材或选段并可撤销",
+          "errors": [
+            "目标移动或失效时按身份重定位或明确作废，晚到渲染不能覆盖新改动"
+          ],
+          "invariants": [
+            "禁止以页码替代素材身份或丢失正文"
+          ]
+        },
+        {
+          "id": "OP-E",
+          "kind": "adapter",
+          "input": "准备发布时返回编辑或让小雀提出修改",
+          "output": "可在右侧继续修改，旧准备失效，使用最新版本再次准备，实际交接前核对草稿、版本与选图",
+          "errors": [
+            "遇到修改、过期、退出或保存失败停止旧交接，可保留当前内容重试"
+          ],
+          "invariants": [
+            "禁止未授权填稿或自动发布"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-FLOW",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FLOW",
+          "command": [
+            "node",
+            "pai/changes/studio-m14/check.mjs",
+            "FLOW"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-HOST",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002"
+      ],
+      "checks": [
+        {
+          "id": "CHK-HOST",
+          "command": [
+            "node",
+            "pai/changes/studio-m14/check.mjs",
+            "HOST"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-MERGE",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-MERGE",
+          "command": [
+            "node",
+            "pai/changes/studio-m14/check.mjs",
+            "MERGE"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-CHAT",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002"
+      ],
+      "checks": [
+        {
+          "id": "CHK-CHAT",
+          "command": [
+            "node",
+            "pai/changes/studio-m14/check.mjs",
+            "CHAT"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-MEDIA",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-MEDIA",
+          "command": [
+            "node",
+            "pai/changes/studio-m14/check.mjs",
+            "MEDIA"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-TEXT",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-003"
+      ],
+      "checks": [
+        {
+          "id": "CHK-TEXT",
+          "command": [
+            "node",
+            "pai/changes/studio-m14/check.mjs",
+            "TEXT"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-FLOW",
+      "title": "同稿修改与准备失效交互原型",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "pai/changes/studio-m14/flow.html"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-FLOW"
+      ]
+    },
+    {
+      "id": "T-HOST",
+      "title": "并行启动及项目失败恢复",
+      "role": "backend",
+      "depends_on": [
+        "T-FLOW"
+      ],
+      "write_scope": [
+        "apps/desktop/**"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002"
+      ],
+      "acceptance_ids": [
+        "ACC-HOST"
+      ]
+    },
+    {
+      "id": "T-MERGE",
+      "title": "同稿文字三方比较与最新稿核对",
+      "role": "backend",
+      "depends_on": [
+        "T-FLOW"
+      ],
+      "write_scope": [
+        "packages/client/ui-layout/src/client/studio-actions.ts",
+        "packages/client/ui-layout/src/client/studio-contract.ts",
+        "packages/client/ui-layout/src/client/studio-merge.ts",
+        "packages/client/ui-layout/tests/studio-actions.client.spec.ts",
+        "packages/client/ui-layout/tests/studio-merge.test.mjs"
+      ],
+      "requirement_ids": [
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-MERGE"
+      ]
+    },
+    {
+      "id": "T-CHAT",
+      "title": "后台会话连续操作与可见性",
+      "role": "frontend",
+      "depends_on": [
+        "T-HOST"
+      ],
+      "write_scope": [
+        "packages/client/ui-workspace/**"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002"
+      ],
+      "acceptance_ids": [
+        "ACC-CHAT"
+      ]
+    },
+    {
+      "id": "T-MEDIA",
+      "title": "图文视频连续编辑及准备状态联动",
+      "role": "integration",
+      "depends_on": [
+        "T-HOST",
+        "T-MERGE"
+      ],
+      "write_scope": [
+        "packages/client/ui-layout/src/client/Studio.tsx",
+        "packages/client/ui-layout/src/client/MediaAdjustment*",
+        "packages/client/ui-layout/src/client/useMediaAdjustment.ts",
+        "packages/client/ui-layout/src/client/studio-media-request.ts",
+        "packages/client/ui-layout/src/client/studio-preview*",
+        "packages/client/ui-layout/src/client/MusePreview.tsx",
+        "packages/client/ui-layout/src/client/Publish*",
+        "packages/client/ui-layout/tests/m12-media.client.spec.tsx",
+        "packages/client/ui-layout/tests/m14-media*",
+        "packages/client/ui-layout/tests/studio-delivery.client.spec.ts"
+      ],
+      "requirement_ids": [
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-MEDIA"
+      ]
+    },
+    {
+      "id": "T-TEXT",
+      "title": "修改比较、保留手改与采用",
+      "role": "frontend",
+      "depends_on": [
+        "T-MERGE"
+      ],
+      "write_scope": [
+        "packages/client/ui-layout/src/client/StudioRequests.tsx",
+        "packages/client/ui-layout/src/client/StudioRequests.module.css",
+        "packages/client/ui-layout/src/client/StudioConflict*",
+        "packages/client/ui-layout/tests/studio-requests.client.spec.tsx"
+      ],
+      "requirement_ids": [
+        "REQ-003"
+      ],
+      "acceptance_ids": [
+        "ACC-TEXT"
+      ]
+    }
+  ]
+}

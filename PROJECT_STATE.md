@@ -9,12 +9,16 @@ next_review: 2026-12-31
 approved_baseline: 42c66ad8f4b136db6d5a81f7caa87175d2352071
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M13 复核新项目首次接收中断后的恢复与图序，继续分段测量首稿启动耗时并改进预览提示。"
+next_action: "M14 按连续编辑规格开发并独立验证并发改稿、项目切换和后台生成。真实候选通过才推送并备份更新。"
 ---
 
 # Alca · 海雀 项目状态
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
+
+## M14 · 连续创作与并发改稿 · 2026-12-29
+
+本轮授权以 M13 8ed56ac9 为开发基线，已安装仍为 61b1cf07。Nathan 确认优先解决启动、切换、后台并行和图文视频协作，发布前仍可介入。按[设计与风险](pai/changes/studio-m14/design.md)、[工作包](pai/changes/studio-m14/tasks.md)、[行为规格](pai/changes/studio-m14/specs/live-editing/spec.md)及[执行契约](pai/changes/studio-m14/execution.json)推进。沿用作者采用权，具体比较方式作为本机试做。授权真实 DeepSeek 与签名客户端隔离验证。完成工程检查、独立回执和真实样本后才推送个人分支 version/m14 并原位更新。不得发布、清空资料、退出账号或合并主线。前期方案与旧限制留作追溯。
 
 ## M13-A / B / V · 交付与首稿恢复 · 2026-12-29
 
