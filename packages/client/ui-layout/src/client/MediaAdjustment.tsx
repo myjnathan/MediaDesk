@@ -97,9 +97,19 @@ export function MediaAdjustment({ state, files, index, title, setTitle, large, e
     {edit && <button type="button" disabled={blocked} onClick={edit}>编辑此页</button>}
     {remove && <button type="button" disabled={blocked} onClick={remove}>从作品移除</button>}
   </>
+  const navigate = (delta:number) => { if (!locked && multiple) pick((index+count+delta)%count) }
+  const onPageKey = (e:{ key:string }) => {
+    if (e.key === 'ArrowLeft') navigate(-1)
+    if (e.key === 'ArrowRight') navigate(1)
+  }
   const transport = <div className={css.row}>
     {movie ? <textarea className={css.title} rows={1} value={title} maxLength={120} placeholder="视频标题" aria-label="标题"
-      onChange={(e) => { setTitle(e.target.value) }} /> : <span>第 {index+1} 张{preview && ' · 修改预览'}</span>}
+      onChange={(e) => { setTitle(e.target.value) }} /> : <div className={css.pager} onKeyDown={onPageKey}>
+      {multiple && <button type="button" aria-label={sample ? '上一页' : '上一张'} disabled={locked} onClick={() => { navigate(-1) }}>‹</button>}
+      <output>{index+1} / {count}</output>
+      {multiple && <button type="button" aria-label={sample ? '下一页' : '下一张'} disabled={locked} onClick={() => { navigate(1) }}>›</button>}
+      {preview && <span>修改预览</span>}
+    </div>}
     <div className={css.grow}/>
     {movie && !multiple && actions}
     <button type="button" disabled={blocked || !state.canUndo} aria-label="撤销上次采用" title="撤销上次采用"
@@ -110,7 +120,6 @@ export function MediaAdjustment({ state, files, index, title, setTitle, large, e
     {preview && !preview.remove && <button type="button" aria-pressed={state.compare} disabled={busy}
       onClick={() => { state.toggle(!state.compare) }}>{state.compare ? '看修改后' : '看原稿'}</button>}
   </div>
-  const navigate = (delta:number) => { if (!locked && multiple) pick((index+count+delta)%count) }
   const loading = <div className={css.loading}>
     {state.error ? <button type="button" onClick={state.retry}>{movie ? '重新加载视频' : '重新加载配图'}</button>
       : <span role="status">正在读取素材…</span>}
@@ -119,20 +128,12 @@ export function MediaAdjustment({ state, files, index, title, setTitle, large, e
     {movie && <div className={css.tools}>{transport}</div>}
     {movie && !loaded && loading}
     {!movie &&
-      <div className={css.image} onKeyDown={(e) => {
-        if (e.key === 'ArrowLeft') navigate(-1)
-        if (e.key === 'ArrowRight') navigate(1)
-      }}>
-        {visible?.kind === 'picture' && loaded?.kind === 'picture' ? <>
+      <div className={css.image} onKeyDown={onPageKey}>
+        {visible?.kind === 'picture' && loaded?.kind === 'picture' ?
           <button type="button" className={css.zoom} aria-label={large ? '显示配文' : '放大看图'} onClick={() => { enlarge(!large) }}>
             <Picture image={loaded.image} edit={visible}/>
           </button>
-          <small className={css.number}>{index+1} / {count}</small>
-        </> : loading}
-        {multiple && <>
-          <button type="button" className={css.prev} aria-label={sample ? '上一页' : '上一张'} disabled={locked} onClick={() => { navigate(-1) }}>‹</button>
-          <button type="button" className={css.next} aria-label={sample ? '下一页' : '下一张'} disabled={locked} onClick={() => { navigate(1) }}>›</button>
-        </>}
+          : loading}
       </div>}
     {visible?.kind === 'movie' && loaded?.kind === 'movie' && range &&
       <MediaTimeline key={state.sourceId} state={state} movie={visible} url={loaded.url} selected={range} />}
@@ -148,16 +149,13 @@ export function MediaAdjustment({ state, files, index, title, setTitle, large, e
         </>}
         {actions}
       </nav>}
-      {multiple && <div ref={strip} className={css.thumbs} onKeyDown={(e) => {
-        if (e.key === 'ArrowLeft') navigate(-1)
-        if (e.key === 'ArrowRight') navigate(1)
-      }}>{files.map((file,i) => {
-          const picture = /\.(jpg|png)$/.test(file)
-          const label = picture ? pageLabel : file.split('.').pop()?.toUpperCase() ?? '素材'
-          const removing = preview?.remove && index === i
-          return <button type="button" key={file} data-removing={removing || undefined} aria-pressed={i===index} disabled={locked} aria-label={'第 ' + String(i+1) + ' ' + label}
-            onClick={() => { pick(i) }}>{picture ? <Photo picture={{ file }} /> : label}<small>{i+1}</small></button>
-        })}</div>}
+      {multiple && <div ref={strip} className={css.thumbs} onKeyDown={onPageKey}>{files.map((file,i) => {
+        const picture = /\.(jpg|png)$/.test(file)
+        const label = picture ? pageLabel : file.split('.').pop()?.toUpperCase() ?? '素材'
+        const removing = preview?.remove && index === i
+        return <button type="button" key={file} data-removing={removing || undefined} aria-pressed={i===index} disabled={locked} aria-label={'第 ' + String(i+1) + ' ' + label}
+          onClick={() => { pick(i) }}>{picture ? <Photo picture={{ file }} /> : label}<small>{i+1}</small></button>
+      })}</div>}
     </div>}
     {(preview || state.error || busy) && <section className={css.confirm} aria-label={preview ? '待采用的修改' : '素材状态'} data-warning={!preview && !busy || undefined}>
       <div>{preview && <><strong>{state.compare ? '正在对照原稿' : '修改预览'} · {state.label}</strong>

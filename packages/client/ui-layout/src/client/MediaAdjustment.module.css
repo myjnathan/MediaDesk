@@ -119,7 +119,7 @@
   border-radius: var(--dsw-radius-lg);
   box-shadow: var(--desk-shade);
 }
-.image .number, .image .next, .image .prev, .badge, .subtitle, .disc, .thumbs small {
+.badge, .subtitle, .disc, .thumbs small {
   position: absolute;
   background: color-mix(in srgb, var(--dsw-alias-studio-platform-dark) 58%, transparent);
   color: var(--dsw-alias-studio-light);
@@ -130,20 +130,23 @@
   padding: 3px 8px;
   font-variant-numeric: tabular-nums;
 }
-.image .number { top: 10px; right: 10px; pointer-events: none; }
-.image .prev, .image .next {
-  top: calc(50% - 16px);
-  left: 8px;
-  display: grid;
-  place-items: center;
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.pager output {
+  font-variant-numeric: tabular-nums;
+  min-width: 6ch;
+  text-align: center;
+}
+.row .pager button {
   width: 32px;
   height: 32px;
   padding: 0;
-  font-size: 24px;
+  font-size: 20px;
   line-height: 1;
-  cursor: pointer;
 }
-.image .next { left: auto; right: 8px; }
 .thumbs { display: flex; gap: 6px; max-width: 100%; overflow-x: auto; }
 .thumbs button {
   position: relative;

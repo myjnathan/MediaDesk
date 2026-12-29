@@ -359,6 +359,12 @@ for(let i=1;i<=pages;i++){
  await page.getByRole('button',{name:'第 '+i+' 张配图',exact:true}).first().click()
  await page.getByText(i+' / '+pages,{exact:true}).first().waitFor()
  const canvas=page.locator('canvas[aria-label="作品配图"]:visible').first()
+ const frame=await canvas.boundingBox()
+ assert(frame,'the selected page must be visible')
+ for (const control of [button('上一张'),button('下一张'),page.getByText(i+' / '+pages,{exact:true}).first()]) {
+   const box=await control.boundingBox()
+   assert(box && box.y >= frame.y+frame.height,'page controls must sit below the artwork')
+ }
  const result=await until(async()=>{
    const hash=await canvas.evaluate(async c=>{
      if(!c.width||!c.height)return ''
