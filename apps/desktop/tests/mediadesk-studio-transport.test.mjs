@@ -296,6 +296,11 @@ test('a proposal can name the project before the verb and survives assistant pro
 for (const [title, prompt, previous, response] of [
   ['unrelated', userBrief, '需要把当前标题改短一些吗？', '确认'],
   ['negative', userBrief, proposal, '取消'],
+  ['withdrawal after the question', userBrief, '是否新建项目？先不建，我们只确认标题。', '确认'],
+  ['title permission before project creation', userBrief, '在新建项目之前，是否允许我先修改标题？', '同意'],
+  ['a tutorial offer', userBrief, '你想了解如何新建项目吗？', '同意'],
+  ['a title check instead of project approval', userBrief, '关于新建项目，是否先确认标题？', '同意'],
+  ['platform after a consultation', '怎么新建一个项目？', '', '面向普通读者，小红书。'],
   ['negated proposal', userBrief, '不要新建项目，是否同意只改原文？', '确认'],
   ['bare approval', userBrief, '', '确认'],
   ['superseded', userBrief, proposal, '留在当前项目'],
@@ -320,6 +325,18 @@ for (const [title, prompt, previous, response] of [
   })
 }
 
+test('only an explicit instruction can request an empty project', async t => {
+  const { say, run, requests } = await projectTool(t)
+  const blank = { area: 'projects', action: 'create', projectName: '草图' }
+  for (const text of ['如何新建空白项目？', '新建空白项目需要哪些步骤', '请教我创建空项目', '能创建空白项目吗？']) {
+    say(text)
+    await assert.rejects(run(blank))
+  }
+  say('请帮我新建一个空白项目，名字叫草图。')
+  await run(blank)
+  assert.deepEqual(requests, [blank])
+})
+
 test('an explicit confirmation can name the action again', async t => {
   const { say, suggest, run, requests } = await projectTool(t)
   say(userBrief)
@@ -336,6 +353,38 @@ test('deleting one page cannot delete an entire work or draft', async t => {
     await assert.rejects(run({ ...sample, area, action: 'delete' }), /media/)
   }
   assert.deepEqual(requests, [])
+})
+
+test('whole-work deletion requires an explicit request for the complete record', async t => {
+  const { say, run, requests } = await projectTool(t)
+  const work = { area: 'works', action: 'delete', id: 'draft-1', revision: 'v3' }
+  const draft = { ...work, area: 'creation' }
+  for (const text of ['删掉第二幅图', '去掉图二', '删掉图2', '删除这篇作品的图二', '不要删除当前作品', '删除当前作品吗？', '确认']) {
+    say(text)
+    await assert.rejects(run(work), /media/)
+    await assert.rejects(run(draft), /media/)
+  }
+  say('请删除当前这篇作品。')
+  await run(work)
+  say('把这份临时稿删掉。')
+  await run(draft)
+  assert.deepEqual(requests, [work, draft])
+})
+
+test('a tool cannot discard or change a page number from the user message', async t => {
+  const { say, run, requests } = await projectTool(t)
+  for (const text of ['删除第二张', '删掉第二幅图', '去掉图二', '删掉图2', '删除第 2 页']) {
+    say(text)
+    await assert.rejects(run({ ...mediaUpdate, instruction: '删除第一张' }))
+    await assert.rejects(run({ ...mediaUpdate, instruction: '删除' }))
+  }
+  say('删除第2张')
+  await run(mediaUpdate)
+  say('把首图调暖')
+  await assert.rejects(run({ ...mediaUpdate, instruction: '第二张调暖' }))
+  const warm = { ...mediaUpdate, mediaId: 'm1', instruction: '第一张调暖' }
+  await run(warm)
+  assert.deepEqual(requests, [mediaUpdate, warm])
 })
 
 test('a newer assistant question, a restored session or an expired proposal invalidates a short yes', async t => {

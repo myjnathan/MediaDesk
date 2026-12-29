@@ -101,15 +101,25 @@ const refused = /取消|暂缓|稍后|暂不|不同意|不确认|不需要|不�
 const newProject = /(?:新建|另建|建个|创建|新开|开个|建立)(?!的|了|完)[^，。！？,;\n]{0,24}项目|^\s*新项目(?:[，,：:]|\s*$)|(?:^\s*new|create) (?:a )?project\b/i
 const affirmative = /^(?:确认|确定|同意|是的?|好[的啊]?|可以|行|没问题|就这么办|按这个方案|ok|yes)(?:[，,\s]*(?:请|就|直接|按(?:这个|此|上面|该|原)?(?:方案|计划|方向|提案)|新建|创建|项目|继续|开始|执行|吧))*[。！!\s]*$/i
 
+const consulting = /(?:如何|怎样|怎么|为何|请问|教我|教你|了解|解释|介绍一下|能否|可否)[^，。！？\n]{0,18}(?:新建|创建|建立|另建)|(?:新建|创建|建立)[^，。！？\n]{0,16}项目(?:的)?(?:需要|流程|步骤|方法|教程|有何|是什么意思)/
+
+function requestedProject(text) {
+  return newProject.test(text) && !refused.test(text) && !consulting.test(text)
+    && !/[吗呢么?？]\s*[。！!]*$/.test(text)
+}
+
 function proposesProject(text) {
   const plain = text.replace(/[*_]/g, '').replace(/「[^」]{1,120}」|《[^》]{1,120}》|“[^”]{1,120}”/g, '…').trim()
   // A generic “同意吗？” may refer to the preceding proposal, a different question cannot.
   const end = Math.max(plain.lastIndexOf('?'), plain.lastIndexOf('？')) + 1
+  const tail = plain.slice(end)
+  if (end && (refused.test(tail) || /撤回|作废|先别|先不|(?:只|仅|改为)(?:先)?(?:核对|确认|修改|调整)/.test(tail))) return false
   const sentences = plain.slice(0, end || plain.length).split(/[。！？!?；;]/).map(part => part.trim()).filter(Boolean)
   let prompt = sentences.at(-1) ?? ''
   if (/^(?:请|你|您)?(?:是否)?(?:确认|同意|可以|好|行|这样可以)(?:吗|呢)?$/.test(prompt)) {
     prompt = (sentences.at(-2) ?? '') + '，' + prompt
   }
+  if (consulting.test(prompt) || /项目(?:之|以)?(?:前|后)|(?:是否|允许|能否|可否|要不要|可以)[^，。！？]{0,8}(?:先|只|仅)?(?:改动|调整|修改|确认|核对)(?:一下)?(?:标题|文案|原稿|正文|图片)/.test(prompt)) return false
   return !refused.test(prompt) && !/已经?(?:新建|创建|建立)|只改|仅修改|改名|重命名|(?:打开|移除|删除)[^，。！？]{0,8}新建/.test(prompt)
     && (newProject.test(prompt) || /项目(?:名|名称)?[^。！？\n]{0,36}(?:新建|创建)|(?:作为|建成|做成|开设)(?:一个)?独立项目/.test(prompt))
     && (end > 0 || /确认|同意|建议|是否|可以吗|好吗|要不要|shall we|would you/i.test(prompt))
@@ -163,16 +173,52 @@ function projectIntent(history, consumed) {
     return { turn, text, creating }
   }
   if (newProject.test(text)) {
-    const empty = /空白?项目/.test(text)
+    if (!requestedProject(text)) return { turn, text }
+    const empty = /^(?:请|帮我|给我|为我|直接|只|再|就|麻烦|现在|\s)*(?:新建|创建|建立|另建|新开|建|开)(?:一个|个)?空白?项目(?:[，,。！!\s]|$)/.test(text)
     return { turn, text, creating: empty, empty, needsReply: !empty }
   }
   // A detailed response to the original brief can supply the platform and audience directly.
   const brief = events.findLast(event => event.seq >= start && event.seq < turn && isInput(event))
   const request = textOf(brief?.data.content)
   const creating = brief?.data.source?.kind === 'user' && fresh(brief) && (consumed === undefined || brief.seq > consumed)
-    && newProject.test(request) && !refused.test(request)
+    && requestedProject(request)
     && /受众|面向|给.{1,12}看|小红书|抖音|项目名|核对新项目|切入角度/.test(text)
   return { turn, text, creating }
+}
+
+function requestsWholeRecord(text, area) {
+  if (!text) return false
+  const command = text.replace(/\s/g, '').replace(/^(?:请|帮我|把|将|直接|确认|麻烦)*/, '').replace(/[。！!]$/, '')
+  const match = /^(?:删除|删掉|移除|去掉)(.+)$|^(.+?)(?:删除|删掉|移除|去掉)$/.exec(command)
+  if (!match) return false
+  const target = (match[1] ?? match[2]).replace(/^(?:当前|这|该|整个|整篇|篇|份|个|条|的)*/, '')
+  if (/^(?:整稿|稿件|原稿)$/.test(target)) return true
+  if (area === 'works') return /^作品(?:《[^》]+》)?$/.test(target)
+  return /^(?:临时稿|暂存稿|草稿)(?:《[^》]+》)?$/.test(target)
+}
+
+function pageNumbers(text) {
+  const pages = new Set()
+  for (const match of text.replace(/\s/g, '').matchAll(/第(\d+|[零一二两三四五六七八九十]+)(?:张|幅|页|图)|图(\d+|[零一二两三四五六七八九十]+)|首(?:图|张|幅|页)|封面/g)) {
+    const token = match[1] ?? match[2] ?? '一'
+    const number = ['零','一','二','三','四','五','六','七','八','九','十','十一','十二'].indexOf(token.replace('两', '二'))
+    pages.add(number >= 0 ? number : Number(token))
+  }
+  return pages
+}
+
+function checkMediaTarget(text, args) {
+  if (args.action === 'delete' && ['works', 'creation'].includes(args.area) && !requestsWholeRecord(text, args.area)) {
+    throw new ToolArgsError(['仅在作者明确要求删除整稿时才可删除作品或暂存稿。删除单项请先用 media.get 核对页码，再用 media.update 预览。'])
+  }
+  if (!text || args.area !== 'media' || args.action !== 'update') return
+  const requested = pageNumbers(text)
+  if (!requested.size) return
+  const specified = pageNumbers(args.instruction)
+  const [page] = requested
+  if (requested.size !== 1 || !Number.isSafeInteger(page) || page < 1 || specified.size !== 1 || !specified.has(page)) {
+    throw new ToolArgsError(['请保留作者指定的页码，一次只预览一页。请用 media.get 重新核对。'])
+  }
 }
 
 /** The trusted session comes from the running agent. Model arguments never select a project or session. */
@@ -204,10 +250,7 @@ export function apply(ctx) {
       if (needsReply) {
         throw new ToolArgsError(['请先和作者沟通受众、平台和角度，等待回复。不要建项目、操作电脑或改动旧稿。'])
       }
-      if (text && args.action === 'delete' && ['works', 'creation'].includes(args.area)
-        && /张|页|图片|配图|封面|视频|素材|卡片|照片/.test(text)) {
-        throw new ToolArgsError(['删除单项请先用 media.get 核对页码，再用 media.update 预览。不要删除整稿。'])
-      }
+      checkMediaTarget(text, args)
       if (creating && args.area !== 'projects' && !['list','get'].includes(args.action)) {
         throw new ToolArgsError(['不要修改旧项目。确认方向后使用 projects.create 将初稿带到新项目。'])
       }
