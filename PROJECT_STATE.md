@@ -9,16 +9,20 @@ next_review: 2026-12-31
 approved_baseline: 62fb18c49cfe3568b1ae60060b1fa26429a97c90
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M12-R3 已并排安装，等待 Nathan 体验。优先复核原生右栏、同题切换和视频回读。实号、模型与迁移另验，不发布。"
+next_action: "M12-R3 冻结为本机体验版。复核登录、图文建项目、扩展安装和发布准备，列出失败项，不代发。"
 ---
 
 # Alca · 海雀 项目状态
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
 
+## M12-R3 · 本次验收与入主线授权 · 2026-12-29
+
+Nathan 已授权将当前版本提交到个人仓库 main，取代下文早期仅限分支的范围。以验收过的实现 c41e9e52 为准，不修改产品功能。当前已知作者反馈为对话确认后未建成项目、未写入九张卡，仍须核查。工程快进保留现有历史，不能据此宣称真实任务通过。
+
 ## M12-R3 · 已安装本机体验版 · 2026-12-29
 
-本机源提交 `c41e9e52`，独立分支 `version/m12`，远端仍为基线与规格 `62fb18c4`。使用核验过的 M11 运行时和重编译模块打包，归档与候选 11 一致。主线未改。桌面入口 `/Applications/Alca.app`，保留 M11。独立数据目录，无自动迁移。原因是旧版保存偏好可能丢失新版排期字段。
+本机源提交 `c41e9e52`，独立分支 `version/m12`，初次安装时远端为基线与规格 `62fb18c4`。使用核验过的 M11 运行时和重编译模块打包，归档与候选 11 一致。桌面入口 `/Applications/Alca.app`。12 月 29 日按 Nathan 要求将旧版 MediaDesk.app 移入废纸篓，保留旧版资料和 M11 运行时备份。独立数据目录，无自动迁移。原因是旧版保存偏好可能丢失新版排期字段。
 
 已验范围是本机离线成品，包含真实 DSH 文件、图片与视频修改、会话并行、重启续剪、平台文稿和本地日历。独立回执在工程旁 `alca-design/M12-engineering/v11-gate4.json`。真实模型质量、实号登录、线上上传和平台回显未验，不代表用户产品验收。详见[本机验收记录](pai/changes/studio-m12/acceptance.md)。下方记录按日期回溯。
 
