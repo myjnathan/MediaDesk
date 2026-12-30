@@ -1,0 +1,613 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "studio-m19",
+  "title": "Alca M19 · 导演与草稿",
+  "version": 1,
+  "status": "approved",
+  "approved_by": "Nathan",
+  "approved_at": "2026-12-30",
+  "protected_paths": [
+    "scripts/**",
+    "package.json",
+    "pai/changes/studio-m19/execution.json",
+    "pai/changes/studio-m19/check.mjs",
+    "**/package.json",
+    "pnpm-lock.yaml",
+    "scripts/build.ts",
+    "pai/changes/studio-m19/design.md",
+    "PROJECT_STATE.md",
+    "pai/changes/studio-m19/tasks.md",
+    "pai/changes/studio-m19/specs/**"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "整组改卡",
+      "kind": "user_visible",
+      "user_action": "明确要求一次重排替换知识卡",
+      "outcome": "新组校验成功后原子替换，可撤回",
+      "preconditions": [
+        "已打开本地工作区"
+      ],
+      "forbidden": [
+        "逐页确认或半途丢页"
+      ],
+      "recovery": "失败保留原稿并报告原因",
+      "ui_refs": [
+        "SCREEN-1"
+      ],
+      "backend_refs": [
+        "OP-1"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "title": "交付成片",
+      "kind": "user_visible",
+      "user_action": "正式渲染结束或用户追问刚才的视频在哪里",
+      "outcome": "当前上下文自动创建独立暂存并预览，切走时保留结果可回到原项目找回",
+      "preconditions": [
+        "已打开本地工作区"
+      ],
+      "forbidden": [
+        "抢焦点、覆盖原稿、同一结果重复建稿"
+      ],
+      "recovery": "失败保留原稿并报告原因",
+      "ui_refs": [
+        "SCREEN-2"
+      ],
+      "backend_refs": [
+        "OP-2"
+      ]
+    },
+    {
+      "id": "REQ-003",
+      "title": "代码成片",
+      "kind": "user_visible",
+      "user_action": "按分镜选择代码动画",
+      "outcome": "受限参数驱动原创场景，本地可解码",
+      "preconditions": [
+        "已打开本地工作区"
+      ],
+      "forbidden": [
+        "任意代码执行或静帧推拉"
+      ],
+      "recovery": "失败保留原稿并报告原因",
+      "ui_refs": [
+        "SCREEN-3"
+      ],
+      "backend_refs": [
+        "OP-3"
+      ]
+    },
+    {
+      "id": "REQ-004",
+      "title": "混合制作",
+      "kind": "user_visible",
+      "user_action": "选择同项目视频和代码场景合成",
+      "outcome": "复用已核实动态素材，主体关节和信号运动",
+      "preconditions": [
+        "已打开本地工作区"
+      ],
+      "forbidden": [
+        "假冒动态素材或读取外部路径"
+      ],
+      "recovery": "失败保留原稿并报告原因",
+      "ui_refs": [
+        "SCREEN-4"
+      ],
+      "backend_refs": [
+        "OP-4"
+      ]
+    },
+    {
+      "id": "REQ-005",
+      "title": "剪辑复用",
+      "kind": "user_visible",
+      "user_action": "打开成片、局部改镜或选段另存",
+      "outcome": "独立版本可回看，原片未变",
+      "preconditions": [
+        "已打开本地工作区"
+      ],
+      "forbidden": [
+        "越界或错片操作"
+      ],
+      "recovery": "失败保留原稿并报告原因",
+      "ui_refs": [
+        "SCREEN-5"
+      ],
+      "backend_refs": [
+        "OP-5"
+      ]
+    },
+    {
+      "id": "REQ-006",
+      "title": "质量检查",
+      "kind": "user_visible",
+      "user_action": "成片编码完成",
+      "outcome": "核验时长、帧数、运动弱项和恢复路径",
+      "preconditions": [
+        "已打开本地工作区"
+      ],
+      "forbidden": [
+        "异常文件入稿"
+      ],
+      "recovery": "失败保留原稿并报告原因",
+      "ui_refs": [
+        "SCREEN-6"
+      ],
+      "backend_refs": [
+        "OP-6"
+      ]
+    },
+    {
+      "id": "REQ-007",
+      "title": "本地验收",
+      "kind": "user_visible",
+      "user_action": "通过真实对话依次创作两条竖屏视频",
+      "outcome": "作品在右侧可读，分别独立打开并核对",
+      "preconditions": [
+        "已打开本地工作区"
+      ],
+      "forbidden": [
+        "上传作品或触发正式发布"
+      ],
+      "recovery": "失败保留原稿并报告原因",
+      "ui_refs": [
+        "SCREEN-7"
+      ],
+      "backend_refs": [
+        "OP-7"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-1",
+          "purpose": "整组改卡",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-2",
+          "purpose": "交付成片",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-3",
+          "purpose": "代码成片",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-4",
+          "purpose": "混合制作",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-5",
+          "purpose": "剪辑复用",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-6",
+          "purpose": "质量检查",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        },
+        {
+          "id": "SCREEN-7",
+          "purpose": "本地验收",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "键盘可达",
+            "状态可读"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-1",
+          "kind": "adapter",
+          "input": "明确要求一次重排替换知识卡",
+          "output": "新组校验成功后原子替换，可撤回",
+          "errors": [
+            "失败保留原稿并报告原因"
+          ],
+          "invariants": [
+            "禁止逐页确认或半途丢页"
+          ]
+        },
+        {
+          "id": "OP-2",
+          "kind": "adapter",
+          "input": "正式渲染结束或用户追问刚才的视频在哪里",
+          "output": "当前上下文自动创建独立暂存并预览，切走时保留结果可回到原项目找回",
+          "errors": [
+            "失败保留原稿并报告原因"
+          ],
+          "invariants": [
+            "禁止抢焦点、覆盖原稿、同一结果重复建稿"
+          ]
+        },
+        {
+          "id": "OP-3",
+          "kind": "adapter",
+          "input": "按分镜选择代码动画",
+          "output": "受限参数驱动原创场景，本地可解码",
+          "errors": [
+            "失败保留原稿并报告原因"
+          ],
+          "invariants": [
+            "禁止任意代码执行或静帧推拉"
+          ]
+        },
+        {
+          "id": "OP-4",
+          "kind": "adapter",
+          "input": "选择同项目视频和代码场景合成",
+          "output": "复用已核实动态素材，主体关节和信号运动",
+          "errors": [
+            "失败保留原稿并报告原因"
+          ],
+          "invariants": [
+            "禁止假冒动态素材或读取外部路径"
+          ]
+        },
+        {
+          "id": "OP-5",
+          "kind": "adapter",
+          "input": "打开成片、局部改镜或选段另存",
+          "output": "独立版本可回看，原片未变",
+          "errors": [
+            "失败保留原稿并报告原因"
+          ],
+          "invariants": [
+            "禁止越界或错片操作"
+          ]
+        },
+        {
+          "id": "OP-6",
+          "kind": "adapter",
+          "input": "成片编码完成",
+          "output": "核验时长、帧数、运动弱项和恢复路径",
+          "errors": [
+            "失败保留原稿并报告原因"
+          ],
+          "invariants": [
+            "禁止异常文件入稿"
+          ]
+        },
+        {
+          "id": "OP-7",
+          "kind": "adapter",
+          "input": "通过真实对话依次创作两条竖屏视频",
+          "output": "作品在右侧可读，分别独立打开并核对",
+          "errors": [
+            "失败保留原稿并报告原因"
+          ],
+          "invariants": [
+            "禁止上传作品或触发正式发布"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-FLOW",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006",
+        "REQ-007"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FLOW",
+          "command": [
+            "node",
+            "pai/changes/studio-m19/check.mjs",
+            "FLOW"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-CARD",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "checks": [
+        {
+          "id": "CHK-CARD",
+          "command": [
+            "node",
+            "pai/changes/studio-m19/check.mjs",
+            "CARD"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-ART",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-003",
+        "REQ-004"
+      ],
+      "checks": [
+        {
+          "id": "CHK-ART",
+          "command": [
+            "node",
+            "pai/changes/studio-m19/check.mjs",
+            "ART"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-DIRECT",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-002",
+        "REQ-005",
+        "REQ-006",
+        "REQ-007"
+      ],
+      "checks": [
+        {
+          "id": "CHK-DIRECT",
+          "command": [
+            "node",
+            "pai/changes/studio-m19/check.mjs",
+            "DIRECT"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-FRONT",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006",
+        "REQ-007"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FRONT",
+          "command": [
+            "node",
+            "pai/changes/studio-m19/check.mjs",
+            "FRONT"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-FLOW",
+      "title": "FLOW 整组改卡",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "pai/changes/studio-m19/flow.html"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006",
+        "REQ-007"
+      ],
+      "acceptance_ids": [
+        "ACC-FLOW"
+      ]
+    },
+    {
+      "id": "T-CARD",
+      "title": "CARD 整组改卡",
+      "role": "backend",
+      "depends_on": [
+        "T-FLOW"
+      ],
+      "write_scope": [
+        "apps/desktop/scripts/mediadesk-studio.mjs",
+        "apps/desktop/tests/m19-card.test.mjs",
+        "packages/client/ui-layout/src/client/Renumber.tsx",
+        "packages/client/ui-layout/src/client/card-edit.ts",
+        "packages/client/ui-layout/src/client/card-batch.ts",
+        "packages/client/ui-layout/src/client/render-card.ts"
+      ],
+      "requirement_ids": [
+        "REQ-001"
+      ],
+      "acceptance_ids": [
+        "ACC-CARD"
+      ]
+    },
+    {
+      "id": "T-ART",
+      "title": "ART 代码成片",
+      "role": "backend",
+      "depends_on": [
+        "T-FLOW"
+      ],
+      "write_scope": [
+        "apps/desktop/scripts/director/kinetic.mjs",
+        "apps/desktop/scripts/director/kinetic-scene.mjs",
+        "apps/desktop/scripts/director/kinetic-*.js",
+        "apps/desktop/tests/m19-art.test.mjs"
+      ],
+      "requirement_ids": [
+        "REQ-003",
+        "REQ-004"
+      ],
+      "acceptance_ids": [
+        "ACC-ART"
+      ]
+    },
+    {
+      "id": "T-DIRECT",
+      "title": "DIRECT 交付成片",
+      "role": "backend",
+      "depends_on": [
+        "T-FLOW"
+      ],
+      "write_scope": [
+        "apps/desktop/scripts/director/director.mjs",
+        "apps/desktop/scripts/director/render.mjs",
+        "apps/desktop/scripts/director/history.mjs",
+        "apps/desktop/scripts/director/delivery.mjs",
+        "apps/desktop/scripts/director/motion.mjs",
+        "apps/desktop/src/studio-channel.ts",
+        "apps/desktop/tests/m19-direct.test.mjs"
+      ],
+      "requirement_ids": [
+        "REQ-002",
+        "REQ-005",
+        "REQ-006",
+        "REQ-007"
+      ],
+      "acceptance_ids": [
+        "ACC-DIRECT"
+      ]
+    },
+    {
+      "id": "T-FRONT",
+      "title": "FRONT 整组改卡",
+      "role": "frontend",
+      "depends_on": [
+        "T-CARD",
+        "T-ART",
+        "T-DIRECT"
+      ],
+      "write_scope": [
+        "packages/client/ui-layout/src/client/Studio.tsx",
+        "packages/client/ui-layout/src/client/MotionPreview.tsx",
+        "packages/client/ui-layout/src/client/MotionPreview.module.css",
+        "packages/client/ui-layout/src/client/motion-delivery.ts",
+        "packages/client/ui-layout/src/client/MediaDesk.module.css",
+        "packages/client/ui-layout/src/client/studio-media-request.ts",
+        "apps/desktop/tests/m19-front.test.mjs"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005",
+        "REQ-006",
+        "REQ-007"
+      ],
+      "acceptance_ids": [
+        "ACC-FRONT"
+      ]
+    }
+  ]
+}

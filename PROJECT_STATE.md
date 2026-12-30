@@ -6,15 +6,19 @@ phase: build
 lifecycle: active
 updated: 2026-12-30
 next_review: 2026-12-31
-approved_baseline: b73606f499435c44a92b1cd4b9dab2c24e17cc31
+approved_baseline: bdc05384094e8cb34852cad800dc4de1e6e0ce02
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M18 本机试用交付，核对真实模型和签名成品、确认个人分支及安装回读，收集右侧视频与图文使用反馈。"
+next_action: "M19 按冻结契约完成批量改卡、自动入稿、双片渲染和隔离客户端验收，保留 M18 安装。"
 ---
 
 # Alca · 海雀 项目状态
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
+
+## M19 · 直接交付与代码动画 · 2026-12-30
+
+已核对 M18 安装、源码和个人分支。作者批准[本期任务](pai/changes/studio-m19/tasks.md)、[交互](pai/changes/studio-m19/design.md)和[范围](pai/changes/studio-m19/execution.json)，先共享规格，产品仅本机隔离开发和验收。无外发、无覆盖安装、无产品推送。M20 以后为讨论稿。
 
 ## M18 · 右侧创作和动态视频 · 2026-12-30
 
