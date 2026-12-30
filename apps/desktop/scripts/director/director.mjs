@@ -270,7 +270,7 @@ export function registerDirector(ctx,{defineTool,ToolArgsError,mediaInput,textOf
   if(a.action==='show'){
    // A separate "do not regenerate" clause limits writes, not a requested preview.
    const display=author.split(/[，,。；;、！!\n]/u).map(s=>s.trim())
-    .filter(s=>!/^(?:也|请)?(?:不要|不用|不需(?:要)?|不|先不|别)(?:再|重新|重复|再次)?(?:生成|渲染|制作|另存|修改|发布|上传|导出|重做)(?:视频|原稿|原片|片段|短片)?$/u.test(s))
+    .filter(s=>!/^(?:也|请)?(?:不要|不用|不需(?:要)?|不|先不|别)(?:再|重新|重复|再次)?(?:生成|渲染|制作|另存|修改|发布|上传|导出|重做|新建|建稿|暂存|入稿|写入|保存)(?:视频稿|新稿|草稿|作品|视频|原稿|原片|片段|短片)?$/u.test(s))
     .join('，')
    if(v.state!=='ready'||(!lookup.test(display)&&!/打开|预览|查看|播放|显示|给我看|只看|仅看/u.test(display))||
       /不要|不用|不需|取消|别|先不|暂不|停止|暂停|不(?:再|要)?(?:打开|预览|查看|播放|显示|看)/u.test(display))
