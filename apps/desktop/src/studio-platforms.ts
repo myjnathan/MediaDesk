@@ -308,7 +308,32 @@ async function editorStep(onRoute: typeof editorRoute, origin: string, routes: s
         else selection.collapse(node.querySelector('p') ?? node, 0)
         const transfer = new DataTransfer()
         transfer.setData('text/plain', text)
-        if (!node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true, composed: true }))) continue
+        if (!node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true, composed: true }))) {
+          // A trailing hashtag opens a suggestion list over the photo strip. Let the native
+          // editor finish pasting, then leave the topic without choosing a suggestion.
+          if ((platform === 'douyin' || platform === 'red') && /#[^#\s]+$/u.test(text.trimEnd())) {
+            let touched = false
+            const takeover = () => { touched = true }
+            document.addEventListener('pointerdown', takeover, true)
+            document.addEventListener('keydown', takeover, true)
+            try {
+              await new Promise(resolve => setTimeout(resolve, 100))
+              const anchor = selection.anchorNode
+              if (!touched && current() && node.isConnected && document.activeElement === node
+                && selection.isCollapsed && anchor && node.contains(anchor) && same(node, text)) {
+                const tail = document.createRange()
+                tail.selectNodeContents(node)
+                tail.setStart(anchor, selection.anchorOffset)
+                const first = document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode()
+                if (first && !tail.toString().replace(/\u200b/g, '').trim()) selection.collapse(first, 0)
+              }
+            } finally {
+              document.removeEventListener('pointerdown', takeover, true)
+              document.removeEventListener('keydown', takeover, true)
+            }
+          }
+          continue
+        }
         if (!ready()) return 'unavailable'
       }
       const options = { data: text, inputType: 'insertText', bubbles: true, composed: true }

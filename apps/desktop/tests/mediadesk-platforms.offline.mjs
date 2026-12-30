@@ -56,6 +56,8 @@ function fixture(platform, url) {
       p.append(text || document.createElement('br'))
       return p
     }))
+    getSelection().collapse(field,field.childNodes.length)
+    if (field.innerText.includes('用户选区')) getSelection().selectAllChildren(field)
   }` : mode === 'rendered' && platform === 'douyin' ? `field.onpaste = e => {
     e.preventDefault()
     const line = field.firstChild
@@ -64,6 +66,7 @@ function fixture(platform, url) {
       copy.querySelector('[data-leaf]').prepend(text)
       return copy
     }))
+    getSelection().collapse(field,field.childNodes.length)
   }` : mode === 'cancel' ? "field.onbeforeinput = e => e.preventDefault();"
     : mode === 'filled' ? "field.onbeforeinput = () => { field.innerText = '自动恢复的文字' };"
       : mode === 'embedded' ? "field.innerHTML = '<p><img alt=existing></p>';" : ''
@@ -102,7 +105,8 @@ async function run() {
     })
     assert(profile.protocol.isProtocolHandled('https'))
   }
-  const owner = new BrowserWindow({ show: true, width: 1280, height: 850 })
+  // Keep the offline fixture visible while swapping views. macOS occlusion hides background renderers.
+  const owner = new BrowserWindow({ show: true, width: 1280, height: 850, alwaysOnTop: true })
   const dock = { id: crypto.randomUUID(), x: 665, y: 120, width: 590, height: 650 }
   const needsBinding = req => req.op === 'compose' && ['red', 'douyin'].includes(req.platform)
   const handle = req => {
@@ -187,15 +191,29 @@ async function run() {
   console.log('PASS Xiaohongshu dashboard to four-photo handoff, same dock, no dashboard writes or publish')
   mode = 'paragraphs'
   const paragraphs = { ...sample, platform: 'red', files: eight.slice(0, 3), body: '首段。\n\n#雨后 #山间' }
+  const cursor = () => current().webContents.executeJavaScript(`(() => {
+    const sel = getSelection()
+    if (!sel.isCollapsed) return 'selection'
+    return sel.anchorNode === document.createTreeWalker(field, NodeFilter.SHOW_TEXT).nextNode()
+      && sel.anchorOffset === 0 ? 'start' : 'other'
+  })()`)
   const paragraphResult = await handle(paragraphs)
   assert.equal(paragraphResult.kind, 'handover', 'a blank paragraph must round-trip: ' + paragraphResult.message)
   assert.equal((await inspect()).uploads, 1)
   assert.equal((await inspect()).posted, 0)
+  assert.equal(await cursor(),'start','keep topic suggestions off the image strip')
   await current().destroy()
+  for (const [text, position] of [['用户选区 #测试', 'selection'], ['普通正文', 'other']]) {
+    const result = await handle({...paragraphs, body:text})
+    assert.equal(result.kind,'handover',position + ' ' + result.message)
+    assert.equal(await cursor(),position)
+    assert.equal((await inspect()).posted,0)
+    await current().destroy()
+  }
   mode = 'empty'
   const full = {...sample, platform:'red', files:eight }
   const handover = await handle(full)
-  assert.equal(handover.kind,'handover')
+  assert.equal(handover.kind,'handover',handover.message)
   const good = await inspect()
   assert.equal(good.text,body)
   assert.equal(good.title,title)
@@ -213,6 +231,7 @@ async function run() {
       assert.equal(page.posted,0)
       assert.equal(page.uploads,mode === 'restored' ? 0 : 1)
       if (mode === 'rendered') {
+        if (platform === 'douyin') assert.equal(await cursor(),'start','dismiss topic menu without choosing a suggestion')
         assert.match(status.message,/缩略图/)
         assert.equal(page.text.replace(/\u200b/g,''),body)
         assert.equal(page.title,title)
