@@ -37,7 +37,7 @@
 .prepare .attachments .row span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--desk-ink); }
 .prepare .attachments .row button { flex:none; padding:3px 5px; background:transparent; border:0; color:var(--desk-tint); }
 
-.photos { display:grid; grid-template-columns:repeat(auto-fit,minmax(48px,1fr)); gap:6px; }
+.photos { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(62px,100%),1fr)); gap:8px; }
 .prepare .photos > div { display: grid; max-width: 72px; }
 .prepare .photos label { display: block; width: 100%; position:relative; aspect-ratio:3/4; max-width:72px; overflow:hidden; border-radius:var(--dsw-radius-sm);
   cursor:pointer; border:2px solid transparent; margin:0; }

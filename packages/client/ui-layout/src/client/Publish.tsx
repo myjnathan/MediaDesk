@@ -1,3 +1,4 @@
+import { useHandoffPreview } from './useHandoffPreview.ts'
 /** The author hands an immutable revision to an isolated official site. Publication remains on that site. */
 import { preparationDraft, useAgenda, type Plan } from './creator-plans.ts'
 import { Arrange } from './CreatorSchedule.tsx'
@@ -18,7 +19,7 @@ import { useSiteDock } from './useSiteDock.ts'
 import { destinations, publicationRefusal, type ChannelInfo } from './PublishRules.ts'
 
 const browserOption = (target: ChannelInfo) => ['tiktok', 'instagram', 'youtube'].includes(target.id)
-type Receipt = { kind: 'error' | 'manual' | 'handover' | 'opened' | 'cleared'; message: string }
+type Receipt = { kind: 'stale' | 'error' | 'manual' | 'handover' | 'opened' | 'cleared'; message: string }
 type Bridge = { mediaDeskPlatforms?: (payload: object) => Promise<Receipt> }
 const failed = (message: string): Receipt => ({ kind: 'error', message })
 const key = 'mediadesk.handoffs.v1'
@@ -68,13 +69,24 @@ function usePlatform(interrupt?: () => void) {
         }
         payload = { ...request, dock: bounds }
       }
-      if (validate && !validate()) return
+      if (validate && !validate()) { dock.leave(); return }
       const result = bridge ? await bridge(payload) : failed('请使用桌面客户端打开官方后台。')
-      if (ticket !== revision.current || (validate && !validate())) return
+      if (ticket !== revision.current) return
+      if (validate && !validate()) { dock.leave(); return }
+      if(result.kind==='stale'){
+        dock.leave()
+        show(failed(result.message))
+        return result
+      }
       show(result)
       return result
     } catch {
-      if (ticket === revision.current) show(failed('官网窗口无法访问。请保留本稿并检查网络。'))
+      if (ticket === revision.current) {
+        if (request.op === 'compose' && embedded(request.platform)) {
+          dock.leave()
+          show(failed('未收到填写结果，请先查看填稿页，避免重复上传。'))
+        } else show(failed('官网窗口无法访问。请保留本稿并检查网络。'))
+      }
       return undefined
     } finally { if (ticket === revision.current) working(false) }
   }
@@ -220,8 +232,10 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
   const video = chosen.filter(f => suffix(f) === 'mp4').length
   const length = Array.from(post).length
   const reason = publicationRefusal(work.channel, chosen, length)
+  const handoff=useHandoffPreview({ workId:work.id,platform:target.id,version,title,body:post,files:chosen },
+    audit.ready&&!reason,attempt,stamp,previews)
   const latestSelection = useStudioEvent(() => chosen)
-  const current = () => {
+  const currentSource = () => {
     try {
       const shelf = readShelf()
       const source = shelf.works.find(item => item.id === work.id)
@@ -236,12 +250,13 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
     } catch { show(failed(t.verifyFailed)) }
     return false
   }
+  const current = () => currentSource() && handoff.current()
   const leavePreparation = useStudioEvent(() => {
     state.leave()
     exit()
   })
   const compose = useStudioEvent(async () => {
-    if (blocked || checking.current || reason || !audit.ready || !current()) return
+    if (blocked || checking.current || reason || !audit.ready || !handoff.current() || !current()) return
     show(undefined)
     report('')
     if (chosen.length) {
@@ -258,11 +273,13 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
       if (!current()) return
     }
     const result = await invoke({ op: 'compose', workId: work.id, platform: target.id, version,
-      title, body: post, files: chosen }, current)
+      title, body: post, files: chosen, ...(handoff.binding?{ binding:handoff.binding }:{}) }, current)
+    if(result?.kind==='stale'){handoff.invalidate();return}
     if (result?.kind !== 'handover' && result?.kind !== 'manual') return
     if (!current()) return
     try {
-      const row = { work: work.id, version, target: target.name, time: Date.now(), state: result.kind }
+      const row = { work: work.id, version, target: target.name, time: Date.now(), state: result.kind,
+        ...(handoff.binding?{ account:handoff.binding.account,positions:chosen.map(f=>available.indexOf(f)+1) }:{}) }
       localStorage.setItem(key, JSON.stringify([row, ...history()].slice(0, 20)))
     } catch { report('未能记录交接，请直接检查官网。') }
   })
@@ -298,7 +315,7 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
   </section>
   return <section className={css.prepare} aria-label="发布准备">
     <div className={css.row}><strong>{target.name} · 版本 {version}</strong>
-      <button type="button" disabled={blocked} onClick={() => { if (current()) arrange(true) }}>用这版安排</button>
+      <button type="button" disabled={blocked} onClick={() => { if (currentSource()) arrange(true) }}>用这版安排</button>
       <button type="button" onClick={leavePreparation}>返回文案</button></div>
     <h2>{target.id === 'x' ? '帖子预览' : title}</h2>
     <p className={css.post}>{post}</p>
@@ -307,16 +324,21 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
     {!available.length && <p>示例图和参考文档不会自动交接。</p>}
     {examples}
     {album ? <div className={css.photos}>
-      {available.map((file,i) => <div key={file}>
-        <label title={'第 ' + String(i+1) + ' 张配图'} data-selected={chosen.includes(file)}>
-          {previews.has(file) && <Photo picture={{ file }}/>}
-          <input type="checkbox" aria-label={'第 ' + String(i+1) + ' 张配图'} checked={chosen.includes(file)} disabled={blocked}
-            onChange={(e) => { select(file, e.target.checked) }} />
-          <small>{i+1}</small>
-        </label>
-        <button type="button" aria-label={t.locate(i + 1)} title={copyLabel(names, file)}
-          onClick={() => { reveal(file) }}>{t.reveal}</button>
-      </div>)}
+      {available.map((file,i) => {
+        const url=handoff.urls?.get(file)
+        return <div key={file}>
+          <label title={'第 ' + String(i+1) + ' 张配图'} data-selected={chosen.includes(file)}>
+            {previews.has(file) && (handoff.required&&(chosen.includes(file)||handoff.urls?.has(file))
+            &&audit.ready&&!reason&&!handoff.invalidated
+              ? url&&<Photo key={url} picture={{ url }}/>
+              : <Photo picture={{ file }}/>)}
+            <input type="checkbox" aria-label={'第 ' + String(i+1) + ' 张配图'} checked={chosen.includes(file)} disabled={blocked}
+              onChange={(e) => { select(file, e.target.checked) }} />
+            <small>{i+1}</small>
+          </label>
+          <button type="button" aria-label={t.locate(i + 1)} title={copyLabel(names, file)}
+            onClick={() => { reveal(file) }}>{t.reveal}</button>
+        </div>})}
     </div> : !!available.length && <div className={css.attachments}>
       {available.map(file => <div className={css.row} key={file}>
         <label title={copyLabel(names,file)}><input type="checkbox" checked={chosen.includes(file)} disabled={blocked}
@@ -333,14 +355,15 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
     </div>
     <div className={css.handoff}>
       <b>{target.host} · {t.formats[target.format]}</b>
-      {embedded(target.id) && <CreatorAccounts key={target.id} platform={target.id} disabled={blocked} />}
+      {embedded(target.id) && <CreatorAccounts key={target.id} platform={target.id} disabled={blocked} onBinding={handoff.accountAction}/>}
+      {handoff.required&&audit.ready&&!reason&&(!handoff.invalidated||!note)&&<p role="status">{handoff.message}</p>}
       <p>{t.consent}</p>
-      <button type="button" className={css.go} disabled={!!reason || blocked || !audit.ready} onClick={() => { void compose() }}>{t.send}</button>
+      <button type="button" className={css.go} disabled={!!reason || blocked || !audit.ready || (handoff.required&&!handoff.binding)} onClick={() => { void compose() }}>{t.send}</button>
       {note}
       <div className={css.row}>
         {(embedded(target.id) || reply?.kind === 'manual' || reply?.kind === 'handover') && <button type="button" disabled={blocked}
           onClick={() => { void invoke({ op: 'focus', platform: target.id }) }}>{t.focus}</button>}
-        <button type="button" disabled={blocked} onClick={() => { if (current()) void invoke({ op: 'dashboard', platform: target.id }) }}>进入后台</button>
+        <button type="button" disabled={blocked} onClick={() => { if (currentSource()) void invoke({ op: 'dashboard', platform: target.id }) }}>进入后台</button>
         {target.id !== 'x' && <button type="button" onClick={() => { void copy(title) }}>复制标题</button>}
         <button type="button" onClick={() => { void copy(post) }}>复制正文</button>
       </div>

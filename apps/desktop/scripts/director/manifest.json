@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "arch": "darwin-arm64",
+  "files": {
+    "libstable-diffusion.dylib": "15793b4214d3a717b4f0f2073972a4e7c0875955a1198a9490b8f410bbfeda11",
+    "sd-cli": "5dd91de22e5f79c644f9627bab14efbefcd14d73a14ee9181e87b0bd04025235",
+    "taew2_1.safetensors": "04766eac0221b5390b985ae3fdcca652cbb4b1e8b82b28ea7ff89dfad1b1a93f",
+    "umt5-xxl-encoder-Q4_K_M.gguf": "17cf97a5bbbc60a646d6105b832b6f657ce904a8a1ad970e4b59df0c67584a40",
+    "wan2.1_t2v_1.3B_fp16.safetensors": "be531024cd9018cb5b48c40cfbb6a6191645b1c792eb8bf4f8c1c6e10f924dc5"
+  },
+  "sources": [
+    {
+      "name": "umt5-xxl-encoder-Q4_K_M.gguf",
+      "url": "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q4_K_M.gguf",
+      "size": 3655145312,
+      "sha": "17cf97a5bbbc60a646d6105b832b6f657ce904a8a1ad970e4b59df0c67584a40"
+    },
+    {
+      "name": "wan2.1_t2v_1.3B_fp16.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/ddc3310a3aea914622253a6ef0f14b114ef62f3d/split_files/diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors",
+      "size": 2838303560,
+      "sha": "be531024cd9018cb5b48c40cfbb6a6191645b1c792eb8bf4f8c1c6e10f924dc5"
+    },
+    {
+      "name": "sd-master-400a530-bin-Darwin-macOS-26.7.3-arm64.zip",
+      "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530/sd-master-400a530-bin-Darwin-macOS-26.7.3-arm64.zip",
+      "size": 49982121,
+      "sha": "102e391f5a3cebfba1c31aa78d00bf3f26a6f5fcb013e5100797234af396a904"
+    },
+    {
+      "name": "taew2_1.safetensors",
+      "url": "https://huggingface.co/ionden/taew2.1/resolve/2ac5ae1c3291a8607a2d6c423b9a0337cef45f2b/taew2_1.safetensors",
+      "size": 22642902,
+      "sha": "04766eac0221b5390b985ae3fdcca652cbb4b1e8b82b28ea7ff89dfad1b1a93f"
+    }
+  ]
+}

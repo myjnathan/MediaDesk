@@ -1,0 +1,10 @@
+{
+  "name": "alca-dynamic-trial",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "hyperframes": "0.10.81",
+    "three": "0.181.2",
+    "esbuild": "0.28.2"
+  }
+}

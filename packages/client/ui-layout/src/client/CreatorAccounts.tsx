@@ -8,9 +8,10 @@ type Directory = { kind: 'accounts'; current: string; canShare: boolean; options
 type Reply = Directory | { kind: 'error' | 'manual' | 'cleared'; message: string }
 type AccountsBridge = { mediaDeskPlatforms?: (request: object) => Promise<Reply> }
 
-export function CreatorAccounts({ platform, disabled, allowClear = false }: {
+export function CreatorAccounts({ platform, disabled, onBinding, allowClear = false }: {
   platform: string
   disabled: boolean
+  onBinding?:(pending:boolean)=>void
   allowClear?: boolean
 }) {
   const [directory, set] = useState<Directory>()
@@ -22,6 +23,7 @@ export function CreatorAccounts({ platform, disabled, allowClear = false }: {
   const current = directory?.options.find(o => o.id === directory.current)
   const blocked = busy || disabled
   const request = async (action: object) => {
+    onBinding?.(true)
     working(true)
     report('')
     try {
@@ -37,7 +39,7 @@ export function CreatorAccounts({ platform, disabled, allowClear = false }: {
         if (result.kind === 'cleared') show(undefined)
       }
     } catch { report('无法核对账号，请重新打开账号中心') }
-    finally { working(false) }
+    finally { working(false);onBinding?.(false) }
   }
   const toggle = (next: 'manage' | 'clear') => {
     report('')

@@ -11,6 +11,7 @@ type Project = { name: string; draft?: FirstDraft }
 type Pending = {
   project?: Project
   reviewShown?: boolean
+  reel?: true
   mediaId?: string
   owner: WebContents
   child: DesktopHostChild
@@ -128,10 +129,52 @@ function newProject(args: unknown): Project | undefined {
   return { name, draft: { title, body, channel, tags, ...(cards ? { cards: cards.slice() } : {}) } }
 }
 
+const units=['零','一','二','三','四','五','六','七','八','九','十','十一','十二','十三','十四','十五']
+function numberOf(word:string){
+  if(word==='两')return 2
+  return /^\d{1,2}$/.test(word)?Number(word):units.indexOf(word)
+}
+function reelRequest(text:unknown){
+  if(typeof text!=='string'||text.length>80)return
+  const phrase=text.replace(/[ \u3000]/g,'')
+  const all=new RegExp(
+    String.raw`^(?:请)?(?:帮我)?(?:把|将)?(?:这组图(?:片)?|这(?:些|组)配图|当前图文|当前图片|右侧图文|这套图文)`+
+    String.raw`(?:做成|生成|转成|剪成)(?:一条|一个)?(?:竖屏)?(?:短片|视频)(?:[，,]?每[张页](?:停留|展示)?([0-9零一二两三四五六七八九十]{1,3})秒)?[。！!]?$`,'u').exec(phrase)
+  const one=/^(?:请)?(?:把)?第([0-9一二两三四五六七八九十]{1,3})[张页](?:停留|展示|时长改成|改为)([0-9一二两三四五六七八九十]{1,3})秒[。！!]?$/u.exec(phrase)
+  if(all)return { page:0,seconds:all[1]?numberOf(all[1]):3 }
+  if(one)return { page:numberOf(one[1]??'')||-1,seconds:numberOf(one[2]??'') }
+}
+
 function validArgs(args: unknown) {
   if (record(args) && args.area === 'media') {
     const count = Object.keys(args).length
     if (args.action === 'get') return count === 2
+    if (args.action === 'motionProgress') {
+      return count===9 && typeof args.id==='string' && !!args.id.trim() && args.id.length<=128
+        && typeof args.revision==='string' && /^[a-f0-9-]{36}$/u.test(args.revision)
+        && typeof args.job==='string' && /^[a-f0-9-]{36}$/u.test(args.job)
+        && typeof args.progress==='number' && Number.isInteger(args.progress) && args.progress>=0 && args.progress<=100
+        && typeof args.shot==='number' && Number.isInteger(args.shot) && args.shot>=1
+        && typeof args.total==='number' && Number.isInteger(args.total) && args.total<=6 && args.shot<=args.total
+        && ['running','cancelled','failed','ready'].includes(String(args.stage)) && typeof args.stage==='string'
+    }
+    if (args.action === 'motion') {
+      const positions=(v:unknown)=>typeof v==='string' && /^[1-6](,[1-6]){0,5}$/u.test(v)
+      return count===6+Number('weak' in args)+Number('bright' in args)+Number('dark' in args)+Number('sample' in args)
+        && (!('weak' in args)||positions(args.weak)) && (!('dark' in args)||positions(args.dark)) && (!('bright' in args)||positions(args.bright))
+        && (!('sample' in args)||(typeof args.sample==='number' && Number.isInteger(args.sample) && args.sample>=1 && args.sample<=3))
+        && typeof args.title === 'string' && !!args.title.trim() && args.title.length <= 128
+        && typeof args.mediaId === 'string' && /^MediaDesk-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.mp4$/u.test(args.mediaId)
+        && typeof args.id === 'string' && !!args.id.trim() && args.id.length <= 128
+        && typeof args.revision === 'string' && /^[a-f0-9-]{36}$/u.test(args.revision)
+    }
+    if(args.action==='create'){
+      const plan=reelRequest(args.instruction)
+      return count===6 && !!plan && plan.page>=0 && plan.page<=12 && plan.seconds>=1 && plan.seconds<=15 &&
+        typeof args.mediaId==='string' && /^MediaDesk-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.png$/u.test(args.mediaId) &&
+        typeof args.id==='string' && !!args.id.trim() && args.id.length<=128 && !args.id.includes('\0') &&
+        typeof args.revision==='string' && !!args.revision.trim() && args.revision.length<=128 && !args.revision.includes('\0')
+    }
     return args.action === 'update' && count === 6 && ['id', 'revision', 'mediaId', 'instruction'].every((key) => {
       const field = args[key]
       return typeof field === 'string' && field.trim() && !field.includes('\0')
@@ -192,13 +235,18 @@ export class StudioChannel implements DesktopHostChannel {
       }
       if (message.type !== 'mediadesk-studio:request') return false
       if (!live() || !record(message.request)) return true
-      const { requestId, sessionId, expiresAt, args, turn } = message.request
+      const { requestId, sessionId, expiresAt, args, turn, localDraft } = message.request
       if (typeof requestId !== 'string' || !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(requestId)) return true
       const now = Date.now()
       for (const [id, end] of this.recent) if (now >= end) this.recent.delete(id)
       if (this.pending.has(requestId) || this.recent.has(requestId)) return true
       const owner = this.current()
-      if (Object.keys(message.request).some(key => !['requestId', 'sessionId', 'expiresAt', 'args', 'turn'].includes(key))
+      if (Object.keys(message.request).some(key => !['requestId', 'sessionId', 'expiresAt', 'args', 'turn', 'localDraft'].includes(key))
+        || (localDraft!==undefined && (turn===undefined||!record(localDraft)||Object.keys(localDraft).length!==2||
+          typeof localDraft.editor!=='string'||!localDraft.editor.trim()||localDraft.editor.length>128||
+          typeof localDraft.key!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(localDraft.key)||
+          !record(args)||args.area!=='creation'||args.action!=='create'||'projectName' in args||
+          !newProject({ ...args,area:'projects',projectName:'首稿' })?.draft?.cards))
         || (turn !== undefined && (typeof turn !== 'number' || !Number.isSafeInteger(turn) || turn < 0))
         || typeof sessionId !== 'string' || !sessionId.trim() || sessionId.length > 256 || sessionId !== sessionId.trim()
         || /^(pending|new)(:|$)/i.test(sessionId) || !validArgs(args)
@@ -220,6 +268,7 @@ export class StudioChannel implements DesktopHostChannel {
       const project = newProject(args)
       this.pending.set(requestId, {
         ...(project ? { project } : {}),
+        ...(record(args)&&args.area==='media'&&args.action==='create'?{ reel:true as const }:{}),
         ...(record(args) && args.area === 'media' && args.action === 'update' && typeof args.mediaId === 'string'
           ? { mediaId: args.mediaId } : {}),
         child, owner, expiresAt,
@@ -231,7 +280,7 @@ export class StudioChannel implements DesktopHostChannel {
           owner.off('render-process-gone', cancel)
         },
       })
-      const request = { requestId, sessionId, args, expiresAt, ...(turn === undefined ? {} : { turn }) }
+      const request = { requestId, sessionId, args, expiresAt, ...(localDraft?{ localDraft }:{}), ...(turn === undefined ? {} : { turn }) }
       try { owner.send(DESKTOP_IPC.studioRequest, request) }
       catch { cancel() }
       return true
@@ -266,6 +315,12 @@ export class StudioChannel implements DesktopHostChannel {
       || (result.code !== undefined && typeof result.code !== 'string') || !limited(result, 1024 * 1024)) {
       send(item.child, id, failure('工作室回执无效或过大。请先核对最新状态。'))
     } else {
+      if(item.reel&&result.ok){
+        send(item.child,id,record(result.data)&&result.data.status==='applying'
+          ?{ ok:true,message:'短片正在准备，请回读预览。',data:{ status:'applying' } }
+          :failure('预览回执无效，请核对当前图组。'))
+        return
+      }
       if (item.mediaId !== undefined && result.ok) {
         const { data } = result
         if (record(data) && data.status === 'applying' && data.mediaId === item.mediaId) {

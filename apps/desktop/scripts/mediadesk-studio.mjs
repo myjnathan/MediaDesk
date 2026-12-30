@@ -1,3 +1,376 @@
+import { existsSync as hasDirector } from 'node:fs'
+const registerDirector = hasDirector(new URL('./director/director.mjs',import.meta.url)) ? (await import('./director/director.mjs')).registerDirector : undefined
+// An author may request one independent, reversible draft. Never promote pending reviews.
+function startFirstDraft() {
+ const sent=new WeakMap()
+ return ({history,start,input,session,original,signal},args)=>{
+  if(!['creation','works'].includes(args.area)||args.action!=='create'||!args.cards)return
+  const clean=original.replace(/[ \t]/gu,'')
+  const match=/^(?:可以)?(?:请)?(?:帮我|给我)?(?:生成|制作|写入|排版)这?(?:一套|套|组|一组)?(?:(小红书|抖音|公众号))?(?:(\d{1,2}|[一二两三四五六七八九十]{1,2})[张页])?(?:图文卡片|图文卡|图文|知识卡|首稿)(?:到右侧|到工作台)?(?:了|吧)?[！!。]?$/u.exec(clean)||
+    /^(?:请)?(?:帮我)?把这(?:一)?(?:组|套)图文写入右侧[。！!]?$/u.exec(clean)
+  if(!match)return
+  const deny=message=>{throw new ToolArgsError([message])}
+  const count=match[2]&&(/^\d+$/u.test(match[2])?Number(match[2]):['','一','二','三','四','五','六','七','八','九','十','十一','十二'].indexOf(match[2].replace('两','二')))
+  if((match[1]&&args.channel!==match[1])||(match[2]&&count!==args.cards.length)||
+      Object.keys(args).some(k=>!['area','action','channel','title','body','tags','cards'].includes(k))||
+      !args.title?.trim()||!args.body?.trim()||!args.channel?.trim())
+    deny('请核对作者要求的平台、页数和稿件。只接受完整的新图文。')
+  const turn=input?.seq,stamp=input?.time
+  const current=()=>{
+    const events=history.snapshotEvents(start),last=mediaInput(events,start)
+    if(signal.aborted||history.id!==session||!Number.isSafeInteger(turn)||!Number.isFinite(stamp)||
+       Date.now()<stamp||Date.now()-stamp>=120000||last?.seq!==turn||last.time!==stamp||
+       last.type!=='user/message'||last.data.source?.kind!=='user'||textOf(last.data.content).trim()!==original||
+       !events.some(e=>e.type==='turn/start'&&e.seq>=start&&e.seq<turn)||
+       events.some(e=>e.seq>turn&&(e.type==='turn/start'||e.type==='turn/end')))
+      deny('当前请求已结束或会话发生变化，请查看暂存作品，不要重复生成。')
+  }
+  current()
+  if((sent.get(history)??-1)>=turn)deny('这轮已经处理过，请读取当前暂存稿，勿重复生成。')
+  sent.set(history,turn)
+  return (async()=>{
+    const ask=async(a,marker)=>{
+      current()
+      const r=JSON.parse(await requestStudio(session,a,signal,turn,marker))
+      current()
+      return r.data
+    }
+    const get={area:'media',action:'get'}
+    const view=await ask(get)
+    // A broken bundled illustration is never imported into the new independent draft.
+    const illustration=view?.status==='error'&&view.sample===true&&view.source==='sample'&&
+      typeof view.id==='string'&&view.id.startsWith('sample-')&&view.media?.length>0&&
+      Array.isArray(view.media)&&view.media.every(file=>/^Sample-(?:zh-[0-4]|en-[0-3])\.jpg$/u.test(file))
+    if((view?.status!=='ready'&&!illustration)||!view.id||!view.draftKey||view.channel!==args.channel)
+      deny('请先核对右侧平台与稿件状态。未覆盖现有内容。')
+    const receipt=await ask({...args,area:'creation'},{editor:view.id,key:view.draftKey})
+    const files=receipt?.media
+    const mismatch=()=>deny('未能核对右侧暂存结果。请先查看暂存作品，不要再次生成。')
+    if(receipt?.status!=='staged'||!receipt.id||receipt.id===view.id||!Array.isArray(files)||
+       files.length!==args.cards.length||new Set(files).size!==files.length||
+       !files.every(x=>typeof x==='string'&&pagePng.test(x)))mismatch()
+    const same=d=>d?.id===receipt.id&&d.source==='draft'&&d.channel===args.channel&&
+        Array.isArray(d.media)&&d.media.length===files.length&&d.media.every((x,i)=>x===files[i])
+    for(let i=0;i<16;i++){
+      await new Promise(done=>setTimeout(done,60))
+      const live=await ask(get)
+      if(live?.status==='applying'||live?.id===view.id)continue
+      if(live?.status!=='ready'||!same(live))mismatch()
+      const note=await ask({area:'creation',action:'get',id:receipt.id})
+      if(!same(note)||note.active!==true||note.title!==args.title||note.body!==args.body||note.tags!==(args.tags??''))mismatch()
+      return JSON.stringify({ok:true,message:'已核实右侧独立暂存稿和 '+files.length+' 张配图，可撤销。尚未保存版本或发布。',data:{
+        status:'staged',id:receipt.id,channel:args.channel,title:args.title,source:'draft',mediaCount:files.length,media:files
+      },nextStep:'告知作者可在右侧继续编辑。不要重复提交或要求确认保存。'})
+    }
+    mismatch()
+  })()
+ }
+}
+function renumberPage(value) {
+  if(typeof value!=='string'||value.length>100)return
+  const m=/^(?:请)?(?:帮我)?(?:直接)?(?:删除|移除|去掉|删掉)第([一二两三四五六七八九十0-9]{1,2})[张页](?:图片|图|配图|知识卡|卡片)?[，,、]?(?:然后|并且|并)?(?:(?:剩下|其他|其余|后面|其它)(?:的)?(?:图片|卡片|页)?)?(?:(?:重新|顺延|重排|更新)(?:编号|页码)|(?:编号|页码)(?:也|都)?(?:重新编排|重新排|改|修改|顺延|更新|重排)(?:一下)?)(?:啊|吧)?[。！!]?$/u.exec(value.replace(/[ \u3000]/g,''))
+  if(!m)return
+  const token=m[1]??''
+  const n=/^\d+$/.test(token)?Number(token):['零','一','二','三','四','五','六','七','八','九','十','十一','十二'].indexOf(token.replace('两','二'))
+  if(n>=1&&n<=12)return n
+}
+const pagePng=/^MediaDesk-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.png$/u
+function pageBatch(){
+ const store=new WeakMap()
+ return ({history,session,start,input,text},args)=>{
+  const updating=args.area==='media'&&args.action==='update'
+  const reading=args.area==='media'&&args.action==='get'
+  const mentions=v=>/(?:删|去掉|移除)/u.test(v)&&/(?:编号|页码)/u.test(v)
+  if(!mentions(text)&&!(updating&&mentions(args.instruction)))return {}
+  const page=renumberPage(text)
+  const deny={deny:true}
+  const current=()=>{
+    const all=history.snapshotEvents(start)
+    const last=mediaInput(all,start)
+    return !!page&&input?.data.source?.kind==='user'&&last?.seq===input.seq&&last.time===input.time&&
+      textOf(last.data.content).trim()===text&&Number.isSafeInteger(input.seq)&&Number.isFinite(input.time)&&
+      Date.now()-input.time>=0&&Date.now()-input.time<=120000&&history.id===session&&
+      all.some(e=>e.type==='turn/start'&&e.seq>=start&&e.seq<input.seq)&&
+      !all.some(e=>e.seq>input.seq&&(e.type==='turn/start'||e.type==='turn/end'))
+  }
+  const ticket=store.get(history)
+  if(reading){
+    const fresh={session,start,seq:input?.seq,stamp:input?.time,page}
+    store.set(history,fresh)
+    return {offer:d=>{
+      if(!current()||store.get(history)!==fresh||!d?.id||!d.channel||!d.revision||
+         d.status!=='ready'||!['draft','work'].includes(d.source)||d.sample!==false||
+         !Array.isArray(d.media)||d.media.length<2||d.media.length>12||page>d.media.length||
+         !d.media.every(x=>typeof x==='string'&&pagePng.test(x))||new Set(d.media).size!==d.media.length)return
+      const action={area:'media',action:'update',instruction:text,id:d.id,revision:d.revision,mediaId:d.media[page-1]}
+      Object.assign(fresh,{action,media:d.media.slice(),channel:d.channel})
+      return {...action}
+    }}
+  }
+  if(['get','list'].includes(args.action))return {}
+  if(!updating||!current()||!ticket?.action||ticket.session!==session||ticket.start!==start||
+     ticket.seq!==input.seq||ticket.stamp!==input.time||ticket.page!==page||Object.keys(args).length!==6||
+     !Object.entries(ticket.action).every(([k,v])=>args[k]===v))return deny
+  store.delete(history)
+  return {verified:ticket}
+ }
+}
+function batchReceipt(edit,d) {
+ const t=edit.batch,p=d.renumbered
+ return p?.revision===edit.revision&&p.page===t.page&&d.status==='ready'&&d.source==='draft'&&
+  d.sample===false&&d.channel===t.channel&&!!d.revision&&d.revision!==edit.revision&&
+  Array.isArray(d.media)&&d.media.length===t.media.length-1&&new Set(d.media).size===d.media.length&&
+  Array.isArray(p.before)&&p.before.length===t.media.length&&p.before.every((id,i)=>id===t.media[i])&&
+  Array.isArray(p.after)&&p.after.length===d.media.length&&
+  p.after.every((id,i)=>id===d.media[i]&&typeof id==='string'&&pagePng.test(id)&&!t.media.includes(id))
+}
+const units=['零','一','二','三','四','五','六','七','八','九','十','十一','十二','十三','十四','十五']
+function numberOf(word){
+ if(word==='两')return 2
+ return /^\d{1,2}$/.test(word)?Number(word):units.indexOf(word)
+}
+function reelRequest(text){
+ if(typeof text!=='string'||text.length>80)return
+ const phrase=text.replace(/[ \u3000]/g,'')
+ const all=/^(?:请)?(?:帮我)?(?:把|将)?(?:这组图(?:片)?|这(?:些|组)配图|当前图文|当前图片|右侧图文|这套图文)(?:做成|生成|转成|剪成)(?:一条|一个)?(?:竖屏)?(?:短片|视频)(?:[，,]?每[张页](?:停留|展示)?([0-9零一二两三四五六七八九十]{1,3})秒)?[。！!]?$/u.exec(phrase)
+ const one=/^(?:请)?(?:把)?第([0-9一二两三四五六七八九十]{1,3})[张页](?:停留|展示|时长改成|改为)([0-9一二两三四五六七八九十]{1,3})秒[。！!]?$/u.exec(phrase)
+ if(all)return {page:0,seconds:all[1]?numberOf(all[1]):3}
+ if(one)return {page:numberOf(one[1]??'')||-1,seconds:numberOf(one[2]??'')}
+}
+function reelTimes(text,size,old){
+ const r=reelRequest(text)
+ if(!Number.isSafeInteger(size)||size<1||size>12||!r||r.page<0||r.page>size||r.seconds<1||r.seconds>15)return
+ if(r.page&&(!old||old.length!==size))return
+ const times=r.page&&old?old.map((v,i)=>r.page===i+1?r.seconds:v):Array(size).fill(r.seconds)
+ if(!times.every(n=>Number.isSafeInteger(n)&&n>0&&n<=15)||times.reduce((a,b)=>a+b,0)>60)return
+ return times
+}
+
+function reelPlanner(){
+ const tickets=new WeakMap()
+ return function proposal({history,events,start,text,input,session},args){
+  const ticket=tickets.get(history)
+  const isCreate=args.area==='media'&&args.action==='create'
+  const requested=reelRequest(text)
+  const read=args.area==='media'&&args.action==='get'
+  const writing=!['list','get'].includes(args.action)
+  const refuse={refuse:true}
+  if(!requested||typeof history.snapshotEvents!=='function')return isCreate?refuse:{}
+  const current=()=>{
+   const latest=history.snapshotEvents(history.firstLifecycleSeq)
+   const author=mediaInput(latest,start)
+   return requested && author?.data?.source?.kind==='user'&&author.seq===input.seq&&
+    author.type==='user/message'&&textOf(author.data.content).trim()===text&&
+    Number.isFinite(author.time)&&author.time<=Date.now()&&Date.now()-author.time<=120000&&
+    history.firstLifecycleSeq===start&&latest.some(ev=>ev.type==='turn/start'&&ev.seq>=start&&ev.seq<input.seq)&&
+    !latest.some(ev=>ev.seq>input.seq&&(ev.type==='turn/end'||ev.type==='turn/start'))
+  }
+  if(!current())return isCreate||requested&&writing?refuse:{}
+  const sameTurn=ticket?.session===session&&ticket?.start===start&&ticket?.turn===input.seq
+  if(read&&sameTurn&&ticket.sent)return {readback:ticket}
+  if(read){
+   const item={session,start,turn:input.seq,text,current}
+   tickets.set(history,item)
+   return {suggest:data=>{
+    if(!current()||tickets.get(history)!==item||data?.status!=='ready'||data.reelUnavailable||data.sample!==false||
+       !data.reelKey||!data.id||!data.revision||!data.channel||!['draft','work'].includes(data.source)||
+       !Array.isArray(data.media)||!data.media.every(v=>typeof v==='string'&&/^MediaDesk-[a-f0-9-]{36}\.png$/u.test(v))||
+       new Set(data.media).size!==data.media.length||data.reel?.status&&data.reel.status!=='preview')return
+    const times=reelTimes(text,data.media.length,data.reel?.durations)
+    if(!times)return
+    const action={area:'media',action:'create',instruction:text,id:data.id,revision:data.reel?.token??data.reelKey,mediaId:data.media[0]}
+    Object.assign(item,{action,sourceRevision:data.revision,media:data.media.slice(),durations:times,channel:data.channel})
+    return {prepareReel:{...action},reelPlan:{seconds:times.reduce((a,b)=>a+b,0),durations:times}}
+   }}
+  }
+  if(!writing)return {}
+  if(!isCreate||!sameTurn||ticket.sent||!ticket.action||ticket.text!==text||!ticket.current()||
+     Object.keys(args).length!==6||!Object.entries(ticket.action).every(([k,v])=>args[k]===v))return refuse
+  ticket.sent=true
+  return {sent:ticket}
+ }
+}
+async function inspectReel(t,session,signal){
+ const timeout=AbortSignal.any([signal,AbortSignal.timeout(5500)])
+ for(let i=0;i<12;i++){
+  if(i)await delay(180,undefined,{signal:timeout})
+  if(!t.current())break
+  const reply=JSON.parse(await requestStudio(session,{area:'media',action:'get'},timeout,t.turn))
+  const d=reply.data,r=d?.reel
+  if(!t.current()||d?.id!==t.action.id||d.channel!==t.channel||d.revision!==t.sourceRevision||
+     !Array.isArray(d.media)||d.media.length!==t.media.length||!t.media.every((v,k)=>d.media[k]===v))break
+  if(!r||r.status==='loading'||r.token===t.action.revision)continue
+  if(d.status==='ready'&&r.status==='preview'&&r.origin===t.action.revision&&r.token&&
+     r.seconds===t.durations.reduce((a,b)=>a+b,0)&&JSON.stringify(r.durations)===JSON.stringify(t.durations)){
+    return JSON.stringify({ok:true,data:d,nextStep:'已核实右侧短片预览和时长，原图文保留。请说明可直接微调和导出，尚未下载或发布。停止调用。'})
+  }
+  break
+ }
+ throw new ToolContextUnavailableError('未核实当前短片预览，保留原图文。请在右侧核对，不要重复生成。')
+}
+
+// A request to bring back one missing cover is never a request to delete or recreate a work.
+const recoveryWords = /(?:找回|恢复|补回)(?:原来的?|原)?(?:首图|封面)|(?:封面|首图)(?:找回|恢复|补回)/u
+function recoveryCommand(value) {
+ if(typeof value!=='string')return
+ const match=/^(?:请)?(?:帮我)?(?:(?:找回|恢复|补回)(?:原来的?|原)?封面|把封面找回来)(?:[，, ]?(?:并)?(?:把|将)[“「"]([^\r\n“”「」"]{1,24})[”」"](?:改成|改为|换成)[“「"]([^\r\n“”「」"]{1,24})[”」"])?[。！!]?$/u.exec(value)
+ if(!match||match[1]&&(!match[1].trim()||!match[2]?.trim()||match[1]===match[2]))return
+ return {from:match[1],to:match[2]}
+}
+function memoryForRecovery(){
+ const cache=new WeakMap()
+ return function recovery(context,args){
+  const {history,events,start,text,input,session}=context
+  const isUpdate=args.area==='media'&&args.action==='update'
+  const check=isUpdate&&recoveryWords.test(args.instruction)
+  const previous=cache.get(history)
+  const intent=recoveryCommand(text)
+  const reading=args.area==='media'&&args.action==='get'
+  const refuse={denied:true}
+  const relevant=recoveryWords.test(text)
+  if(!relevant&&!check)return {}
+  if(!intent||input?.data.source?.kind!=='user'||!Number.isSafeInteger(input.seq)||
+     !Number.isFinite(input.time)||Date.now()-input.time>120000||Date.now()<input.time||
+     !events.some(e=>e.type==='turn/start'&&e.seq>=start&&e.seq<input.seq)){
+   return !['get','list'].includes(args.action)?refuse:{}
+  }
+  const scope={seq:input.seq,session,start,stamp:input.time,text}
+  if(reading){
+   const ticket={...scope}
+   cache.set(history,ticket)
+   return {offer:data=>{
+    const r=data?.recovery
+    if(!r||data.status!=='ready'||data.source!=='draft'||data.sample!==false||!data.channel||
+       !data.id||!data.revision||!r.title||intent.from&&intent.from!==r.title||
+       !Array.isArray(data.media)||r.count!==data.media.length+1||r.count<2||r.count>12||
+       ![r.original,...data.media].every(v=>typeof v==='string'&&/^MediaDesk-[a-f0-9-]{36}\.png$/u.test(v))||
+       new Set([r.original,...data.media]).size!==r.count||cache.get(history)!==ticket)return
+    const action={area:'media',action:'update',id:data.id,revision:data.revision,mediaId:r.original,instruction:text}
+    Object.assign(ticket,{action,media:data.media.slice(),channel:data.channel,from:r.title,to:intent.to||r.title})
+    return {...action}
+   }}
+  }
+  if(!isUpdate||!previous?.action||!Object.entries(scope).every(([k,v])=>previous[k]===v)||
+     Object.keys(args).length!==6||!Object.entries(previous.action).every(([k,v])=>args[k]===v))return refuse
+  cache.delete(history)
+  return {verified:previous}
+ }
+}
+function recoveryReceipt(edit,data){
+ const v=edit.restore,proof=data?.restoration
+ if(!v||!proof||data.channel!==v.channel||data.source!=='draft'||data.status!=='ready'||data.sample!==false||
+    data.revision===edit.revision||!data.revision||!Array.isArray(data.media)||data.media.length!==v.media.length+1||
+    data.selected!==1||data.media[0]!==proof.file||!proof.file||proof.original!==edit.mediaId||
+    proof.revision!==edit.revision||proof.from!==v.from||proof.to!==v.to||
+    (proof.file===proof.original)!==(v.from===v.to)||v.media.includes(proof.file)||
+    !v.media.every((name,i)=>data.media[i+1]===name))return false
+ return true
+}
+
+// Ephemeral per-session evidence. Never reconstruct a write authorization from
+// assistant prose, synthetic messages, or untrusted call arguments in a log.
+const short = /^[\p{L}\p{N}·：: —_-]{1,24}$/u
+const command = /^(?:请|帮我|请帮我)?(?:把|将)(?:作品标题中(?:的)?|标题里(?:的)?)?[“「"]?([^“”「」"，,。？！\r\n]{1,24})[”」"]?\s*[，,]?\s*(?:修改|改|替换|换)(?:成|为)\s*[：:]?\s*[“「"]?([^“”「」"，,。？！\r\n]{1,24})[”」"]?[。！!]?$/u
+const correction = /^(?:(?:封面(?:图|图片)?|首图|第一张(?:图片)?|图片|图)(?:中|里|上)?的?(?:标题|字|文字)?(?:还|也)?(?:没改|没变|未改|未变|没有改|没有修改|没改到)|(?:请|帮我)?(?:把|将)刚才(?:的)?标题同步到封面)[。！!]?$/u
+const uniquePNG = list => Array.isArray(list) && list.length>0 && list.length<=12 &&
+  new Set(list).size===list.length && list.every(v=>typeof v==='string'&&v.endsWith('.png'))
+const ready = data => data?.status==='ready' && data.sample===false &&
+  ['draft','work'].includes(data.source) && !!data.channel && !!data.revision && !!data.id && uniquePNG(data.media)
+const top = (events,turn) => events.findLast(v=>v.seq<=turn&&v.type==='turn/start')?.data.turn
+function identity(prior,context) {
+ const {session,start,events,input}=context
+ if (prior.session!==session||prior.start!==start||prior.turn>=input.seq||!Number.isSafeInteger(prior.number))return false
+ const now=Date.now()
+ if (now<prior.stamp||now-prior.stamp>15*60_000)return false
+ const author=events.findLast(v=>v.seq===prior.turn)
+ if(author?.type!=='user/message'||author.data.source?.kind!=='user')return false
+ const between=events.filter(v=>v.seq>prior.turn&&v.seq<input.seq)
+ const ends=between.filter(v=>v.type==='turn/end')
+ const starts=between.filter(v=>v.type==='turn/start')
+ if (ends.length!==1||starts.length!==1||ends[0].data.turn!==prior.number||
+     ends[0].data.reason?.kind!=='completed'||ends[0].seq>=starts[0].seq)return false
+ if(![author,ends[0],input].every(v=>Number.isFinite(v.time)&&v.time<=now&&now-v.time<=15*60_000)||
+    author.time>ends[0].time||ends[0].time>input.time||now-input.time>120_000)return false
+ return !between.some(v=>v.type==='user/message'&&
+    !['runtime-context','skill-catalog','time-context','ptc-mode'].includes(v.data.source?.kind)||
+    v.type==='tool/call'&&v.data.name==='ask_user_question')
+}
+function sameDraft(p,data) {
+ return ready(data)&&data.id===p.id&&data.revision===p.revision&&data.channel===p.channel&&data.title===p.title&&
+   data.source==='draft'&&data.media.length===p.files.length&&data.media.every((f,i)=>f===p.files[i])
+}
+function makeFollowUps(){
+ const historyMap=new WeakMap()
+ return function prepare(context,args){
+  const {history,session,input,events,start,text}=context
+  const turn=input?.seq, prior=historyMap.get(history)
+  const read=args.area==='media'&&args.action==='get'
+  const writing=!['get','list'].includes(args.action)
+  const author=input?.type==='user/message'&&input.data.source?.kind==='user'
+  if(!author||!text||!Number.isSafeInteger(turn))return {}
+  const pair=command.exec(text)
+  if(pair && !/(?:不要|禁止|撤销|别改|请勿|取消|删除|发布|重写)/u.test(text)){
+   const from=pair[1].trim(),to=pair[2].trim()
+   if(!short.test(from)||!short.test(to)||from===to)return {}
+   if(read&&(!prior||prior.turn!==turn)){
+    const pending={turn,session,start,number:top(events,turn),stamp:Date.now(),from,to}
+    historyMap.set(history,pending)
+    return {observe(data){
+     if(!ready(data)||typeof data.title!=='string'||data.title.split(from).length!==2)return
+     Object.assign(pending,{files:data.media.slice(),id:data.id,revision:data.revision,channel:data.channel,old:data.title,
+       area:data.source==='work'?'works':'creation',title:data.title.replace(from,()=>to)})
+    }}
+   }
+   if(prior?.turn===turn&&prior.id&&args.area===prior.area&&args.action==='get'&&args.id===prior.id){
+    return {observe(data){
+     if(data?.active===true&&data.id===prior.id&&data.title===prior.old&&data.revision)prior.token=data.revision
+    }}
+   }
+   if(writing){
+    historyMap.delete(history)
+    if(prior?.turn!==turn||!prior.token||prior.applied||prior.token!==args.revision||
+       prior.area!==args.area||args.action!=='update'||prior.id!==args.id||prior.title!==args.title||
+       Object.keys(args).length!==5)return {}
+    const pending={...prior,token:null}
+    historyMap.set(history,pending)
+    return {observe(data){
+     if(data?.id===prior.id&&Array.isArray(data.fields)&&data.fields.length===1&&data.fields[0]==='title'&&
+        Array.isArray(data.conflicts)&&!data.conflicts.length)pending.applied=true
+    }}
+   }
+   return {}
+  }
+  if(!correction.test(text))return {}
+  if(!prior?.applied||!identity(prior,context))return {correction:true}
+  const instruction='将封面图片中的标题“'+prior.from+'”改成“'+prior.to+'”，保留原说明。'
+  if(read){
+   prior.ticket=undefined
+   return {correction:true,observe(data){
+    if(!sameDraft(prior,data)||data.selected!==1&&!/封面|首图|第一张/u.test(text)){
+     historyMap.delete(history)
+     return
+    }
+    prior.ticket={turn,revision:data.revision}
+    return {area:'media',action:'update',id:data.id,revision:data.revision,mediaId:data.media[0],instruction}
+   }}
+  }
+  if(args.area==='media'&&args.action==='update'&&prior.ticket?.turn===turn&&
+     args.id===prior.id&&args.revision===prior.ticket.revision&&args.mediaId===prior.files[0]&&
+     (args.instruction===text||args.instruction===instruction)){
+   return {correction:true,instruction,from:prior.from,to:prior.to,files:prior.files,channel:prior.channel,
+    consume(){historyMap.delete(history)}}
+  }
+  return {correction:true}
+ }
+}
+function verifiedFollowUp(change,data){
+ if(!change)return true
+ const card=data.cardEdit
+ return ready(data)&&data.channel===change.channel&&data.source==='draft'&&card.page===1&&
+   card.from===change.from&&card.to===change.to&&data.media.length===change.files.length&&
+   data.media.slice(1).every((f,i)=>f===change.files[i+1])
+}
+
 /** Bundled only into the local preview, scoped to its standard creative sessions. */
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -31,7 +404,7 @@ function send(message, failed) {
   catch { failed() }
 }
 
-function requestStudio(sessionId, args, signal, turn) {
+function requestStudio(sessionId, args, signal, turn, localDraft) {
   const requestId = randomUUID()
   const expiresAt = Date.now() + timeoutMs
   return new Promise((resolve, reject) => {
@@ -70,7 +443,7 @@ function requestStudio(sessionId, args, signal, turn) {
     process.once('disconnect', disconnected)
     signal.addEventListener('abort', abort, { once: true })
     if (signal.aborted) return abort()
-    const request = { requestId, sessionId, expiresAt, args, ...(turn === undefined ? {} : { turn }) }
+    const request = { requestId, sessionId, expiresAt, args, ...(localDraft?{localDraft}:{}), ...(turn === undefined ? {} : { turn }) }
     send({ type: 'mediadesk-studio:request', request }, disconnected)
   })
 }
@@ -92,7 +465,7 @@ function validateMedia(args) {
   }
   const count = Object.keys(args).length
   if (args.action === 'get' && count === 2) return
-  if (args.action === 'update' && count === 6 && ['id', 'revision', 'mediaId', 'instruction'].every(key =>
+  if (['create','update'].includes(args.action) && count === 6 && ['id', 'revision', 'mediaId', 'instruction'].every(key =>
     typeof args[key] === 'string' && args[key].trim() && !args[key].includes('\0'))) return
   throw new ToolArgsError(['请用 area=media、action=get 查询当前稿。单项修改用 update，只传 id、revision、mediaId 和 instruction。'])
 }
@@ -385,32 +758,47 @@ async function readAfterEdit(history, edit, signal) {
   if (status === 'applying') note = '素材仍在处理，请告知作者稍后在右侧查看，不能声称已完成。'
   else if (status === 'error') note = '请按 message 说明失败原因。'
   else if (status === 'preview') note = '仅有预览，须作者采用。'
+  else if (edit.batch) {
+    if(batchReceipt(edit,receipt.data))note='已核实移除第 '+edit.batch.page+' 张，保留其余顺序并重排为 '+media.length+' 张，已暂存、可撤销。正文、标题和话题保持不变。'
+  }
+  else if (edit.restore) {
+    if(recoveryReceipt(edit,receipt.data)) note='已核实找回封面和全部原有页面顺序，已暂存，可撤销。'
+  }
   else if (status === 'ready' && typeof revision === 'string' && revision && revision !== edit.revision
     && Array.isArray(media) && !media.includes(edit.mediaId)) {
     if (edit.card) {
       const card = receipt.data.cardEdit
       if (card?.original === edit.mediaId && card.revision === edit.revision &&
-          media[card.page-1] === card.file && card.file) {
+          media[card.page-1] === card.file && card.file && verifiedFollowUp(edit.follow,receipt.data)) {
         note = '已核实知识卡原位改字，告知作者已暂存、可以撤销，无需再次确认。'
       }
     } else note = '请核对修改前后的目标素材和顺序，只说明已核实的变化。不能仅凭 ready 声称剪辑成功或已保存。'
   }
   const nextStep = note + '直接回复作者并停止调用工具。禁止用电脑操作、脚本或其他工具等待或再次检查。'
-  if (edit.card) delete receipt.textTarget
+  if (edit.card||edit.batch) delete receipt.textTarget
   return JSON.stringify({ ...receipt, nextStep })
 }
 
 /** The trusted session comes from the running agent. Model arguments never select a project or session. */
 export function apply(ctx) {
   if (process.env.MEDIADESK_PREVIEW_HOST !== '1' || !process.send || !process.connected) return
+  registerDirector?.(ctx,{defineTool,ToolArgsError,mediaInput,textOf,requestStudio,home:process.env.DSH_HOME})
   const lifetime = new AbortController()
   const completed = new WeakMap()
   const mediaTurns = new WeakMap()
+  const prepareFollowUp = makeFollowUps()
+  const recovery = memoryForRecovery()
+  const stageFirst = startFirstDraft()
+  const batchPlan = pageBatch()
+  const proposeReel = reelPlanner()
   ctx.on('dispose', () => lifetime.abort())
   ctx.tools.register(defineTool({
     name: 'mediadesk_studio',
-    description: '查询当前稿、页数、顺序或选中项，必须用 area=media、action=get，只传这两个字段。media.get 的 revision 仅用于 media.update。'
+    description: '查询当前稿、页数、顺序或选中项，必须用 area=media、action=get，只传这两个字段。media.get 的 revision 仅用于 media.update。创作视频、动画、动态镜头使用 alca_director。只有作者明确要求静态图片轮播、每张停留几秒或修改某页停留时间时，先 media.get，再原样提交 prepareReel 指定的 media.create，最后 media.get 核对。不会下载、发布或取代作品。'
+      + '删除一张知识卡并重排页码时只用 media.get 的 renumber 回执原样执行一次，再用 media.get 核对，无需重复确认。禁止拆成逐页删除。'
+      + '作者明确要求在当前项目生成一套图文时，按右侧当前平台一次提交 creation.create 的完整标题、正文、话题和 cards。以 staged 回执为准，勿代存版本。'
       + cardStep
+      + '作者明确要找回或恢复缺失封面时先 media.get，只能按 recoverCover 回执更新，不用整稿替换。'
       + '读取或修改作品标题、正文、话题等图外文字时，直接把回执的 textTarget 作为下一次调用参数。暂存稿用 creation，已保存作品用 works，准备发布时也按回执选区。没有 textTarget 就停下核对。'
       + '已明确目标区域和 id 时，可直接在该区读文字。文字 get 必带 id。改文字只用同一 area、同一 id 的最新 get 返回的 revision，在原区用 update 只提交 id、revision 和作者指定的文字字段。未冲突字段直接暂存并可撤销，冲突由作者选择。'
       + '页码从 1 起。单张图片或视频的删除、调色、剪辑先查 media，再用 area=media、action=update，传最新 id、revision、mediaId 和 instruction。mediaId 用 media 数组中对应页的原值。不要用 works 或 creation 的 delete 删除单页，那会删除整稿。作者要求的单项修改未冲突会自动采用到本机暂存稿，可撤销。applying 仅表示开始，只调用一次 media.get 核对目标和素材顺序，工作室会自动短时等待。回读后直接回复并停止调用工具，仍在处理时如实告知，不重复修改。禁止用电脑操作、脚本或其他工具等待。若 status 为 error，说明 message 中的失败原因。preview 仅表示右侧已有预览，须作者采用。失败时停止，禁止使用 shell、文件系统或电脑操作绕过。'
@@ -437,8 +825,15 @@ export function apply(ctx) {
       const editingMedia = args.area === 'media' && args.action === 'update'
       const input = mediaInput(events, start)
       const original = input?.type === 'user/message' && input.data.source?.kind === 'user' ? textOf(input.data.content).trim() : ''
-      const card = cardAction(original)
-      const unclear = !card && /(?:图片|图中|封面|卡片|配图).{0,24}(?:没改|未改|没变|未变|还没修改|没有修改)/u.test(original)
+      const batch=batchPlan({history,session,start,input,text:original},args)
+      if(batch.deny)throw new ToolArgsError(['按作者原句和 media.get 的 renumber 回执一次重排。请勿逐张删除、重建或修改整稿。'])
+      const reel = proposeReel({history,events,start,text:original,input,session},args)
+      if(reel.refuse)throw new ToolArgsError(['请用当前作者明确的图组短片指令和 media.get 的 prepareReel 回执。不能直接修改其他素材。'])
+      const follow = prepareFollowUp({history,session,input,events,start,text:original},args)
+      const recover = recovery({history,events,start,text:original,input,session},args)
+      if (recover.denied) throw new ToolArgsError(['只可根据作者本轮明确的找回封面要求和 media.get 返回的 recoverCover 操作，不要删除旧页、整稿重传或代改其他素材。'])
+      const card = !recover.verified && cardAction(original)
+      const unclear = follow.correction || !card && /(?:图片|图中|封面|卡片|配图).{0,24}(?:没改|未改|没变|未变|还没修改|没有修改)/u.test(original)
       const video = editingMedia ? videoInstruction(input, args) : undefined
       const instruction = card ? original : video ?? args.instruction
       const { turn, text, creating, needsReply, empty, withdrawn } = projectIntent(events, start, handoff?.turn,
@@ -448,13 +843,17 @@ export function apply(ctx) {
         throw new ToolArgsError(['请先和作者沟通受众、平台和角度，等待回复。不要建项目、操作电脑或改动旧稿。'])
       }
       const priorEdit = mediaTurns.get(history)
+      if (follow.correction && !['get','list'].includes(args.action) && !follow.instruction) {
+        throw new ToolArgsError([needText])
+      }
+      if (follow.instruction) args = {...args,instruction:follow.instruction}
       if ((card || unclear) && !['get','list'].includes(args.action) &&
-          (['creation','works'].includes(args.area) || (unclear && editingMedia))) {
+          (['creation','works'].includes(args.area) || (unclear && editingMedia && !follow.instruction))) {
         throw new ToolArgsError([unclear ? needText : cardStep])
       }
       if (editingMedia) {
-        const wrongAction = card ? !cardVerb.test(args.instruction.replace(sourceHint,'')) : cardAction(args.instruction)
-        if (wrongAction || (card && (!pageNumbers(original.replace(sourceHint,'')).size || text !== original ||
+        const wrongAction = recover.verified ? false : card ? !cardVerb.test(args.instruction.replace(sourceHint,'')) : cardAction(args.instruction)
+        if ((!follow.instruction && wrongAction) || (card && (!pageNumbers(original.replace(sourceHint,'')).size || text !== original ||
             !args.mediaId.endsWith('.png') || /[\u0000-\u0009\u000b\u000c\u000e-\u001f]/u.test(original)))) {
           throw new ToolArgsError([cardStep])
         }
@@ -467,7 +866,8 @@ export function apply(ctx) {
         if (priorEdit?.turn === turn) throw new ToolArgsError(['本次修改已提交，请用 media.get 回读当前稿，不要重复修改。'])
       }
       // A missing label is supplied by the original request. A conflicting label still fails.
-      if (card && editingMedia && !pageNumbers(args.instruction.replace(sourceHint,'')).size) {
+      if (follow.instruction) checkMediaTarget(follow.instruction,args)
+      else if (card && editingMedia && !pageNumbers(args.instruction.replace(sourceHint,'')).size) {
         checkMediaTarget(text, { ...args, instruction:original })
       } else checkMediaTarget(text,args)
       if (card && editingMedia) {
@@ -510,14 +910,43 @@ export function apply(ctx) {
       }
       // Re-reading after an accepted removal must not delete the next occupant of the same slot.
       const signal = AbortSignal.any([exec.signal, lifetime.signal])
+      if(!creating&&!withdrawn){
+        const staged=stageFirst({history,start,input,session,original,signal},args)
+        if(staged)return staged
+      }
+      if(reel.readback)return inspectReel(reel.readback,session,signal)
+      if(reel.sent||reel.suggest){
+        return requestStudio(session,args,signal,authorTurn).then(raw=>{
+        const {textTarget:_ignore,...reply}=JSON.parse(raw)
+        if(reel.sent)return JSON.stringify({...reply,nextStep:'只用一次 media.get 回读短片状态和秒数，尚未导出。'})
+        const action=reel.suggest(reply.data)
+        return JSON.stringify({...reply,...action,nextStep:action?'按 prepareReel 原样提交一次，再用 media.get 回读。':'无法根据当前稿准备短片，请核对图片和时长，不要改动原作。'})
+        })
+      }
       if (args.area === 'media' && args.action === 'get' && priorEdit?.accepted && priorEdit.turn === authorTurn) {
         return readAfterEdit(history, priorEdit, signal)
       }
-      const edit = editingMedia ? { turn, card, id: args.id, revision: args.revision, mediaId: args.mediaId } : undefined
-      if (edit) mediaTurns.set(history, edit)
+      const edit = editingMedia ? { turn, batch:batch.verified, restore:recover.verified, card:card || !!follow.instruction, follow:follow.instruction ? follow : undefined, id: args.id, revision: args.revision, mediaId: args.mediaId } : undefined
+      if (edit) {
+        follow.consume?.()
+        mediaTurns.set(history, edit)
+      }
       // Reserve before dispatch. Declines and unknown outcomes require a fresh proposal.
       if (args.area === 'projects') completed.set(history, { turn, nextStep: '此提案已送核对，请勿重试。取消或超时后请重新提议。' })
       return requestStudio(session, args, signal, authorTurn).then(result => {
+        if(batch.offer){
+          const {textTarget:_unused,...r}=JSON.parse(result)
+          const renumber=batch.offer(r.data)
+          return JSON.stringify({...r,renumber,nextStep:renumber?'原样执行一次 renumber，再用 media.get 核对。无需再次确认。':'未确认唯一页码和当前知识卡组，保留原图。请勿拆成多步删除。'})
+        }
+        if (recover.offer) {
+          const {textTarget:_unused,...read} = JSON.parse(result)
+          const recoverCover = recover.offer(read.data)
+          return JSON.stringify({...read,recoverCover,nextStep:recoverCover
+            ? '直接按 recoverCover 调用一次 media.update 找回原封面，再用 media.get 回读。不要删除或重建。'
+            : '无法核实可恢复的原封面，保留暂存稿。不要操作其他图片或重建稿件。'})
+        }
+        const followUp = follow.observe?.(JSON.parse(result).data)
         if (edit) {
           const receipt = JSON.parse(result)
           if (receipt.data?.status === 'applying') {
@@ -529,6 +958,8 @@ export function apply(ctx) {
         }
         if ((card || unclear) && args.area === 'media' && args.action === 'get') {
           const { textTarget: _textTarget, ...receipt } = JSON.parse(result)
+          if (followUp) return JSON.stringify({ ...receipt, followUp,
+            nextStep:'已核实上次只改了标题。直接按 followUp 调用一次 media.update，只改封面图内标题，随后 media.get 回读。不必重新确认。' })
           return JSON.stringify({ ...receipt, nextStep:unclear ? needText : cardStep })
         }
         if (args.area !== 'projects') return result

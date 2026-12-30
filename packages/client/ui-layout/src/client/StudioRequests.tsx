@@ -1,3 +1,4 @@
+import type { StageDraft } from './FirstDraft.tsx'
 /** Reply only to the live desktop Host and its single foreground conversation. */
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useStudioText } from './StudioText.tsx'
@@ -7,7 +8,14 @@ import { focusReview, ImageBatch } from './ImageBatch.tsx'
 import { projectDraft } from './studio-actions.ts'
 import css from './Studio.module.css'
 
-type Request = { turn?: number; requestId: string; sessionId: string; args: unknown; expiresAt: number }
+type Request = {
+  localDraft?: { editor:string;key:string }
+  turn?: number
+  requestId: string
+  sessionId: string
+  args: unknown
+  expiresAt: number
+}
 type Bridge = {
   subscribe: (handle: (r: Request) => void) => () => void
   reply: (id: string, result: StudioResult) => void | Promise<StudioResult | undefined>
@@ -57,7 +65,8 @@ export function useStudioSession(layout: Pick<AppFrameProps,'useSessions'>) {
 }
 
 /** A model cannot approve its own request by filling an argument. */
-export function StudioRequests({ layout, prepare, blocked, onReview, onFailure, textEditor, onComparison }: {
+export function StudioRequests({ layout, stage, prepare, blocked, onReview, onFailure, textEditor, onComparison }: {
+  stage?:StageDraft | undefined
   textEditor?: StudioTextEditor | undefined
   layout: Pick<AppFrameProps,'useSessions'>
   prepare: (args: unknown) => StudioChange | StudioResult
@@ -75,7 +84,7 @@ export function StudioRequests({ layout, prepare, blocked, onReview, onFailure, 
   },[comparing,onComparison])
   const sessions = layout.useSessions(list => list.byId)
   const ids = layout.useSessions(list => list.ids)
-  const latest = useRef({ prepare, blocked, onReview, onFailure, current, cwd, sessions, ids })
+  const latest = useRef({ stage, comparing, prepare, blocked, onReview, onFailure, current, cwd, sessions, ids })
   const [review, display] = useState<Review>()
   const inbox = useRef(new Map<string, Review>())
   const visible = useRef<Review | undefined>(undefined)
@@ -94,7 +103,7 @@ export function StudioRequests({ layout, prepare, blocked, onReview, onFailure, 
     if (old?.request !== show?.request) onReview?.(!!show)
   }, [])
   useLayoutEffect(() => {
-    latest.current = { prepare, blocked, onReview, onFailure, current, cwd, sessions, ids }
+    latest.current = { stage, comparing, prepare, blocked, onReview, onFailure, current, cwd, sessions, ids }
     for (const [id,item] of inbox.current) {
       const row = sessions[id as keyof typeof sessions]
       if (!row || !ids.includes(row.id) || (current === id && cwd !== item.directory)) {
@@ -111,7 +120,9 @@ export function StudioRequests({ layout, prepare, blocked, onReview, onFailure, 
     if (!candidate) return
     const bridge = candidate
     const pending = inbox.current
+    const staging=new Set<string>()
     const cancel = bridge.onCancel((id) => {
+      staging.delete(id)
       dismiss(id)
       for (const item of pending.values()) {
         if (item.request.requestId !== id || item.local) continue
@@ -150,6 +161,16 @@ export function StudioRequests({ layout, prepare, blocked, onReview, onFailure, 
       if (!read && existing?.local) { respond(failure('右侧已有待保存图文，请由作者核对，无需重复生成。')); return }
       if (!read && ((!existing && pending.size >= 8) || state.blocked)) return unavailable()
       try {
+        if(!read&&staging.size)return unavailable()
+        if(request.localDraft!==undefined){
+          if(read||!foreground()||existing||!state.stage||state.comparing||request.turn===undefined)return unavailable()
+          const key=request.requestId
+          staging.add(key)
+          const live=()=>foreground()&&staging.has(key)&&request.expiresAt>Date.now()&&
+            !latest.current.blocked&&!latest.current.comparing&&!pending.has(id)&&latest.current.ids.includes(row.id)
+          void state.stage(args,request.localDraft,live).then(respond,unavailable).finally(()=>staging.delete(key))
+          return
+        }
         const proposal = projectReview(args)
         if (!read && existing) {
           // Only a newly authorized replacement for this same uncommitted project can supersede it.
@@ -220,6 +241,7 @@ export function StudioRequests({ layout, prepare, blocked, onReview, onFailure, 
       } catch { respond(failure('无法核对项目内容，操作已停止。')) }
     })
     return () => {
+      staging.clear()
       unsubscribe()
       cancel()
       for (const item of pending.values()) item.finish(false,'已关闭工作区。')

@@ -7,6 +7,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { after } from 'node:test'
 
+import { createHash } from 'node:crypto'
+const sha = b => createHash('sha256').update(b).digest('hex')
+function prepared(req, bytes, account = 'default') {
+  const { platform, workId, version, title, body, files } = req
+  const digest = sha(JSON.stringify([platform, account, workId, version, title, body, files, bytes.map(sha)]))
+  return { ...req, binding: { account, digest } }
+}
+
 const home = await mkdtemp(join(tmpdir(), 'creator-accounts-'))
 after(() => rm(home, { recursive: true, force: true }))
 const fixture = new URL('data:text/javascript,' + encodeURIComponent(`
@@ -159,7 +167,16 @@ test('an unrecognized editor is not a login diagnosis', async () => {
   await mkdir(root, { recursive: true })
   await writeFile(join(root, file), Buffer.from('89504e470d0a1a0a','hex'))
   const open = bridge(id)
-  const result = await open({ ...dashboard, op: 'compose', workId: 'post', version: 1, reviewed: true, files: [file], title: '河', body: '岸' })
+  const draft = { ...dashboard, platform: 'red', op: 'compose', workId: 'post', version: 1, reviewed: true, files: [file], title: '河', body: '岸' }
+  const bytes = [Buffer.from('89504e470d0a1a0a','hex')]
+  const n = state.views.length
+  assert.equal((await open(draft)).kind, 'stale')
+  assert.equal((await open(prepared(draft, bytes, 'project'))).kind, 'stale')
+  assert.equal((await open(prepared(draft, [Buffer.alloc(8)]))).kind, 'stale')
+  assert.equal((await open({ ...prepared(draft, bytes), body: '新文案' })).kind, 'stale')
+  assert.equal(state.views.length, n)
+  assert.equal(state.scripts.length, 0)
+  const result = await open(prepared(draft, bytes))
   assert.equal(result.kind, 'manual')
   assert.doesNotMatch(result.message, /登录/)
   assert.equal(state.scripts.length, 1)

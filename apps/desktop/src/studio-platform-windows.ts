@@ -15,8 +15,15 @@ import { allowedPage, destination, eligibleEditor, fillScript, parseHandoff, res
 
 // Session identity, including hidden views in other projects, is the clearing boundary.
 const usage = new WeakMap<Session, { views: number; clearing: boolean }>()
-type Entry = { loading: boolean; win: BrowserWindow | CreatorView; fingerprint: string; selected: boolean; filled: boolean }
-type Feedback = { kind: 'error' | 'manual' | 'handover' | 'opened' | 'cleared'; message: string }
+type Entry = {
+  binding?: string
+  loading: boolean
+  win: BrowserWindow | CreatorView
+  fingerprint: string
+  selected: boolean
+  filled: boolean
+}
+type Feedback = { kind: 'stale' | 'error' | 'manual' | 'handover' | 'opened' | 'cleared'; message: string }
 const feedback = (kind: Feedback['kind'], message: string): Feedback => ({ kind, message })
 const manual = (message: string) => feedback('manual', message)
 function unavailable(platform?: Platform) {
@@ -47,6 +54,22 @@ async function assets(draft: Draft, root: string): Promise<Attachment[]> {
   return result
 }
 
+// Desktop consistency check. Local aliases do not prove the identity logged into a website.
+type Binding={ account:string;digest:string }
+function preparation(payload:unknown):Binding|undefined {
+  const raw=(payload as { binding?:unknown }).binding
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==2)return
+  const { account,digest }=raw as Partial<Binding>
+  if(typeof account!=='string'||!account||account.length>80||typeof digest!=='string'||!/^[a-f0-9]{64}$/u.test(digest))return
+  return { account,digest }
+}
+function samePreparation(draft:Draft, binding:Binding, copies:Attachment[]){
+  const hashes=copies.map(c=>createHash('sha256').update(c.bytes,'base64').digest('hex'))
+  const fields=[draft.platform,binding.account,draft.workId,draft.version,draft.title,draft.body,draft.files,hashes]
+  return createHash('sha256').update(JSON.stringify(fields)).digest('hex')===binding.digest
+}
+const changed=()=>feedback('stale','本机账号、稿件或附件已变化。请重新核对后再填稿。')
+
 function isolate(platform: Platform, profile: Session) {
   profile.setPermissionRequestHandler((_wc, _permission, callback) => { callback(false) })
   profile.setPermissionCheckHandler(() => false)
@@ -74,7 +97,7 @@ async function fill(entry: Entry, draft: Draft, copies: Attachment[], active: ()
     const code = fillScript(draft, step, step === 'select' || visual ? copies : [], step === 'verify' || step === 'write' ? expected : [], lease)
     const result: unknown = await win.webContents.executeJavaScriptInIsolatedWorld(1005, [{ code }])
     if (!active()) return 'unavailable'
-    if (typeof result === 'string' && ['login', 'wait', 'occupied', 'ready', 'selected', 'written', 'matched', 'preview'].includes(result)) return result as Progress
+    if (typeof result === 'string' && ['hidden', 'login', 'wait', 'occupied', 'ready', 'selected', 'written', 'matched', 'preview'].includes(result)) return result as Progress
     return 'unavailable'
   }
   if (entry.filled) return manual('这份稿件已交接过。请在当前官网窗口核对，不重复写入。')
@@ -91,6 +114,7 @@ async function fill(entry: Entry, draft: Draft, copies: Attachment[], active: ()
   }
   if (copies.length) {
     const check = await waitFor('check')
+    if (check === 'hidden') return manual('填稿页暂不可见，尚未选择附件。请回到当前窗口，再点「打开并填稿」。')
     if (check === 'login') return login()
     if (check === 'occupied') return conflict()
     if (check !== 'ready') return unavailable(draft.platform)
@@ -285,6 +309,14 @@ export class StudioPlatforms {
     try { req = parseHandoff(payload) }
     catch (error) { return feedback('error', error instanceof Error ? error.message : '请检查交接内容。') }
     const { platform, op } = req
+    const checked=op==='compose'&&(platform==='red'||platform==='douyin')
+    const binding=checked?preparation(payload):undefined
+    const sameAccount=()=>{
+      if(!checked)return true
+      if(!binding||!(platform==='red'||platform==='douyin'))return false
+      try{return this.account(platform).current===binding.account}catch{return false}
+    }
+    if(!sameAccount())return changed()
     const started = this.epoch
     if (this.busy.has(platform)) return manual('正在准备该平台，请等待本次结果。')
     const embedded = (platform === 'red' || platform === 'douyin') && (op === 'dashboard' || op === 'compose' || op === 'focus')
@@ -342,6 +374,9 @@ export class StudioPlatforms {
       if (op === 'compose') key = form
       if (op === 'station-guide') key = guide
       const old = this.windows.get(key)
+      if(old&&checked&&old.binding!==binding?.digest){
+        return feedback('stale','官网仍有另一份稿件。请先查看填稿页，保留或关闭旧稿后再交接。')
+      }
       if (old && old.fingerprint !== JSON.stringify(req)) {
         this.present(old)
         return manual('还有另一份稿件在官网打开。请先检查并关闭旧窗口，再交接这一版。')
@@ -350,12 +385,14 @@ export class StudioPlatforms {
       const lease = ticket ? { id: randomUUID(), deadline: Date.now() + limit } : undefined
       const openPage = async () => {
         let copies: Attachment[] = []
-        if (req.op === 'compose' && !old?.selected) {
+        if (req.op === 'compose' && (binding || !old?.selected)) {
           try { copies = await assets(req, this.root) }
-          catch (reason) { return feedback('error', reason instanceof Error && !('code' in reason) ? reason.message : '无法读取导出副本。') }
+          catch (reason) { if(binding)return changed();return feedback('error', reason instanceof Error && !('code' in reason) ? reason.message : '无法读取导出副本。') }
         }
         if (!active()) return manual('已中止交接。')
+        if(binding&&req.op==='compose'&&(!sameAccount()||!samePreparation(req,binding,copies)))return changed()
         const entry = old ?? this.create(owner, req, key)
+        if(binding)entry.binding=binding.digest
         this.present(entry)
         // Interrupted loads retry only on the next explicit request.
         if (entry.loading || (req.op === 'compose' && resumeFromHome(platform, entry.win.webContents.getURL(), entry))) {
@@ -365,7 +402,10 @@ export class StudioPlatforms {
           entry.loading = false
           if (embedded) this.resume()
         }
-        if (req.op === 'compose') return fill(entry, req, copies, active, lease)
+        if(req.op==='compose'){
+          if(!sameAccount())return changed()
+          return fill(entry,req,copies,()=>active()&&sameAccount(),lease)
+        }
         if (op === 'station-guide') return feedback('opened', '已打开小站官方指引。请按需自行安装和授权。')
         return feedback('opened', '已打开官方后台，登录和账号状态以官网为准。')
       }

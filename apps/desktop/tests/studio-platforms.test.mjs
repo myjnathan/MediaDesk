@@ -124,6 +124,15 @@ test('retry after login returns from the creator home only before the first atta
   assert.equal(resumeFromHome('red', home, fresh), false)
 })
 
+test('a hidden embedded editor stops before inspecting the page', async () => {
+  const { runInNewContext } = await import('node:vm')
+  const draft = parseHandoff({ ...request, platform: 'red', files: [image] })
+  const document = { visibilityState: 'hidden', querySelectorAll: () => { throw Error('Touched hidden editor') } }
+  const lease = { id: 'lease', deadline: Date.now() + 20000 }
+  assert.equal(await runInNewContext(fillScript(draft, 'check', [], [], lease), { document }), 'hidden')
+  assert.equal(await runInNewContext(fillScript(draft, 'select', [], [], lease), { document }), 'unavailable')
+})
+
 test('a revoked or expired embedded handoff never mutates a live page', async () => {
   const { runInNewContext } = await import('node:vm')
   const draft = parseHandoff({ ...request, platform: 'red', files: [image] })

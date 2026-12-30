@@ -1107,3 +1107,50 @@ for(const offer of [
     assert.equal(requests.length,0)
   })
 }
+
+test('the materialized studio can plan real motion alongside the existing editing tool', async t => {
+  const runtime = prepare(t)
+  const entry = join(runtime, 'node_modules', pluginName)
+  assert(existsSync(join(dirname(entry), 'director/director.mjs')))
+  assert(!existsSync(join(dirname(entry), 'director/engines')))
+  const { apply } = await import(entry)
+  const events = [{ type:'user/message', seq:1, time:Date.now(),
+    data:{ source:{kind:'user'}, content:'生成一段海雀飞过浪花的动态视频' } }]
+  const session = { id:'creator', firstLifecycleSeq:1, snapshotEvents:()=>events }
+  const host = Object.assign(new EventEmitter(), {
+    env:{MEDIADESK_PREVIEW_HOST:'1',DSH_HOME:join(runtime,'harness')},
+    connected:true, send(){ throw Error('planning does not need the desktop') },
+  })
+  const tools = new Map()
+  t.mock.getter(globalThis,'process',()=>host)
+  apply({on:(_,stop)=>t.after(stop),tools:{register:tool=>tools.set(tool.name,tool)}})
+  assert(tools.has('mediadesk_studio'))
+  const tool=tools.get('alca_director')
+  assert(tool)
+  const run=async args=>JSON.parse(await tool.execute(args,{agent:{session},signal:new AbortController().signal}))
+  const shots=[{prompt:'A black and white auk flaps its wings over crashing waves',camera:'chase',seed:50,seconds:2}]
+  const plan=await run({action:'plan',engine:'wan',title:'海雀',shots})
+  assert.equal(plan.state,'planned')
+  assert.deepEqual(plan.shots,shots)
+  assert.equal(plan.engine,'wan')
+  const sample=await run({action:'proof',id:plan.id,version:1,position:1})
+  assert.notEqual(sample.id,plan.id)
+  assert.equal(sample.proof.id,plan.id)
+  assert.equal((await run({action:'proof',id:plan.id,version:1,position:1})).id,sample.id)
+  await assert.rejects(run({action:'proof',id:sample.id,version:1,position:1}))
+  await assert.rejects(run({action:'render',id:sample.id,version:1}))
+  const second = new Map()
+  apply({on:(_,stop)=>t.after(stop),tools:{register:tool=>second.set(tool.name,tool)}})
+  const restored=async(args,s=session)=>JSON.parse(await second.get('alca_director').execute(args,{agent:{session:s},signal:new AbortController().signal}))
+  assert.deepEqual((await restored({action:'list'},{...session,id:'another'})).plans,[])
+  assert.equal((await restored({action:'list'})).plans.some(v=>v.id===plan.id),true)
+  const edit={action:'revise',id:plan.id,version:1,position:1,shot:{...shots[0],camera:'orbit'}}
+  const revised=await restored(edit)
+  assert.equal(revised.version,2)
+  assert.equal((await run({action:'list'})).plans.find(v=>v.id===plan.id).version,2)
+  await assert.rejects(run(edit))
+  assert.equal((await run({action:'status',id:plan.id,version:2})).shots[0].camera,'orbit')
+  events.push({...events[0],seq:2,data:{source:{kind:'user'},content:'先别生成视频'}})
+  await assert.rejects(run({action:'render',id:plan.id,version:2}))
+  await assert.rejects(run({action:'plan',engine:'wan',title:'海雀',shots,command:'no'}))
+})

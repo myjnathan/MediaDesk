@@ -1,3 +1,10 @@
+import { MotionPreview } from './MotionPreview.tsx'
+import { useFirstDraft } from './FirstDraft.tsx'
+import { useRenumber } from './Renumber.tsx'
+import { Reel,type ReelInfo } from './Reel.tsx'
+import { available as canMakeReel } from './reel-plan.ts'
+import './reel.css'
+import { CoverRecovery, type RestorePort } from './CoverRecovery.tsx'
 /** Local studio. The conversation is a sibling, so browsing never moves its editor. */
 import { canResumeNote, emptyJournal, readJournal, restoreAttachments, writeJournal, type Note, type Snapshot } from './draft-journal.ts'
 import { collectStyle } from './style-notebook.ts'
@@ -633,8 +640,8 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   const revision = useMemo(() => randomUUID(),[editorScope,scope,index,order,enabled])
   const [removal,rememberRemoval] = useState<{ scope:string; after:string; position:number; file:string }>()
   const canRestore = removal && removal.scope === editorScope && removal.after === order && draft
-  const currentDraft = () => cache.current.token === journalToken && readShelf().stamp === shelf.stamp
-    && readJournal(localStorage).token === journalToken
+  const currentDraft = useCallback(() => cache.current.token === journalToken && readShelf().stamp === shelf.stamp
+    && readJournal(localStorage).token === journalToken,[journalToken,shelf.stamp])
 
   // Only the latest mounted editor can snapshot the author's intervening changes.
   const applyText = useStudioEvent((patch:Partial<Copy>) => {
@@ -658,7 +665,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   const textEditor:StudioTextEditor = { id:visibleId,scope:editorScope,text,apply:applyText }
   const textProps = enabled ? { textEditor } : {}
 
-  const writeMedia = (media:string[],position:number) => {
+  const writeMedia = useCallback((media:string[],position:number) => {
     const nextPositions = { ...positions,[visibleId]:Math.max(0,Math.min(position,media.length-1)) }
     const { title,body,tags } = text
     const next:Edit = { ...draft, work:draft?.work ?? work, text:{ title,body,tags,media } }
@@ -670,7 +677,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     select('view')
     fail('')
     report('已更新暂存稿，原件和已保存版本保持不变')
-  }
+  },[positions,visibleId,text,draft,work,record,remember,setDraft,markResumed,end,select,fail,report])
   const replaceMedia = useStudioEvent((position:number,file:string|undefined,output?:Parameters<typeof saveAdjustment>[0]) => {
     const original = ordered[position]
     if (!original || !enabled || !currentDraft()) throw Error('作品或暂存稿已变化，请重新打开后再试')
@@ -695,23 +702,91 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       report('已撤销移除，文字保持不变。')
     } catch (reason) { message(reason) }
   })
+  const [motion,offer]=useState<{
+    file:string
+    title:string
+    scope:string
+    weak:string
+    bright:string
+    dark:string
+    sample?:number | undefined
+  }>()
+  const [dismissed,dismiss]=useState(0)
   const adjustment = useMediaAdjustment({
     scope:editorScope,
     sessionId:session, files:receiving ? [] : ordered, index, pick:selectPage,
-    enabled, revision,
+    enabled:enabled&&!motion, revision,
     openPicker:() => { mixedPicker.current?.click() },
     replace:replaceMedia,
   })
+  const recoveryPort = useRef<RestorePort | null>(null)
   const prepareRequest = useStudioEvent((args:unknown) => {
     if (receiving) return { ok:false,code:'busy',message:'正在接收首稿，请稍后重新读取。' }
     if (!args || typeof args !== 'object' || !('area' in args) || args.area !== 'media') return prepare(args)
     if (storageError) return { ok:false,code:'storage',message:'暂存不可用，无法核实修改。请检查本机空间和右侧暂存状态，勿重复提交。' }
+    // The write is already journaled but React may not have committed the new view yet.
+    // Only a read may wait for that exact foreground draft. Never send stale metadata.
+    if (enabled && 'action' in args && args.action === 'get' && Object.keys(args).length === 2 &&
+        cache.current.token !== journalToken && cache.current.active === visibleId &&
+        readShelf().stamp === shelf.stamp && readJournal(localStorage).token === cache.current.token) {
+      return { ok:true,message:'正在同步当前暂存稿。',data:{ id:visibleId,status:'applying' } }
+    }
     if (!enabled || !currentDraft()) {
       return { ok:false,code:'conflict',message:'当前稿件不可用，请返回创作后重新读取。' }
     }
-    const result = requestMedia(args, {
+    const toolArgs = args as Record<string,unknown>
+    if (toolArgs.action === 'motionProgress') {
+      const { job,stage,progress,shot,total }=toolArgs
+      if (!canStage || toolArgs.id!==visibleId || toolArgs.revision!==ticket ||
+          typeof job!=='string' || typeof progress!=='number' || typeof shot!=='number' || typeof total!=='number' ||
+          (meter?.scope===ticket && (meter.job===job ? meter.progress>progress : progress!==0))) {
+        return { ok:false,code:'conflict',message:'不在当前任务。' }
+      }
+      setMeter(stage==='running'||stage==='failed'?{ job,progress,shot,total,scope:ticket,failed:stage==='failed' }:undefined)
+      return { ok:true,message:'进度已更新。' }
+    }
+    if (toolArgs.action === 'motion') {
+      if (!canStage || toolArgs.id !== visibleId || toolArgs.revision !== ticket ||
+          typeof toolArgs.mediaId !== 'string' || !/^MediaDesk-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.mp4$/u.test(toolArgs.mediaId)
+          || typeof toolArgs.title !== 'string' || !toolArgs.title.trim() || toolArgs.title.length > 128) {
+        return { ok:false,code:'conflict',message:'右侧已切换，视频仍在项目文件中。' }
+      }
+      setMeter(undefined)
+      offer({ file:toolArgs.mediaId, title:toolArgs.title, scope:ticket, sample:typeof toolArgs.sample==='number'?toolArgs.sample:undefined, dark:typeof toolArgs.dark==='string'?toolArgs.dark:'', bright:typeof toolArgs.bright==='string'?toolArgs.bright:'', weak:typeof toolArgs.weak==='string'?toolArgs.weak:'' })
+      return { ok:true,message:'已送至当前工作区，原稿保持不变。',data:{ status:'offered' } }
+    }
+    if(previewMotion){
+      const message='当前正在预览动态视频。剪辑请用视频助手，返回原稿后可以继续编辑原素材。'
+      if(toolArgs.action!=='get'||Object.keys(toolArgs).length!==2)return { ok:false,code:'conflict',message }
+      return { ok:true,message,data:{
+        id:visibleId,revision:ticket,draftKey:ticket,title:previewMotion.title,channel:active,
+        source:'motion',status:'preview',selected:1,mediaCount:1,media:[previewMotion.file],
+        clipCode:previewMotion.file.slice(10,18),sample:!!previewMotion.sample,handoff:[],reelUnavailable:true,message,
+      } }
+    }
+    const batchResult=renumber.dispatch(toolArgs)
+    if(batchResult)return batchResult
+    if(toolArgs.action==='create'){
+      const reel = reelPort.current
+      const times = reelTimes(toolArgs.instruction,ordered.length,reel?.durations)
+      if(!times || !canExport || !!reel!==showing || reel && reel.status!=='preview' ||
+         toolArgs.id!==visibleId || toolArgs.mediaId!==ordered[0] ||
+         Object.keys(args).length!==6 || toolArgs.revision!==(reel?.token??opener)){
+        return { ok:false,code:'conflict',message:'图组或节奏已变化，请保留当前预览。' }
+      }
+      setMovieScope({ scope:revision,key:showing?movieScope.key:randomUUID(),initial:times,origin:reel?.token??opener })
+      return { ok:true,message:'正在准备短片预览，未导出。',data:{ status:'applying' } }
+    }
+    const recovery = recoveryPort.current?.dispatch(toolArgs)
+    if (recovery) return recovery
+    const response = requestMedia(args, {
       id: visibleId, revision: adjustment.toolRevision, media: ordered, title: text.title, channel: active, draft: !!draft,
     }, adjustment)
+    const result = recoveryPort.current?.dispatch(toolArgs,response) ?? response
+    if (result.ok && toolArgs.action==='get' && result.data && typeof result.data==='object'){
+      return { ...result,data:{ ...result.data,...renumber.read(),...(canStage?{ draftKey:ticket }:{}),
+        ...(canExport && !renumber.busy ? { reelKey:opener,reel:reelPort.current??undefined } : { reelUnavailable:true }) } }
+    }
     if (result.ok && 'action' in args && args.action === 'update') {
       select('view')
       enlarge(false)
@@ -720,6 +795,48 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   })
   const inEditor = adjustment.supported && (mode === 'view' && !pending)
   const locked = importing || (inEditor && adjustment.locked)
+  const [movieScope,setMovieScope] = useState<{ scope:string;key:string;initial:number[];origin:string }>()
+  const reelPort=useRef<ReelInfo|null>(null)
+  const opener=useMemo(()=>randomUUID(),[movieScope,revision,adjustment.toolRevision])
+  const canExport = enabled && visibleMedia && !large && !locked && !adjustment.preview && canMakeReel(ordered)
+  const showing = canExport && movieScope?.scope===revision
+  const renumber=useRenumber({ scope:editorScope,files:ordered,position:index,id:visibleId,revision:adjustment.toolRevision,
+    enabled:enabled&&visibleMedia&&!large&&!locked&&!adjustment.preview&&!adjustment.requested&&!adjustment.busy&&!showing,
+    current:currentDraft,write:(files,i)=>{writeMedia(files,i);report('')} })
+  const canStage=enabled&&visibleMedia&&!large&&!locked&&!adjustment.preview&&!adjustment.requested&&!adjustment.busy&&
+    !showing&&!renumber.busy&&!comparingText
+  const [meter,setMeter]=useState<{ job:string;progress:number;shot:number;total:number;scope:string;failed:boolean }>()
+  useEffect(()=>{
+    if(!meter)return
+    const timer=setTimeout(()=>setMeter(current=>current===meter?undefined:current),meter.failed?12000:180000)
+    return ()=>clearTimeout(timer)
+  },[meter])
+  const ticket=useMemo(()=>randomUUID(),[editorScope,adjustment.toolRevision,journalToken,canStage,shelf.stamp,dismissed])
+  const previewMotion = motion?.scope === ticket && canStage ? motion : undefined
+  useLayoutEffect(()=>{
+    if(motion&&!previewMotion)offer(undefined)
+  },[motion,previewMotion])
+  const closeMotion = useStudioEvent(()=>{offer(undefined);dismiss(n=>n+1)})
+  const closeReel = useStudioEvent(()=>setMovieScope(undefined))
+  const clipCode = previewMotion?.file.slice(10,18)
+  const renderExcerpt = useCallback((first:number,last:number)=>layout.renderSlot('shell.prompt',{
+    label:'交给小雀',
+    prompt:'请截取视频（片号 '+clipCode+'）第 '+first+' 帧到第 '+last+' 帧，结束帧不含在内。另存为新片段，保留原稿。',
+    completed:ok=>report(ok?'选段已填入对话，发送后另存。':'请保留选段，稍后重试。'),
+  }),[layout,clipCode,report])
+  const stageMotion = useStudioEvent((file:string) => {
+    if (!previewMotion || previewMotion.file !== file || !currentDraft()) return false
+    if (!importDraft({ title:previewMotion.title, body:'', tags:'', channel:active }, [file])) return false
+    offer(undefined)
+    return true
+  })
+  const firstDraft=useFirstDraft({ id:visibleId,ticket,enabled:canStage,channel:active,token:journalToken,
+    current:currentDraft,discard,
+    duplicate:copy=>cache.current.entries.some(d=>d.channel===copy.channel&&d.title.trim()===copy.title.trim()),
+    accept:({ title,body,tags,channel },files)=>{
+      if(!importDraft({ title,body,tags,channel },files)||!cache.current.active)return
+      return { id:cache.current.active,token:cache.current.token }
+    } })
   const openTopic = useStudioEvent((id: string) => {
     if (blocked || locked || adjustment.preview || visibleId === id) return
     const note = cache.current.entries.find(item => item.id === id)
@@ -817,8 +934,15 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       </>
     }
     return <>
-      {editor}
-      <div className={ui.bar}>
+      {!previewMotion && editor}
+      {previewMotion ? <div className={ui.bar}><strong>动态视频预览</strong><small>本机生成 · 尚未写入作品</small></div> : <div className={ui.bar}>
+        {meter?.scope===ticket && <div role="status" className={ui.line} style={{ flexBasis:'100%',fontSize:13 }}>
+          {meter.failed ? <span>视频生成中断，分镜已保留。可让小雀重试。</span> : <>
+            <span>正在生成视频 · 镜头 {meter.shot} / {meter.total}</span>
+            <progress aria-label="视频生成进度" value={meter.progress} max={100} style={{ flex:1,minWidth:64 }}/>
+            <span>{meter.progress}% · 可继续编辑</span>
+          </>}
+        </div>}
         <div className={ui.switcher}>
           {mainChannels.map(ch => <button type="button" key={ch}
             aria-pressed={active === ch} onClick={() => { switchTo(ch) }}>
@@ -834,15 +958,54 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
         </div>
         <div className={ui.line}>
           <button type="button" disabled={locked} onClick={() => { picker.current?.click() }} aria-description="选择一组图片或 ZIP 发布包">添加配图</button>
+          {canStage && !previewMotion && layout.renderSlot('shell.prompt', {
+            label:'生成动态视频',
+            prompt:'请用小雀导演生成一条竖屏动态视频。' +
+              (text.title.trim() ? '主题参考稿件标题「'+text.title.trim().slice(0,120)+'」。' : '主题和动作：') +
+              '用主体动作、场景变化和镜头调度展现主题，按镜头编排，在右侧预览。保留原稿，仅在本地生成。' +
+              (text.title.trim() ? '' : '请先向我了解主题。'),
+            completed:ok=>report(ok?'已加入对话草稿，可以补充场景和动作后发送。':'无法加入对话，请稍后重试。'),
+          })}
+          {canStage && !previewMotion && layout.renderSlot('shell.prompt',{
+            label:'试拍一镜',
+            prompt:'请先试拍竖屏动态视频的第一个镜头，用主体动作来表现主题。'+
+              (text.title.trim()?'主题参考「'+text.title.trim().slice(0,120)+'」。':'请先向我了解主题。')+
+              '先看低清动作样片，暂不做整条。在右侧预览，保留原稿。',
+            completed:ok=>report(ok?'已加入对话草稿，可补充动作后发送。':'请稍后重试。'),
+          })}
+          {canExport && !showing && !previewMotion && <button type="button" onClick={()=>setMovieScope({ scope:revision,key:randomUUID(),initial:ordered.map(()=>3),origin:opener })}>图集轮播</button>}
           <button type="button" disabled={locked} onClick={() => { moviePicker.current?.click() }}>
             {importing ? '正在创建短片…' : '导入视频'}</button>
           <button type="button" aria-label="导入素材" title="导入素材" onClick={materials}><StudioIcon name="folder" /></button>
           <button type="button" aria-label="＋ 新建" title="新建作品" disabled={!!draft} onClick={() => { create(work.channel) }}><StudioIcon name="plus" /></button></div>
-      </div>
+      </div>}
       <div data-site-area="" data-media={inEditor ? selected?.split('.').pop() : undefined}
-        className={[css.creation, inEditor ? mediaCss.board : '', (mode === 'publish' || album) && hasPreview ? ui.publish : gallery ? ui.starter : ''].join(' ')} data-large={large || !hasPreview || undefined}>
-        {visual}
-        {!large && <aside className={[css.copy, ui.panel].join(' ')} data-text={!hasPreview || undefined}>
+        style={previewMotion?{ gridTemplateRows:'minmax(0,1fr)',gridTemplateColumns:'minmax(0,1fr)',alignContent:'stretch',alignItems:'stretch',minHeight:0 }:undefined} className={[css.creation, inEditor ? mediaCss.board : '', (mode === 'publish' || album) && hasPreview ? ui.publish : gallery ? ui.starter : ''].join(' ')} data-large={large || !!previewMotion || !hasPreview || undefined}>
+        {previewMotion ? <MotionPreview key={previewMotion.file} file={previewMotion.file}
+          title={previewMotion.title} weak={previewMotion.weak} dark={previewMotion.dark}
+          bright={previewMotion.bright} sample={previewMotion.sample}
+          excerpt={renderExcerpt}
+          adjust={(() => {
+            const issue=previewMotion.weak||previewMotion.bright||previewMotion.dark
+            const position=previewMotion.sample||Number(issue.split(',')[0])
+            if(!position)return null
+            const help=previewMotion.weak?'让主体动作更明显，保持轮廓清晰':previewMotion.dark?'加亮主体和环境，保留暗部细节':'减少大片高亮，让主体更清楚'
+            return layout.renderSlot('shell.prompt',{
+              label:'调整此镜',
+              prompt:previewMotion.sample
+                ? '请只调整刚才试拍所用原分镜的第 '+position+' 镜，再试拍这一镜。其他镜头保持不变。我的修改是：'
+                : '请只重做刚才预览的视频第 '+position+' 镜，'+help+'。保持其他镜头不变，保留上一版。',
+              completed:ok=>report(ok?'已加入对话草稿，可继续补充后再发送。':'请稍后重试。'),
+            })
+          })()}
+          next={previewMotion.sample ? layout.renderSlot('shell.prompt',{
+            label:'生成正式版',prompt:'请按刚才试拍所用的原分镜生成正式视频，保留原稿。',completed:ok=>report(ok?'已加入对话草稿，发送后开始生成。':'请稍后重试。'),
+          }) : null}
+          close={closeMotion} useClip={stageMotion}/> : showing ?
+          <Reel key={movieScope.key} port={reelPort} initial={movieScope.initial} origin={movieScope.origin}
+            files={ordered} close={closeReel}
+            current={currentDraft}/> : visual}
+        {!large && !previewMotion && <aside className={[css.copy, ui.panel].join(' ')} data-text={!hasPreview || undefined}>
           {pending ? <>
             <strong>修改预览 · 版本 {current.version}</strong>
             <h2>{pending.title === current.title ? current.title : '换个标题'}</h2>
@@ -910,10 +1073,20 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
           {storageError && <div role="alert" className={ui.error}>{storageError}</div>}
           {undo?.id === work.id && undo.version === current.version && !draft && work.revisions[1] &&
             <button type="button" onClick={() => { const prev = work.revisions[1]; if (prev) save(reviseWork(work, prev), '已恢复修改前的内容') }}>撤销修改</button>}
+
+          {draft && visibleMedia && <CoverRecovery port={recoveryPort} toolRevision={adjustment.toolRevision}
+            key={JSON.stringify([editorScope,shelf.stamp,current.media])}
+            original={{ id:work.id,channel:work.channel,version:current.version,media:current.media }}
+            note={cache.current.entries.find(v=>v.id===visibleId)}
+            revision={revision} position={index} files={ordered}
+            disabled={locked || !enabled || !!adjustment.preview || adjustment.busy || !!adjustment.requested}
+            current={currentDraft} write={writeMedia}/>}
+          {firstDraft.controls}
+          {visibleMedia && renumber.controls}
           {canRestore && <button type="button" disabled={locked} onClick={restoreRemoved}>撤销移除</button>}
           {note}
         </aside>}
-        {inEditor && !large && !adjustment.preview && !adjustment.busy && <footer className={mediaCss.footer}>
+        {!previewMotion && inEditor && !large && !adjustment.preview && !adjustment.busy && <footer className={mediaCss.footer}>
           {draft ? saveControls : versionControls}
         </footer>}
       </div>
@@ -930,12 +1103,16 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   const source = { channel: active, title: text.title, body: text.body, tags: text.tags }
   const pane = <>
     {receiving && <p role="status">正在载入项目…</p>}
-    <div className={ui.authoring} hidden={!!batch || reviewing || receiving}>{workspace()}</div>
+    <div className={ui.authoring}
+      style={previewMotion && !batch && !reviewing && !receiving ? {
+        display:'grid', gridRow:'1 / -1', gridTemplateRows:'auto minmax(0, 1fr)', height:'100%', minHeight:0, minWidth:0,
+      } : undefined} hidden={!!batch || reviewing || receiving}>{workspace()}</div>
     {batch && <ImageBatch source={batch.files} preselected={batch.selected} existing={files}
       commit={commitBatch} cancel={cancelBatch}
       title={'添加配图到' + (draft ? '临时稿' : '作品') + '「' + (draft ? draft.text.title || '未命名' : current.title) + '」'}
       detail={(draft?.work.channel ?? work.channel) + (draft ? ' · 保留当前编辑，配图将随稿件暂存。' : ' · 保留原稿，另存新版本。')} />}
-    <StudioRequests {...textProps} layout={layout} prepare={prepareRequest} blocked={receiving || blocked || !!batch || locked}
+    <StudioRequests stage={firstDraft.stage} {...textProps} layout={layout} prepare={prepareRequest}
+      blocked={receiving || blocked || !!batch || locked}
       onComparison={showComparison} onReview={showReview} onFailure={fail} />
   </>
   return <CreatorContext.Provider value={{ agenda, handoff, fromDocument: fromText, work, scope, run, invoke, end, layout, pages,
@@ -961,4 +1138,28 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     <input type="file" ref={picker} multiple hidden aria-label="选择配图或图文包" accept=".png,.jpg,.jpeg,.webp,.zip"
       onChange={(e) => { const items = Array.from(e.target.files ?? []); e.target.value = ''; beginBatch(items) }} />
   </CreatorContext.Provider>
+}
+
+const units=['零','一','二','三','四','五','六','七','八','九','十','十一','十二','十三','十四','十五']
+function numberOf(word:string){
+  if(word==='两')return 2
+  return /^\d{1,2}$/.test(word)?Number(word):units.indexOf(word)
+}
+function reelRequest(text:unknown){
+  if(typeof text!=='string'||text.length>80)return
+  const phrase=text.replace(/[ \u3000]/g,'')
+  const all=new RegExp(
+    String.raw`^(?:请)?(?:帮我)?(?:把|将)?(?:这组图(?:片)?|这(?:些|组)配图|当前图文|当前图片|右侧图文|这套图文)`+
+    String.raw`(?:做成|生成|转成|剪成)(?:一条|一个)?(?:竖屏)?(?:短片|视频)(?:[，,]?每[张页](?:停留|展示)?([0-9零一二两三四五六七八九十]{1,3})秒)?[。！!]?$`,'u').exec(phrase)
+  const one=/^(?:请)?(?:把)?第([0-9一二两三四五六七八九十]{1,3})[张页](?:停留|展示|时长改成|改为)([0-9一二两三四五六七八九十]{1,3})秒[。！!]?$/u.exec(phrase)
+  if(all)return { page:0,seconds:all[1]?numberOf(all[1]):3 }
+  if(one)return { page:numberOf(one[1]??'')||-1,seconds:numberOf(one[2]??'') }
+}
+function reelTimes(text:unknown,size:number,old?:number[]):number[]|undefined{
+  const r=reelRequest(text)
+  if(!Number.isSafeInteger(size)||size<1||size>12||!r||r.page<0||r.page>size||r.seconds<1||r.seconds>15)return
+  if(r.page&&(!old||old.length!==size))return
+  const times=r.page&&old?old.map((v,i)=>r.page===i+1?r.seconds:v):Array<number>(size).fill(r.seconds)
+  if(!times.every(n=>Number.isSafeInteger(n)&&n>0&&n<=15)||times.reduce((a,b)=>a+b,0)>60)return
+  return times
 }

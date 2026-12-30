@@ -32,7 +32,7 @@ export type Handoff = Draft | { op: 'dashboard' | 'clear' | 'focus'; platform: P
 export type Step = 'check' | 'select' | 'write' | 'verify'
 export type HandoffLease = { id: string; deadline: number }
 export type Attachment = { mime: 'image/png' | 'video/mp4'; bytes: string }
-export type Progress = 'login' | 'wait' | 'occupied' | 'ready' | 'selected' | 'written' | 'matched' | 'preview' | 'unavailable'
+export type Progress = 'hidden' | 'login' | 'wait' | 'occupied' | 'ready' | 'selected' | 'written' | 'matched' | 'preview' | 'unavailable'
 
 function insist(ok: unknown, message: string): asserts ok {
   if (!ok) throw Error(message)
@@ -112,6 +112,7 @@ async function editorStep(onRoute: typeof editorRoute, origin: string, routes: s
   // A digest can finish after the native pane is hidden and shown again.
   const current = () => !lease || (Date.now() < lease.deadline && document.visibilityState === 'visible'
     && (globalThis as { revokedHandoff?: string }).revokedHandoff !== lease.id)
+  if (lease && step === 'check' && document.visibilityState === 'hidden') return 'hidden'
   if (!current()) return 'unavailable'
   if (location.origin !== origin || window.top !== window) return 'unavailable'
   if (!onRoute(platform, routes, location)) return /^\/login\/?$/.test(location.pathname) ? 'login' : 'unavailable'

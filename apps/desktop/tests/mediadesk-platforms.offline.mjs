@@ -8,6 +8,14 @@ import { join } from 'node:path'
 import { app, BrowserWindow, nativeImage, session } from 'electron'
 import { StudioPlatforms } from '../lib/types/studio-platform-windows.js'
 
+import { createHash } from 'node:crypto'
+const sha = b => createHash('sha256').update(b).digest('hex')
+function prepared(req, bytes, account = 'default') {
+  const { platform, workId, version, title, body, files } = req
+  const digest = sha(JSON.stringify([platform, account, workId, version, title, body, files, bytes.map(sha)]))
+  return { ...req, binding: { account, digest } }
+}
+
 const root = mkdtempSync(join(tmpdir(), 'creator-platforms-offline-'))
 app.setPath('userData', root)
 app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND')
@@ -96,7 +104,11 @@ async function run() {
   }
   const owner = new BrowserWindow({ show: true, width: 1280, height: 850 })
   const dock = { id: crypto.randomUUID(), x: 665, y: 120, width: 590, height: 650 }
-  const handle = req => engine.handle(owner, ['compose','dashboard','focus'].includes(req.op) ? { dock, ...req } : req)
+  const needsBinding = req => req.op === 'compose' && ['red', 'douyin'].includes(req.platform)
+  const handle = req => {
+    if (needsBinding(req)) req = prepared(req, req.files.map(name => readFileSync(join(root, name))))
+    return engine.handle(owner, ['compose','dashboard','focus'].includes(req.op) ? { dock, ...req } : req)
+  }
   const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
   writeFileSync(join(root, png), image)
   execFileSync('/opt/homebrew/bin/ffmpeg', ['-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i', 'testsrc2=size=128x72:rate=15',
@@ -136,7 +148,7 @@ async function run() {
     assert.equal(actual.uploads, files.length)
     assert.deepEqual(actual.sizes, files.map(name => readFileSync(join(root, name)).length))
     assert.equal((await handle(req)).kind, 'manual')
-    assert.equal((await handle({ ...req, version: 4 })).kind, 'manual')
+    assert.equal((await handle({ ...req, version: 4 })).kind, needsBinding(req) ? 'stale' : 'manual')
     assert.deepEqual(await inspect(), actual)
     assert.equal((await handle({ op: 'clear', platform, account: 'default', confirmed: true })).kind, 'manual')
     await current().destroy()

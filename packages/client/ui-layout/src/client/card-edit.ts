@@ -13,7 +13,9 @@ export class CardFailure extends Error {
 }
 
 const hint = /；原卡标题「([^「」\r\n]{1,24})」；原卡说明「([^「」\r\n]{1,120})」$/u
-const prefix = /^(?:请|麻烦|帮我|直接|只|把|将|当前|右侧|的|\s)*(封面|首图|首页|首张|第\s*[一二三四五六七八九十两0-9]+\s*[张页])(?:图片|配图|图|卡片|知识卡)?(?:中|里|上)?的?\s*(标题|说明|文字|字样)?(?:从|中的)?\s*[:：]?\s*/u
+const prefix = new RegExp(
+  String.raw`^(?:请|麻烦|帮我|直接|只|把|将|当前|右侧|的|\s)*(封面|首图|首页|首张|第\s*[一二三四五六七八九十两0-9]+\s*[张页])(?:图片|配图|图|卡片|知识卡)?`+
+    String.raw`(?:中|里|上)?的?\s*(标题|说明|文字|字样)?(?:从|中的)?\s*[:：]?\s*`,'u')
 const quoted = /^[“「"]([^“”「」"]{1,120})[”」"]\s*[，,]?\s*(?:修改|改|替换|换)(?:成|为)\s*[:：]?\s*[“「"]([^“”「」"]{1,120})[”」"](.*)$/u
 const plain = /^([^“”「」"，,。！？!；;]{1,120}?)\s*[，,]?\s*(?:修改|改|替换|换)(?:成|为)\s*[:：]?\s*([^“”「」"，,。！？!；;]{1,120})(.*)$/u
 const keep = /^(?:保留原(?:说明|标题|文案|排版|样式)|(?:不要|别|请勿)(?:改动?|修改|动)(?:其他|其它|其余)(?:页|图片|配图|页面)|(?:其余|其他页|其它页|其他|原说明|说明|标题|其余部分)(?:保持)?不变)$/u
@@ -106,3 +108,66 @@ export async function rewriteCard(original:File,change:Change,index:number,count
   await rememberCard(image)
   return file
 }
+
+/** Require exact local source, printed page and set size before offering recovery. */
+export async function originalCover(name:string,count:number) {
+  const original = await readCopy(name)
+  if (original.size > 8*1024*1024) throw new CardFailure(unavailable)
+  const hash = await key(await original.arrayBuffer())
+  const text = stored(localStorage.getItem(hash),0,count)
+  if (!text || hash !== await key(await (await renderCard(text,0,count)).arrayBuffer())) {
+    throw new CardFailure(unavailable)
+  }
+  return { original,hash,title:text.split('\n')[0]??'' }
+}
+
+const batchFile = /^MediaDesk-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.png$/u
+type SnapshotFile={ name:string;hash:string }
+async function cardHash(name:string) {
+  const file=await readCopy(name)
+  if(!file.size||file.size>8*1024*1024)throw new CardFailure(unavailable)
+  return key(await file.arrayBuffer())
+}
+
+export async function verifyCards(rows:SnapshotFile[],guard:()=>void) {
+  for(const v of rows) {
+    guard()
+    if(await cardHash(v.name)!==v.hash)throw new CardFailure(conflict)
+  }
+  guard()
+}
+
+// Never mutate a journal from this function. Only return once every new page can be read back.
+export async function reprint(files:string[],page:number,guard:()=>void,progress:(n:number)=>void) {
+  const count=files.length
+  if(count<2||count>12||page<1||page>count||!Number.isInteger(page)||new Set(files).size!==count||
+      !files.every(f=>batchFile.test(f)))throw new CardFailure(unavailable)
+  const prior:SnapshotFile[]=[],next:SnapshotFile[]=[],texts:string[]=[]
+  for(const [index,name] of files.entries()){
+    guard()
+    const hash=await cardHash(name)
+    const text=stored(localStorage.getItem(hash),index,count)
+    if(!text||await key(await(await renderCard(text,index,count)).arrayBuffer())!==hash)throw new CardFailure(unavailable)
+    prior.push({ name,hash })
+    if(index!==page-1)texts.push(text)
+  }
+  const used=new Set(files)
+  for(const [index,text] of texts.entries()){
+    guard()
+    const image=await renderCard(text,index,count-1)
+    const bytes=new Uint8Array(await image.arrayBuffer())
+    const hash=await key(bytes.buffer)
+    guard()
+    const { file:name }=await media({ op:'image',bytes })
+    if(!name||!batchFile.test(name)||used.has(name))throw new CardFailure()
+    used.add(name)
+    await rememberCard(image)
+    next.push({ name,hash })
+    guard()
+    progress(index+1)
+  }
+  await verifyCards([...prior,...next],guard)
+  return { prior,next }
+}
+
+export { key as cardDigest }

@@ -106,10 +106,27 @@ export async function renderCard(value: string, index: number, count: number): P
       ctx.arc(876 + 26 * ring, 117, 35, -Math.PI * 0.7, Math.PI * 0.7)
       ctx.stroke()
     }
-    const file = new File([await png(canvas)], '图文卡片-' + number(index + 1) + '.png', { type: 'image/png' })
+    const file = new File([await cardPng(canvas)], '图文卡片-' + number(index + 1) + '.png', { type: 'image/png' })
     prepared.set(file,{ text:title+'\n'+explanation,index,count })
     return file
   } finally {
     canvas.width = canvas.height = 0
   }
+}
+
+// Only our fixed 1080 × 1440 text cards use this path. Chrome can defer toBlob
+// to its idle queue by a second per page during continuous interaction.
+async function cardPng(canvas:HTMLCanvasElement) {
+  if(canvas.width!==1080 || canvas.height!==1440 || typeof canvas.toDataURL!=='function')return png(canvas)
+  const scheduler=(globalThis as { scheduler?:{ yield?:()=>Promise<void> } }).scheduler
+  if(scheduler?.yield)await scheduler.yield()
+  else await new Promise<void>(resolve=>setTimeout(resolve,0))
+  const prefix='data:image/png;base64,'
+  const url=canvas.toDataURL('image/png')
+  if(!url.startsWith(prefix))throw Error('没有生成可用的知识卡图片。')
+  const data=atob(url.slice(prefix.length))
+  if(!data.length)throw Error('知识卡图片为空。')
+  const bytes=new Uint8Array(data.length)
+  for(let i=0;i<data.length;i++)bytes[i]=data.charCodeAt(i)
+  return bytes
 }
