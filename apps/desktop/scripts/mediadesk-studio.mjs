@@ -75,19 +75,40 @@ function renumberPage(value) {
   if(n>=1&&n<=12)return n
 }
 const pagePng=/^MediaDesk-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.png$/u
+// Parse only a complete, current author command. Never infer missing pages from older tool arguments.
+const setHint='保留原图，不要逐页删除或新建稿件。请核对当前稿。如缺页，请一次提供完整的新卡，例如首行写“整组替换为8张知识卡”，随后每行写“标题｜说明”。'
+const setMention=value=>/(?:重排|重新排版|重新编排|整组替换|全部替换|替换为\s*\d+\s*张卡)/u.test(value)&&
+  /整组|整套|这组|旧图|全部|[张页]\s*(?:知识)?卡|知识卡组/u.test(value)
+function requestedSet(text) {
+  if(!text||text.length>4096)return
+  const [first,...rows]=text.split(/\r?\n/u)
+  const head=first.replace(/[ \u3000]/gu,'').replace(/^(?:确认)?(?:请)?(?:帮我)?(?:直接)?(?:一次性?)?(?:把|将)?/u,'')
+    .replace(/^(?:删除|移除)当前(?:临时稿|暂存稿|草稿)中剩余的旧图[，,]?并/u,'')
+    .replace(/[。！!：:]$/u,'')
+  const match=/^(?:当前|右侧)?(?:这组|这套|整组|整套)?(?:一次性?)?(?:重排|重新排版|重新编排)?(?:并)?(?:整组|全部)?替换(?:为|成)?([一二两三四五六七八九十0-9]{1,2})[张页](?:知识卡片?|卡片?)$/u.exec(head)
+    ?? /^(?:当前|右侧)?(?:这组|这套|这)?([一二两三四五六七八九十0-9]{1,2})[张页](?:知识卡片?|卡片?)(?:一次性?)?(?:重排|重新排版|重新编排)(?:并)?(?:整组|全部)?替换$/u.exec(head)
+  if(!match||!/(?:整组|整套|这组|这套|全部|重排|重新排版|重新编排)/u.test(head))return
+  const count=numberOf(match[1])
+  if(count<2||count>12||rows.length&&rows.length!==count)return
+  if(rows.some(row=>!/^[^｜|\u0000-\u001f]{1,24}[｜|][^｜|\u0000-\u001f]{1,120}$/u.test(row)||
+      row.split(/[｜|]/u).some(line=>!line.trim())))return
+  return {count,rows,draftOnly:/临时稿|暂存稿|草稿/u.test(first)}
+}
 function pageBatch(){
  const store=new WeakMap()
  return ({history,session,start,input,text},args)=>{
   const updating=args.area==='media'&&args.action==='update'
   const reading=args.area==='media'&&args.action==='get'
   const mentions=v=>/(?:删|去掉|移除)/u.test(v)&&/(?:编号|页码)/u.test(v)
-  if(!mentions(text)&&!(updating&&mentions(args.instruction)))return {}
-  const page=renumberPage(text)
+  const set=requestedSet(text)
+  const group=!!set||setMention(text)
+  if(!group&&!mentions(text)&&!(updating&&(mentions(args.instruction)||setMention(args.instruction))))return {}
+  const page=set?0:renumberPage(text)
   const deny={deny:true}
   const current=()=>{
     const all=history.snapshotEvents(start)
     const last=mediaInput(all,start)
-    return !!page&&input?.data.source?.kind==='user'&&last?.seq===input.seq&&last.time===input.time&&
+    return page!==undefined&&input?.data.source?.kind==='user'&&last?.seq===input.seq&&last.time===input.time&&
       textOf(last.data.content).trim()===text&&Number.isSafeInteger(input.seq)&&Number.isFinite(input.time)&&
       Date.now()-input.time>=0&&Date.now()-input.time<=120000&&history.id===session&&
       all.some(e=>e.type==='turn/start'&&e.seq>=start&&e.seq<input.seq)&&
@@ -95,21 +116,25 @@ function pageBatch(){
   }
   const ticket=store.get(history)
   if(reading){
-    const fresh={session,start,seq:input?.seq,stamp:input?.time,page}
+    const fresh={session,start,seq:input?.seq,stamp:input?.time,page,set,text}
     store.set(history,fresh)
-    return {offer:d=>{
+    return {group,offer:d=>{
+      const retry=set&&d?.status==='error'&&d.renumberFailed===true
       if(!current()||store.get(history)!==fresh||!d?.id||!d.channel||!d.revision||
-         d.status!=='ready'||!['draft','work'].includes(d.source)||d.sample!==false||
-         !Array.isArray(d.media)||d.media.length<2||d.media.length>12||page>d.media.length||
+         (d.status!=='ready'&&!retry)||!['draft','work'].includes(d.source)||d.sample!==false||
+         !Array.isArray(d.media)||!d.media.length||d.media.length>12||page>d.media.length||
+         (set?.draftOnly&&d.source!=='draft')||(!set&&d.media.length<2)||
+         (set&&!set.rows.length&&set.count!==d.media.length)||
          !d.media.every(x=>typeof x==='string'&&pagePng.test(x))||new Set(d.media).size!==d.media.length)return
-      const action={area:'media',action:'update',instruction:text,id:d.id,revision:d.revision,mediaId:d.media[page-1]}
+      const instruction=set?'整组重排替换'+set.count+'张知识卡':text
+      const action={area:'media',action:'update',instruction,id:d.id,revision:d.revision,mediaId:d.media[(page||1)-1]}
       Object.assign(fresh,{action,media:d.media.slice(),channel:d.channel})
       return {...action}
     }}
   }
   if(['get','list'].includes(args.action))return {}
   if(!updating||!current()||!ticket?.action||ticket.session!==session||ticket.start!==start||
-     ticket.seq!==input.seq||ticket.stamp!==input.time||ticket.page!==page||Object.keys(args).length!==6||
+     ticket.seq!==input.seq||ticket.stamp!==input.time||ticket.page!==page||ticket.text!==text||Object.keys(args).length!==6||
      !Object.entries(ticket.action).every(([k,v])=>args[k]===v))return deny
   store.delete(history)
   return {verified:ticket}
@@ -119,7 +144,7 @@ function batchReceipt(edit,d) {
  const t=edit.batch,p=d.renumbered
  return p?.revision===edit.revision&&p.page===t.page&&d.status==='ready'&&d.source==='draft'&&
   d.sample===false&&d.channel===t.channel&&!!d.revision&&d.revision!==edit.revision&&
-  Array.isArray(d.media)&&d.media.length===t.media.length-1&&new Set(d.media).size===d.media.length&&
+  Array.isArray(d.media)&&d.media.length===(t.set?.count??t.media.length-1)&&new Set(d.media).size===d.media.length&&
   Array.isArray(p.before)&&p.before.length===t.media.length&&p.before.every((id,i)=>id===t.media[i])&&
   Array.isArray(p.after)&&p.after.length===d.media.length&&
   p.after.every((id,i)=>id===d.media[i]&&typeof id==='string'&&pagePng.test(id)&&!t.media.includes(id))
@@ -385,7 +410,7 @@ const parameters = {
   id: { type: 'string', description: '除 media.get 外，get 必带 id。文字读取用 textTarget.id 或同区 list 的 id' },
   revision: { type: 'string', description: '修改、删除或恢复前查询同区版本。改文字只用同一 area 和 id 的最新 get 回执中的 revision' },
   mediaId: { type: 'string', description: '仅 media.update 使用。原样复制 media.get 返回的 media 数组中对应页的字符串，例如第二张用数组的第二个值。不传页码。' },
-  instruction: { type: 'string', description: '仅 media.update 使用。原样复制作者的简短指令，保留页码，一次一项，不补充描述。如将封面图片中的“旧字”改成“新字”，保留原说明。也可删除第二张、第一张调暖一点、剪掉开头两秒。' },
+  instruction: { type: 'string', description: '仅 media.update 使用。整组重排使用 renumber 回执的原值。单项修改原样复制作者的简短指令，保留页码，不补充描述。如将封面图片中的“旧字”改成“新字”，保留原说明。也可删除第二张、第一张调暖一点、剪掉开头两秒。' },
   projectName: { type: 'string', description: '仅 projects.create 使用，1–32 字的新项目名称，禁止传路径' },
   title: { type: 'string', description: '标题' },
   body: { type: 'string', description: '纯文本内容' },
@@ -759,7 +784,9 @@ async function readAfterEdit(history, edit, signal) {
   else if (status === 'error') note = '请按 message 说明失败原因。'
   else if (status === 'preview') note = '仅有预览，须作者采用。'
   else if (edit.batch) {
-    if(batchReceipt(edit,receipt.data))note='已核实移除第 '+edit.batch.page+' 张，保留其余顺序并重排为 '+media.length+' 张，已暂存、可撤销。正文、标题和话题保持不变。'
+    const verified=batchReceipt(edit,receipt.data)
+    if(verified&&edit.batch.set)note='已核实整组替换为 '+media.length+' 张知识卡，已暂存、可撤销。'
+    else if(verified)note='已核实移除第 '+edit.batch.page+' 张，保留其余顺序并重排为 '+media.length+' 张，已暂存、可撤销。正文、标题和话题保持不变。'
   }
   else if (edit.restore) {
     if(recoveryReceipt(edit,receipt.data)) note='已核实找回封面和全部原有页面顺序，已暂存，可撤销。'
@@ -795,7 +822,7 @@ export function apply(ctx) {
   ctx.tools.register(defineTool({
     name: 'mediadesk_studio',
     description: '查询当前稿、页数、顺序或选中项，必须用 area=media、action=get，只传这两个字段。media.get 的 revision 仅用于 media.update。创作视频、动画、动态镜头使用 alca_director。只有作者明确要求静态图片轮播、每张停留几秒或修改某页停留时间时，先 media.get，再原样提交 prepareReel 指定的 media.create，最后 media.get 核对。不会下载、发布或取代作品。'
-      + '删除一张知识卡并重排页码时只用 media.get 的 renumber 回执原样执行一次，再用 media.get 核对，无需重复确认。禁止拆成逐页删除。'
+      + '整组重排替换知识卡（包括删除剩余旧图并重新排版替换为8张卡），或删除一张知识卡并重排页码时只用 media.get 的 renumber 回执原样执行一次，再用 media.get 核对，无需重复确认。禁止拆成逐页删除。'
       + '作者明确要求在当前项目生成一套图文时，按右侧当前平台一次提交 creation.create 的完整标题、正文、话题和 cards。以 staged 回执为准，勿代存版本。'
       + cardStep
       + '作者明确要找回或恢复缺失封面时先 media.get，只能按 recoverCover 回执更新，不用整稿替换。'
@@ -832,10 +859,10 @@ export function apply(ctx) {
       const follow = prepareFollowUp({history,session,input,events,start,text:original},args)
       const recover = recovery({history,events,start,text:original,input,session},args)
       if (recover.denied) throw new ToolArgsError(['只可根据作者本轮明确的找回封面要求和 media.get 返回的 recoverCover 操作，不要删除旧页、整稿重传或代改其他素材。'])
-      const card = !recover.verified && cardAction(original)
+      const card = !batch.verified?.set && !recover.verified && cardAction(original)
       const unclear = follow.correction || !card && /(?:图片|图中|封面|卡片|配图).{0,24}(?:没改|未改|没变|未变|还没修改|没有修改)/u.test(original)
       const video = editingMedia ? videoInstruction(input, args) : undefined
-      const instruction = card ? original : video ?? args.instruction
+      const instruction = card || batch.verified?.set ? original : video ?? args.instruction
       const { turn, text, creating, needsReply, empty, withdrawn } = projectIntent(events, start, handoff?.turn,
         editingMedia ? instruction : undefined, args.projectName)
       if (handoff && handoff.turn === turn) throw new ToolArgsError([handoff.nextStep])
@@ -851,7 +878,12 @@ export function apply(ctx) {
           (['creation','works'].includes(args.area) || (unclear && editingMedia && !follow.instruction))) {
         throw new ToolArgsError([unclear ? needText : cardStep])
       }
-      if (editingMedia) {
+      if (batch.verified?.set) {
+        if (withdrawn || text !== original || priorEdit?.turn === turn) throw new ToolArgsError([setHint])
+        // Only the host supplies the author’s exact text rows. Model arguments never supply new card content.
+        const rows=batch.verified.set.rows
+        args={...args,instruction:[args.instruction,...rows].join('\n')}
+      } else if (editingMedia) {
         const wrongAction = recover.verified ? false : card ? !cardVerb.test(args.instruction.replace(sourceHint,'')) : cardAction(args.instruction)
         if ((!follow.instruction && wrongAction) || (card && (!pageNumbers(original.replace(sourceHint,'')).size || text !== original ||
             !args.mediaId.endsWith('.png') || /[\u0000-\u0009\u000b\u000c\u000e-\u001f]/u.test(original)))) {
@@ -869,7 +901,7 @@ export function apply(ctx) {
       if (follow.instruction) checkMediaTarget(follow.instruction,args)
       else if (card && editingMedia && !pageNumbers(args.instruction.replace(sourceHint,'')).size) {
         checkMediaTarget(text, { ...args, instruction:original })
-      } else checkMediaTarget(text,args)
+      } else if (!batch.verified?.set) checkMediaTarget(text,args)
       if (card && editingMedia) {
         const hint = sourceHint.exec(original)?.[0] ?? sourceHint.exec(args.instruction)?.[0] ?? cardSource(events,original)
         args = { ...args, instruction:original.replace(sourceHint,'').replace(/ *[\r\n]+ */gu,'') + hint }
@@ -937,6 +969,7 @@ export function apply(ctx) {
         if(batch.offer){
           const {textTarget:_unused,...r}=JSON.parse(result)
           const renumber=batch.offer(r.data)
+          if(!renumber&&batch.group)return JSON.stringify({...r,nextStep:setHint})
           return JSON.stringify({...r,renumber,nextStep:renumber?'原样执行一次 renumber，再用 media.get 核对。无需再次确认。':'未确认唯一页码和当前知识卡组，保留原图。请勿拆成多步删除。'})
         }
         if (recover.offer) {

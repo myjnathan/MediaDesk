@@ -137,24 +137,64 @@ export async function verifyCards(rows:SnapshotFile[],guard:()=>void) {
   guard()
 }
 
-// Never mutate a journal from this function. Only return once every new page can be read back.
-export async function reprint(files:string[],page:number,guard:()=>void,progress:(n:number)=>void) {
+/** A failed source comparison requires the author to supply every page together. */
+export class MissingCardSet extends CardFailure {
+  constructor(count:number) {
+    super('无法核实全部原文，原稿已保留。请提供完整新卡，首行写“整组替换为'+count+'张知识卡”，随后每行写“标题｜说明”')
+  }
+}
+/** Read only the normalized set instruction sent by the studio host.
+ * @param value - IPC instruction.
+ * @returns The exact set size and optional author-supplied pages.
+ */
+export function cardSet(value:unknown) {
+  if(typeof value!=='string'||value.length>4096)return
+  const [head,...rows]=value.split('\n')
+  const match=/^整组重排替换([2-9]|1[0-2])张知识卡$/u.exec(head??'')
+  if(!match)return
+  const count=Number(match[1])
+  const cards=rows.map(row=>row.split(/[｜|]/u).map(part=>part.trim()).join('\n'))
+  if(cards.length&&(cards.length!==count||!cards.every(valid)))throw new MissingCardSet(count)
+  return {count,cards}
+}
+
+type CardSet=NonNullable<ReturnType<typeof cardSet>>
+/** Stage and read back every PNG without changing the draft.
+ * @param files - Ordered media in the current editor.
+ * @param page - One-based page to omit, or zero for a full replacement.
+ * @param guard - Reject a stale or cancelled transaction.
+ * @param progress - Report each staged image.
+ * @param set - Full-set request. Without it exactly one page is removed.
+ * @returns Verified references for a single write and its inverse.
+ */
+export async function reprint(files:string[],page:number,guard:()=>void,progress:(n:number)=>void,set?:CardSet) {
   const count=files.length
-  if(count<2||count>12||page<1||page>count||!Number.isInteger(page)||new Set(files).size!==count||
+  const supplied=set?.cards.length??0
+  if(set&&!supplied&&set.count!==count)throw new MissingCardSet(set.count)
+  const invalidPage=set?page!==0:count<2||page<1||page>count
+  if(count<1||count>12||invalidPage||!Number.isInteger(page)||new Set(files).size!==count||
       !files.every(f=>batchFile.test(f)))throw new CardFailure(unavailable)
   const prior:SnapshotFile[]=[],next:SnapshotFile[]=[],texts:string[]=[]
   for(const [index,name] of files.entries()){
     guard()
     const hash=await cardHash(name)
-    const text=stored(localStorage.getItem(hash),index,count)
-    if(!text||await key(await(await renderCard(text,index,count)).arrayBuffer())!==hash)throw new CardFailure(unavailable)
     prior.push({ name,hash })
-    if(index!==page-1)texts.push(text)
+    if(supplied)continue
+    try {
+      const text=stored(localStorage.getItem(hash),index,count)
+      if(!text||await key(await(await renderCard(text,index,count)).arrayBuffer())!==hash)throw new CardFailure(unavailable)
+      if(index!==page-1)texts.push(text)
+    } catch (error) {
+      if(set)throw new MissingCardSet(count)
+      throw error
+    }
   }
+  if(set&&supplied)texts.push(...set.cards)
+  if(set&&texts.length!==set.count)throw new MissingCardSet(set.count)
   const used=new Set(files)
   for(const [index,text] of texts.entries()){
     guard()
-    const image=await renderCard(text,index,count-1)
+    const image=await renderCard(text,index,texts.length)
     const bytes=new Uint8Array(await image.arrayBuffer())
     const hash=await key(bytes.buffer)
     guard()

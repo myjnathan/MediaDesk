@@ -92,6 +92,11 @@ export function createElectronBuilderConfig(
     // The animator reads the files its build leaves beside it from disk: the border shader on macOS, and its
     // configuration file on Windows.
     '**/node_modules/@deepseek-ai/dsh-cua-animations/native/bin/**/*']
+  // The offline renderer runs in a separate Node process without Electron's ASAR loader.
+  if (preview) unpack.push(
+    '**/@deepseek-ai/dsh-web-app/src/director/kinetic*',
+    '**/@deepseek-ai/dsh-web-app/src/director/node_modules/**/*',
+  )
   const windowsSigner = packagesWindows && !unsigned
     ? createWindowsTokenSigner({
         certificateFile: env.DSH_DESKTOP_WINDOWS_CER_FILE,

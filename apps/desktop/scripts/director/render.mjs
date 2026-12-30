@@ -16,7 +16,11 @@ const base=existsSync(join(here,'engines'))?join(here,'engines'):join(homedir(),
 const sd=join(base,'sd-cli'),dit=join(base,'wan2.1_t2v_1.3B_fp16.safetensors'),encoder=join(base,'umt5-xxl-encoder-Q4_K_M.gguf')
 const tiny=join(base,'taew2_1.safetensors')
 const ff='/opt/homebrew/bin/ffmpeg',probe='/opt/homebrew/bin/ffprobe'
-export const ready=(engine,ranges)=>[ff,probe,...(engine==='cut'&&ranges?[]:engine==='wan'?[sd,dit,tiny,encoder,join(base,'libstable-diffusion.dylib')]:[chrome,cli,join(here,'node_modules/three/package.json')])].every(f=>existsSync(f))
+const kinetic=engine=>engine==='code'||engine==='hybrid'
+const sceneFiles=['kinetic.mjs','kinetic-scene.mjs','kinetic-stage.js','node_modules/three/build/three.module.js',
+ 'node_modules/three/build/three.core.js','node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js',
+ 'node_modules/puppeteer-core/package.json'].map(file=>join(here,file))
+export const ready=(engine,ranges)=>[ff,probe,...(kinetic(engine)?[chrome,...sceneFiles]:engine==='cut'&&ranges?[]:engine==='wan'?[sd,dit,tiny,encoder,join(base,'libstable-diffusion.dylib')]:[chrome,cli,join(here,'node_modules/three/package.json')])].every(f=>existsSync(f))
 async function directory(folder){
  await mkdir(folder,{recursive:true,mode:0o700})
  if((await realpath(folder))!==resolve(folder))throw Error('invalid root')
@@ -145,16 +149,35 @@ export async function withMemoryGuard(signal,run,read=readPressure,interval=6000
   throw error
  }finally{done=true;clearTimeout(timer)}
 }
-export async function generate(job,root,signal,progress,cache){
- const run=s=>render(job,root,s,progress,cache)
+export async function generate(job,root,signal,progress,cache,original){
+ const run=s=>render(job,root,s,progress,cache,original)
  return job.engine==='wan'?withMemoryGuard(signal,run):run(signal)
 }
-async function render(job,root,signal,progress,cache){
+async function sourceCopy(original,job,studio,tmp,signal){
+ if(!original||original.state!=='ready'||original.proof||original.job!==job.sourceJob||
+    !/^MediaDesk-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.mp4$/u.test(original.file))throw Error('unknown source')
+ const path=join(studio,'Exports',original.file)
+ if(await realpath(path)!==path)throw Error('source link')
+ const info=await lstat(path)
+ if(!info.isFile()||info.size>33554432)throw Error('invalid source')
+ // Keep a verified snapshot private to this render. Never reopen the mutable export in the renderer.
+ const copy=join(tmp,'original.mp4')
+ await writeFile(copy,await readFile(path),{flag:'wx',mode:0o400})
+ if(await fingerprint(copy)!==original.hash)throw Error('source changed')
+ await verifyMovie(copy,original.shots,tmp,signal)
+ return copy
+}
+async function render(job,root,signal,progress,cache,original){
  const studio=await directory(join(root,'Studio'))
  const tmp=await mkdtemp(join(studio,'.director-'))
  try{
   const output=join(tmp,'result.mp4')
   if(job.engine==='wan')await textToVideo(job,tmp,signal,progress,cache)
+  else if(kinetic(job.engine)){
+   const {renderKinetic}=await import('./kinetic.mjs')
+   const source=job.engine==='hybrid'?await sourceCopy(original,job,studio,tmp,signal):undefined
+   await renderKinetic({job,source,output,tmp,signal,progress,child,ff})
+  }
   else {
    if(job.engine==='cut')await assemble(job,await directory(join(studio,'Exports')),tmp,signal,child,ff)
    else{
@@ -163,13 +186,7 @@ async function render(job,root,signal,progress,cache){
    }
    if(!job.ranges)await child(process.execPath,[cli,'render',join(tmp,'scene'),'--workers','1','--fps','24','--output',output,'--quality','standard','--no-browser-gpu'],tmp,signal,350000,progress)
   }
-  const info=await lstat(output)
-  if(!info.isFile()||!info.size||info.size>32*1024*1024)throw Error('invalid output')
-  const meta=JSON.parse(await child(probe,['-v','error','-select_streams','v:0','-show_entries','stream=codec_name,width,height,nb_frames,duration,avg_frame_rate','-of','json',output],tmp,signal))
-  const stream=meta.streams[0]
-  const frames=job.shots.reduce((n,s)=>n+Math.round(s.seconds*24),0)
-  if(stream.codec_name!=='h264'||stream.width!==576||stream.height!==1024||Number(stream.nb_frames)!==frames||stream.avg_frame_rate!=='24/1'||!(Math.abs(Number(stream.duration)-frames/24)<.001))throw Error('metadata')
-  await child(ff,['-nostdin','-v','error','-xerror','-i',output,'-f','null','-'],tmp,signal)
+  await verifyMovie(output,job.shots,tmp,signal)
   const raw=join(tmp,'center.gray')
   await child(ff,['-v','error','-nostdin','-i',output,'-vf','crop=512:576:32:200,scale=64:72,format=gray','-f','rawvideo',raw],tmp,signal)
   job.motion=inspectMotion(await readFile(raw),job.shots)
@@ -180,4 +197,13 @@ async function render(job,root,signal,progress,cache){
   await link(output,join(out,file))
   return file
  }finally{await rm(tmp,{recursive:true,force:true}).catch(()=>{})}
+}
+async function verifyMovie(output,shots,tmp,signal){
+  const info=await lstat(output)
+  if(!info.isFile()||!info.size||info.size>32*1024*1024)throw Error('invalid output')
+  const meta=JSON.parse(await child(probe,['-v','error','-select_streams','v:0','-show_entries','stream=codec_name,width,height,nb_frames,duration,avg_frame_rate','-of','json',output],tmp,signal))
+  const stream=meta.streams[0]
+  const frames=shots.reduce((n,s)=>n+Math.round(s.seconds*24),0)
+  if(stream.codec_name!=='h264'||stream.width!==576||stream.height!==1024||Number(stream.nb_frames)!==frames||stream.avg_frame_rate!=='24/1'||!(Math.abs(Number(stream.duration)-frames/24)<.001))throw Error('metadata')
+  await child(ff,['-nostdin','-v','error','-xerror','-i',output,'-f','null','-'],tmp,signal)
 }
