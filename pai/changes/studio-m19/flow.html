@@ -1,0 +1,9 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Alca · M19 交付原型</title>
+<style>body{background:#eef2f5;color:#15334c;font:16px/1.6 system-ui;margin:4vw auto;max-width:920px}main{display:grid;grid-template-columns:2fr 3fr;gap:12px}article{background:white;border-radius:18px;padding:24px}button{border:0;font:inherit;cursor:pointer;padding:9px 16px;background:#195bd1;color:white;border-radius:9px;margin:6px}figure{background:linear-gradient(140deg,#101e33,#187477);color:white;padding:80px 20px;text-align:center;border-radius:12px;margin:16px 0}small{color:#60778a}</style>
+<h2>小雀　/　创作台 <small>　M19 交付原型</small></h2>
+<main><article><p>做一条竖屏代码动画，原图文不动。</p><button onclick="render()">生成视频</button><button onclick="away=true;view.textContent='另一项目 · 编辑中'">切换项目</button><p id="status" role="status"></p></article><article id="view">原稿 · 8 张卡</article></main>
+<script>
+let away=false
+function preview(){away=false;view.innerHTML='<strong>距离不是叙事终点</strong><figure>机械臂联动　·　概念演示<br>▶　00:00 / 00:30</figure><p>已自动暂存</p><button onclick="view.textContent=\'原稿 · 8 张卡\'">返回原稿</button>'}
+function render(){const label=document.getElementById('status');label.textContent='正在制作 6 个镜头…';setTimeout(()=>{label.innerHTML='制作完成，已保留原稿。<button onclick="preview()">查看成片</button>';if(!away)preview()},480)}
+</script></html>
