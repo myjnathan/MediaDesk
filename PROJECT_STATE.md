@@ -6,10 +6,10 @@ phase: build
 lifecycle: active
 updated: 2026-12-30
 next_review: 2026-12-31
-approved_baseline: bdc05384094e8cb34852cad800dc4de1e6e0ce02
+approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "按作者新授权交付 M19 本机候选，核验首次启动及独立用户数据重置，按三项核心交互更新长期方向。"
+next_action: "收集 M19 首次体验，讨论 M20 同一委托内的社媒统一入口、真实剪映操作与零中途审批，尚未批准实施。"
 ---
 
 # Alca · 海雀 项目状态
@@ -18,13 +18,13 @@ next_action: "按作者新授权交付 M19 本机候选，核验首次启动及�
 
 ## 长期方向
 
-每次规划先核对[项目北极星和取舍原则](pai/roadmap/README.md)。[私有路线网页](https://alca-north-star-19.mayujie997.chatgpt.site)收录 M1–M18 历史任务与 M19–M24 路线。实际执行范围仍按本文件和批准的规格确定。
+Alca 是创作者在社交媒体上的数字分身，帮助个人持续积累影响力与有价值的行业关系。统一入口复用登录，Computer Use 代操作专业软件，边建议边执行。只在登录验证和最终发布时交还操作权，作者随时可接管。以上为目标体验。每次规划先核对[项目北极星和取舍原则](pai/roadmap/README.md)。[私有路线网页](https://alca-north-star-19.mayujie997.chatgpt.site)收录 M1–M18 历史任务与 M19–M24 路线。实际执行范围仍按本文件和批准的规格确定。
 
 ## M19 · 直接交付与代码动画 · 2026-12-30
 
 [本机验收记录](https://alca-north-star-19.mayujie997.chatgpt.site/#receipt)对应隔离签名候选 743042b0。DeepSeek 完成整组改卡 6 → 8 → 撤销 → 重做，代码版与混合版各 30 秒、720 帧，在独立项目中自动暂存、右侧打开、截取另存、重启找回。G4 仅通过本机成品范围，产品验收尚未完成。跨项目不抢焦点只覆盖工具层和无头测试。两条样片只保留在本机。
 
-已核对 M18 安装、源码和个人分支。作者批准[本期任务](pai/changes/studio-m19/tasks.md)、[交互](pai/changes/studio-m19/design.md)和[范围](pai/changes/studio-m19/execution.json)，已完成先行共享和隔离验收。作者最新授权将上述候选推入个人 version/m19 并原位更新，清空 Alca 当前用户资料以便首次体验。不得合入主线或对外发帖。M20 以后为讨论稿。
+作者批准[本期任务](pai/changes/studio-m19/tasks.md)、[交互](pai/changes/studio-m19/design.md)和[范围](pai/changes/studio-m19/execution.json)，后续明确授权交付与全新体验。产品已推送个人 version/m19（50bfe8ab），本机已换装并运行签名候选 743042b0，app.asar 的 SHA-256 为 07292bad59b027288e70a16396f735cb1b21b9982e6575f59502ee3cc7bf2a1b。首次启动核对为初始化会话和内置样例，未恢复已有项目、用户作品或登录。没有合入主线或对外发帖。M20 以后为讨论稿。
 
 ## M18 · 右侧创作和动态视频 · 2026-12-30
 
