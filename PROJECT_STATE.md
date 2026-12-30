@@ -9,7 +9,7 @@ next_review: 2026-12-31
 approved_baseline: bdc05384094e8cb34852cad800dc4de1e6e0ce02
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M19 按冻结契约完成批量改卡、自动入稿、双片渲染和隔离客户端验收，保留 M18 安装。"
+next_action: "M19 已通过本机样片验收。请作者比较双片，复核同项目多版本与跨项目切换。保留 M18 安装。"
 ---
 
 # Alca · 海雀 项目状态
@@ -21,6 +21,8 @@ next_action: "M19 按冻结契约完成批量改卡、自动入稿、双片渲�
 每次规划先核对[项目北极星和取舍原则](pai/roadmap/README.md)。[私有路线网页](https://alca-north-star-19.mayujie997.chatgpt.site)收录 M1–M18 历史任务与 M19–M24 路线。实际执行范围仍按本文件和批准的规格确定。
 
 ## M19 · 直接交付与代码动画 · 2026-12-30
+
+[本机验收记录](https://alca-north-star-19.mayujie997.chatgpt.site/#receipt)对应隔离签名候选 743042b0。DeepSeek 完成整组改卡 6 → 8 → 撤销 → 重做，代码版与混合版各 30 秒、720 帧，在独立项目中自动暂存、右侧打开、截取另存、重启找回。G4 仅通过本机成品范围，产品验收尚未完成。跨项目不抢焦点只覆盖工具层和无头测试。产品代码和两条视频均留在本机。
 
 已核对 M18 安装、源码和个人分支。作者批准[本期任务](pai/changes/studio-m19/tasks.md)、[交互](pai/changes/studio-m19/design.md)和[范围](pai/changes/studio-m19/execution.json)，先共享规格，产品仅本机隔离开发和验收。无外发、无覆盖安装、无产品推送。M20 以后为讨论稿。
 
