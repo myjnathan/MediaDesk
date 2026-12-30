@@ -83,7 +83,7 @@
   padding-inline: 14px;
   box-shadow: var(--desk-shade);
   background: var(--desk-tint);
-  color: var(--dsw-alias-studio-light);
+  color: var(--desk-paper);
   font-weight: 500;
 }
 .quickFill button.fill:disabled { opacity: .55; }
@@ -94,7 +94,7 @@
     background: var(--desk-blue);
   }
   .web .row button.fill:enabled:hover, .quickFill button.fill:enabled:hover {
-    color: var(--dsw-alias-studio-light);
+    color: var(--desk-paper);
     background: var(--desk-tint);
     filter: brightness(.94);
   }

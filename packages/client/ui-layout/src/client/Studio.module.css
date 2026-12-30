@@ -362,7 +362,7 @@
 }
 .postNav select { padding: 4px 8px; background: var(--desk-glass); }
 .panel .line button[title="复制"] { background: transparent; }
-.panel .line button.primary { color: var(--dsw-alias-studio-light); }
+.panel .line button.primary { color: var(--desk-paper); }
 .album nav { gap: 6px; }
 .album nav button { min-height: 30px; }
 .album nav button[aria-pressed=true] { background: var(--desk-blue); color: var(--desk-tint); }
