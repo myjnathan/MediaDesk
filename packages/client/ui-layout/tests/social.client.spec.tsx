@@ -1,9 +1,24 @@
 // @vitest-environment jsdom
+import { File } from 'node:buffer'
+import { webcrypto } from 'node:crypto'
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CreatorSites, Publish } from '../src/client/Publish.tsx'
 import { derivative, examples, persist, readShelf, reviseWork, selectWork, type Work } from '../src/client/studio-store.ts'
 
+// The local account directory and bytes are checked before any creator-site request.
+function prepareBridge(dispatch: (payload: object) => unknown) {
+  vi.stubGlobal('crypto', webcrypto)
+  vi.stubGlobal('File', File)
+  vi.stubGlobal('URL', class extends URL {
+    static override createObjectURL() { return 'blob:preview' }
+    static override revokeObjectURL() {}
+  })
+  vi.stubGlobal('mediaDeskPlatforms', (payload: { op: string }) => payload.op === 'accounts'
+    ? Promise.resolve({ kind:'accounts', current:'default', options:[{ id:'default', name:'默认账号' }] })
+    : dispatch(payload))
+}
+const binding = { account:'default', digest:expect.stringMatching(/^[a-f0-9]{64}$/) }
 const dock = { id: expect.any(String), x: 400, y: 115, width: 600, height: 501 }
 let size = new DOMRect(399.6,114.6,600.4,501.4)
 beforeEach(() => {
@@ -89,9 +104,9 @@ it('hands off ordered Douyin images only after rechecking a recovered page', asy
   let complete = false
   const media = vi.fn(async ({ op }: { op: string }) => {
     if (op === 'list') return { ok: true, files: files.slice(0, complete ? 8 : 7).map(file => ({ file, size: 100 })) }
-    return { ok: op === 'reveal' }
+    return op === 'read' ? { ok:true, bytes:new Uint8Array([42]) } : { ok: op === 'reveal' }
   })
-  vi.stubGlobal('mediaDeskPlatforms', bridge)
+  prepareBridge(bridge)
   vi.stubGlobal('mediaDeskMedia', media)
   const exit = vi.fn()
   const view = render(<Publish work={work} stamp={stamp} exit={exit} materials={vi.fn()} />)
@@ -116,7 +131,7 @@ it('hands off ordered Douyin images only after rechecking a recovered page', asy
   await waitFor(() => expect(begin.disabled).toBe(false))
   fireEvent.click(begin)
   await view.findByText('以官网为准')
-  expect(bridge.mock.calls).toEqual([[{ op: 'compose', platform: 'douyin', dock, workId: 'post', version: 1,
+  expect(bridge.mock.calls).toEqual([[{ op: 'compose', platform: 'douyin', dock, binding, workId: 'post', version: 1,
     title: '八幅风景', body: '北风\n\n#初冬', files }]])
   fireEvent.click(view.getByRole('button', { name: '返回文案' }))
   expect(exit).toHaveBeenCalledOnce()
@@ -159,8 +174,8 @@ it.each([
   const bridge = vi.fn().mockResolvedValueOnce({ kind: 'manual', message: '请登录后再试' })
     .mockResolvedValueOnce({ kind: 'handover', message: '请在官网核对' })
     .mockResolvedValue({ kind: 'opened', message: '' })
-  vi.stubGlobal('mediaDeskPlatforms', bridge)
-  vi.stubGlobal('mediaDeskMedia', vi.fn().mockResolvedValue({ ok: true, files: [{ file, size: 1000 }] }))
+  prepareBridge(bridge)
+  vi.stubGlobal('mediaDeskMedia', vi.fn().mockResolvedValue({ ok: true, bytes:new Uint8Array([42]), files: [{ file, size: 1000 }] }))
   const view = render(<Publish work={work} stamp={stamp} exit={vi.fn()} materials={vi.fn()} />)
   const start = view.getByRole('button', { name: '打开并填稿' }) as HTMLButtonElement
   await waitFor(() => expect(start.disabled).toBe(false))
@@ -168,9 +183,9 @@ it.each([
   fireEvent.click(start)
   await view.findByText('请登录后再试')
   expect(bridge).toHaveBeenCalledOnce()
-  fireEvent.click(view.getByRole('button', { name: '打开并填稿' }))
+  fireEvent.click(view.getByRole('button', { name: ['red','douyin'].includes(platform) ? '自动填入当前稿' : '打开并填稿' }))
   await view.findByText('请在官网核对')
-  expect(bridge.mock.calls).toEqual(Array(2).fill([{ op: 'compose', platform, ...(['red','douyin'].includes(platform) ? { dock } : {}), files: [file], title: '山间',
+  expect(bridge.mock.calls).toEqual(Array(2).fill([{ op: 'compose', platform, ...(['red','douyin'].includes(platform) ? { dock, binding } : {}), files: [file], title: '山间',
     body: '风景\n\n#自然', workId: 'post', version: 1 }]))
   expect(view.queryByText(/已发布/)).toBeNull()
 })
@@ -182,8 +197,8 @@ it('cannot dispatch if the revision changes during the final file check', async 
   ] }
   const shelf = persist(examples(), { works: [work], current: work.id, stamp: '' })
   const bridge = vi.fn()
-  vi.stubGlobal('mediaDeskPlatforms', bridge)
-  const result = { ok: true, files: [{ file, size: 100 }] }
+  prepareBridge(bridge)
+  const result = { ok: true, bytes:new Uint8Array([42]), files: [{ file, size: 100 }] }
   const media = vi.fn().mockResolvedValue(result)
   vi.stubGlobal('mediaDeskMedia', media)
   const view = render(<Publish work={work} stamp={shelf.stamp} exit={vi.fn()} materials={vi.fn()} />)
@@ -247,11 +262,11 @@ it('retains an outstanding official page across hide, focus and resize without r
   const { stamp } = persist(examples(), { works: [work], current: work.id, stamp: '' })
   const bridge = vi.fn().mockResolvedValueOnce({ kind: 'handover', message: '已核对' })
     .mockResolvedValue({ kind: 'opened', message: '已打开' })
-  vi.stubGlobal('mediaDeskPlatforms', bridge)
-  vi.stubGlobal('mediaDeskMedia', vi.fn().mockResolvedValue({ ok: true, files: [{ file, size: 1000 }] }))
+  prepareBridge(bridge)
+  vi.stubGlobal('mediaDeskMedia', vi.fn().mockResolvedValue({ ok: true, bytes:new Uint8Array([42]), files: [{ file, size: 1000 }] }))
   const view = render(<div data-site-area=""><Publish work={work} stamp={stamp} exit={vi.fn()} materials={vi.fn()} /></div>)
   const click = (name: string) => fireEvent.click(view.getByRole('button', { name }))
-  await view.findByText(/1 KiB/)
+  await waitFor(() => expect((view.getByRole('button', { name: '打开并填稿' }) as HTMLButtonElement).disabled).toBe(false))
   click('打开并填稿')
   await view.findByText('已核对')
   const id = bridge.mock.calls[0]![0].dock.id
@@ -344,22 +359,41 @@ it('leaving an open editor during a retry file check never dispatches a second c
   ] }
   const { stamp } = persist(examples(), { works: [work], current: work.id, stamp: '' })
   const bridge = vi.fn().mockResolvedValue({ kind: 'manual', message: '请重试' })
-  const files = { ok: true, files: [{ file, size: 100 }] }
+  const files = { ok: true, bytes:new Uint8Array([42]), files: [{ file, size: 100 }] }
   const late = Promise.withResolvers<unknown>()
   let lists = 0
   const media = vi.fn(async ({ op }) => op === 'list' && ++lists === 3 ? late.promise : files)
-  vi.stubGlobal('mediaDeskPlatforms', bridge)
+  prepareBridge(bridge)
   vi.stubGlobal('mediaDeskMedia', media)
   const view = render(<Publish work={work} stamp={stamp} exit={vi.fn()} materials={vi.fn()} />)
   const click = (name: string) => fireEvent.click(view.getByRole('button', { name }))
-  await view.findByText(/1 KiB/)
+  await waitFor(() => expect((view.getByRole('button', { name: '打开并填稿' }) as HTMLButtonElement).disabled).toBe(false))
   click('打开并填稿')
   await view.findByText('请重试')
-  click('打开并填稿')
+  click('自动填入当前稿')
   expect(lists).toBe(3)
   click('返回准备')
   late.resolve(files)
   await waitFor(() => expect((view.getByText('打开并填稿') as HTMLButtonElement).disabled).toBe(false))
   expect(view.queryByText('关闭网页')).toBeNull()
   expect(bridge.mock.calls.filter(([r]) => r.op === 'compose')).toHaveLength(1)
+})
+
+it('M19 routes platform management back to preparation for only the matching work across ten channels', async () => {
+  const { destinations } = await import('../src/client/PublishRules.ts')
+  const prepare = vi.fn()
+  const bridge = vi.fn().mockResolvedValue({ kind:'opened',message:'后台' })
+  vi.stubGlobal('mediaDeskPlatforms',bridge)
+  for (const channel of Object.keys(destinations) as Work['channel'][]) {
+    const site = destinations[channel]
+    const view = render(<CreatorSites works={[]} channel={channel} prepare={prepare}/>)
+    const region = within(view.getByRole('region',{ name:site.name+'后台' }))
+    fireEvent.click(region.getByRole('button',{ name:'进入后台' }))
+    const go = await region.findByRole('button',{ name:'用当前稿准备填入' },{ timeout:550 })
+    expect(view.getAllByRole('button',{ name:'用当前稿准备填入' })).toHaveLength(1)
+    fireEvent.click(go)
+    view.unmount()
+  }
+  expect(prepare).toHaveBeenCalledTimes(10)
+  expect(bridge.mock.calls.every(([request])=>request.op==='dashboard'||request.op==='dock-hide')).toBe(true)
 })

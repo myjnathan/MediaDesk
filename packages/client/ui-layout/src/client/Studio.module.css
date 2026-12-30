@@ -321,3 +321,25 @@
 }
 [data-site-open] > [data-creator-sites] > * { display: none; }
 [data-site-open] > [data-creator-sites] > [data-active-site] { display: block; height: 100%; }
+
+.postNav {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--desk-muted);
+  font-size: 13px;
+}
+.bar .postNav button { flex: none; white-space: nowrap; color: var(--desk-tint); padding: 4px 9px; }
+.postNav select {
+  min-width: 0;
+  width: 9em;
+  max-width: 46%;
+  background: transparent;
+  border: none;
+  color: var(--desk-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.postNav span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

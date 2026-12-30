@@ -7,7 +7,7 @@ import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { useContext } from 'react'
-import { CreatorContext } from '../src/client/StudioCompanion.tsx'
+import { CreatorContext, StudioWelcome } from '../src/client/StudioCompanion.tsx'
 import { readShelf, selectWork, persist, latest } from '../src/client/studio-store.ts'
 import { readJournal } from '../src/client/draft-journal.ts'
 import { AppFrame } from '../src/client/AppFrame.tsx'
@@ -1507,4 +1507,119 @@ it('flushes the latest journal after text and media changes, coalesces typing an
     vi.useRealTimers()
     localStorage.clear()
   }
+})
+
+it('M19 returns from plus to this conversation and keeps both the saved post and a second unsaved post', () => {
+  vi.stubGlobal('mediaDeskPreview', true)
+  localStorage.clear()
+  const view = mountFrame(1280, () => null)
+  const click = (name: string) => fireEvent.click(view.getByRole('button', { name }))
+  const fill = (name: string, value: string) => fireEvent.change(view.getByLabelText(name), { target: { value } })
+  click('＋ 新建')
+  fill('标题', '湖面构图')
+  fill('正文', '给船头留白')
+  click('保存版本')
+  const first = readShelf().current
+  click('＋ 新建')
+  click('返回上篇')
+  expect(readShelf().current).toBe(first)
+  expect(view.getByText('给船头留白')).toBeDefined()
+  expect(readJournal(localStorage).entries).toHaveLength(0)
+  click('＋ 新建')
+  fill('标题', '水面倒影')
+  const second = readJournal(localStorage).active
+  click('返回上篇')
+  expect(readShelf().current).toBe(first)
+  fireEvent.change(view.getByLabelText('本次对话的稿件'), { target: { value: second } })
+  expect((view.getByLabelText('标题') as HTMLTextAreaElement).value).toBe('水面倒影')
+  click('＋ 新建')
+  click('返回上篇')
+  expect((view.getByLabelText('标题') as HTMLTextAreaElement).value).toBe('水面倒影')
+  localStorage.clear()
+})
+
+it('M19 restores the edited four-photo post and selected image after plus, isolating a second session', () => {
+  vi.stubGlobal('mediaDeskPreview', true)
+  vi.stubGlobal('mediaDeskMedia', () => new Promise(() => {}))
+  localStorage.clear()
+  const start = readShelf()
+  const media = Array.from({ length: 4 }, (_, i) => 'MediaDesk-01234567-1234-1234-1234-01234567890' + String(i) + '.png')
+  const original = { title: '湖面', body: '天光', tags: '#摄影', media, version: 1, reviewed: false }
+  persist(start, selectWork(start, { id: 'photo-post', channel:'小红书', revisions:[original] }))
+  const app = mountFrame(1280)
+  const click = (name: string) => fireEvent.click(app.getByRole('button', { name }))
+  fireEvent.change(app.getByRole('textbox', { name:'正文' }), { target:{ value:'水面上的光' } })
+  click('第 3 张配图')
+  click('＋ 新建')
+  expect(app.queryByDisplayValue('水面上的光')).toBeNull()
+  click('返回上篇')
+  expect(app.getByDisplayValue('水面上的光')).toBeTruthy()
+  expect(readJournal(localStorage).entries.find(d => d.id === 'photo-post')?.media).toEqual(media)
+  expect(readJournal(localStorage).positions['photo-post']).toBe(2)
+  expect(app.getByRole('button', { name:'第 3 张配图', pressed:true })).toBeTruthy()
+  expect(latest(readShelf().works[0]!)).toEqual(original)
+  click('＋ 新建')
+  fireEvent.change(app.getByLabelText('标题'), { target:{ value:'仅对话甲可见' } })
+  click('返回上篇')
+  selectedSession = 'other' as SessionId
+  app.rerenderFrame()
+  expect(app.queryByText(/仅对话甲可见/)).toBeNull()
+  selectedSession = 's-test' as SessionId
+  app.rerenderFrame()
+  expect(app.getByRole('option', { name:/仅对话甲可见/ })).toBeTruthy()
+  localStorage.clear()
+})
+
+it('M19 keeps the return action when the first session arrives after pressing plus', () => {
+  vi.stubGlobal('mediaDeskPreview', true)
+  selectedSession = undefined
+  localStorage.clear()
+  const app = mountFrame(1280)
+  const click = (name: string) => fireEvent.click(app.getByRole('button', { name }))
+  click('＋ 新建')
+  fireEvent.change(app.getByLabelText('标题'), { target:{ value:'雾里的船' } })
+  click('＋ 新建')
+  expect(app.getByRole('button', { name:'返回上篇' })).toBeTruthy()
+  selectedSession = 'just-ready' as SessionId
+  app.rerenderFrame()
+  click('返回上篇')
+  expect(app.getByDisplayValue('雾里的船')).toBeTruthy()
+  localStorage.clear()
+})
+
+it.each(['新建作品', '新写一篇', '作品库'])('M19 %s keeps the earlier post accessible from the studio', (source) => {
+  vi.stubGlobal('mediaDeskPreview', true)
+  localStorage.clear()
+  const app = mountFrame(1280, key => key === 'main' && source === '新写一篇' ? <StudioWelcome blank /> : null)
+  const click = (name:string) => fireEvent.click(app.getByRole('button', { name }))
+  click('＋ 新建')
+  fireEvent.change(app.getByLabelText('标题'),{ target:{ value:'静水' } })
+  fireEvent.change(app.getByLabelText('正文'),{ target:{ value:'船过水面' } })
+  click('保存版本')
+  if (source === '作品库') {
+    fireEvent.click(app.getByRole('button',{ name:/^作品库/ }))
+    fireEvent.click(app.getAllByRole('button',{ name:'新建作品' }).at(-1)!)
+  } else click(source)
+  click('返回上篇')
+  expect(app.getByText('船过水面')).toBeTruthy()
+  localStorage.clear()
+})
+
+it('M19 preserves the author’s edits to a sample after plus and across a restart without listing untouched samples', () => {
+  vi.stubGlobal('mediaDeskPreview', true)
+  localStorage.clear()
+  const app = mountFrame(1280)
+  const button = (name:string) => app.getByRole('button', { name })
+  fireEvent.change(app.getByLabelText('标题'), { target:{ value:'我的山湖笔记' } })
+  fireEvent.click(button('保存版本'))
+  fireEvent.click(button('＋ 新建'))
+  fireEvent.change(app.getByLabelText('标题'), { target:{ value:'下一篇' } })
+  app.unmount()
+  const next = mountFrame(1280)
+  expect(next.getByDisplayValue('下一篇')).toBeTruthy()
+  expect(next.getByRole('option',{ name:/我的山湖笔记/ })).toBeTruthy()
+  fireEvent.click(next.getByRole('button',{ name:'返回上篇' }))
+  expect((next.getByLabelText('标题') as HTMLTextAreaElement).value).toBe('我的山湖笔记')
+  expect(next.queryByRole('option',{ name:/X 英文/ })).toBeNull()
+  localStorage.clear()
 })

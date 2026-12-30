@@ -23,7 +23,7 @@ type Entry = {
   selected: boolean
   filled: boolean
 }
-type Feedback = { kind: 'stale' | 'error' | 'manual' | 'handover' | 'opened' | 'cleared'; message: string }
+type Feedback = { waitingForLogin?: boolean; kind: 'ready' | 'waiting' | 'stale' | 'error' | 'manual' | 'handover' | 'opened' | 'cleared'; message: string }
 const feedback = (kind: Feedback['kind'], message: string): Feedback => ({ kind, message })
 const manual = (message: string) => feedback('manual', message)
 function unavailable(platform?: Platform) {
@@ -102,11 +102,19 @@ async function fill(entry: Entry, draft: Draft, copies: Attachment[], active: ()
   }
   if (entry.filled) return manual('这份稿件已交接过。请在当前官网窗口核对，不重复写入。')
   if (entry.selected) return manual('上次已尝试选择素材，上传结果不明。请在官网确认或手动补齐，不再自动填写。')
-  const login = () => manual('请先在右侧登录' + sites[draft.platform].name + '，然后点「打开并填稿」继续。')
+  const login = (): Feedback => draft.platform === 'red' || draft.platform === 'douyin'
+    ? { ...manual('请在右侧登录' + sites[draft.platform].name + '。登录后会自动继续填入，若未继续可手动点「自动填入当前稿」。'), waitingForLogin: true }
+    : manual('请先在右侧登录' + sites[draft.platform].name + '，然后点「打开并填稿」继续。')
   const conflict = () => manual('发现已有内容或素材，已停止。请在官网核对，避免覆盖或重复上传。')
   const waitFor = async (step: Step) => {
     for (let i = 0; i < 24; i++) {
       const state = await run(step)
+      // Chromium may still report a hidden document on the first frame of a newly attached view.
+      // Only repeat the read-only check, while the same native view and lease are both active.
+      if (state === 'hidden' && step === 'check' && i < 4 && active() && !win.isDestroyed() && win.isVisible()) {
+        await delay(80)
+        continue
+      }
       if (state !== 'wait') return state
       await delay(250)
     }
@@ -114,7 +122,7 @@ async function fill(entry: Entry, draft: Draft, copies: Attachment[], active: ()
   }
   if (copies.length) {
     const check = await waitFor('check')
-    if (check === 'hidden') return manual('填稿页暂不可见，尚未选择附件。请回到当前窗口，再点「打开并填稿」。')
+    if (check === 'hidden') return manual('填稿页暂不可见，尚未选择附件。请回到当前窗口，再点「自动填入当前稿」。')
     if (check === 'login') return login()
     if (check === 'occupied') return conflict()
     if (check !== 'ready') return unavailable(draft.platform)
@@ -141,6 +149,15 @@ async function fill(entry: Entry, draft: Draft, copies: Attachment[], active: ()
   }
   return manual(entry.selected ? '未能核对全部文字和 ' + String(copies.length) + ' 份附件。请在官网检查图片顺序、数量及上传进度，避免重复上传。'
     : '尚未核对网页文字。请检查官网页面，必要时手动粘贴。')
+}
+
+// Serialized into the isolated creator view. Inspect presence only, never form values.
+function readyAfterLogin(home: boolean) {
+  if (document.visibilityState !== 'visible' || document.readyState === 'loading') return false
+  const login = 'input[type=password],.login-mask,.login-modal,[role=dialog][aria-label*="登录"],[class*="douyin-login-container-"]'
+  if (Array.from(document.querySelectorAll<HTMLElement>(login)).some(node =>
+    node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')) return false
+  return home || !!document.querySelector('input[type=file]')
 }
 
 /** One dashboard and at most one outstanding compose window per platform. */
@@ -210,6 +227,31 @@ export class StudioPlatforms {
       this.resume()
     }
     return feedback('opened', '')
+  }
+
+  // Recheck the original visible form only. No credentials, page data or attachments cross this probe.
+  private async loginProgress(payload: { platform?: unknown; id?: unknown }): Promise<Feedback> {
+    const dock = this.dock
+    const platform = payload.platform
+    if (platform !== 'red' && platform !== 'douyin') return changed()
+    const entry = this.windows.get(platform + '/compose')
+    if (!dock || !entry || dock.platform !== platform || dock.rect.id !== payload.id
+      || dock.view !== entry.win || dock.controller.signal.aborted || dock.hidden || entry.win.isDestroyed()
+      || entry.selected || entry.filled || !entry.win.isVisible()) return changed()
+    const wc = entry.win.webContents
+    const url = wc.getURL()
+    const wait = feedback('waiting', '')
+    if (!allowedPage(platform, url)) return changed()
+    if (wc.isLoadingMainFrame() || this.busy.has(platform)) return wait
+    const home = resumeFromHome(platform, url, entry)
+    if (!home && !eligibleEditor(platform, url)) return wait
+    try {
+      const code = '(' + readyAfterLogin.toString() + ')(' + JSON.stringify(home) + ')'
+      const ready: unknown = await wc.executeJavaScriptInIsolatedWorld(1005, [{ code }])
+      if (dock !== this.dock || dock.controller.signal.aborted || dock.hidden || entry.win.isDestroyed()
+        || entry.selected || entry.filled || !entry.win.isVisible()) return changed()
+      return ready === true && wc.getURL() === url ? feedback('ready', '') : wait
+    } catch { return wait }
   }
 
   private present(entry: Entry) {
@@ -290,6 +332,9 @@ export class StudioPlatforms {
    * @returns A bounded progress report. Never reports successful publication.
    */
   async handle(owner: BrowserWindow, payload: unknown, zoom = 1): Promise<Feedback | StationResult | AccountList> {
+    if (payload && typeof payload === 'object' && (payload as { op?: unknown }).op === 'dock-login') {
+      return this.loginProgress(payload as { platform?: unknown; id?: unknown })
+    }
     const updated = this.layout(payload, zoom)
     if (updated) return updated
     try {

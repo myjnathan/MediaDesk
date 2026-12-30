@@ -12,6 +12,7 @@ import { DraftShelf, WorkLibrary } from './WorkLibrary.tsx'
 import { useStudioEvent } from './useStudioEvent.ts'
 import { familyOf, latest } from './studio-store.ts'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
+import { useConversationPosts } from './useConversationPosts.ts'
 import { CreatorSites, Publish } from './Publish.tsx'
 import { TopicPair } from './TopicPair.tsx'
 import { StudioIcon } from './StudioIcon.tsx'
@@ -335,7 +336,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     if (storageError && draft) record(draft, work, next)
     else track(cache.current.entries, cache.current.active, next)
   }
-  const isSample = work.id.startsWith('sample-')
+  const isSample = work.id.startsWith('sample-') && current.version === 1
   const attachments = draft ? draft.text.media ?? draft.work.revisions[0]?.media : current.media
   const files = attachments ?? []
   const artwork = galleryFor(draft?.work ?? work)
@@ -420,7 +421,11 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     } catch (reason) { message(reason) }
   })
   const create = (channel: Channel, text: Copy = { title: '', body: '', tags: '' }) => {
-    if (draft) { back(); fail('请先处理当前草稿。'); return }
+    if (navigating) return
+    if (draft) {
+      if (!record(draft, work) || !track(cache.current.entries, null)) return
+    }
+    select('view'); preview(undefined); execute(undefined); retain(undefined); allowLearning(false)
     edit({ work: { channel, id: randomUUID(), revisions: [] }, text })
     back(); enlarge(false); fail(''); report('')
   }
@@ -528,7 +533,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   const replacePage = useStudioEvent(substitute)
   const attachCopy = useStudioEvent(add)
   const selectTarget = useStudioEvent(choose)
-  const createHere = useStudioEvent(() => { create(work.channel) })
+  const createHere = useStudioEvent(() => { create(active) })
   const importDraft = useStudioEvent(({ title, body, tags, channel }: DraftSource, media?: string[]) => {
     if (blocked || batch || reviewing) { back(); fail('请先完成核对或解决暂存问题，再导入文案。'); return }
     const id = randomUUID()
@@ -860,12 +865,18 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       if(!importDraft({ title,body,tags,channel },files)||!cache.current.active)return
       return { id:cache.current.active,token:cache.current.token }
     } })
+  const hasDraftContent = !!draft && cache.current.entries.some(n => n.id === visibleId && canResumeNote(n))
+  const navigating = blocked || locked || !!adjustment.preview || comparingText || receiving || !!batch || reviewing
+  const posts = useConversationPosts(session ?? owner.current,
+    page === '创作' && !receiving && !blocked && (!owner.current || owner.current === session)
+      && (draft ? hasDraftContent : !isSample) ? visibleId : undefined, shelf.works, cache.current.entries)
+  const previous = posts.find(item => item.id !== visibleId)
   const openTopic = useStudioEvent((id: string) => {
-    if (blocked || locked || adjustment.preview || visibleId === id) return
+    if (navigating || visibleId === id) return
     const note = cache.current.entries.find(item => item.id === id)
     const target = shelf.works.find(item => item.id === (note?.base ?? id))
     if (!target || (note && note.kind !== 'fresh' && latest(target).version !== note.version)) {
-      fail('同题稿的来源或版本已变化，请从暂存作品或作品库核对。')
+      fail('稿件的来源或版本已变化，请从暂存作品或作品库核对。')
       return
     }
     if (note) reopen(note)
@@ -920,6 +931,11 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     {inEditor && checkControl}
     <button type="button" className={ui.primary} disabled={locked || comparingText} onClick={() => { select('publish'); report('') }}>发布准备</button>
   </div>
+  const prepareCurrent = useStudioEvent(() => {
+    back()
+    if (draft) saveDraft('publish')
+    else { select('publish'); report('') }
+  })
   const workspace = () => {
     const editor = <MediaEditor startDraft={fromText} startMovie={editMovie} importing={importing} control={mediaControl} matches={matches} substitute={replacePage} layout={layout} visible={page === '资料'} onBack={back} attach={attachCopy} handoff={useInEditor} current={draft ? draft.text.title || '当前临时稿' : current.title}
       samples={<><h3>示例作品 · 山水摄影</h3>
@@ -951,7 +967,8 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
               {page === '暂存作品' && cache.current.removed.map(d => <p key={'draft-' + d.id}>临时稿 · {d.channel} · {d.title || '未命名'}
                 <button type="button" disabled={blocked} onClick={() => { recover(d.id,'creation') }}>恢复临时稿</button></p>)}
             </details>}
-          {page === '任务' && <CreatorSites works={shelf.works} />}
+          {page === '任务' && <CreatorSites works={shelf.works}
+            channel={active} prepare={!navigating && (draft ? hasDraftContent : !isSample) ? prepareCurrent : undefined} />}
           {note}
         </div>
       </>
@@ -1000,7 +1017,19 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
           <button type="button" disabled={locked} onClick={() => { moviePicker.current?.click() }}>
             {importing ? '正在创建短片…' : '导入视频'}</button>
           <button type="button" aria-label="导入素材" title="导入素材" onClick={materials}><StudioIcon name="folder" /></button>
-          <button type="button" aria-label="＋ 新建" title="新建作品" disabled={!!draft} onClick={() => { create(work.channel) }}><StudioIcon name="plus" /></button></div>
+          <button type="button" aria-label="＋ 新建" title="新建作品" disabled={navigating || (!!draft && !hasDraftContent)} onClick={createHere}><StudioIcon name="plus" /></button></div>
+        {previous && <div className={ui.postNav}>
+          <button type="button" title={previous.label} disabled={navigating}
+            onClick={() => { openTopic(previous.id) }}>返回上篇</button>
+          <select aria-label="本次对话的稿件" disabled={navigating} value=""
+            onChange={(e) => { openTopic(e.currentTarget.value) }}>
+            <option value="" disabled>本次对话 · {posts.length} 篇</option>
+            {posts.map(item => <option key={item.id} value={item.id} disabled={item.id === visibleId}>
+              {item.id === visibleId ? '当前 · ' : ''}{item.label}
+            </option>)}
+          </select>
+          <span title={previous.label}>{previous.label}</span>
+        </div>}
       </div>}
       <div data-site-area="" data-media={inEditor ? selected?.split('.').pop() : undefined}
         style={previewMotion?{ gridTemplateRows:'minmax(0,1fr)',gridTemplateColumns:'minmax(0,1fr)',alignContent:'stretch',alignItems:'stretch',minHeight:0 }:undefined} className={[css.creation, inEditor ? mediaCss.board : '', (mode === 'publish' || album) && hasPreview ? ui.publish : gallery ? ui.starter : ''].join(' ')} data-large={large || !!previewMotion || !hasPreview || undefined}>
@@ -1148,7 +1177,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     } : undefined,
     draft: !!draft, unsaved: !!storageError,
     editing: draft ? { channel: draft.work.channel, title: draft.text.title } : undefined,
-    showPage: (n) => { back(); enlarge(false); select('view'); pick(n) }, materials, create: () => { create(work.channel) }, open: back,
+    showPage: (n) => { back(); enlarge(false); select('view'); pick(n) }, materials, create: createHere, open: back,
     propose: (copy) => {
       if (!run || run.scope !== scope || draft || !resolveTool(tools, run.id)) return
       back(); enlarge(false); preview({ scope, id: run.id, copy })

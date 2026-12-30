@@ -355,11 +355,13 @@ it.each([
   togglePage(2)
   const before = agendaSnapshot().state
   saveCurrent(next)
+  const calls = bridge.mock.calls.length
   click('用这版安排')
+  expect(bridge).toHaveBeenCalledTimes(calls)
   expect(screen.getByRole('alert').textContent).toContain('作品已更新')
   expect(screen.queryByRole('button', { name: '存到日历' })).toBeNull()
   expect(agendaSnapshot().state).toEqual(before)
-  expect(bridge).not.toHaveBeenCalled()
+  expect(bridge.mock.calls.every(([request]) => request.op === 'accounts')).toBe(true)
 })
 
 it('restores both account selections without persisting navigation or replacing a saved page', async () => {
@@ -417,7 +419,7 @@ it('never preselects a named account’s pending media or copy at an unassigned 
   bridge.mockClear()
   mountPreparation(stamp)
   await screen.findByText(/本机交接上限/)
-  expect(bridge).not.toHaveBeenCalled()
+  expect(bridge.mock.calls.every(([request]) => request.op === 'accounts')).toBe(true)
   expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2)
   expect(screen.queryByText(/已从本版本待安排/)).toBeNull()
   click('用这版安排')

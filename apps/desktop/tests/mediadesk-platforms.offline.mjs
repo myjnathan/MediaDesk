@@ -116,7 +116,8 @@ async function run() {
   const current = () => {
     const other = BrowserWindow.getAllWindows().find(w => w !== owner)
     if (other) return other
-    const view = owner.contentView.children.find(c => c.webContents && c.webContents !== owner.webContents)
+    const views = owner.contentView.children.filter(c => c.webContents && c.webContents !== owner.webContents)
+    const view = views.find(c => c.getVisible()) ?? views[0]
     assert(view, 'missing creator view')
     return { webContents: view.webContents, isVisible: () => view.getVisible(),
       loadURL: url => view.webContents.loadURL(url), destroy: () => {
@@ -161,9 +162,33 @@ async function run() {
     writeFileSync(join(root,name),bytes)
     return name
   })
+  // Opening the dashboard alone must not transfer even one byte of the post.
+  mode = 'empty'
+  const redDashboard = await handle({ op:'dashboard', platform:'red' })
+  assert.equal(redDashboard.kind, 'opened')
+  const dashboardView = current().webContents
+  assert.equal((await inspect()).uploads, 0)
+  const four = { ...sample, platform:'red', files:eight.slice(0,4) }
+  assert.equal((await handle(four)).kind, 'handover')
+  const photoPage = await inspect()
+  assert.equal(photoPage.posted, 0)
+  assert.equal(photoPage.title, title)
+  assert.equal(photoPage.text, body)
+  assert.equal(photoPage.uploads, 1)
+  assert.notEqual(current().webContents, dashboardView)
+  assert.equal(owner.contentView.children.filter(c => c.webContents && c.webContents !== owner.webContents && c.getVisible()).length, 1)
+  const order = await current().webContents.executeJavaScript("Promise.all([...document.querySelector('input[type=file]').files].map(async f => Array.from(new Uint8Array(await f.arrayBuffer()))))")
+  assert.deepEqual(order, four.files.map(f => Array.from(readFileSync(join(root,f)))))
+  await current().destroy()
+  await handle({ op:'dashboard', platform:'red' })
+  assert.equal(current().webContents, dashboardView)
+  assert.equal((await inspect()).uploads, 0)
+  await current().destroy()
+  console.log('PASS Xiaohongshu dashboard to four-photo handoff, same dock, no dashboard writes or publish')
   mode = 'paragraphs'
   const paragraphs = { ...sample, platform: 'red', files: eight.slice(0, 3), body: '首段。\n\n#雨后 #山间' }
-  assert.equal((await handle(paragraphs)).kind, 'handover', 'a blank paragraph must round-trip')
+  const paragraphResult = await handle(paragraphs)
+  assert.equal(paragraphResult.kind, 'handover', 'a blank paragraph must round-trip: ' + paragraphResult.message)
   assert.equal((await inspect()).uploads, 1)
   assert.equal((await inspect()).posted, 0)
   await current().destroy()
@@ -258,17 +283,34 @@ async function run() {
   mode = 'douyin-login'
   const loggedOut = await handle({ ...red, platform: 'douyin' })
   assert.equal(loggedOut.kind, 'manual')
-  assert.match(loggedOut.message, /登录抖音.*打开并填稿/)
+  assert.match(loggedOut.message, /登录抖音.*自动继续填入/)
+  assert.equal(loggedOut.waitingForLogin,true)
+  const dyProbe = {op:'dock-login',platform:'douyin',id:dock.id}
+  assert.equal((await handle(dyProbe)).kind,'waiting')
+  assert.equal((await handle({...dyProbe,platform:'red'})).kind,'stale')
   assert.equal((await inspect()).uploads,0)
   assert.equal((await inspect()).text.trim(),'')
   await current().destroy()
   mode = 'login'
   const redirected = await handle(red)
   assert.equal(redirected.kind, 'manual')
-  assert.match(redirected.message, /登录小红书.*打开并填稿/)
+  assert.match(redirected.message, /登录小红书/)
+  assert.equal(redirected.waitingForLogin,true)
+  const probe = { op:'dock-login',platform:'red',id:dock.id }
+  assert.equal((await handle(probe)).kind,'waiting')
+  assert.equal((await handle({ ...probe,id:crypto.randomUUID() })).kind,'stale')
   mode = 'empty'
   await current().loadURL('https://creator.xiaohongshu.com/publish/publish?target=image')
+  const ready = async request => {
+    for (let i = 0; i < 20 && (await handle(request)).kind === 'waiting'; i++) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    assert.equal((await handle(request)).kind,'ready')
+  }
+  await ready(probe)
+  assert.equal((await inspect()).uploads,0)
   assert.equal((await handle(red)).kind,'handover')
+  assert.equal((await handle(probe)).kind,'stale')
   const recovered = await inspect()
   assert.equal(recovered.uploads,1)
   assert.equal(recovered.text,body)
@@ -280,7 +322,10 @@ async function run() {
   assert.equal((await handle(resumeDraft)).kind, 'manual')
   mode = 'empty'
   await current().loadURL('https://creator.douyin.com/creator-micro/home')
+  await ready(dyProbe)
   assert.equal((await handle(resumeDraft)).kind, 'handover')
+  assert.equal((await handle(dyProbe)).kind,'stale')
+  assert.equal((await inspect()).posted,0)
   assert.equal((await inspect()).uploads, 1)
   await handle({ op:'dock-close', platform:'douyin', id:dock.id })
   assert.equal((await handle({ op:'focus', platform:'douyin' })).kind, 'manual')

@@ -342,5 +342,5 @@ export function resumeFromHome(platform: Platform, url: string, state: { selecte
   const page = new URL(url)
   if (page.search || page.hash) return false
   if (platform === 'douyin') return page.pathname === '/creator-micro/home'
-  return platform === 'red' && page.pathname === '/'
+  return platform === 'red' && ['/', '/new/home', '/home'].includes(page.pathname)
 }

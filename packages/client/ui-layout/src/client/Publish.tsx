@@ -19,7 +19,7 @@ import { useSiteDock } from './useSiteDock.ts'
 import { destinations, publicationRefusal, type ChannelInfo } from './PublishRules.ts'
 
 const browserOption = (target: ChannelInfo) => ['tiktok', 'instagram', 'youtube'].includes(target.id)
-type Receipt = { kind: 'stale' | 'error' | 'manual' | 'handover' | 'opened' | 'cleared'; message: string }
+type Receipt = { waitingForLogin?: boolean; kind: 'ready' | 'waiting' | 'stale' | 'error' | 'manual' | 'handover' | 'opened' | 'cleared'; message: string }
 type Bridge = { mediaDeskPlatforms?: (payload: object) => Promise<Receipt> }
 const failed = (message: string): Receipt => ({ kind: 'error', message })
 const key = 'mediadesk.handoffs.v1'
@@ -101,11 +101,14 @@ function usePlatform(interrupt?: () => void) {
   return { invoke, show, busy, note, reply, dock, close, leave }
 }
 
-function Website({ site, state, exit, retry }: {
+function Website({ site, state, exit, retry, disabled, prepare, postInfo }: {
   site: ChannelInfo
   state: ReturnType<typeof usePlatform>
   exit?: () => void
   retry?: () => Promise<void>
+  disabled?: boolean
+  postInfo?: string | undefined
+  prepare?: (() => void) | undefined
 }) {
   const { busy, note, dock, close, reply } = state
   return <div className={css.web}>
@@ -113,8 +116,10 @@ function Website({ site, state, exit, retry }: {
       <b>{site.host}</b>
       {exit && <button type="button" onClick={exit}>{t.back}</button>}
       <button type="button" onClick={state.leave}>{exit ? t.prepare : t.sites}</button>
-      {retry && (reply?.kind === 'manual' || reply?.kind === 'error') &&
-        <button type="button" disabled={busy} onClick={() => { void retry() }}>{t.send}</button>}
+      {prepare && <button type="button" className={css.fill} onClick={prepare}>用当前稿准备填入</button>}
+      {retry && reply?.kind !== 'handover' &&
+        <button type="button" className={css.fill} disabled={busy || disabled || dock.closing}
+          onClick={() => { void retry() }}>自动填入当前稿</button>}
       {!retry && (reply?.kind === 'manual' || reply?.kind === 'error') &&
         <button type="button" disabled={busy} onClick={() => { void state.invoke({ op: 'dashboard', platform: site.id }) }}>重试</button>}
       <button type="button" onClick={() => { dock.ask(true) }}>{t.close}</button>
@@ -124,23 +129,25 @@ function Website({ site, state, exit, retry }: {
       <button type="button" onClick={() => { dock.ask(false) }}>{t.keep}</button>
       <button type="button" onClick={() => { void close() }}>{t.closeNow}</button>
     </div>}
+    {postInfo && !busy && reply?.kind !== 'handover' && <small>{postInfo}</small>}
     {note}
     <div data-site-dock="" ref={dock.node} className={css.viewport}>{dock.small && <small>{t.narrow}</small>}</div>
   </div>
 }
 
-function Site({ site }: { site: ChannelInfo }) {
+function Site({ site, prepare }: { site: ChannelInfo; prepare?: (() => void) | undefined }) {
   const state = usePlatform()
   const { invoke, busy, note } = state
   const [confirm, ask] = useState(false)
   if (state.dock.slot) return <section data-active-site="" aria-label={site.name + '后台'}>
-    <Website site={site} state={state} />
+    <Website site={site} state={state} prepare={prepare} />
   </section>
   return <section className={css.site} aria-label={site.name + '后台'}>
     <div className={css.row}>
       <span className={css.mark} data-brand={site.id}>{site.name.slice(0, 1)}</span>
       <div className={css.identity}><b>{site.name} <small>· {t.formats[site.format]}</small></b><small>{site.host}</small></div>
       <button type="button" disabled={busy} onClick={() => { void invoke({ op: 'dashboard', platform: site.id }) }}>进入后台</button>
+      {prepare && <button type="button" disabled={busy} onClick={prepare}>用当前稿准备填入</button>}
       {browserOption(site) && <button type="button" disabled={busy} title={t.browserInfo}
         onClick={() => { void invoke({ op: 'browser', platform: site.id }) }}>{t.browser}</button>}
       {!embedded(site.id) && <button type="button" disabled={busy} onClick={() => { ask(!confirm) }}>清除登录</button>}
@@ -156,13 +163,14 @@ function Site({ site }: { site: ChannelInfo }) {
 }
 
 /** @param props - Saved works in the current profile. @returns Per-site accounts and local handover records. */
-export function CreatorSites({ works }: { works: Work[] }) {
+export function CreatorSites({ works, channel, prepare }: { works: Work[]; channel?: Work['channel']; prepare?: (() => void) | undefined }) {
   const log = history()
   return <div className={css.sites} data-creator-sites="">
     <h2>创作者后台</h2>
     <p>小红书和抖音的新项目默认复用本机账号。旧项目保留原登录，可在账号中心切换。账号和发布状态以官网为准。</p>
     <SocialStation />
-    {Object.values(destinations).map(site => <Site site={site} key={site.id} />)}
+    {Object.values(destinations).map(site => <Site site={site} key={site.id}
+      prepare={channel && destinations[channel].id === site.id ? prepare : undefined} />)}
     {log.length > 0 && <details><summary>最近交接 · {log.length}</summary>
       {log.map((item, i) => <p key={i}>
         {new Date(item.time).toLocaleString('zh-CN')} · {item.target} · {works.find(w => w.id === item.work)?.revisions.find(r => r.version === item.version)?.title ?? '历史稿'}
@@ -255,7 +263,8 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
     state.leave()
     exit()
   })
-  const compose = useStudioEvent(async () => {
+  const pendingLogin = useRef<string | undefined>(undefined)
+  const compose = useStudioEvent(async (resuming = false) => {
     if (blocked || checking.current || reason || !audit.ready || !handoff.current() || !current()) return
     show(undefined)
     report('')
@@ -274,6 +283,12 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
     }
     const result = await invoke({ op: 'compose', workId: work.id, platform: target.id, version,
       title, body: post, files: chosen, ...(handoff.binding?{ binding:handoff.binding }:{}) }, current)
+    if (result?.waitingForLogin) {
+      if (resuming) {
+        show(failed('登录尚未完成。请确认已进入' + target.name + '后台，再点「自动填入当前稿」。'))
+      } else pendingLogin.current = handoff.binding?.digest
+      return
+    }
     if(result?.kind==='stale'){handoff.invalidate();return}
     if (result?.kind !== 'handover' && result?.kind !== 'manual') return
     if (!current()) return
@@ -283,6 +298,43 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
       localStorage.setItem(key, JSON.stringify([row, ...history()].slice(0, 20)))
     } catch { report('未能记录交接，请直接检查官网。') }
   })
+  const slot = state.dock.slot
+  const checkLogin = useStudioEvent(async () => {
+    if (!slot || !embedded(slot.platform) || slot.platform !== target.id || !pendingLogin.current
+      || pendingLogin.current !== handoff.binding?.digest || !current()) return 'stale'
+    const bridge = (window as Window & Bridge).mediaDeskPlatforms
+    const result = await bridge?.({ op: 'dock-login', ...slot })
+    return result?.kind
+  })
+  // Only a compose explicitly interrupted before uploading may resume, once, in this visible dock.
+  useEffect(() => {
+    if (!reply?.waitingForLogin || !slot || blocked || state.dock.closing) return
+    let live = true
+    let timer: number
+    const until = Date.now() + 5 * 60_000
+    const poll = async () => {
+      const status = await checkLogin().catch(() => undefined)
+      if (!live) return
+      if (status === 'waiting' && Date.now() < until) {
+        timer = window.setTimeout(() => { void poll() }, 900)
+        return
+      }
+      if (status === 'ready' && Date.now() < until && pendingLogin.current && pendingLogin.current === handoff.binding?.digest) {
+        pendingLogin.current = undefined
+        await compose(true)
+      } else {
+        show(failed(status === 'stale' ? '稿件、账号或页面已变化，已停止续填。请返回准备重新核对。'
+          : '未能核实登录状态，请在登录后点「自动填入当前稿」。'))
+      }
+    }
+    timer = window.setTimeout(() => { void poll() }, 700)
+    return () => { live = false; window.clearTimeout(timer) }
+  }, [reply, slot, blocked, state.dock.closing, checkLogin, compose, handoff.binding, show])
+  const unavailable = reason || (!audit.ready ? audit.message : handoff.required && !handoff.binding ? handoff.message : '')
+  const cannotFill = !!reason || blocked || !audit.ready || (handoff.required && !handoff.binding)
+  const postInfo = unavailable
+    ? unavailable + ' 请返回准备核对。'
+    : '《' + title + '》 · ' + String(chosen.length) + ' 份素材 · 填入后由你发布'
   const copy = async (text: string) => {
     try { await navigator.clipboard.writeText(text); report('已复制到剪贴板') }
     catch { report('请选中上方文字手动复制。') }
@@ -301,7 +353,7 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
     if (saved) schedule(saved)
   })
   if (state.dock.slot) return <section className={css.webPanel} aria-label="发布准备">
-    <Website site={target} state={state} exit={leavePreparation} retry={compose} />
+    <Website site={target} state={state} exit={leavePreparation} retry={compose} disabled={cannotFill} postInfo={postInfo} />
     {hint && <p role="status">{hint}</p>}
   </section>
   if (arranging) return <Arrange work={work} selection={chosen} close={finishArrangement} />
@@ -317,6 +369,11 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
     <div className={css.row}><strong>{target.name} · 版本 {version}</strong>
       <button type="button" disabled={blocked} onClick={() => { if (currentSource()) arrange(true) }}>用这版安排</button>
       <button type="button" onClick={leavePreparation}>返回文案</button></div>
+    {embedded(target.id) && <div className={css.quickFill}>
+      <button type="button" className={css.fill} disabled={cannotFill} onClick={() => { void compose() }}>{t.send}</button>
+      <small role="status">{reason || (!audit.ready ? '请先核对下方的附件状态。' : !handoff.binding ? handoff.message
+        : '自动填入' + target.name + '的标题、正文、话题和所选素材。登录后会继续，发布由你决定。')}</small>
+    </div>}
     <h2>{target.id === 'x' ? '帖子预览' : title}</h2>
     <p className={css.post}>{post}</p>
     <p>{length} 字符 · 已选 {chosen.length} / {available.length} 份素材（{chosen.length - video} 张图片，{video} 条视频）</p>
@@ -349,16 +406,16 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
     </div>}
     {album && listing && audit.ready && previews.size < available.length && <p>{t.tooLarge}</p>}
     {requested && retry}
-    {reason && <p role="status">{reason}</p>}
+    {reason && !embedded(target.id) && <p role="status">{reason}</p>}
     <div className={css.row}>
       <button type="button" disabled={blocked} onClick={materials}>选择素材</button>
     </div>
     <div className={css.handoff}>
       <b>{target.host} · {t.formats[target.format]}</b>
       {embedded(target.id) && <CreatorAccounts key={target.id} platform={target.id} disabled={blocked} onBinding={handoff.accountAction}/>}
-      {handoff.required&&audit.ready&&!reason&&(!handoff.invalidated||!note)&&<p role="status">{handoff.message}</p>}
-      <p>{t.consent}</p>
-      <button type="button" className={css.go} disabled={!!reason || blocked || !audit.ready || (handoff.required&&!handoff.binding)} onClick={() => { void compose() }}>{t.send}</button>
+      {handoff.binding && audit.ready && !reason && <p role="status">{handoff.message}</p>}
+      {!embedded(target.id) && <p>{t.consent}</p>}
+      {!embedded(target.id) && <button type="button" className={css.go} disabled={cannotFill} onClick={() => { void compose() }}>{t.send}</button>}
       {note}
       <div className={css.row}>
         {(embedded(target.id) || reply?.kind === 'manual' || reply?.kind === 'handover') && <button type="button" disabled={blocked}

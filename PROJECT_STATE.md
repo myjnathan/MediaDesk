@@ -9,7 +9,7 @@ next_review: 2026-12-31
 approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "收集 M19 首次体验，讨论 M20 同一委托内的社媒统一入口、真实剪映操作与零中途审批，尚未批准实施。"
+next_action: "M19 回切和登录续填已通过隔离客户端验证。后续用小红书和抖音真人登录态验证到发布前，再决定交付。M20 仍待讨论。"
 ---
 
 # Alca · 海雀 项目状态
@@ -19,6 +19,10 @@ next_action: "收集 M19 首次体验，讨论 M20 同一委托内的社媒统�
 ## 长期方向
 
 Alca 是理解创作者与受众的自媒体个人智能体。小雀按目标选择形式、制作作品、利用原平台授权交付并从反馈中学习。分发与社会关系由平台承载。统一入口、Computer Use 和持续共创是目标体验，仅登录验证和最终发布需要本人介入。详见[北极星](pai/roadmap/README.md)、[摄影示例与版本档案](pai/roadmap/index.html)及 [AI 开工指引](.Agent.md)。示例不代表平台接入或产品验收。
+
+## M19 · 首次体验修复
+
+[创作台回切和小红书续填](pai/changes/studio-m19/return-and-fill.md)已在本地修复。17 组前端共 295 项、13 组 Electron 离线检查通过。独立客户端跑通三条模拟登录路径。未验证真实官网，未推送或覆盖安装。
 
 ## M19 · 直接交付与代码动画 · 2026-12-30
 
