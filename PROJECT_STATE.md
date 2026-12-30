@@ -4,17 +4,21 @@ project: "Alca · 海雀"
 owner: "Nathan"
 phase: build
 lifecycle: active
-updated: 2026-12-29
+updated: 2026-12-30
 next_review: 2026-12-31
-approved_baseline: 5ef706264c98a72344cc87dd7d1c4ffdb3dbdcb1
+approved_baseline: b73606f499435c44a92b1cd4b9dab2c24e17cc31
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M17 负载下冷启动、项目完整加载与未发附件及 Harness 单页改字。通过签名成品和真实模型验收后推送并备份安装。"
+next_action: "M18 本机试用交付，核对真实模型和签名成品、确认个人分支及安装回读，收集右侧视频与图文使用反馈。"
 ---
 
 # Alca · 海雀 项目状态
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
+
+## M18 · 右侧创作和动态视频 · 2026-12-30
+
+M17 已核实 b73606f4。作者授权将已验证候选推送个人 version/m18 分支并覆盖安装，保留项目、作品和登录资料，清理旧版本和缓存。按[工作包](pai/changes/studio-m18/tasks.md)、[流程与回退](pai/changes/studio-m18/design.md)和[验收条件](pai/changes/studio-m18/specs/studio-director/spec.md)执行。限本机试用，不改主线，不代发。安装结果以仓库外本机交付回执为准。
 
 ## M17 · 继续创作 · 2026-12-29
 
