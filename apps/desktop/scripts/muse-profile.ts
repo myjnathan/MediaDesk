@@ -74,7 +74,7 @@ function stageDirector(src: string) {
   const source = join(import.meta.dirname, 'director')
   const dest = join(src, 'director')
   mkdirSync(dest)
-  for (const file of ['director.mjs','history.mjs','montage.mjs','montage.html','motion.mjs','manifest.json','verify.mjs','shots.mjs','scene.mjs','orbit.js','render.mjs','package.json','package-lock.json']) {
+  for (const file of ['director.mjs','history.mjs','montage.mjs','montage.html','motion.mjs','manifest.json','verify.mjs','shots.mjs','scene.mjs','orbit.js','render.mjs','kinetic.mjs','kinetic-scene.mjs','kinetic-stage.js','package.json','package-lock.json']) {
     writeFileSync(join(dest,file), readFileSync(join(source,file)), { flag:'wx' })
   }
   // Optional procedural renderer. Never copy developer links, models or local profiles.
