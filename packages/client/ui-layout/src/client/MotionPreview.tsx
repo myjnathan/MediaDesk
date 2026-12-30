@@ -4,6 +4,7 @@ import { readCopy } from './studio-media.ts'
 import ui from './MotionPreview.module.css'
 
 interface PreviewProps {
+  saved:boolean
   file:string
   title:string
   weak:string
@@ -17,7 +18,7 @@ interface PreviewProps {
   useClip:(file:string)=>boolean
 }
 
-export function MotionPreview({ file,title,weak,bright,dark,sample,next,adjust,excerpt,close,useClip }:PreviewProps){
+export function MotionPreview({ saved,file,title,weak,bright,dark,sample,next,adjust,excerpt,close,useClip }:PreviewProps){
   const [src,source]=useState<string>()
   const [loaded,ready]=useState(false)
   const [error,fail]=useState('')
@@ -109,7 +110,7 @@ export function MotionPreview({ file,title,weak,bright,dark,sample,next,adjust,e
     </div>:<div className={ui.foot}>
       <div className={ui.note}>
         {warning?<div className={ui.warn}>{warning}，建议检查画面。</div>:null}
-        {sample?'低清动作参考，正式版画面可能不同。':'新建视频稿会保留原稿。'}
+        {sample?'低清动作参考，正式版画面可能不同。':saved?'可从「暂存作品」再次打开。':'新建视频稿会保留原稿。'}
       </div>
       <div className={ui.controls}>
         {!sample&&loaded&&!error&&total>=12?<button type="button" onClick={()=>{
@@ -117,7 +118,7 @@ export function MotionPreview({ file,title,weak,bright,dark,sample,next,adjust,e
         }}>截取</button>:null}
         {loaded&&!error?adjust:null}
         {sample?(loaded&&!error?next:null):<button type="button"
-          disabled={!loaded||!!error} onClick={()=>{if(!useClip(file))fail('未能创建视频稿，请先核对当前项目。')}}>新建视频稿</button>}
+          disabled={!loaded||!!error} onClick={()=>{if(!useClip(file))fail('未能打开视频稿，请先核对当前项目。')}}>{saved?'编辑视频稿':'新建视频稿'}</button>}
       </div>
     </div>}
   </section>

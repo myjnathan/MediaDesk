@@ -706,6 +706,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     file:string
     title:string
     scope:string
+    draftId?:string | undefined
     weak:string
     bright:string
     dark:string
@@ -752,8 +753,20 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
         return { ok:false,code:'conflict',message:'右侧已切换，视频仍在项目文件中。' }
       }
       setMeter(undefined)
-      offer({ file:toolArgs.mediaId, title:toolArgs.title, scope:ticket, sample:typeof toolArgs.sample==='number'?toolArgs.sample:undefined, dark:typeof toolArgs.dark==='string'?toolArgs.dark:'', bright:typeof toolArgs.bright==='string'?toolArgs.bright:'', weak:typeof toolArgs.weak==='string'?toolArgs.weak:'' })
-      return { ok:true,message:'已送至当前工作区，原稿保持不变。',data:{ status:'offered' } }
+      const file = toolArgs.mediaId
+      let saved = cache.current.entries.find(note => note.kind === 'fresh' &&
+        note.media?.length === 1 && note.media[0] === file)
+      if (!saved && toolArgs.auto === true && !toolArgs.sample && typeof toolArgs.job === 'string') {
+        // Write a sibling without changing the author's current editor or its undo history.
+        const id = randomUUID()
+        saved = { id, family:id, base:work.id, version:current.version, kind:'fresh',
+          title:toolArgs.title, channel:active, body:'', tags:'', media:[file] }
+        if (!canResumeNote(saved) || !track([...cache.current.entries, saved], cache.current.active)) {
+          return { ok:false,code:'storage',message:'未能暂存，成片仍在项目文件中。' }
+        }
+      }
+      offer({ file, title:toolArgs.title, scope:motionScope(), draftId:saved?.id, sample:typeof toolArgs.sample==='number'?toolArgs.sample:undefined, dark:typeof toolArgs.dark==='string'?toolArgs.dark:'', bright:typeof toolArgs.bright==='string'?toolArgs.bright:'', weak:typeof toolArgs.weak==='string'?toolArgs.weak:'' })
+      return { ok:true,message:saved?'已暂存独立视频稿，原稿保持不变。':'已送至当前工作区，原稿保持不变。',data:{ status:'offered' } }
     }
     if(previewMotion){
       const message='当前正在预览动态视频。剪辑请用视频助手，返回原稿后可以继续编辑原素材。'
@@ -812,7 +825,12 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     return ()=>clearTimeout(timer)
   },[meter])
   const ticket=useMemo(()=>randomUUID(),[editorScope,adjustment.toolRevision,journalToken,canStage,shelf.stamp,dismissed])
-  const previewMotion = motion?.scope === ticket && canStage ? motion : undefined
+  // Validate incoming messages against the original ticket, then bind the preview
+  // to the post-write revision. Any subsequent edit or navigation invalidates it.
+  function motionScope() {
+    return JSON.stringify([editorScope,adjustment.toolRevision,cache.current.revision,shelf.stamp,dismissed])
+  }
+  const previewMotion = motion?.scope === motionScope() && canStage ? motion : undefined
   useLayoutEffect(()=>{
     if(motion&&!previewMotion)offer(undefined)
   },[motion,previewMotion])
@@ -826,7 +844,12 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   }),[layout,clipCode,report])
   const stageMotion = useStudioEvent((file:string) => {
     if (!previewMotion || previewMotion.file !== file || !currentDraft()) return false
-    if (!importDraft({ title:previewMotion.title, body:'', tags:'', channel:active }, [file])) return false
+    if (previewMotion.draftId) {
+      const note = cache.current.entries.find(entry => entry.id === previewMotion.draftId)
+      if (!note) return false
+      reopen(note)
+      if (cache.current.active !== note.id) return false
+    } else if (!importDraft({ title:previewMotion.title, body:'', tags:'', channel:active }, [file])) return false
     offer(undefined)
     return true
   })
@@ -935,7 +958,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
     }
     return <>
       {!previewMotion && editor}
-      {previewMotion ? <div className={ui.bar}><strong>动态视频预览</strong><small>本机生成 · 尚未写入作品</small></div> : <div className={ui.bar}>
+      {previewMotion ? <div className={ui.bar}><strong>动态视频预览</strong><small>{previewMotion.draftId?'已自动暂存 · 原稿保留':'本机生成 · 尚未写入作品'}</small></div> : <div className={ui.bar}>
         {meter?.scope===ticket && <div role="status" className={ui.line} style={{ flexBasis:'100%',fontSize:13 }}>
           {meter.failed ? <span>视频生成中断，分镜已保留。可让小雀重试。</span> : <>
             <span>正在生成视频 · 镜头 {meter.shot} / {meter.total}</span>
@@ -981,7 +1004,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       </div>}
       <div data-site-area="" data-media={inEditor ? selected?.split('.').pop() : undefined}
         style={previewMotion?{ gridTemplateRows:'minmax(0,1fr)',gridTemplateColumns:'minmax(0,1fr)',alignContent:'stretch',alignItems:'stretch',minHeight:0 }:undefined} className={[css.creation, inEditor ? mediaCss.board : '', (mode === 'publish' || album) && hasPreview ? ui.publish : gallery ? ui.starter : ''].join(' ')} data-large={large || !!previewMotion || !hasPreview || undefined}>
-        {previewMotion ? <MotionPreview key={previewMotion.file} file={previewMotion.file}
+        {previewMotion ? <MotionPreview saved={!!previewMotion.draftId} key={previewMotion.file} file={previewMotion.file}
           title={previewMotion.title} weak={previewMotion.weak} dark={previewMotion.dark}
           bright={previewMotion.bright} sample={previewMotion.sample}
           excerpt={renderExcerpt}
