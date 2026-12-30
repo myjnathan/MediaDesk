@@ -1,0 +1,458 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "studio-m20-1",
+  "title": "M20.1 摄影接力可靠交付",
+  "version": 1,
+  "status": "approved",
+  "approved_by": "Nathan",
+  "approved_at": "2026-12-30",
+  "protected_paths": [
+    "scripts/**",
+    "package.json",
+    "**/package.json",
+    "pnpm-lock.yaml",
+    "pai/changes/studio-m20/**",
+    "PROJECT_STATE.md",
+    "pai/changes/studio-m20-1/**"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "专员独立落轨",
+      "kind": "user_visible",
+      "user_action": "剪映 12.1 空白测试副本内委托 A、B、Lake.srt",
+      "outcome": "优先官方 MCP 和技能，缺口仅由 Alca 接管，按序生成两段两条字幕，重开仍可编辑",
+      "preconditions": [
+        "在隔离的授权副本内工作"
+      ],
+      "forbidden": [
+        "凭窗口中心猜测落点或对错工程操作"
+      ],
+      "recovery": "定位不唯一或焦点变化立即停，保留实际进度",
+      "ui_refs": [
+        "SCREEN-1"
+      ],
+      "backend_refs": [
+        "OP-1"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "title": "接管和续剪",
+      "kind": "user_visible",
+      "user_action": "接管缩短 A 一秒，重启后只调整 B 字幕",
+      "outcome": "撤销旧委派，复读副本，A 保留约八秒，B 九秒，手动内容保留",
+      "preconditions": [
+        "在隔离的授权副本内工作"
+      ],
+      "forbidden": [
+        "接管后仍写或沿用旧时间线"
+      ],
+      "recovery": "保留新版本并指出差异，再委托仅处理未冲突片段",
+      "ui_refs": [
+        "SCREEN-2"
+      ],
+      "backend_refs": [
+        "OP-2"
+      ]
+    },
+    {
+      "id": "REQ-003",
+      "title": "后台隔离",
+      "kind": "user_visible",
+      "user_action": "导出期间切到同名乙项目并输入，旧结果迟到",
+      "outcome": "切换立即反馈，按项目会话和版本归属，不抢焦点，返回可找到成片",
+      "preconditions": [
+        "在隔离的授权副本内工作"
+      ],
+      "forbidden": [
+        "串稿或重复写入"
+      ],
+      "recovery": "旧结果独立保留，手改优先",
+      "ui_refs": [
+        "SCREEN-3"
+      ],
+      "backend_refs": [
+        "OP-3"
+      ]
+    },
+    {
+      "id": "REQ-004",
+      "title": "自动恢复",
+      "kind": "user_visible",
+      "user_action": "导出受理后超时或重开再回到原稿",
+      "outcome": "有界只读回查原请求，成功仅交付一次，右栏可播放、可撤销",
+      "preconditions": [
+        "在隔离的授权副本内工作"
+      ],
+      "forbidden": [
+        "重发导出或误报成功"
+      ],
+      "recovery": "明确待核对原因和下一步，保留已有版本",
+      "ui_refs": [
+        "SCREEN-4"
+      ],
+      "backend_refs": [
+        "OP-4"
+      ]
+    },
+    {
+      "id": "REQ-005",
+      "title": "双站核对",
+      "kind": "user_visible",
+      "user_action": "准备小红书四图和抖音单视频",
+      "outcome": "核实账号、顺序、正文、话题实体、视频身份和转码，停在发布前",
+      "preconditions": [
+        "在隔离的授权副本内工作"
+      ],
+      "forbidden": [
+        "靠同长度、相同画幅、文字标签或快速检测判定完成"
+      ],
+      "recovery": "缺证据显示待核对，遇旧稿或账号变化不写，改稿仅使关联准备失效",
+      "ui_refs": [
+        "SCREEN-5"
+      ],
+      "backend_refs": [
+        "OP-5"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-1",
+          "purpose": "专员独立落轨",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "状态可读",
+            "键盘接管"
+          ]
+        },
+        {
+          "id": "SCREEN-2",
+          "purpose": "接管和续剪",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "状态可读",
+            "键盘接管"
+          ]
+        },
+        {
+          "id": "SCREEN-3",
+          "purpose": "后台隔离",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "状态可读",
+            "键盘接管"
+          ]
+        },
+        {
+          "id": "SCREEN-4",
+          "purpose": "自动恢复",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "状态可读",
+            "键盘接管"
+          ]
+        },
+        {
+          "id": "SCREEN-5",
+          "purpose": "双站核对",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "状态可读",
+            "键盘接管"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-1",
+          "kind": "adapter",
+          "input": "剪映 12.1 空白测试副本内委托 A、B、Lake.srt",
+          "output": "优先官方 MCP 和技能，缺口仅由 Alca 接管，按序生成两段两条字幕，重开仍可编辑",
+          "errors": [
+            "定位不唯一或焦点变化立即停，保留实际进度"
+          ],
+          "invariants": [
+            "禁止凭窗口中心猜测落点或对错工程操作"
+          ]
+        },
+        {
+          "id": "OP-2",
+          "kind": "adapter",
+          "input": "接管缩短 A 一秒，重启后只调整 B 字幕",
+          "output": "撤销旧委派，复读副本，A 保留约八秒，B 九秒，手动内容保留",
+          "errors": [
+            "保留新版本并指出差异，再委托仅处理未冲突片段"
+          ],
+          "invariants": [
+            "禁止接管后仍写或沿用旧时间线"
+          ]
+        },
+        {
+          "id": "OP-3",
+          "kind": "adapter",
+          "input": "导出期间切到同名乙项目并输入，旧结果迟到",
+          "output": "切换立即反馈，按项目会话和版本归属，不抢焦点，返回可找到成片",
+          "errors": [
+            "旧结果独立保留，手改优先"
+          ],
+          "invariants": [
+            "禁止串稿或重复写入"
+          ]
+        },
+        {
+          "id": "OP-4",
+          "kind": "adapter",
+          "input": "导出受理后超时或重开再回到原稿",
+          "output": "有界只读回查原请求，成功仅交付一次，右栏可播放、可撤销",
+          "errors": [
+            "明确待核对原因和下一步，保留已有版本"
+          ],
+          "invariants": [
+            "禁止重发导出或误报成功"
+          ]
+        },
+        {
+          "id": "OP-5",
+          "kind": "adapter",
+          "input": "准备小红书四图和抖音单视频",
+          "output": "核实账号、顺序、正文、话题实体、视频身份和转码，停在发布前",
+          "errors": [
+            "缺证据显示待核对，遇旧稿或账号变化不写，改稿仅使关联准备失效"
+          ],
+          "invariants": [
+            "禁止靠同长度、相同画幅、文字标签或快速检测判定完成"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-FLOW",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FLOW",
+          "command": [
+            "node",
+            "pai/changes/studio-m20-1/check.mjs",
+            "FLOW"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-EDIT",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004"
+      ],
+      "checks": [
+        {
+          "id": "CHK-EDIT",
+          "command": [
+            "node",
+            "pai/changes/studio-m20-1/check.mjs",
+            "EDIT"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-SITES",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-SITES",
+          "command": [
+            "node",
+            "pai/changes/studio-m20-1/check.mjs",
+            "SITES"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-UI",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-UI",
+          "command": [
+            "node",
+            "pai/changes/studio-m20-1/check.mjs",
+            "UI"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-FLOW",
+      "title": "接手与续剪交互走查",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "pai/roadmap/M20-review.html"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-FLOW"
+      ]
+    },
+    {
+      "id": "T-EDIT",
+      "title": "剪映专员与版本保护",
+      "role": "backend",
+      "depends_on": [
+        "T-FLOW"
+      ],
+      "write_scope": [
+        "apps/desktop/scripts/director/jianying*.mjs",
+        "apps/desktop/scripts/mediadesk-studio.mjs",
+        "apps/desktop/tests/m20-handoff.test.mjs",
+        "apps/desktop/src/studio-channel.ts",
+        "apps/desktop/scripts/director/director.mjs",
+        "apps/desktop/tests/m201-editor.test.mjs"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004"
+      ],
+      "acceptance_ids": [
+        "ACC-EDIT"
+      ]
+    },
+    {
+      "id": "T-SITES",
+      "title": "双站身份与交付证据",
+      "role": "backend",
+      "depends_on": [
+        "T-FLOW"
+      ],
+      "write_scope": [
+        "apps/desktop/src/studio-platforms.ts",
+        "apps/desktop/src/studio-platform-windows.ts",
+        "apps/desktop/tests/m201-sites.test.mjs"
+      ],
+      "requirement_ids": [
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-SITES"
+      ]
+    },
+    {
+      "id": "T-UI",
+      "title": "联调工作区和平台准备",
+      "role": "frontend",
+      "depends_on": [
+        "T-EDIT",
+        "T-SITES"
+      ],
+      "write_scope": [
+        "packages/client/ui-layout/src/client/Studio.tsx",
+        "packages/client/ui-layout/src/client/MotionPreview*",
+        "packages/client/ui-layout/src/client/motion-delivery.ts",
+        "packages/client/ui-layout/tests/m20*",
+        "apps/desktop/tests/m20-continuity.test.mjs",
+        "packages/client/ui-layout/src/client/EditorHandoff*",
+        "apps/desktop/tests/m201-continuity.test.mjs"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-UI"
+      ]
+    }
+  ]
+}

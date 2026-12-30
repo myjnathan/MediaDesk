@@ -9,10 +9,14 @@ next_review: 2026-12-31
 approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M19 双站四图准备已独立复验、推送并保留数据换装。M20 已批准。先做剪映专员两段剪辑实验与交互走查，核对人工接管后继续剪辑，再验证右侧和双站填稿。"
+next_action: "M20.1 已批准。按 studio-m20-1 复核摄影交互、专员独立落轨、接管续剪和双站交付，同一候选真实验收通过后再推产品与安装。M21 仅定义与原型待审。"
 ---
 
 # Alca · 海雀 项目状态
+
+## M20.1 当前任务 · 2026-12-30
+
+M19 为安装回退点。M20 规格 77ffebde，候选 0e67635c 完成部分本机验证，尚缺专员独立首次落轨、同包三轮及双站身份与内容证据。前次阶段记录供追溯。[任务](pai/changes/studio-m20-1/tasks.md) · [验收设计](pai/changes/studio-m20-1/design.md)。不发布，不替换用户数据。
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
 
