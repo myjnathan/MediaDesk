@@ -58,6 +58,8 @@ function fixture(platform, url) {
     }))
     getSelection().collapse(field,field.childNodes.length)
     if (field.innerText.includes('用户选区')) getSelection().selectAllChildren(field)
+    // The creator can reapply its caret after rendering hashtag decorations.
+    if (field.innerText.includes('#山间')) setTimeout(() => getSelection().collapse(field,field.childNodes.length), 270)
   }` : mode === 'rendered' && platform === 'douyin' ? `field.onpaste = e => {
     e.preventDefault()
     const line = field.firstChild

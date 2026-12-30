@@ -317,7 +317,9 @@ async function editorStep(onRoute: typeof editorRoute, origin: string, routes: s
             document.addEventListener('pointerdown', takeover, true)
             document.addEventListener('keydown', takeover, true)
             try {
-              await new Promise(resolve => setTimeout(resolve, 100))
+              // Tiptap may restore the trailing caret when the topic search finishes.
+              // Do not race it or move an author's own selection.
+              await new Promise(resolve => setTimeout(resolve, platform === 'red' ? 900 : 100))
               const anchor = selection.anchorNode
               if (!touched && current() && node.isConnected && document.activeElement === node
                 && selection.isCollapsed && anchor && node.contains(anchor) && same(node, text)) {
