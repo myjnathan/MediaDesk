@@ -1,0 +1,418 @@
+{
+  "schema": "pai-spec/v1",
+  "id": "studio-m20",
+  "title": "Alca M20 摄影接力与剪映专员",
+  "version": 1,
+  "status": "approved",
+  "approved_by": "Nathan",
+  "approved_at": "2026-12-30",
+  "protected_paths": [
+    "scripts/**",
+    "package.json",
+    "**/package.json",
+    "pnpm-lock.yaml",
+    "pai/changes/studio-m20/**",
+    "PROJECT_STATE.md"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "工程交还",
+      "kind": "user_visible",
+      "user_action": "委派专员在新工程副本中剪出两段并添加字幕",
+      "outcome": "重开后两段可分别选择，字幕仍可编辑",
+      "preconditions": [
+        "在隔离的授权副本内工作"
+      ],
+      "forbidden": [
+        "目标不明时写入或修改原件"
+      ],
+      "recovery": "窗口、标识或时间线无法复核时停止并留下断点",
+      "ui_refs": [
+        "SCREEN-1"
+      ],
+      "backend_refs": [
+        "OP-1"
+      ]
+    },
+    {
+      "id": "REQ-002",
+      "title": "人工接管",
+      "kind": "user_visible",
+      "user_action": "作者接管缩短开头一秒后要求只改后半段字幕",
+      "outcome": "小雀停止旧操作，再次读取修改后的工程，仅更新 B 字幕",
+      "preconditions": [
+        "在隔离的授权副本内工作"
+      ],
+      "forbidden": [
+        "沿用接管前的计划覆盖 A"
+      ],
+      "recovery": "无法回读时保留手改，报告准确原因",
+      "ui_refs": [
+        "SCREEN-2"
+      ],
+      "backend_refs": [
+        "OP-2"
+      ]
+    },
+    {
+      "id": "REQ-003",
+      "title": "版本一致",
+      "kind": "user_visible",
+      "user_action": "两个项目同名，旧任务比手改晚返回",
+      "outcome": "工程和稿件按项目会话版本隔离，冲突保留手改及候选",
+      "preconditions": [
+        "在隔离的授权副本内工作"
+      ],
+      "forbidden": [
+        "串稿或重复入稿"
+      ],
+      "recovery": "重新定位同一作品并取回最新版本",
+      "ui_refs": [
+        "SCREEN-3"
+      ],
+      "backend_refs": [
+        "OP-3"
+      ]
+    },
+    {
+      "id": "REQ-004",
+      "title": "预览恢复",
+      "kind": "user_visible",
+      "user_action": "导出后切走、回来、撤销并重启",
+      "outcome": "右侧可播放，回到同稿，撤销仅影响 AI 变更",
+      "preconditions": [
+        "在隔离的授权副本内工作"
+      ],
+      "forbidden": [
+        "抢焦点、空稿覆盖、强制手工搬运"
+      ],
+      "recovery": "失败回退至上一份有效交付",
+      "ui_refs": [
+        "SCREEN-4"
+      ],
+      "backend_refs": [
+        "OP-4"
+      ]
+    },
+    {
+      "id": "REQ-005",
+      "title": "分端准备",
+      "kind": "user_visible",
+      "user_action": "将图解送到小红书并将视频送到抖音准备页",
+      "outcome": "分别核对目标、素材、正文、话题，视频处理完成后停在发布前",
+      "preconditions": [
+        "在隔离的授权副本内工作"
+      ],
+      "forbidden": [
+        "发布、覆盖网站已有内容或将上传当作就绪"
+      ],
+      "recovery": "登录中断仅限对应目标，版本改变撤回过期准备",
+      "ui_refs": [
+        "SCREEN-5"
+      ],
+      "backend_refs": [
+        "OP-5"
+      ]
+    }
+  ],
+  "contracts": {
+    "ui": {
+      "version": 1,
+      "screens": [
+        {
+          "id": "SCREEN-1",
+          "purpose": "工程交还",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "状态可读",
+            "键盘接管"
+          ]
+        },
+        {
+          "id": "SCREEN-2",
+          "purpose": "人工接管",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "状态可读",
+            "键盘接管"
+          ]
+        },
+        {
+          "id": "SCREEN-3",
+          "purpose": "版本一致",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "状态可读",
+            "键盘接管"
+          ]
+        },
+        {
+          "id": "SCREEN-4",
+          "purpose": "预览恢复",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "状态可读",
+            "键盘接管"
+          ]
+        },
+        {
+          "id": "SCREEN-5",
+          "purpose": "分端准备",
+          "states": [
+            "loading",
+            "editing",
+            "ready",
+            "cancelled",
+            "error",
+            "recovered"
+          ],
+          "accessibility": [
+            "状态可读",
+            "键盘接管"
+          ]
+        }
+      ]
+    },
+    "backend": {
+      "version": 1,
+      "operations": [
+        {
+          "id": "OP-1",
+          "kind": "adapter",
+          "input": "委派专员在新工程副本中剪出两段并添加字幕",
+          "output": "重开后两段可分别选择，字幕仍可编辑",
+          "errors": [
+            "窗口、标识或时间线无法复核时停止并留下断点"
+          ],
+          "invariants": [
+            "禁止目标不明时写入或修改原件"
+          ]
+        },
+        {
+          "id": "OP-2",
+          "kind": "adapter",
+          "input": "作者接管缩短开头一秒后要求只改后半段字幕",
+          "output": "小雀停止旧操作，再次读取修改后的工程，仅更新 B 字幕",
+          "errors": [
+            "无法回读时保留手改，报告准确原因"
+          ],
+          "invariants": [
+            "禁止沿用接管前的计划覆盖 A"
+          ]
+        },
+        {
+          "id": "OP-3",
+          "kind": "adapter",
+          "input": "两个项目同名，旧任务比手改晚返回",
+          "output": "工程和稿件按项目会话版本隔离，冲突保留手改及候选",
+          "errors": [
+            "重新定位同一作品并取回最新版本"
+          ],
+          "invariants": [
+            "禁止串稿或重复入稿"
+          ]
+        },
+        {
+          "id": "OP-4",
+          "kind": "adapter",
+          "input": "导出后切走、回来、撤销并重启",
+          "output": "右侧可播放，回到同稿，撤销仅影响 AI 变更",
+          "errors": [
+            "失败回退至上一份有效交付"
+          ],
+          "invariants": [
+            "禁止抢焦点、空稿覆盖、强制手工搬运"
+          ]
+        },
+        {
+          "id": "OP-5",
+          "kind": "adapter",
+          "input": "将图解送到小红书并将视频送到抖音准备页",
+          "output": "分别核对目标、素材、正文、话题，视频处理完成后停在发布前",
+          "errors": [
+            "登录中断仅限对应目标，版本改变撤回过期准备"
+          ],
+          "invariants": [
+            "禁止发布、覆盖网站已有内容或将上传当作就绪"
+          ]
+        }
+      ]
+    }
+  },
+  "acceptance": [
+    {
+      "id": "ACC-FLOW",
+      "stage": "prototype",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-FLOW",
+          "command": [
+            "node",
+            "pai/changes/studio-m20/check.mjs",
+            "FLOW"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-EDIT",
+      "stage": "backend",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-EDIT",
+          "command": [
+            "node",
+            "pai/changes/studio-m20/check.mjs",
+            "EDIT"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    },
+    {
+      "id": "ACC-UI",
+      "stage": "frontend",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "checks": [
+        {
+          "id": "CHK-UI",
+          "command": [
+            "node",
+            "pai/changes/studio-m20/check.mjs",
+            "UI"
+          ],
+          "cwd": ".",
+          "timeout_sec": 420,
+          "visibility": "public"
+        }
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-FLOW",
+      "title": "接手与续剪交互走查",
+      "role": "frontend",
+      "depends_on": [],
+      "write_scope": [
+        "pai/roadmap/M20-review.html"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-FLOW"
+      ]
+    },
+    {
+      "id": "T-EDIT",
+      "title": "剪映专员与版本保护",
+      "role": "backend",
+      "depends_on": [
+        "T-FLOW"
+      ],
+      "write_scope": [
+        "apps/desktop/scripts/director/jianying*.mjs",
+        "apps/desktop/scripts/mediadesk-studio.mjs",
+        "apps/desktop/src/studio-platforms.ts",
+        "apps/desktop/tests/m20-handoff.test.mjs",
+        "apps/desktop/src/studio-channel.ts",
+        "apps/desktop/scripts/director/director.mjs"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-EDIT"
+      ]
+    },
+    {
+      "id": "T-UI",
+      "title": "联调工作区和平台准备",
+      "role": "frontend",
+      "depends_on": [
+        "T-EDIT"
+      ],
+      "write_scope": [
+        "packages/client/ui-layout/src/client/Studio.tsx",
+        "packages/client/ui-layout/src/client/MotionPreview*",
+        "packages/client/ui-layout/src/client/motion-delivery.ts",
+        "packages/client/ui-layout/tests/m20*",
+        "apps/desktop/tests/m20-continuity.test.mjs",
+        "packages/client/ui-layout/src/client/EditorHandoff*"
+      ],
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-004",
+        "REQ-005"
+      ],
+      "acceptance_ids": [
+        "ACC-UI"
+      ]
+    }
+  ]
+}

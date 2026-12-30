@@ -9,7 +9,7 @@ next_review: 2026-12-31
 approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M19 回切和登录续填已通过隔离客户端验证。双平台真实填稿已核对至发布前，复核现场发现的联想遮挡修复，独立验收后交付 version/m19 并保留数据覆盖安装。M20 仍待讨论。"
+next_action: "M19 双站四图准备已独立复验、推送并保留数据换装。M20 已批准。先做剪映专员两段剪辑实验与交互走查，核对人工接管后继续剪辑，再验证右侧和双站填稿。"
 ---
 
 # Alca · 海雀 项目状态
@@ -20,9 +20,15 @@ next_action: "M19 回切和登录续填已通过隔离客户端验证。双平�
 
 Alca 是理解创作者与受众的自媒体个人智能体。小雀按目标选择形式、制作作品、利用原平台授权交付并从反馈中学习。分发与社会关系由平台承载。统一入口、Computer Use 和持续共创是目标体验，仅登录验证和最终发布需要本人介入。详见[北极星](pai/roadmap/README.md)、[摄影示例与版本档案](pai/roadmap/index.html)及 [AI 开工指引](.Agent.md)。示例不代表平台接入或产品验收。
 
-## M19 · 首次体验修复
+## M20 · 摄影委托与剪映专员 · 2026-12-30
 
-[创作台回切和小红书续填](pai/changes/studio-m19/return-and-fill.md)已在本地修复。17 组前端共 295 项、13 组 Electron 离线检查通过。独立客户端跑通三条模拟登录路径。真实小红书复用登录，四图顺序、正文、话题和发布按钮已核对。抖音本人登录后四图及文案自动填入，已到发布前。续验话题联想遮挡修复，未发布。
+Nathan 确认[摄影委托体验](pai/roadmap/M20-review.html)，授权开发、安装缺少的剪映、真实 DeepSeek 与客户端验证。个人 version/m20 先共享[任务](pai/changes/studio-m20/tasks.md)、[设计与停止条件](pai/changes/studio-m20/design.md)、[规格](pai/changes/studio-m20/specs/studio-editor-handoff/spec.md)、[执行契约](pai/changes/studio-m20/execution.json)及验收脚本。以 e8b9c231 为本次增量起点。先做 01 与 02，专员的输入和回读仅限剪映测试副本。尚无可编辑交还或双平台视频验收证据。不发布、不推产品代码、不改原工程或已有平台草稿、不变更系统授权。
+
+## M19 · 首次体验修复 · 2026-12-30
+
+[创作台回切和登录续填](pai/changes/studio-m19/return-and-fill.md)已交付至个人 version/m19 分支 e8b9c231。已安装的签名包对应 76e94c77，app.asar 的 SHA-256 为 f8f56cda8d4c723d864496a126838857c7758dfdfd098755562436307212b4b0。两次提交间仅有前端测试挂载调整。前述交付不改变原批准基线或整个里程碑验收等级。
+
+独立产品复验仅覆盖本机已登录的小红书、抖音摄影四图准备，核对图片顺序、标题、正文、话题与可用发布按钮后停止，无发布。两站换装后均进入后台。清理本轮合成测试项目后复核原项目与默认工作室的作品库和暂存稿指纹一致。独立回执在仓库外 alca-design/M19/acceptance-20261230-e8b9c231/G4-head.json，临时包与过程影像已清理。视频填稿、网站草稿持久性和长期登录保持均不在结论内。
 
 ## M19 · 直接交付与代码动画 · 2026-12-30
 
