@@ -160,7 +160,10 @@ function validArgs(args: unknown) {
     }
     if (args.action === 'motion') {
       const positions=(v:unknown)=>typeof v==='string' && /^[1-6](,[1-6]){0,5}$/u.test(v)
-      return count===6+Number('weak' in args)+Number('bright' in args)+Number('dark' in args)+Number('sample' in args)
+      const auto='auto' in args || 'job' in args
+      if (auto && (args.auto!==true || 'sample' in args || typeof args.job!=='string' ||
+          !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(args.job))) return false
+      return count===6+(auto?2:0)+Number('weak' in args)+Number('bright' in args)+Number('dark' in args)+Number('sample' in args)
         && (!('weak' in args)||positions(args.weak)) && (!('dark' in args)||positions(args.dark)) && (!('bright' in args)||positions(args.bright))
         && (!('sample' in args)||(typeof args.sample==='number' && Number.isInteger(args.sample) && args.sample>=1 && args.sample<=3))
         && typeof args.title === 'string' && !!args.title.trim() && args.title.length <= 128
