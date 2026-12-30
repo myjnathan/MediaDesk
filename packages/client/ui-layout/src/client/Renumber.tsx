@@ -1,5 +1,5 @@
 import { useLayoutEffect,useState,useRef } from 'react'
-import { reprint,verifyCards } from './card-edit.ts'
+import { CardFailure,MissingCardSet,cardSet,reprint,verifyCards } from './card-edit.ts'
 import { useStudioEvent } from './useStudioEvent.ts'
 import type { StudioResult } from './studio-contract.ts'
 function renumberPage(value:unknown) {
@@ -57,7 +57,7 @@ export function useRenumber(p:Props) {
     setBusy(false)
     report(interrupted)
   }
-  async function run(page:number,existing?:Batch){
+  async function run(page:number,existing?:Batch,set?:ReturnType<typeof cardSet>){
     if(lock.current||!p.enabled||!p.current())return
     const token={}
     const started=Date.now()
@@ -68,7 +68,7 @@ export function useRenumber(p:Props) {
     const guard=()=>{
       const now=latest()
       if(lock.current!==token||now.scope!==p.scope||!now.enabled||now.revision!==p.revision||
-         !now.current()||Date.now()-started>15000)throw Error(interrupted)
+         !p.current()||!now.current()||Date.now()-started>15000)throw Error(interrupted)
     }
     try{
       let b:Batch
@@ -76,17 +76,19 @@ export function useRenumber(p:Props) {
         await verifyCards([...existing.prior,...existing.next],guard)
         b={ ...existing,active:!existing.active }
       }else{
-        const images=await reprint(p.files,page,guard,i=>report('重排知识卡 '+i+' / '+(p.files.length-1)))
+        const total=set?.count??p.files.length-1
+        const images=await reprint(p.files,page,guard,i=>report('重排知识卡 '+i+' / '+total),set)
         b={ ...images,page,scope:p.scope,position:p.position,revision:p.revision,active:true }
       }
       guard()
-      const index=b.position>=page?b.position-1:b.position
+      const index=page>0&&b.position>=page?b.position-1:b.position
       latest().write(names(b.active?b.next:b.prior),b.active?Math.min(index,b.next.length-1):b.position)
       save(b)
       report('')
     }catch(e){
       if(lock.current===token){
         error.current=e instanceof Error&&e.message===interrupted?interrupted:failed
+        if(e instanceof MissingCardSet)error.current=e.message
         report(error.current)
       }
     }finally{
@@ -97,23 +99,34 @@ export function useRenumber(p:Props) {
     if(a.action==='get')return
     if(lock.current)return { ok:false,code:'busy',message:'正在重排知识卡，请勿重复操作。' }
     if(a.action!=='update')return
-    const page=renumberPage(a.instruction)
-    if(!page)return
+    let set:ReturnType<typeof cardSet>
+    try { set=cardSet(a.instruction) } catch (error) {
+      return { ok:false,code:'invalid',message:error instanceof CardFailure?error.message:failed }
+    }
+    const page=set?0:renumberPage(a.instruction)
+    if(page===undefined)return
+    const target=page||1
     if(Object.keys(a).length!==6||a.id!==p.id||a.revision!==p.revision||!p.enabled||!p.current()||
-       p.files.length<2||page>p.files.length||a.mediaId!==p.files[page-1])return { ok:false,code:'conflict',message:interrupted }
-    void run(page)
-    return { ok:true,message:'正在重排知识卡。',data:{ status:'applying',mediaId:a.mediaId,selected:page } }
+       (!set&&p.files.length<2)||target>p.files.length||a.mediaId!==p.files[target-1])return { ok:false,code:'conflict',message:interrupted }
+    void run(page,undefined,set)
+    return { ok:true,message:'正在重排知识卡。',data:{ status:'applying',mediaId:a.mediaId,selected:target } }
   }
   function read(){
     if(lock.current)return { status:'applying',message:'正在重排，保留原稿直至完成。' }
-    if(error.current)return { status:'error',message:error.current }
+    if(error.current)return { status:'error',message:error.current,renumberFailed:p.enabled }
     if(applied?.active)return { renumbered:{ revision:applied.revision,page:applied.page,
       before:names(applied.prior),after:names(applied.next) } }
     return {}
   }
+  let summary=''
+  if(applied){
+    summary='已恢复原来的 '+applied.prior.length+' 张'
+    if(applied.active&&applied.page===0)summary='已整组替换 '+applied.next.length+' 张知识卡'
+    if(applied.active&&applied.page>0)summary='已移除第 '+applied.page+' 张，已更新 '+applied.next.length+' 张页码'
+  }
   const controls=busy?<div role="status" className="alca-pages">{message} <button type="button" onClick={cancel}>取消重排</button></div>:
     <>{message&&<div data-alert="true" role="status" className="alca-pages">{message} <button type="button" onClick={()=>{error.current='';report('')}}>关闭</button></div>}
-      {applied&&<div role="status" className="alca-pages">{applied.active?'已移除第 '+applied.page+' 张，已更新 '+applied.next.length+' 张页码':'已恢复原来的 '+applied.prior.length+' 张'}
+      {applied&&<div role="status" className="alca-pages">{summary}
         {' '}<button type="button" disabled={!p.enabled} onClick={()=>void run(applied.page,applied)}>{applied.active?'撤销重排':'重做重排'}</button></div>}</>
   return { dispatch,read,controls,busy }
 }
