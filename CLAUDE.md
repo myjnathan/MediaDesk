@@ -1,5 +1,9 @@
 # AGENTS.md
 
+## Alca · 先读产品方向
+
+先读 [.Agent.md](.Agent.md)、[PROJECT_STATE.md](PROJECT_STATE.md) 和本次任务规格。Alca 帮作者理解受众、选择表达形式并用原平台交付。分发和社交关系归平台。统一社媒入口、Computer Use 代操作、建议与行动并行是设计目标。目标示例不等于可用功能。以下为保留的上游工程规则。
+
 DeepSeek Harness is an all-plugin Cordis agent harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.
 
 ## Coding standards
@@ -122,7 +126,7 @@ Docs accompany every code change: update affected README and JSDoc contracts tog
 
 ## Editing these instructions
 
-`CLAUDE.md` symlinks `AGENTS.md` at root and `packages/`; edit the real file. Keep each rule self-contained while linking high-level docs. Condense when clarity survives; raise a `verify-doc-budgets` ceiling when the required content needs more space.
+Keep the root `CLAUDE.md` and `AGENTS.md` aligned. For symlinks under `packages/`, edit the target. Keep each rule self-contained while linking high-level docs. Condense when clarity survives; raise a `verify-doc-budgets` ceiling when the required content needs more space.
 
 ## Vendoring policy
 
