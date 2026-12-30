@@ -16,6 +16,10 @@ next_action: "M19 按冻结契约完成批量改卡、自动入稿、双片渲�
 
 > 本文件是 `mediadesk-dsh-desktop` fork 的唯一当前事实入口。方法依据 PAI `product-discovery`；旧 `creatorhub-desktop` 中的项目状态属于旧产品，不是本 fork 的产品基线。
 
+## 长期方向
+
+每次规划先核对[项目北极星和取舍原则](pai/roadmap/README.md)。[私有路线网页](https://alca-north-star-19.mayujie997.chatgpt.site)收录 M1–M18 历史任务与 M19–M24 路线。实际执行范围仍按本文件和批准的规格确定。
+
 ## M19 · 直接交付与代码动画 · 2026-12-30
 
 已核对 M18 安装、源码和个人分支。作者批准[本期任务](pai/changes/studio-m19/tasks.md)、[交互](pai/changes/studio-m19/design.md)和[范围](pai/changes/studio-m19/execution.json)，先共享规格，产品仅本机隔离开发和验收。无外发、无覆盖安装、无产品推送。M20 以后为讨论稿。
