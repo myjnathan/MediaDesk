@@ -8,7 +8,7 @@
 .bar button, .panel button, .list button {
   border: 1px solid var(--alca-line);
   background: var(--desk-paper);
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-md);
   cursor: pointer;
   padding: 7px 12px;
   font: inherit;
@@ -19,7 +19,6 @@
 }
 .switcher {
   background: color-mix(in srgb, var(--desk-muted) 10%, transparent);
-  border-radius: var(--dsw-radius-md);
   padding: 3px;
   gap: 1px;
 }
@@ -163,14 +162,13 @@
   color: var(--desk-muted);
   background: transparent;
   border: 0;
-  border-radius: var(--dsw-radius-xl);
   cursor: pointer;
 }
 .switcher select[data-current] {
   background: var(--desk-paper);
   color: var(--desk-ink);
   width: 92px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .switcher select:disabled { opacity: .65; cursor: default; }
 @media (max-width: 1080px) {
@@ -287,7 +285,7 @@
   .slides button:hover { border-color:var(--desk-tint); }
 }
 .album nav { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; }
-.album nav button { font-size:12px; padding:6px 9px; border-radius:var(--dsw-radius-md); background:var(--desk-glass); }
+.album nav button { font-size:12px; padding:6px 9px; background:var(--desk-glass); }
 .album button:focus-visible { outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset:-2px; }
 
 @media (max-width: 1080px) {
@@ -343,3 +341,40 @@
   cursor: pointer;
 }
 .postNav span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+
+/* Rounded actions are separate from image thumbnails and editable fields. */
+.switcher, .switcher select, .bar button, .panel .line button, .panel .actions button,
+.postNav select, .album nav button {
+  border-radius: 999px;
+  corner-shape: round;
+}
+.bar .line { gap: 6px; justify-content: flex-start; }
+.bar .line button, .album nav button, .panel .line button:not(.primary), .bar .postNav button {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--desk-muted) 9%, var(--desk-paper));
+}
+.bar .line button { min-height: 36px; }
+.bar .line button[title] { flex: none; border-radius: 50%; }
+.bar .line button[aria-label="＋ 新建"], .bar .postNav button {
+  background: var(--desk-blue);
+  color: var(--desk-tint);
+}
+.postNav select { padding: 4px 8px; background: var(--desk-glass); }
+.panel .line button[title="复制"] { background: transparent; }
+.panel .line button.primary { color: var(--dsw-alias-studio-light); }
+.album nav { gap: 6px; }
+.album nav button { min-height: 30px; }
+.album nav button[aria-pressed=true] { background: var(--desk-blue); color: var(--desk-tint); }
+.bar select:focus-visible { outline: 2px solid var(--desk-tint); outline-offset: 2px; }
+@media (hover: hover) {
+  .bar .line button:enabled:hover, .bar .postNav button:enabled:hover, .album nav button:enabled:hover,
+  .panel .line button:not(.primary):enabled:hover {
+    background: color-mix(in srgb, var(--desk-tint) 13%, var(--desk-paper));
+    color: var(--desk-tint);
+  }
+  .panel .line button.primary:enabled:hover { filter: brightness(.94); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bar button, .panel .line button, .album nav button { transition: background-color 120ms, color 120ms; }
+}

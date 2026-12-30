@@ -40,7 +40,7 @@
   padding: 0 12px;
   min-width: 0;
   min-height: 39px;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-md);
   white-space: nowrap;
 }
 .strip button svg { flex: none; width: 17px; height: 17px; }
@@ -113,6 +113,9 @@
 .utilities button, .launch button[aria-label], .label button, .project > button:not([data-select-project], .topic, .newChat) {
   justify-content: center;
   width: 34px;
+  min-height: 34px;
+  border-radius: 50%;
+  corner-shape: round;
   padding: 0;
   color: var(--desk-muted);
 }

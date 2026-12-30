@@ -71,9 +71,31 @@
   margin-block: 12px;
 }
 .quickFill small { flex: 1 1 150px; }
-.web .row button.fill, .quickFill button.fill {
+.web .row button, .prepare .row button, .site .row button, .quickFill button, .handoff button {
+  min-height: 32px;
+  border-radius: 999px;
+  corner-shape: round;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--desk-muted) 9%, var(--desk-paper));
+}
+.web .row button.fill, .quickFill button.fill, .handoff button.go {
+  min-height: 36px;
+  padding-inline: 14px;
+  box-shadow: var(--desk-shade);
   background: var(--desk-tint);
-  color: var(--desk-paper);
-  font-weight: 600;
+  color: var(--dsw-alias-studio-light);
+  font-weight: 500;
 }
 .quickFill button.fill:disabled { opacity: .55; }
+
+@media (hover: hover) {
+  .web .row button:enabled:hover, .prepare .row button:enabled:hover, .site .row button:enabled:hover {
+    color: var(--desk-tint);
+    background: var(--desk-blue);
+  }
+  .web .row button.fill:enabled:hover, .quickFill button.fill:enabled:hover {
+    color: var(--dsw-alias-studio-light);
+    background: var(--desk-tint);
+    filter: brightness(.94);
+  }
+}
