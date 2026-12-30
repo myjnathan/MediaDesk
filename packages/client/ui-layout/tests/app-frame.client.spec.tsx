@@ -68,7 +68,13 @@ function resize(width: number): void {
   })
 }
 
-function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlot'], running = false) {
+function FrameWithWelcome(props: AppFrameProps) {
+  return <AppFrame {...props} renderSlot={(key, owner, options) => key === 'main'
+    ? <StudioWelcome {...props} blank />
+    : props.renderSlot(key, owner, options)} />
+}
+
+function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlot'], running = false, Frame = AppFrame) {
   vi.stubGlobal('innerWidth', windowWidth)
   const instance = createLayoutStore().create()
   const slotCalls: { key: string; props: object; options: RenderOpts | undefined }[] = []
@@ -97,7 +103,7 @@ function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlo
     subscribe: listener => instance.subscribe(listener),
   })
   const element = () => (
-    <AppFrame
+    <Frame
       useStore={useStore}
       actions={instance.actions}
       renderSlot={renderSlot}
@@ -1590,7 +1596,7 @@ it('M19 keeps the return action when the first session arrives after pressing pl
 it.each(['新建作品', '新写一篇', '作品库'])('M19 %s keeps the earlier post accessible from the studio', (source) => {
   vi.stubGlobal('mediaDeskPreview', true)
   localStorage.clear()
-  const app = mountFrame(1280, key => key === 'main' && source === '新写一篇' ? <StudioWelcome blank /> : null)
+  const app = mountFrame(1280, undefined, false, source === '新写一篇' ? FrameWithWelcome : AppFrame)
   const click = (name:string) => fireEvent.click(app.getByRole('button', { name }))
   click('＋ 新建')
   fireEvent.change(app.getByLabelText('标题'),{ target:{ value:'静水' } })
