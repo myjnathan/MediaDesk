@@ -67,10 +67,11 @@
 .row button, .confirm button, .loading button {
   border: 1px solid var(--alca-line);
   background: var(--alca-surface);
-  box-shadow: var(--desk-shade);
-  border-radius: var(--dsw-radius-md);
+  box-shadow: none;
+  border-radius: 999px;
+  corner-shape: round;
   padding: 5px 9px;
-  min-height: 28px;
+  min-height: 32px;
   font-size: 12px;
   font-weight: 500;
   line-height: 1.35;
@@ -219,14 +220,24 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 8px 12px;
+  min-height: 36px;
+  padding: 8px 14px;
   background: var(--alca-surface);
   color: var(--alca-text);
   border: 1px solid var(--alca-line);
-  border-radius: var(--dsw-radius-md);
+  border-radius: 999px;
+  corner-shape: round;
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+}
+.footer button:focus-visible {
+  outline: 2px solid var(--desk-tint);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .footer button:enabled:hover:not(:last-child) { background: var(--desk-blue); color: var(--desk-tint); }
+  .footer button:enabled:hover:last-child { filter: brightness(.94); }
 }
 .footer button:first-child { margin-right: auto; }
 .footer button:last-child {

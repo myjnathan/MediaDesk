@@ -332,8 +332,8 @@
 .bar .postNav button { flex: none; white-space: nowrap; color: var(--desk-tint); padding: 4px 9px; }
 .postNav select {
   min-width: 0;
-  width: 9em;
-  max-width: 46%;
+  width: 11em;
+  max-width: 55%;
   background: transparent;
   border: none;
   color: var(--desk-ink);
