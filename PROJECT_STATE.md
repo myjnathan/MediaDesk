@@ -14,6 +14,10 @@ next_action: "按已批准的 M21、M22 顺序开发，先共享规格，产品�
 
 # Alca · 海雀 项目状态
 
+## M22 本人授权的反馈导入与逐版本复盘 · 2026-12-31
+
+已批准开发。[任务](openspec/changes/authorized-feedback/tasks.md) · [设计与验收](openspec/changes/authorized-feedback/design.md)。摄影样本隔离验证，保留用户项目、作品和登录资料。新范围不改变已安装基线。
+
 ## M21 分账号独立改稿与交付记录 · 2026-12-31
 
 已批准开发。[任务](openspec/changes/account-editions/tasks.md) · [设计与验收](openspec/changes/account-editions/design.md)。摄影样本隔离验证，保留用户项目、作品和登录资料。新范围不改变已安装基线。
