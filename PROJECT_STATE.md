@@ -4,17 +4,21 @@ project: "Alca · 海雀"
 owner: "Nathan"
 phase: build
 lifecycle: active
-updated: 2026-12-30
-next_review: 2026-12-31
+updated: 2026-12-31
+next_review: 2027-01-02
 approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M20.1 已批准。按 studio-m20-1 复核摄影交互、专员独立落轨、接管续剪和双站交付，同一候选真实验收通过后再推产品与安装。M21 仅定义与原型待审。"
+next_action: "按已批准的 M21、M22 顺序开发，先共享规格，产品仅本地验证。M20.1 实机验收独立待补，不推产品、不安装、不发布。"
 ---
 
 # Alca · 海雀 项目状态
 
-## M20.1 当前任务 · 2026-12-30
+## M21 分账号独立改稿与交付记录 · 2026-12-31
+
+已批准开发。[任务](openspec/changes/account-editions/tasks.md) · [设计与验收](openspec/changes/account-editions/design.md)。摄影样本隔离验证，保留用户项目、作品和登录资料。新范围不改变已安装基线。
+
+## M20.1 前序任务 · 2026-12-30
 
 M19 为安装回退点。M20 规格 77ffebde，候选 0e67635c 完成部分本机验证，尚缺专员独立首次落轨、同包三轮及双站身份与内容证据。前次阶段记录供追溯。[任务](pai/changes/studio-m20-1/tasks.md) · [验收设计](pai/changes/studio-m20-1/design.md)。不发布，不替换用户数据。
 
