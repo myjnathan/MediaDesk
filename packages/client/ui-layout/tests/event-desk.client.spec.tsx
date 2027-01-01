@@ -7,6 +7,7 @@ const bridge = vi.hoisted(() => ({
   inspect: vi.fn(async () => ({ duration: 45, audio: true, video: true, silences: [] })),
   transcribe: vi.fn(async (file: File) => '1\n00:00:31,000 --> 00:00:33,000\n湖面' + file.name + '\n'),
   render: vi.fn(async () => ({ name: '采访.wav', url: 'blob:out' })),
+  scenes: vi.fn(async () => [2, 4]),
 }))
 vi.mock('../src/client/event-bridge.ts', () => bridge)
 const revoke = vi.fn()
@@ -186,4 +187,158 @@ it('does not substitute an identically named replacement after undo and return',
   rerender(desk('other-photo'))
   rerender(desk('undo-photo'))
   expect((await screen.findByAltText(first.name)).getAttribute('src')).toBe('blob:first')
+})
+
+function deferred() {
+  let resolve: (value: number[]) => void = () => {}
+  const promise = new Promise<number[]>((r) => { resolve = r })
+  return { promise, resolve }
+}
+
+it('finds shot cuts on request, sorts unique timestamps and keeps manual edits', async () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play')
+  render(desk())
+  await prepare()
+  fireEvent.change(screen.getByLabelText('小红书稿'), { target: { value: '作者手改' } })
+  fireEvent.change(screen.getByLabelText('原话 岸边.mp4 00:31'), { target: { value: '保留手改' } })
+  expect(bridge.scenes).not.toHaveBeenCalled()
+  bridge.scenes.mockResolvedValueOnce([4, 2, 4, 2])
+  click('找镜头 岸边.mp4')
+  const jumps = await screen.findAllByRole('button', { name: /^跳转镜头 岸边\.mp4 / })
+  expect(jumps.map(b => b.getAttribute('aria-label'))).toEqual([
+    '跳转镜头 岸边.mp4 00:02.0',
+    '跳转镜头 岸边.mp4 00:04.0',
+  ])
+  expect(bridge.scenes).toHaveBeenCalledWith(a)
+  click('跳转镜头 岸边.mp4 00:04.0')
+  expect(screen.getByLabelText('岸边.mp4')).toHaveProperty('currentTime', 4)
+  expect(play).toHaveBeenCalled()
+  expect(screen.getByDisplayValue('作者手改')).toBeTruthy()
+  expect(screen.getByDisplayValue('保留手改')).toBeTruthy()
+  bridge.scenes.mockResolvedValueOnce([2])
+  click('找镜头 船上.mp4')
+  await screen.findByRole('button', { name: '跳转镜头 船上.mp4 00:02.0' })
+  expect(bridge.scenes).toHaveBeenLastCalledWith(b)
+  expect(screen.getByRole('button', { name: '跳转镜头 岸边.mp4 00:02.0' })).toBeTruthy()
+})
+
+it('offers no shot search for audio-only sources', async () => {
+  render(desk())
+  bridge.inspect.mockResolvedValueOnce({ video: false, audio: true, duration: 45, silences: [] })
+  const wav = new File(['wave'], '问答.wav', { type: 'audio/wav' })
+  upload('添加素材', wav, b)
+  await screen.findByLabelText('问答.wav')
+  await screen.findByLabelText('船上.mp4')
+  expect(screen.queryByRole('button', { name: '找镜头 问答.wav' })).toBeNull()
+  expect(screen.getByRole('button', { name: '找镜头 船上.mp4' })).toBeTruthy()
+  expect(bridge.scenes).not.toHaveBeenCalled()
+})
+
+it('shows empty and error states and retries a shot search', async () => {
+  render(desk('states'))
+  upload('添加素材', a)
+  await screen.findByLabelText('岸边.mp4')
+  bridge.scenes.mockResolvedValueOnce([])
+  click('找镜头 岸边.mp4')
+  await screen.findByText('未找到明显切换。')
+  bridge.scenes.mockRejectedValueOnce(Error('分析失败'))
+  click('找镜头 岸边.mp4')
+  await waitFor(() => { expect(screen.getByRole('alert').textContent).toMatch(/分析失败/) })
+  expect(screen.queryByText('未找到明显切换。')).toBeNull()
+  expect(screen.getByRole('button', { name: '找镜头 岸边.mp4' })).toHaveProperty('disabled', false)
+  bridge.scenes.mockResolvedValueOnce([2])
+  click('找镜头 岸边.mp4')
+  await screen.findByRole('button', { name: '跳转镜头 岸边.mp4 00:02.0' })
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByText(/分析失败/)).toBeNull()
+})
+
+it('disables shot search for a missing linked source', async () => {
+  const key = 'alca.event.1.missing-video'
+  const source = { binding: 'gone', name: '遗失.mp4', size: 10, modified: 10,
+    media: { duration: 45, audio: true, video: true, silences: [] }, cues: [] }
+  localStorage.setItem(key, JSON.stringify({ title: '现场', sources: [source], order: [], edits: {} }))
+  render(desk('missing-video'))
+  await screen.findByLabelText('重新关联原件')
+  const button = screen.getByRole('button', { name: '找镜头 遗失.mp4' })
+  expect(button).toHaveProperty('disabled', true)
+  expect(bridge.scenes).not.toHaveBeenCalled()
+})
+
+it('blocks overlapping searches and drops late results for replaced or switched sources', async () => {
+  const first = deferred()
+  bridge.scenes.mockReturnValueOnce(first.promise)
+  const { rerender } = render(desk('race'))
+  upload('添加素材', a, b)
+  await screen.findByLabelText('岸边.mp4')
+  await screen.findByLabelText('船上.mp4')
+  click('找镜头 岸边.mp4')
+  const button = screen.getByRole('button', { name: '找镜头 岸边.mp4' })
+  await waitFor(() => { expect(button).toHaveProperty('disabled', true) })
+  expect(screen.getByText('正在找镜头…')).toBeTruthy()
+  fireEvent.click(button)
+  expect(bridge.scenes).toHaveBeenCalledTimes(1)
+  click('移除素材 岸边.mp4')
+  upload('添加素材', new File(['z'], '岸边.mp4', { type: 'video/mp4' }))
+  await screen.findByLabelText('岸边.mp4')
+  first.resolve([2, 4])
+  await waitFor(() => { expect(screen.queryByText('正在找镜头…')).toBeNull() })
+  expect(screen.queryByRole('button', { name: /^跳转镜头 岸边/ })).toBeNull()
+  expect(screen.getByRole('button', { name: '找镜头 岸边.mp4' })).toHaveProperty('disabled', false)
+  const second = deferred()
+  bridge.scenes.mockReturnValueOnce(second.promise)
+  click('找镜头 船上.mp4')
+  await waitFor(() => { expect(screen.getByRole('button', { name: '找镜头 船上.mp4' })).toHaveProperty('disabled', true) })
+  rerender(desk('other-race'))
+  second.resolve([5])
+  await waitFor(() => { expect(bridge.scenes).toHaveBeenCalledTimes(2) })
+  rerender(desk('race'))
+  await screen.findByLabelText('船上.mp4')
+  expect(screen.queryByRole('button', { name: /^跳转镜头 船上/ })).toBeNull()
+  expect(screen.getByRole('button', { name: '找镜头 船上.mp4' })).toHaveProperty('disabled', false)
+})
+
+it('rounds scene timestamps to tenths without float truncation', async () => {
+  render(desk('round'))
+  upload('添加素材', a)
+  await screen.findByLabelText('岸边.mp4')
+  bridge.scenes.mockResolvedValueOnce([1.4])
+  click('找镜头 岸边.mp4')
+  await screen.findByRole('button', { name: '跳转镜头 岸边.mp4 00:01.4' })
+})
+
+it('clears stale loading state when a source is removed mid-search and restored by undo', async () => {
+  const pending = deferred()
+  bridge.scenes.mockReturnValueOnce(pending.promise)
+  render(desk('undo-scan'))
+  upload('添加素材', a)
+  await screen.findByLabelText('岸边.mp4')
+  click('找镜头 岸边.mp4')
+  await screen.findByText('正在找镜头…')
+  click('移除素材 岸边.mp4')
+  pending.resolve([2])
+  await waitFor(() => { expect(bridge.scenes).toHaveBeenCalledTimes(1) })
+  click('撤销')
+  await screen.findByLabelText('岸边.mp4')
+  expect(screen.queryByText('正在找镜头…')).toBeNull()
+  expect(screen.getByRole('button', { name: '找镜头 岸边.mp4' })).toHaveProperty('disabled', false)
+  bridge.scenes.mockResolvedValueOnce([3])
+  click('找镜头 岸边.mp4')
+  await screen.findByRole('button', { name: '跳转镜头 岸边.mp4 00:03.0' })
+})
+
+it('finds shots for a restored desktop ticket without loading the file', async () => {
+  const key = 'alca.event.1.cold-video'
+  const url = '/_event/12345678-1234-1234-1234-123456789012'
+  const source = { binding: 'cold', name: '采访.mp4', size: 230400078, modified: 10, grant: 'only-here',
+    media: { duration: 7200, audio: true, video: true, silences: [] }, cues: [] }
+  localStorage.setItem(key, JSON.stringify({ title: '湖畔', sources: [source], edits: {}, order: [] }))
+  const resume = vi.fn(async () => ({ ...source, url }))
+  vi.stubGlobal('alcaEvent', { resume })
+  render(desk('cold-video'))
+  await screen.findByLabelText(source.name)
+  bridge.scenes.mockResolvedValueOnce([120])
+  click('找镜头 采访.mp4')
+  await screen.findByRole('button', { name: '跳转镜头 采访.mp4 02:00.0' })
+  expect(bridge.scenes).toHaveBeenCalledWith({ ticket: source.grant, scope: key })
 })

@@ -9,7 +9,7 @@ import { grant, resume, type Ticket } from './event-reconnect.ts'
 import { remember, recover, linkId } from './event-links.ts'
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
 import { analyse, edition, parseCues, type Cue } from './event-plan.ts'
-import { inspect, render, transcribe } from './event-bridge.ts'
+import { inspect, render, transcribe, scenes as findScenes } from './event-bridge.ts'
 import css from './EventDesk.module.css'
 
 type Source = {
@@ -32,6 +32,14 @@ type Work = {
 }
 type Linked = { file: File | Ticket; url: string }
 type Output = { name: string; url: string; format: string; track: string | undefined }
+type Scan = { status: 'loading' } | { status: 'ready'; times: number[] } | { status: 'error'; message: string }
+
+const sceneKey = (s: Source) => JSON.stringify([s.name, s.size, s.modified, s.binding ?? ''])
+
+function sceneClock(seconds: number) {
+  const tenths = Math.round(seconds * 10)
+  return stamp(tenths / 10) + '.' + String(tenths % 10)
+}
 
 function restore(key: string): Work {
   try {
@@ -96,6 +104,12 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   const [error, setError] = useState('')
   const [unsaved, setUnsaved] = useState(false)
   const [output, setOutput] = useState<Output>()
+  const [scans, setScans] = useState<Record<string, Scan>>({})
+  const scanTokens = useRef(new Map<string, number>())
+  const scanSeq = useRef(0)
+  const scanLoading = useRef(new Set<string>())
+  const liveSources = useRef(work.sources)
+  useEffect(() => { liveSources.current = work.sources }, [work.sources])
   const [filesById, setLinks] = useState(new Map<string, Linked>())
   const links = useMemo(() => {
     const map = new Map<string, Linked>()
@@ -266,13 +280,52 @@ function Workspace({ scope, onDraft, onClose }: Props) {
       ? { ...s, cues: s.cues.map(c => c === cue ? { ...cue, ...patch } : c) } : s) })
   }
 
-  function jump(cue: Cue) {
-    const player = players.current.get(cue.source)
+  function jumpTo(source: string, time: number) {
+    const player = players.current.get(source)
     if (!player) return
     for (const other of players.current.values()) if (player !== other && !other.paused) other.pause()
-    player.currentTime = cue.start
+    player.currentTime = time
     player.scrollIntoView({ block: 'nearest' })
     void player.play().catch(() => { setError('无法播放，请检查原件或用播放器手动重试。') })
+  }
+
+  function jump(cue: Cue) {
+    jumpTo(cue.source, cue.start)
+  }
+
+  function findShots(source: Source) {
+    const link = links.get(source.name)
+    if (!link) return
+    const key = sceneKey(source)
+    if (scanLoading.current.has(key)) return
+    const token = ++scanSeq.current
+    scanTokens.current.set(key, token)
+    scanLoading.current.add(key)
+    setScans(prev => ({ ...prev, [key]: { status: 'loading' } }))
+    void (async () => {
+      let next: Scan
+      try {
+        const times = await findScenes(link.file)
+        const unique = [...new Set(times.filter(t => Number.isFinite(t) && t >= 0)
+          .map(t => Math.round(t * 1000) / 1000))].sort((a, b) => a - b)
+        next = { status: 'ready', times: unique }
+      } catch (cause) {
+        next = { status: 'error', message: String(cause instanceof Error ? cause.message : cause) }
+      }
+      if (!resources.current.active || scanTokens.current.get(key) !== token) return
+      scanLoading.current.delete(key)
+      scanTokens.current.delete(key)
+      if (!liveSources.current.some(s => sceneKey(s) === key)) {
+        setScans((prev) => {
+          if (!(key in prev)) return prev
+          const rest = { ...prev }
+          Reflect.deleteProperty(rest, key)
+          return rest
+        })
+        return
+      }
+      setScans(prev => ({ ...prev, [key]: next }))
+    })()
   }
 
   function move(from: number, to: number) {
@@ -387,6 +440,22 @@ function Workspace({ scope, onDraft, onClose }: Props) {
               onClick={() => { if (file) subtitle(s, () => transcribe(file.file)) }}>本机转写</button>
             {picker({ label: '导入 SRT · ' + s.name, accept: '.srt', pick: readSubtitle })}
           </div>
+          {info.video && (() => {
+            const key = sceneKey(s)
+            const scan = scans[key]
+            const loading = scan?.status === 'loading'
+            return <div className={css.row}>
+              <button type="button" disabled={!file || loading} aria-label={'找镜头 ' + s.name}
+                onClick={() => { findShots(s) }}>找镜头</button>
+              {loading && <small role="status">正在找镜头…</small>}
+              {scan?.status === 'error' && <span role="alert">{scan.message}</span>}
+              {scan?.status === 'ready' && (scan.times.length === 0
+                ? <small>未找到明显切换。</small>
+                : scan.times.map(t => <button type="button" key={t}
+                  aria-label={'跳转镜头 ' + s.name + ' ' + sceneClock(t)}
+                  onClick={() => { jumpTo(s.name, t) }}>▶ {sceneClock(t)}</button>))}
+            </div>
+          })()}
           {info.silences.length > 0 && <details>
             <summary>{info.silences.length} 处静音 · 已保留</summary>
             {info.silences.map(t => stamp(t.start) + '–' + stamp(t.end)).join('、')}

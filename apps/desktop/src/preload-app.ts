@@ -122,6 +122,7 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
       resume:(ref:{ticket:string;scope:string})=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{op:'resume',scope:ref.scope,ticket:ref.ticket}),
       inspect:(file:File)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'inspect',file:picked(file) }),
       transcribe:(file:EventFile)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'transcribe',file:input(file) }),
+      scenes:(file:EventFile)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'scenes',file:input(file) }),
       render:(clips:{ file:EventFile;start:number;end:number }[],format:string)=>ipcRenderer.invoke(
         DESKTOP_IPC.eventProduction,{ op:'render',format,clips:clips.map(c=>({ file:input(c.file),start:c.start,end:c.end })) }),
     })

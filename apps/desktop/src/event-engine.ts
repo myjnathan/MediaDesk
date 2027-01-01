@@ -80,6 +80,28 @@ async function audioSource(path: string) {
   return info
 }
 
+const MAX_SCENES = 200
+const SCENE_GAP_MS = 200
+
+export async function detectScenes(path: string): Promise<number[]> {
+  const info = await probe(path)
+  if (!info.video) throw new Error('素材没有画面，无法检测镜头切换。')
+  const { stderr } = await convert([...allowed, '-i', path, '-map', '0:V:0', '-an',
+    '-vf', "fps=5,scale=160:-2,select='gt(scene,0.28)',showinfo",
+    '-frames:v', String(MAX_SCENES), '-f', 'null', '-'])
+  const scenes: number[] = []
+  for (const match of stderr.matchAll(/pts_time:(\S+)/g)) {
+    const time = Number(match[1])
+    if (!Number.isFinite(time) || time < 0 || time > info.duration) continue
+    const ms = Math.round(time * 1000)
+    const last = scenes.at(-1)
+    if (last !== undefined && ms - last < SCENE_GAP_MS) continue
+    scenes.push(ms)
+    if (scenes.length >= MAX_SCENES) break
+  }
+  return scenes.map(ms => ms / 1000)
+}
+
 export async function transcribe(path: string): Promise<string> {
   const source = await inspectSource(path)
   if(!source.audio)throw Error('素材没有音轨。')

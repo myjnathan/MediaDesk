@@ -42,7 +42,7 @@ export async function eventAccess(owner: Electron.WebContents, project: string, 
     leases.set(owner, urls)
     return { url, name, size, modified }
   }
-  if (request.op === 'transcribe' && 'file' in request) {
+  if ((request.op === 'transcribe' || request.op === 'scenes') && 'file' in request) {
     return eventService({ op: request.op, file: await resolve(request.file) }, active)
   }
   if (request.op === 'render' && 'clips' in request && Array.isArray(request.clips) && request.clips.length <= 500) {

@@ -1,7 +1,7 @@
 import { lstat, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { inspectSource, renderEvent, transcribe } from './event-engine.ts'
+import { detectScenes, inspectSource, renderEvent, transcribe } from './event-engine.ts'
 
 async function selected(value: unknown) {
   if (!value || typeof value !== 'object' || !('path' in value) || typeof value.path !== 'string' ||
@@ -19,10 +19,12 @@ export async function eventService(request:unknown,active:()=>boolean) {
   if(running>=3)throw Error('正在处理其他素材，请稍后重试。')
   running++
   try{
-    if((request.op==='inspect'||request.op==='transcribe')&&'file' in request){
+    if((request.op==='inspect'||request.op==='transcribe'||request.op==='scenes')&&'file' in request){
       const file=await selected(request.file)
       if(!active())throw Error('项目已切换。')
-      return request.op==='inspect'?await inspectSource(file):await transcribe(file)
+      if(request.op==='inspect')return await inspectSource(file)
+      if(request.op==='scenes')return await detectScenes(file)
+      return await transcribe(file)
     }
     if(request.op!=='render'||!('format' in request)||!['mp4','mp3','wav'].includes(String(request.format))||
        !('clips' in request)||!Array.isArray(request.clips)||!request.clips.length||request.clips.length>500)throw Error('请选取 1 至 500 段。')

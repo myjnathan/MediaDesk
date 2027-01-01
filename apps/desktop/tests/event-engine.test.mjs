@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { inspectSource, renderEvent, transcribe } from '../src/event-engine.ts'
+import { detectScenes, inspectSource, renderEvent, transcribe } from '../src/event-engine.ts'
 
 function ffmpeg(...args) {
   return execFileSync('ffmpeg', ['-nostdin', '-v', 'error', ...args])
@@ -62,4 +62,31 @@ test('absolute files only, long silence and reordered audio/video survive decodi
     }
     if (result.video) ffmpeg('-xerror', '-i', output, '-f', 'null', '-')
   }
+})
+
+test('M42 detects real cut points, still frames, audio-only and bad input', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'event-scenes-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const cuts = join(dir, '转场.mp4')
+  ffmpeg('-f', 'lavfi', '-i', 'color=black:size=160x90:rate=25:duration=2',
+    '-f', 'lavfi', '-i', 'color=white:size=160x90:rate=25:duration=2',
+    '-f', 'lavfi', '-i', 'color=black:size=160x90:rate=25:duration=2',
+    '-filter_complex', '[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]', '-map', '[v]',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', cuts)
+  const times = await detectScenes(cuts)
+  assert.equal(times.length, 2, JSON.stringify(times))
+  assert.ok(Math.abs(times[0] - 2) < 0.25, JSON.stringify(times))
+  assert.ok(Math.abs(times[1] - 4) < 0.25, JSON.stringify(times))
+  const still = join(dir, '静止.mp4')
+  ffmpeg('-f', 'lavfi', '-i', 'color=blue:size=160x90:rate=25:duration=3',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', still)
+  assert.deepEqual(await detectScenes(still), [])
+  const audio = join(dir, '纯音频.wav')
+  ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', audio)
+  await assert.rejects(detectScenes(audio), /画面|视频/)
+  await assert.rejects(detectScenes('https://example.invalid/movie.mp4'))
+  await assert.rejects(detectScenes('relative.mp4'))
+  const bad = join(dir, '坏输入.mp4')
+  await writeFile(bad, 'not a video')
+  await assert.rejects(detectScenes(bad))
 })
