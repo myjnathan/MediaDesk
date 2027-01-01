@@ -9,15 +9,15 @@ next_review: 2027-01-02
 approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M42 · T052–054 本地合成样本已验。T055–058 已用合成录音在隔离桌面验收，下一步真实多人活动复测及场景语义规格。T051 真实长活动待验。M35.1 T042 保留未验。"
+next_action: "M42 · T052–054 本地合成样本已验。T055–058 已用合成录音在隔离桌面验收，T059–062 共享规格核验后本地开发。T051 真实长活动待验。M35.1 T042 保留未验。"
 ---
 
 # Alca · 海雀 项目状态
 
 ## 当前 M42
 
-[两阶段实测](specs/042-event-understanding/verification.md) · 第二阶段 5d98101ece 仅本地，已安装 M41.1。
-[规格与任务](specs/042-event-understanding/tasks.md)。Claude Code 独立执行，单一写入工位，另行复测。允许共享至 fe086eeb8f 的基线与第二阶段规格到 version/m42。新增产品仅留本机。M41.1 b017a003ad 已获授权生成 DMG 并覆盖安装，安装位置核验重启、选段导出和三端本地独立暂存，未发布。仅清理旧包和打包副本。T051 真实活动保留。
+[两阶段实测](specs/042-event-understanding/verification.md) · 第二阶段 5d98101ece 已验，已安装 M41.1。
+[规格与任务](specs/042-event-understanding/tasks.md)。Claude Code 独立执行，单一写入工位，另行复测。允许共享至 32448226ce 的基线与第三阶段规格到 version/m42。新增产品仅留本机。M41.1 b017a003ad 已获授权生成 DMG 并覆盖安装，安装位置核验重启、选段导出和三端本地独立暂存，未发布。仅清理旧包和打包副本。T051 真实活动保留。
 
 ## 历史 M41.1
 
