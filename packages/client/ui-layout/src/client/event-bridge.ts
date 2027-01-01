@@ -198,6 +198,44 @@ export type ProCodeVideoSpec={
 export type ProCodeLint={ ok:boolean;layers:number;allowedAnimations:['transform','opacity'];errors:{ code:string;message:string }[];checks:{ id:string;ok:boolean;message:string }[] }
 /** Rendered code-video bytes with precheck and probe. */
 export type ProCodeVideoResult={ video:Uint8Array<ArrayBuffer>;lint:ProCodeLint;probe:ProVideoProbe }
+/** Supported multi-platform delivery channels. */
+export type MultiPlatform='小红书'|'抖音'|'公众号'|'视频号'|'哔哩哔哩'|'X 英文'|'广播'
+/** One parameterized variant row sent to the desktop batch renderer. */
+export type MultiVariantRowInput={
+  rowId:string
+  platform:MultiPlatform
+  accountId:string
+  aspect:ProAspect
+  variables:{ title:string;badge:string;hook:string;cta:string }
+  burnOverlay?:boolean
+}
+/** Parameterized batch render request sharing one source clip and master hash. */
+export type MultiRenderSpec={ masterHash:string;sourceClip:{ file:File|Ticket;start:number;end:number };rows:MultiVariantRowInput[] }
+/** Measured probe for one rendered variant MP4. */
+export type MultiVariantProbe={ width:number;height:number;videoDuration:number;audioDuration:number|null;hasAudio:boolean }
+/** Path-free composition variables returned with one rendered variant. */
+export type MultiCompositionVariables={
+  masterHash:string
+  rowId:string
+  platform:MultiPlatform
+  accountId:string
+  aspect:ProAspect
+  variables:{ title:string;badge:string;hook:string;cta:string }
+  burnOverlay:boolean
+}
+/** One rendered variant MP4 with real hash, probe and composition variables. */
+export type MultiVariantResult={
+  rowId:string
+  platform:MultiPlatform
+  accountId:string
+  aspect:ProAspect
+  video:Uint8Array<ArrayBuffer>
+  sha256:string
+  probe:MultiVariantProbe
+  compositionVariables:MultiCompositionVariables
+}
+/** Batch render result with path-free manifest JSON. */
+export type MultiRenderResult={ variants:MultiVariantResult[];manifestJson:string;elapsedMs:number }
 type Bridge={
   inspect(file:File,requestId?:string):Promise<{ duration:number;video:boolean;audio:boolean;silences:{ start:number;end:number }[] }>
   transcribe(file:File|Ticket,requestId?:string):Promise<string>
@@ -216,6 +254,7 @@ type Bridge={
   proBlenderHero?(spec:ProBlenderSpec,requestId?:string):Promise<ProBlenderHeroResult>
   proBlenderSeq?(spec:ProBlenderSequenceSpec,requestId?:string):Promise<ProBlenderSequenceResult>
   proCodeVideo?(spec:ProCodeVideoSpec,requestId?:string):Promise<ProCodeVideoResult>
+  multiRenderBatch?(spec:MultiRenderSpec,requestId?:string):Promise<MultiRenderResult>
   cancel?(requestId:string):Promise<boolean>
 }
 function service(){
@@ -382,4 +421,15 @@ export async function proCodeVideo(spec:ProCodeVideoSpec,requestId?:string):Prom
   const api=service()
   if(typeof api.proCodeVideo!=='function')throw Error('当前桌面端不支持代码剪辑，请更新桌面端。')
   return requestId?api.proCodeVideo(spec,requestId):api.proCodeVideo(spec)
+}
+/**
+ * Renders parameterized platform variants as independent MP4 files through the desktop batch operation.
+ * @param spec - Master hash, authorized source clip range and 1–8 variant rows.
+ * @param requestId - Optional cancellation id.
+ * @returns Per-row MP4 bytes, hashes, probes and the path-free manifest.
+ */
+export async function multiRenderBatch(spec:MultiRenderSpec,requestId?:string):Promise<MultiRenderResult>{
+  const api=service()
+  if(typeof api.multiRenderBatch!=='function')throw Error('当前桌面端不支持多端批量变体渲染，请更新桌面端。')
+  return requestId?api.multiRenderBatch(spec,requestId):api.multiRenderBatch(spec)
 }

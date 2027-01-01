@@ -146,6 +146,14 @@ export async function eventAccess(owner: Electron.WebContents, project: string, 
       if (handle?.signal.aborted) throw Error('已取消当前操作。')
       return await call(next)
     }
+    if (request.op === 'multi-render-batch' && 'sourceClip' in request && request.sourceClip &&
+      typeof request.sourceClip === 'object' && 'file' in request.sourceClip) {
+      const sourceClip = request.sourceClip
+      sameScope(sourceClip.file)
+      const next = { ...request, sourceClip: { ...sourceClip, file: await resolve(sourceClip.file) } }
+      if (handle?.signal.aborted) throw Error('已取消当前操作。')
+      return await call(next)
+    }
     if (request.op === 'render' && 'clips' in request && Array.isArray(request.clips) && request.clips.length <= 500) {
       const clips = await Promise.all(request.clips.map(async (clip: unknown) => {
         if (!clip || typeof clip !== 'object' || !('file' in clip)) return clip

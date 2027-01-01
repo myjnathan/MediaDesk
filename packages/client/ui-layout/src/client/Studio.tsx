@@ -626,7 +626,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   const journalToken = cache.current.token
   const currentMediaOwner = useStudioEvent(() => JSON.stringify([session,cwd,page,visibleId,mode,mediaHidden,index]))
   const eventOwner=useStudioEvent(()=>eventOpen && !mediaHidden && page==='创作' && importOwner.current)
-  const eventDraft=useStudioEvent(async(channel:'小红书'|'抖音'|'公众号',title:string,body:string,photos:File[],movie?:File)=>{
+  const eventDraft=useStudioEvent(async(channel:Channel,title:string,body:string,photos:File[],movie?:File)=>{
     if(eventWrite.current||importing||blocked||batch||reviewing||!eventOwner())throw Error('请回到活动制作台后再试。')
     if(photos.length>12 || (photos.length && movie))throw Error('请选择一条视频或最多 12 张图。')
     eventWrite.current=true

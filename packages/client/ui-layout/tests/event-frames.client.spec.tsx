@@ -26,7 +26,7 @@ vi.mock('../src/client/event-frame.ts', async (importOriginal) => {
 
 const revoke = vi.fn()
 let play: { mock: { calls: unknown[] } }
-const draft = vi.fn<(channel: '小红书' | '抖音' | '公众号', title: string, body: string, photos: File[], movie?: File) => void>()
+const draft = vi.fn<(channel: string, title: string, body: string, photos: File[], movie?: File) => void>()
 const desk = (scope = 'frames') => <EventDesk scope={scope} onClose={vi.fn()} onDraft={draft} />
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const upload = (label: string, ...files: File[]) =>

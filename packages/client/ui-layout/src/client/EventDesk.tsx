@@ -1,7 +1,8 @@
+import type { Channel } from './studio-store.ts'
 type Props = {
   scope: string
   onClose: () => void
-  onDraft: (channel: '小红书' | '抖音' | '公众号', title: string, body: string, photos: File[], movie?: File) => void | Promise<void>
+  onDraft: (channel: Channel, title: string, body: string, photos: File[], movie?: File) => void | Promise<void>
 }
 
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
@@ -14,6 +15,7 @@ import { describeShot, matchShots, shotScore, validVisualShots, type VisualShot 
 import { captureFrame, frameFileName, frameLimit, frameSignature, planFrames, FRAME_TIMEOUT_MS, MAX_FRAME_PHOTOS } from './event-frame.ts'
 import { RadioDesk } from './RadioDesk.tsx'
 import { ProHandoffDesk } from './ProHandoffDesk.tsx'
+import { MultiPlatformDesk } from './MultiPlatformDesk.tsx'
 import css from './EventDesk.module.css'
 
 type Source = {
@@ -180,7 +182,7 @@ export function EventDesk(props: Props) {
 
 function Workspace({ scope, onDraft, onClose }: Props) {
   const key = 'alca.event.1.' + scope
-  const [mode, setMode] = useState<'rough' | 'radio' | 'pro'>('rough')
+  const [mode, setMode] = useState<'rough' | 'radio' | 'pro' | 'multi'>('rough')
   const [work, setWork] = useState(() => restore(key))
   const [history, setHistory] = useState<Work[]>([])
   const [query, setQuery] = useState('')
@@ -880,6 +882,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
         <button type="button" aria-pressed={mode === 'rough'} onClick={() => { setMode('rough') }}>粗剪与三端</button>
         <button type="button" aria-pressed={mode === 'radio'} onClick={() => { setMode('radio') }}>广播节目</button>
         <button type="button" aria-pressed={mode === 'pro'} onClick={() => { setMode('pro') }}>专业续剪</button>
+        <button type="button" aria-pressed={mode === 'multi'} onClick={() => { setMode('multi') }}>多端交付</button>
       </div>
       <button type="button" disabled={!!busy || !history.length} onClick={() => {
         const last = history.at(-1)
@@ -894,6 +897,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     </header>
     {mode === 'radio' && <RadioDesk scope={scope} title={title} sources={sources} links={links} cuts={cuts} onJump={jumpTo} />}
     {mode === 'pro' && <ProHandoffDesk scope={scope} title={title} sources={sources} links={links} cuts={cuts} onJump={jumpTo} onDraft={onDraft} />}
+    {mode === 'multi' && <MultiPlatformDesk scope={scope} title={title} sources={sources} links={links} cuts={cuts} onDraft={onDraft} />}
     {mode === 'rough' && <fieldset disabled={!!busy || recovering} className={css.stack}>
       <input aria-label="活动标题" className={css.title} placeholder="给这场活动起个标题" value={work.title}
         onChange={(e) => { update({ title: e.target.value }) }} />

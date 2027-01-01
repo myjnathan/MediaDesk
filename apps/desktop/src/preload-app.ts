@@ -172,6 +172,20 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
       color?: string
     }
     type ProImage = { bytes: Uint8Array } | { file: EventFile }
+    type MultiPlatform = '小红书' | '抖音' | '公众号' | '视频号' | '哔哩哔哩' | 'X 英文' | '广播'
+    type MultiVariantRow = {
+      rowId: string
+      platform: MultiPlatform
+      accountId: string
+      aspect: ProAspect
+      variables: { title: string; badge: string; hook: string; cta: string }
+      burnOverlay?: boolean
+    }
+    type MultiRenderSpec = {
+      masterHash: string
+      sourceClip: { file: EventFile; start: number; end: number }
+      rows: MultiVariantRow[]
+    }
     type ProCodeVideo = {
       aspect: ProAspect
       layers: ProLayer[]
@@ -299,6 +313,20 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
             ...(spec.foreground.blend !== undefined ? { blend: spec.foreground.blend } : {}),
           },
         } : {}),
+        ...requestIdOf(requestId),
+      }),
+      multiRenderBatch: (spec: MultiRenderSpec, requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction, {
+        op: 'multi-render-batch',
+        masterHash: spec.masterHash,
+        sourceClip: { file: input(spec.sourceClip.file), start: spec.sourceClip.start, end: spec.sourceClip.end },
+        rows: spec.rows.map(row => ({
+          rowId: row.rowId,
+          platform: row.platform,
+          accountId: row.accountId,
+          aspect: row.aspect,
+          variables: row.variables,
+          ...(row.burnOverlay !== undefined ? { burnOverlay: row.burnOverlay } : {}),
+        })),
         ...requestIdOf(requestId),
       }),
     })

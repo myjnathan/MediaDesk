@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { alignRttm, channelAdvice, classifyVisual, detectScenes, eventTempRoot, extractFrame, inspectSource, probe, renderEvent, transcribe, type CueRange } from './event-engine.ts'
 import { analyzeReferenceStyle, measureAudioQc, mixRadioProgram, synthesizeStylePreview } from './radio-engine.ts'
 import { probeProEnvironment, renderBlenderHero, renderBlenderSequence, renderCodeVideo, renderProTimeline } from './pro-handoff-engine.ts'
+import { MULTI_PLATFORMS, renderParameterizedVariants } from './multi-platform-engine.ts'
 
 const requests = new WeakMap<object, Map<string, Map<string, AbortController>>>()
 
@@ -239,6 +240,29 @@ const proCodeVideoRequest=z.object({
   foreground: proCodeForegroundRequest.optional(),
 })
 
+const multiRenderRequest=z.object({
+  op: z.literal('multi-render-batch'),
+  masterHash: z.string().min(1).max(128),
+  sourceClip: z.object({
+    file: z.unknown(),
+    start: z.number().min(0).max(100_000_000),
+    end: z.number().positive().max(100_000_000),
+  }),
+  rows: z.array(z.object({
+    rowId: z.string().min(1).max(64),
+    platform: z.enum(MULTI_PLATFORMS),
+    accountId: z.string().min(1).max(64),
+    aspect: z.enum(['16:9','9:16']),
+    variables: z.object({
+      title: z.string().max(400),
+      badge: z.string().max(80),
+      hook: z.string().max(400),
+      cta: z.string().max(200),
+    }),
+    burnOverlay: z.boolean().optional(),
+  })).min(1).max(8),
+})
+
 let running=0
 /** A private temp directory per render. No renderer-controlled output paths. */
 export async function eventService(
@@ -400,6 +424,17 @@ export async function eventService(
         ...(heroPng!==undefined?{ heroPng } : {}),
         ...(parsed.hero!==undefined?{ hero: parsed.hero } : {}),
         ...(foreground!==undefined?{ foreground } : {}),
+      },{ active, signal })
+    }
+    if(request.op==='multi-render-batch'){
+      const parsed=parseInput(multiRenderRequest,request,'多端批量变体参数无效。')
+      if(parsed.sourceClip.end<=parsed.sourceClip.start)throw Error('选段超出原片范围，请调整起止时间。')
+      const path=await selected(parsed.sourceClip.file)
+      stop()
+      return await renderParameterizedVariants({
+        masterHash: parsed.masterHash,
+        sourceClip: { path, start: parsed.sourceClip.start, end: parsed.sourceClip.end },
+        rows: parsed.rows,
       },{ active, signal })
     }
     if(request.op!=='render'||!('format' in request)||!['mp4','mp3','wav'].includes(String(request.format))||
