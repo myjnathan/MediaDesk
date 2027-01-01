@@ -32,3 +32,9 @@
 - [x] T067 [US5] Claude Code 实现原片选帧计划、限量与本地解码，覆盖顺序、音频、边界、失败和清理。
 - [x] T068 [US5] Claude Code 在 T067 后接入活动制作台取图、移除和小红书交接，验证失效、恢复、手改与其他端隔离。
 - [x] T069 [US5] 宿主独立用真实授权活动录像验证桌面转写或导入、选段、WAV、MP4 及小红书本地稿图文顺序，记录证据和未验项，不发布。
+
+## 第六阶段
+
+- [ ] T070 [US6] Claude Code 修复长片 AV1/Opus 音频截断、子进程取消与 `ALCA_EVENT_TMPDIR` 动态媒体临时目录，先红后绿并补单测。
+- [ ] T071 [US6] Claude Code 在 T070 后于 `EventDesk` 与桌面桥接入主动取消与切项目/卸载中止，验证保留手改、清理与立即重试。
+- [ ] T072 [US6] Claude Code 修复 `CreatorAccounts`、`EditionDesk` 与 `useHandoffPreview` 异步竞态与高负载读取，验证 `--maxWorkers=4` 连跑及单工位全绿（不放宽超时）。

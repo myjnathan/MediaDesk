@@ -33,3 +33,19 @@ T052 从已选择且复核的原片按需通过现有本地 ffmpeg 低分辨率�
 ## 第五阶段
 
 T067 先完成选段到帧计划与本地 JPEG 提取。复用已授权视频 URL，独立解码，限制最长边和超时，释放对象，禁止改变正在播放的播放器。T068 只在活动制作台接入，沿用现有 onDraft，界面不引入弹窗。冻结源、顺序、时间和会话，验证过期、失败、重取、手改和纯音频。先做纯函数和组件失败用例，再实现。T069 在独立配置的 macOS 客户端复验，核对三个实际产物及输入摘要。外盘保存素材与测试数据。可回退至第四阶段 d8cf603063，无持久化变更。
+
+## 第六阶段 · 执行契约
+
+起点 c120b36ff4。Claude Code 单工位写入与自测，Antigravity 只读审查与独立验收（禁止代改产品代码）。每项最多两轮返修，同一要求复发即暂停重评方案。回退至 c120b36ff4，无持久化格式迁移。
+
+1. T070 后端修复（`apps/desktop/src/event-engine.ts`、`event-service.ts`、`event-access.ts`、`ipc.ts`、`main.ts`、`preload-app.ts` 及 `apps/desktop/tests/event-*.test.mjs`）：
+   - 实证 106.4 分钟 AV1/Opus WebM 在 `ts=3190/5400/5800/6000/6100/6300` 使用 `-ss start -t len -i` 会解出 0 音频样本（`render_wav`/`render_mp3` 从 16s 掉至 11.992s）。须改为输入侧仅 `-ss start -i`（或经实测准确的定位方式）配合音频滤镜链 `atrim=duration=<len>,asetpts=PTS-STARTPTS`，并核验 `mp4` 同时满足音频流与视频流时长误差均 `< 0.1s`（防止视频 `trim` 掩盖音频丢段）。
+   - `inspectSource`、`detectScenes`、`transcribe`、`renderEvent` 均接入可取消 `spawn`（支持 `active?: () => boolean` 与 `AbortSignal`），在取消、切项目或超时时 `SIGKILL` 终止子进程（包含 `whisperkit-cli`）并在 `finally` 清理临时目录与释放 `running` 槽；新增基于 `requestId` 的取消 IPC，供渲染端主动中止在途请求。
+   - 按每次调用动态读取 `ALCA_EVENT_TMPDIR`（绝对路径且可写时用作媒体临时目录根目录），未配置或不可写时按需拒绝或回退系统临时目录（若显式设置了 `ALCA_EVENT_TMPDIR` 但不可写/不存在则清晰报错，不静默写爆系统盘；未设置时用 `os.tmpdir()`）。禁止改动全局 `process.env.TMPDIR`（exFAT 不支持 Unix 套接字）。
+2. T071 前端取消与异常恢复（`EventDesk.tsx`、`EventDesk.module.css`、`event-bridge.ts` 及相关 `tests/event-*.spec.ts(x)`）：
+   - 在 `busy` 期间提供显式「取消」按钮（在禁用 `<fieldset>` 之外），点击或切项目/卸载时调用取消 IPC 并中止本地等待。取消后保留所有手改文字、选段、素材与旧预览，状态复位允许立刻重试；错误提示区分取消与真实故障。
+3. T072 高负载并发稳定性（`EditionDesk.tsx`、`CreatorAccounts.tsx`、`useHandoffPreview.ts` 及 `Publish.tsx` 视根因与对应测试）：
+   - `CreatorAccounts.tsx` 为异步 `request()` 增加请求序号与卸载保护，避免乱序覆盖与提前释放 `onBinding(false)`。
+   - `EditionDesk.tsx` 增加卸载保护与定时器清理，防止重挂载/切稿竞态导致展开状态丢失或迟到回包写入新稿。
+   - `useHandoffPreview.ts` 在保持 32 MiB/16 MiB 上限、原文件顺序与摘要契约不变前提下优化并发读取（或消除不必要串行阻塞），确保高负载下快速就绪。
+   - 严禁放宽 vitest 全局超时或使用跳过断言；须在 `--maxWorkers=4` 连跑 3 轮与 `--maxWorkers=1` 均通过。
