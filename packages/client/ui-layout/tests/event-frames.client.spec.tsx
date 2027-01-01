@@ -14,6 +14,7 @@ const bridge = vi.hoisted(() => ({
   frameAvailable: vi.fn(() => false),
   align: vi.fn(async (): Promise<SpeakerHint[]> => []),
   channels: vi.fn(async (): Promise<ChannelHint[]> => []),
+  cancel: vi.fn(async () => true),
 }))
 vi.mock('../src/client/event-bridge.ts', () => bridge)
 
@@ -24,6 +25,7 @@ vi.mock('../src/client/event-frame.ts', async (importOriginal) => {
 })
 
 const revoke = vi.fn()
+let play: { mock: { calls: unknown[] } }
 const draft = vi.fn<(channel: '小红书' | '抖音' | '公众号', title: string, body: string, photos: File[], movie?: File) => void>()
 const desk = (scope = 'frames') => <EventDesk scope={scope} onClose={vi.fn()} onDraft={draft} />
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
@@ -38,7 +40,7 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn(() => 'blob:in')
   URL.revokeObjectURL = revoke
   HTMLElement.prototype.scrollIntoView = vi.fn()
-  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+  play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
   capture.mockReset()
   capture.mockImplementation(async (_url: string, _time: number, name: string) => frameFile(name))
   bridge.frameAvailable.mockReturnValue(false)
@@ -70,7 +72,7 @@ it('extracts original frames in cut order with source, time and thumbnail, then 
   fireEvent.change(screen.getByLabelText('小红书稿'), { target: { value: '作者手改' } })
   click('跳播 船上.mp4 00:31')
   const player = screen.getByLabelText('船上.mp4')
-  const plays = vi.mocked(HTMLMediaElement.prototype.play).mock.calls.length
+  const plays = play.mock.calls.length
   expect(player).toHaveProperty('currentTime', 31)
   const saved = localStorage.getItem('alca.event.1.extract')
 
@@ -88,7 +90,7 @@ it('extracts original frames in cut order with source, time and thumbnail, then 
   expect(screen.getByRole('img', { name: '原片选帧 船上.mp4 00:32.0' })).toBeTruthy()
   expect(screen.getByText(/来自原片选段（非配画画面）/)).toBeTruthy()
   expect(player).toHaveProperty('currentTime', 31)
-  expect(vi.mocked(HTMLMediaElement.prototype.play).mock.calls.length).toBe(plays)
+  expect(play.mock.calls.length).toBe(plays)
   expect(screen.getByDisplayValue('作者手改')).toBeTruthy()
   expect(localStorage.getItem('alca.event.1.extract')).toBe(saved)
 
@@ -119,7 +121,7 @@ it('skips audio-only selections and explains why no frame can be taken', async (
 
 it('combines eight existing photos with one frame under the nine image cap', async () => {
   render(desk('nine-cap'))
-  const photos = Array.from({ length: 8 }, (_, i) => new File(['p' + i], '照片' + (i + 1) + '.jpg', { type: 'image/jpeg' }))
+  const photos = Array.from({ length: 8 }, (_, i) => new File(['p' + String(i)], '照片' + String(i + 1) + '.jpg', { type: 'image/jpeg' }))
   upload('添加素材', ...photos, a)
   await screen.findByLabelText('岸边.mp4')
   fireEvent.click(await screen.findByRole('button', { name: '本机转写 岸边.mp4' }))
@@ -139,7 +141,7 @@ it('combines eight existing photos with one frame under the nine image cap', asy
 
 it('does not truncate manual photo-only transfers', async () => {
   render(desk('manual-photos'))
-  const photos = Array.from({ length: 10 }, (_, i) => new File(['p' + i], '图' + (i + 1) + '.jpg', { type: 'image/jpeg' }))
+  const photos = Array.from({ length: 10 }, (_, i) => new File(['p' + String(i)], '图' + String(i + 1) + '.jpg', { type: 'image/jpeg' }))
   upload('添加素材', ...photos, a)
   await screen.findByLabelText('岸边.mp4')
   fireEvent.click(await screen.findByRole('button', { name: '本机转写 岸边.mp4' }))

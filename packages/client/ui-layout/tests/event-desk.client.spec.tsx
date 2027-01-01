@@ -14,6 +14,7 @@ const bridge = vi.hoisted(() => ({
   frameAvailable: vi.fn(() => false),
   align: vi.fn(async (): Promise<SpeakerHint[]> => []),
   channels: vi.fn(async (): Promise<ChannelHint[]> => []),
+  cancel: vi.fn(async () => true),
 }))
 vi.mock('../src/client/event-bridge.ts', () => bridge)
 const revoke = vi.fn()
@@ -62,7 +63,7 @@ it('plays the second source at 31 s, reorders and undoes removal, retries a fail
   await screen.findByText(/磁盘不足/)
   click('导出 WAV')
   await screen.findByRole('link', { name: /采访.wav/ })
-  expect(bridge.render).toHaveBeenLastCalledWith([b, a].map(file => ({ file, start: 31, end: 33 })), 'wav')
+  expect(bridge.render).toHaveBeenLastCalledWith([b, a].map(file => ({ file, start: 31, end: 33 })), 'wav', expect.any(String))
 })
 
 it('keeps separate edits, scopes and links only matching originals on reopen', async () => {
@@ -133,7 +134,7 @@ it('adds all suggested highlights once and keeps mixed audio and video available
   expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2)
   click('导出 MP4')
   await waitFor(() => {
-    expect(bridge.render).toHaveBeenCalledWith([wav, b].map(file => ({ file, start: 31, end: 33 })), 'mp4')
+    expect(bridge.render).toHaveBeenCalledWith([wav, b].map(file => ({ file, start: 31, end: 33 })), 'mp4', expect.any(String))
   })
 })
 
@@ -163,7 +164,7 @@ it('recovers readable originals on return, preserving the order and only asking 
   await screen.findByLabelText(unavailable.name)
   click('导出 WAV')
   await waitFor(() => { expect(bridge.render).toHaveBeenCalledWith(
-    [unavailable, readable].map(file => ({ file, start: 31, end: 33 })), 'wav') })
+    [unavailable, readable].map(file => ({ file, start: 31, end: 33 })), 'wav', expect.any(String)) })
 })
 
 it('resumes a desktop media grant after a cold mount without reading the original into memory', async () => {
@@ -218,7 +219,7 @@ it('finds shot cuts on request, sorts unique timestamps and keeps manual edits',
     '跳转镜头 岸边.mp4 00:02.0',
     '跳转镜头 岸边.mp4 00:04.0',
   ])
-  expect(bridge.scenes).toHaveBeenCalledWith(a)
+  expect(bridge.scenes).toHaveBeenCalledWith(a, expect.any(String))
   click('跳转镜头 岸边.mp4 00:04.0')
   expect(screen.getByLabelText('岸边.mp4')).toHaveProperty('currentTime', 4)
   expect(play).toHaveBeenCalled()
@@ -227,7 +228,7 @@ it('finds shot cuts on request, sorts unique timestamps and keeps manual edits',
   bridge.scenes.mockResolvedValueOnce([2])
   click('找镜头 船上.mp4')
   await screen.findByRole('button', { name: '跳转镜头 船上.mp4 00:02.0' })
-  expect(bridge.scenes).toHaveBeenLastCalledWith(b)
+  expect(bridge.scenes).toHaveBeenLastCalledWith(b, expect.any(String))
   expect(screen.getByRole('button', { name: '跳转镜头 岸边.mp4 00:02.0' })).toBeTruthy()
 })
 
@@ -349,7 +350,7 @@ it('finds shots for a restored desktop ticket without loading the file', async (
   bridge.scenes.mockResolvedValueOnce([120])
   click('找镜头 采访.mp4')
   await screen.findByRole('button', { name: '跳转镜头 采访.mp4 02:00.0' })
-  expect(bridge.scenes).toHaveBeenCalledWith({ ticket: source.grant, scope: key })
+  expect(bridge.scenes).toHaveBeenCalledWith({ ticket: source.grant, scope: key }, expect.any(String))
 })
 
 function deferredHints<T>() {
@@ -372,7 +373,7 @@ it('aligns RTTM, adopts the anonymous suggestion into a blank speaker and undoes
   bridge.align.mockResolvedValueOnce([{ cueId: id, speaker: '发言人 1' }])
   upload('导入 RTTM · ' + a.name, rttmFile(text))
   await screen.findByRole('button', { name: '采用建议 岸边.mp4 00:31' })
-  expect(bridge.align).toHaveBeenCalledWith(a, text, [{ id, start: 31, end: 33 }])
+  expect(bridge.align).toHaveBeenCalledWith(a, text, [{ id, start: 31, end: 33 }], expect.any(String))
   expect(screen.getByText('建议：发言人 1')).toBeTruthy()
   click('采用建议 岸边.mp4 00:31')
   expect(screen.getByLabelText('说话人 岸边.mp4 00:31')).toHaveProperty('value', '发言人 1')
@@ -438,7 +439,7 @@ it('suggests left or right mic on request, adopts and undoes, and retries a fail
   bridge.channels.mockRejectedValueOnce(Error('原片不是双声道，无法辨别左右麦。'))
   click('辨别左右麦 岸边.mp4')
   await waitFor(() => { expect(screen.getByRole('alert').textContent).toMatch(/双声道/) })
-  expect(bridge.channels).toHaveBeenCalledWith(a, [{ id: cueId(a.name), start: 31, end: 33 }])
+  expect(bridge.channels).toHaveBeenCalledWith(a, [{ id: cueId(a.name), start: 31, end: 33 }], expect.any(String))
   bridge.channels.mockResolvedValueOnce([{ cueId: cueId(a.name), side: 'left' }])
   click('辨别左右麦 岸边.mp4')
   await screen.findByRole('button', { name: '采用建议 岸边.mp4 00:31' })
@@ -565,4 +566,105 @@ it('re-evaluates local edits without changing selected cuts and keeps them after
   expect(screen.queryByText(/现场行动/)).toBeNull()
   expect(screen.getByLabelText('选入 采访.mp4 00:34')).toHaveProperty('checked', true)
   expect(screen.getByText('1 段 · 00:02')).toBeTruthy()
+})
+
+function pendingText() {
+  let resolve: (value: string) => void = () => {}
+  const promise = new Promise<string>((r) => { resolve = r })
+  return { promise, resolve }
+}
+
+function pendingResult() {
+  let resolve: (value: { name: string; url: string }) => void = () => {}
+  const promise = new Promise<{ name: string; url: string }>((r) => { resolve = r })
+  return { promise, resolve }
+}
+
+
+it('cancels transcription in flight, keeps manual edits and retries without a late overwrite', async () => {
+  render(desk('cancel-transcribe'))
+  upload('添加素材', a)
+  await screen.findByLabelText('岸边.mp4')
+  fireEvent.change(screen.getByLabelText('活动标题'), { target: { value: '保留标题' } })
+  const pending = pendingText()
+  bridge.transcribe.mockReturnValueOnce(pending.promise)
+  click('本机转写 岸边.mp4')
+  const cancelButton = await screen.findByRole('button', { name: '取消' })
+  expect(cancelButton).toHaveProperty('disabled', false)
+  expect(document.querySelector('fieldset')?.disabled).toBe(true)
+  click('取消')
+  await screen.findByText('已取消当前操作，已保留现有编辑。')
+  expect(screen.queryByRole('button', { name: '取消' })).toBeNull()
+  expect(document.querySelector('fieldset')?.disabled).toBe(false)
+  expect(screen.getByLabelText('活动标题')).toHaveProperty('value', '保留标题')
+  const requestId = vi.mocked(bridge.transcribe).mock.calls[0]?.[1]
+  expect(requestId).toEqual(expect.any(String))
+  expect(bridge.cancel).toHaveBeenCalledTimes(1)
+  expect(bridge.cancel).toHaveBeenCalledWith(requestId)
+  bridge.transcribe.mockResolvedValueOnce('1\n00:00:31,000 --> 00:00:33,000\n新字幕\n')
+  click('本机转写 岸边.mp4')
+  await screen.findByDisplayValue('新字幕')
+  pending.resolve('1\n00:00:31,000 --> 00:00:33,000\n迟到字幕\n')
+  await waitFor(() => { expect(bridge.transcribe).toHaveBeenCalledTimes(2) })
+  expect(screen.queryByDisplayValue('迟到字幕')).toBeNull()
+  expect(screen.getByDisplayValue('新字幕')).toBeTruthy()
+})
+
+it('cancels an export in flight, keeps the previous preview, cuts and hand edits, and retries', async () => {
+  render(desk('cancel-export'))
+  await prepare()
+  fireEvent.change(screen.getByLabelText('小红书稿'), { target: { value: '手改保留' } })
+  bridge.render.mockResolvedValueOnce({ name: '旧预览.wav', url: 'blob:old' })
+  click('导出 WAV')
+  await screen.findByRole('link', { name: /旧预览\.wav/ })
+  const pending = pendingResult()
+  bridge.render.mockReturnValueOnce(pending.promise)
+  click('导出 WAV')
+  await screen.findByRole('button', { name: '取消' })
+  click('取消')
+  await screen.findByText('已取消当前操作，已保留现有编辑。')
+  expect(screen.getByRole('link', { name: /旧预览\.wav/ })).toBeTruthy()
+  expect(screen.getByDisplayValue('手改保留')).toBeTruthy()
+  expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2)
+  const requestId = vi.mocked(bridge.render).mock.calls.at(-1)?.[2]
+  expect(requestId).toEqual(expect.any(String))
+  expect(bridge.cancel).toHaveBeenCalledWith(requestId)
+  bridge.render.mockResolvedValueOnce({ name: '新预览.wav', url: 'blob:new' })
+  click('导出 WAV')
+  await screen.findByRole('link', { name: /新预览\.wav/ })
+  pending.resolve({ name: '迟到.wav', url: 'blob:late' })
+  await waitFor(() => { expect(revoke).toHaveBeenCalledWith('blob:late') })
+  expect(screen.queryByRole('link', { name: /迟到\.wav/ })).toBeNull()
+  expect(screen.getByRole('link', { name: /新预览\.wav/ })).toBeTruthy()
+  expect(screen.getByDisplayValue('手改保留')).toBeTruthy()
+})
+
+it('cancels pending work on scope switch and unmount and ignores late results', async () => {
+  const transcribing = pendingText()
+  bridge.transcribe.mockReturnValueOnce(transcribing.promise)
+  const { rerender } = render(desk('leave-cancel'))
+  upload('添加素材', a)
+  await screen.findByLabelText('岸边.mp4')
+  click('本机转写 岸边.mp4')
+  await screen.findByRole('button', { name: '取消' })
+  const transcribeId = vi.mocked(bridge.transcribe).mock.calls.at(-1)?.[1]
+  expect(transcribeId).toEqual(expect.any(String))
+  rerender(desk('leave-other'))
+  await waitFor(() => { expect(bridge.cancel).toHaveBeenCalledWith(transcribeId) })
+  transcribing.resolve('1\n00:00:31,000 --> 00:00:33,000\n迟到字幕\n')
+  await waitFor(() => { expect(bridge.transcribe).toHaveBeenCalledTimes(1) })
+  rerender(desk('leave-cancel'))
+  await screen.findByLabelText('岸边.mp4')
+  expect(screen.queryByDisplayValue('迟到字幕')).toBeNull()
+
+  const scanning = deferred()
+  bridge.scenes.mockReturnValueOnce(scanning.promise)
+  click('找镜头 岸边.mp4')
+  await waitFor(() => { expect(bridge.scenes).toHaveBeenCalledTimes(1) })
+  const scanId = vi.mocked(bridge.scenes).mock.calls.at(-1)?.[1]
+  expect(scanId).toEqual(expect.any(String))
+  cleanup()
+  await waitFor(() => { expect(bridge.cancel).toHaveBeenCalledWith(scanId) })
+  scanning.resolve([2, 4])
+  await waitFor(() => { expect(bridge.scenes).toHaveBeenCalledTimes(1) })
 })

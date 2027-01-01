@@ -9,7 +9,7 @@ import { grant, resume, type Ticket } from './event-reconnect.ts'
 import { remember, recover, linkId } from './event-links.ts'
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
 import { analyse, cutBudgets, edition, parseCues, planRoughCut, type Cue } from './event-plan.ts'
-import { align, channels as detectChannels, frame as captureDesktopFrame, frameAvailable, inspect, render, transcribe, scenes as findScenes, visual as analysePictures } from './event-bridge.ts'
+import { align, cancel as cancelRequest, channels as detectChannels, frame as captureDesktopFrame, frameAvailable, inspect, render, transcribe, scenes as findScenes, visual as analysePictures } from './event-bridge.ts'
 import { describeShot, matchShots, shotScore, validVisualShots, type VisualShot } from './event-visual.ts'
 import { captureFrame, frameFileName, frameLimit, frameSignature, planFrames, FRAME_TIMEOUT_MS, MAX_FRAME_PHOTOS } from './event-frame.ts'
 import css from './EventDesk.module.css'
@@ -42,6 +42,13 @@ type HintScan = { status: 'loading'; mode: HintMode }
   | { status: 'ready'; mode: HintMode; hints: Hint[] }
   | { status: 'error'; mode: HintMode; message: string }
 type SuggestionItem = { cueId: string; speaker?: string; side?: 'left' | 'right' }
+function suggestionItem(value: unknown): SuggestionItem | undefined {
+  if (!value || typeof value !== 'object' || !('cueId' in value) || typeof value.cueId !== 'string') return undefined
+  const item: SuggestionItem = { cueId: value.cueId }
+  if ('speaker' in value && typeof value.speaker === 'string') item.speaker = value.speaker
+  if ('side' in value && (value.side === 'left' || value.side === 'right')) item.side = value.side
+  return item
+}
 type Frame = {
   cueId: string
   source: string
@@ -58,22 +65,27 @@ type FrameState =
   | { status: 'error'; signature: string; message: string }
 
 const sceneKey = (s: Source) => JSON.stringify([s.name, s.size, s.modified, s.binding ?? ''])
+const CANCELLED = '已取消当前操作。'
+type RunContext = {
+  signal: AbortSignal
+  request: <T>(invoke: (requestId: string) => Promise<T>, discard?: (value: T) => void) => Promise<T>
+}
+function cancelledError() { return Error(CANCELLED) }
 
 async function desktopFrameFile(file: File | Ticket, time: number, name: string, signal?: AbortSignal): Promise<File> {
   return await new Promise<File>((resolve, reject) => {
     let settled = false
-    let timer: ReturnType<typeof setTimeout> | undefined
     function finish(error?: Error, value?: File) {
       if (settled) return
       settled = true
-      if (timer !== undefined) clearTimeout(timer)
+      clearTimeout(timer)
       signal?.removeEventListener('abort', onAbort)
       if (error) reject(error)
       else if (value) resolve(value)
     }
+    const timer = setTimeout(() => { finish(Error('取帧超时，请重试。')) }, FRAME_TIMEOUT_MS)
     function onAbort() { finish(Error('取帧已取消。')) }
     signal?.addEventListener('abort', onAbort, { once: true })
-    timer = setTimeout(() => { finish(Error('取帧超时，请重试。')) }, FRAME_TIMEOUT_MS)
     if (signal?.aborted) { onAbort(); return }
     void Promise.resolve().then(() => captureDesktopFrame(file, time)).then((bytes) => {
       if (settled) return
@@ -91,7 +103,7 @@ async function desktopFrameFile(file: File | Ticket, time: number, name: string,
 async function captureLinkedFrame(link: Linked, time: number, name: string, signal?: AbortSignal): Promise<File> {
   if (!Number.isFinite(time) || time < 0) throw Error('取帧时间无效。')
   if (signal?.aborted) throw Error('取帧已取消。')
-  if (frameAvailable() && link.file) return await desktopFrameFile(link.file, time, name, signal)
+  if (frameAvailable()) return await desktopFrameFile(link.file, time, name, signal)
   if (!link.url.startsWith('blob:')) {
     throw Error(link.url.startsWith('/_event/')
       ? '无法从恢复的原片取帧，请更新桌面端或重新关联原片。'
@@ -171,6 +183,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [runNotice, setRunNotice] = useState('')
   const [notice, setNotice] = useState('')
   const [budget, setBudget] = useState<number>(60)
   const [unsaved, setUnsaved] = useState(false)
@@ -194,9 +207,29 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   const framePreviews = useRef(new Set<string>())
   const [frameNotice, setFrameNotice] = useState('')
   const touchedCues = useRef(new Set<string>())
+  const runAbort = useRef<AbortController | undefined>(undefined)
+  const runToken = useRef(0)
+  const pendingRequests = useRef(new Set<string>())
+  const requestControllers = useRef(new Map<string, AbortController>())
   const liveSources = useRef(work.sources)
   useEffect(() => { liveSources.current = work.sources }, [work.sources])
+  function cancelRemote(id: string) {
+    if (typeof cancelRequest !== 'function') return
+    void Promise.resolve().then(() => cancelRequest(id)).catch(() => undefined)
+  }
   useEffect(() => () => {
+    resources.current.active = false
+    runToken.current += 1
+    runAbort.current?.abort()
+    runAbort.current = undefined
+    for (const [id, controller] of requestControllers.current) {
+      if (!controller.signal.aborted) {
+        controller.abort()
+        cancelRemote(id)
+      }
+    }
+    requestControllers.current.clear()
+    pendingRequests.current.clear()
     frameAbort.current?.abort()
     frameAbort.current = undefined
     frameTokens.current += 1
@@ -214,6 +247,9 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   }, [filesById, work.sources])
   const players = useRef(new Map<string, HTMLMediaElement>())
   const resources = useRef({ active: false, urls: new Set<string>(), output: undefined as Output | undefined })
+  function stopped(signal: AbortSignal) {
+    return signal.aborted || !resources.current.active
+  }
   const mount = useCallback((node: HTMLElement | null) => {
     const state = resources.current
     state.active = Boolean(node)
@@ -324,16 +360,74 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     }
   }
 
-  async function run(message: string, action: () => Promise<void>) {
+  function runRequest<T>(signal: AbortSignal, invoke: (requestId: string) => Promise<T>, discard?: (value: T) => void): Promise<T> {
+    if (signal.aborted) return Promise.reject(cancelledError())
+    const id = randomUUID()
+    const stop = new AbortController()
+    pendingRequests.current.add(id)
+    requestControllers.current.set(id, stop)
+    const onAbort = () => {
+      stop.abort()
+      cancelRemote(id)
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    const invocation = Promise.resolve().then(() => invoke(id))
+    let aborted = false
+    const interrupted = new Promise<never>((_, reject) => {
+      stop.signal.addEventListener('abort', () => {
+        aborted = true
+        reject(cancelledError())
+      }, { once: true })
+    })
+    void invocation.then((value) => { if (aborted) discard?.(value) }, () => undefined)
+    return (async () => {
+      try {
+        return await Promise.race([invocation, interrupted])
+      } catch (cause) {
+        if (signal.aborted || stop.signal.aborted) throw cancelledError()
+        if (cause instanceof Error) throw cause
+        throw Error(String(cause))
+      } finally {
+        signal.removeEventListener('abort', onAbort)
+        pendingRequests.current.delete(id)
+        requestControllers.current.delete(id)
+      }
+    })()
+  }
+
+  async function run(message: string, action: (context: RunContext) => Promise<void>) {
+    const controller = new AbortController()
+    runAbort.current = controller
+    const token = ++runToken.current
     setBusy(message)
     setError('')
+    setRunNotice('')
     try {
-      await action()
+      const aborted = new Promise<never>((_, reject) => {
+        controller.signal.addEventListener('abort', () => { reject(cancelledError()) }, { once: true })
+      })
+      await Promise.race([
+        action({
+          signal: controller.signal,
+          request: <T,>(invoke: (requestId: string) => Promise<T>, discard?: (value: T) => void) =>
+            runRequest(controller.signal, invoke, discard),
+        }),
+        aborted,
+      ])
     } catch (cause) {
-      setError(String(cause instanceof Error ? cause.message : cause))
+      if (resources.current.active && token === runToken.current) {
+        const text = String(cause instanceof Error ? cause.message : cause)
+        if (controller.signal.aborted || text.includes('已取消当前操作')) setRunNotice('已取消当前操作，已保留现有编辑。')
+        else setError(text)
+      }
     } finally {
-      setBusy('')
+      if (runAbort.current === controller) runAbort.current = undefined
+      if (resources.current.active && token === runToken.current) setBusy('')
     }
+  }
+
+  function cancelRunning() {
+    runAbort.current?.abort()
   }
 
   function changeFrames(next: FrameState) {
@@ -360,12 +454,13 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   }
 
   function add(files: File[], reconnect = false) {
-    void run('正在检查素材…', async () => {
-      const inactive = () => !resources.current.active
+    void run('正在检查素材…', async ({ signal, request }) => {
+      const inactive = () => !resources.current.active || signal.aborted
       const next = [...sources]
       const bound = new Map(filesById)
       const failed: string[] = []
       for (const file of files) {
+        if (inactive()) return
         try {
           const prior = next.find(s => s.name === file.name)
           if (reconnect && !prior || prior && (prior.size !== file.size || prior.modified !== file.lastModified))
@@ -374,8 +469,8 @@ function Workspace({ scope, onDraft, onClose }: Props) {
           const binding = randomUUID()
           const id = linkId({ name: file.name, size: file.size, modified: file.lastModified, binding })
           const photo = /^image\/(png|jpeg|webp|avif|gif|heic|heif)$/.test(file.type)
-          const media = photo ? undefined : await inspect(file)
-          if (!resources.current.active) return
+          const media = photo ? undefined : await request(requestId => inspect(file, requestId))
+          if (inactive()) return
           if (prior && (prior.media?.duration !== media?.duration || prior.media?.audio !== media?.audio ||
             prior.media?.video !== media?.video)) throw Error('媒体信息不匹配。')
           if (media && !media.audio && !media.video) throw Error('没有可用的音轨或画面。')
@@ -394,10 +489,11 @@ function Workspace({ scope, onDraft, onClose }: Props) {
             binding, name: file.name, size: file.size, modified: file.lastModified, media, cues: [], ...(ticket ? { grant: ticket } : {}),
           })
         } catch (reason) {
+          if (inactive()) return
           failed.push(file.name + ' · ' + String(reason))
         }
       }
-      if (!resources.current.active) return
+      if (inactive()) return
       const bindings = new Map<File, string>()
       for (const [id, { file }] of bound) if (file instanceof File) bindings.set(file, id)
       remember(key, [...bindings.keys()], bindings)
@@ -411,9 +507,12 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     add(files, true)
   }
 
-  function subtitle(source: Source, read: () => Promise<string>) {
-    void run('正在读取 ' + source.name + ' 的字幕…', async () => {
-      const cues = parseCues(await read(), source.name, source.media?.duration ?? 0)
+  function subtitle(source: Source, read: (context: RunContext) => Promise<string>) {
+    void run('正在读取 ' + source.name + ' 的字幕…', async (context) => {
+      const { signal } = context
+      const text = await read(context)
+      if (signal.aborted || !resources.current.active) return
+      const cues = parseCues(text, source.name, source.media?.duration ?? 0)
       if (!cues.length) throw Error('未找到有效字幕，请检查 SRT 时间码后重试。')
       update({
         sources: sources.map(s => s === source ? { ...s, cues } : s),
@@ -441,6 +540,17 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     jumpTo(cue.source, cue.start)
   }
 
+  function trackScanRequest<T>(invoke: (requestId: string) => Promise<T>): Promise<T> {
+    const id = randomUUID()
+    const stop = new AbortController()
+    pendingRequests.current.add(id)
+    requestControllers.current.set(id, stop)
+    return Promise.resolve().then(() => invoke(id)).finally(() => {
+      pendingRequests.current.delete(id)
+      requestControllers.current.delete(id)
+    })
+  }
+
   function findShots(source: Source) {
     const link = links.get(source.name)
     if (!link) return
@@ -453,7 +563,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     void (async () => {
       let next: Scan
       try {
-        const times = await findScenes(link.file)
+        const times = await trackScanRequest(requestId => findScenes(link.file, requestId))
         const unique = [...new Set(times.filter(t => Number.isFinite(t) && t >= 0)
           .map(t => Math.round(t * 1000) / 1000))].sort((a, b) => a - b)
         next = { status: 'ready', times: unique }
@@ -498,7 +608,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     void (async () => {
       let next: VisualScan
       try {
-        next = { status: 'ready', shots: validVisualShots(await analysePictures(link.file), duration) }
+        next = { status: 'ready', shots: validVisualShots(await trackScanRequest(requestId => analysePictures(link.file, requestId)), duration) }
       } catch (cause) {
         next = { status: 'error', message: String(cause instanceof Error ? cause.message : cause) }
       }
@@ -519,7 +629,11 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     })()
   }
 
-  function analyseHints(source: Source, mode: HintMode, action: (ranges: { id: string; start: number; end: number }[]) => Promise<SuggestionItem[]>) {
+  function analyseHints(
+    source: Source,
+    mode: HintMode,
+    action: (ranges: { id: string; start: number; end: number }[], requestId: string) => Promise<SuggestionItem[]>,
+  ) {
     const key = sceneKey(source)
     if (speakerLoading.current.has(key)) return
     const token = ++speakerSeq.current
@@ -531,12 +645,13 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     void (async () => {
       let next: HintScan
       try {
-        const list = await action(ranges)
+        const list = await trackScanRequest(requestId => action(ranges, requestId))
         const hints: Hint[] = []
         const seen = new Set<string>()
         if (Array.isArray(list)) {
-          for (const item of list) {
-            if (!item || typeof item !== 'object') continue
+          for (const raw of list) {
+            const item = suggestionItem(raw)
+            if (!item) continue
             const snapshot = snapshots.get(item.cueId)
             if (!snapshot || seen.has(item.cueId)) continue
             const label = mode === 'rttm'
@@ -571,18 +686,18 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     const first = files[0]
     const link = links.get(source.name)
     if (!first || !link) return
-    analyseHints(source, 'rttm', async (ranges) => {
+    analyseHints(source, 'rttm', async (ranges, requestId) => {
       if (first.size > 1024 * 1024) throw Error('RTTM 文件过大，请缩小标注范围。')
       const text = await first.text()
       if (typeof text !== 'string') throw Error('无法读取本机 RTTM 文件。')
-      return align(link.file, text, ranges)
+      return align(link.file, text, ranges, requestId)
     })
   }
 
   function detectMics(source: Source) {
     const link = links.get(source.name)
     if (!link) return
-    analyseHints(source, 'channels', ranges => detectChannels(link.file, ranges))
+    analyseHints(source, 'channels', (ranges, requestId) => detectChannels(link.file, ranges, requestId))
   }
 
   function adopt(source: Source, cue: Cue, label: string) {
@@ -598,14 +713,15 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   }
 
   function exportFile(format: 'wav' | 'mp3' | 'mp4') {
-    void run('正在制作 ' + format.toUpperCase() + '…', async () => {
+    void run('正在制作 ' + format.toUpperCase() + '…', async ({ signal, request }) => {
       const clips = cuts.map(({ source, start, end }) => {
         const link = links.get(source)
         if (!link) throw Error('请先重新关联 ' + source)
         return { file: link.file, start, end }
       })
-      const result = await render(clips, format)
-      if (!resources.current.active) {  URL.revokeObjectURL(result.url); return }
+      const result = await request(requestId => render(clips, format, requestId),
+        (late) => { URL.revokeObjectURL(late.url) })
+      if (signal.aborted || !resources.current.active) { URL.revokeObjectURL(result.url); return }
       const track = format === 'mp4' && copy ? URL.createObjectURL(new Blob([
         'WEBVTT\n\n' + copy.srt.replace(/(\d\d:\d\d:\d\d),(\d{3})/g, '$1.$2'),
       ], { type: 'text/vtt' })) : undefined
@@ -616,7 +732,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   }
 
   function exportVisual() {
-    void run('正在生成配画 MP4…', async () => {
+    void run('正在生成配画 MP4…', async ({ signal, request }) => {
       const clips = cuts.map((cue) => {
         const link = links.get(cue.source)
         if (!link) throw Error('请先重新关联 ' + cue.source)
@@ -629,8 +745,9 @@ function Workspace({ scope, onDraft, onClose }: Props) {
           picture: { file: picture.file, start: match.clipStart, duration: cue.end - cue.start },
         }
       })
-      const result = await render(clips, 'mp4')
-      if (!resources.current.active) { URL.revokeObjectURL(result.url); return }
+      const result = await request(requestId => render(clips, 'mp4', requestId),
+        (late) => { URL.revokeObjectURL(late.url) })
+      if (signal.aborted || !resources.current.active) { URL.revokeObjectURL(result.url); return }
       const track = copy ? URL.createObjectURL(new Blob([
         'WEBVTT\n\n' + copy.srt.replace(/(\d\d:\d\d:\d\d),(\d{3})/g, '$1.$2'),
       ], { type: 'text/vtt' })) : undefined
@@ -708,12 +825,14 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   }
 
   function handOff(sheet: keyof typeof channels, body: string) {
-    void run('正在转入' + channels[sheet] + '…', async () => {
+    void run('正在转入' + channels[sheet] + '…', async ({ signal }) => {
+      if (stopped(signal)) return
       if (sheet === 'douyin' && output?.format === 'mp4') {
         const response = await fetch(output.url)
+        if (stopped(signal)) return
         if (!response.ok) throw Error('无法读取粗剪，请重新导出。')
         const movie = new File([await response.blob()], output.name, { type: 'video/mp4' })
-        if (resources.current.active) await onDraft(channels[sheet], title, body, [], movie)
+        if (!stopped(signal)) await onDraft(channels[sheet], title, body, [], movie)
         return
       }
       const state = frameStateRef.current
@@ -728,10 +847,12 @@ function Workspace({ scope, onDraft, onClose }: Props) {
       })
       if (sheet === 'red' && state.status === 'ready' && state.frames.length > 0) {
         images.push(...state.frames.map(frame => frame.file))
-        await onDraft(channels[sheet], title, body, images.slice(0, MAX_FRAME_PHOTOS))
+        if (!stopped(signal)) {
+          await onDraft(channels[sheet], title, body, images.slice(0, MAX_FRAME_PHOTOS))
+        }
         return
       }
-      await onDraft(channels[sheet], title, body, images)
+      if (!stopped(signal)) await onDraft(channels[sheet], title, body, images)
     })
   }
 
@@ -757,7 +878,9 @@ function Workspace({ scope, onDraft, onClose }: Props) {
         if (last) update(last, true)
       }}>撤销</button>
       <button type="button" onClick={onClose}>关闭</button>
+      {busy && <button type="button" onClick={cancelRunning}>取消</button>}
       {busy && <span role="status">{busy}</span>}
+      {runNotice && <span role="status">{runNotice}</span>}
       {unsaved && <span role="alert">本机保存失败，请先下载稿件再关闭。</span>}
       {error && <span role="alert">{error}</span>}
     </header>
@@ -819,7 +942,9 @@ function Workspace({ scope, onDraft, onClose }: Props) {
             : <audio controls preload="metadata" src={file.url} aria-label={s.name} ref={capture} />)}
           <div className={css.row}>
             <button type="button" disabled={!file || !info.audio} aria-label={'本机转写 ' + s.name}
-              onClick={() => { if (file) subtitle(s, () => transcribe(file.file)) }}>本机转写</button>
+              onClick={() => {
+                if (file) subtitle(s, context => context.request(requestId => transcribe(file.file, requestId)))
+              }}>本机转写</button>
             {picker({ label: '导入 SRT · ' + s.name, accept: '.srt', pick: readSubtitle })}
           </div>
           {info.audio && <div className={css.row}>

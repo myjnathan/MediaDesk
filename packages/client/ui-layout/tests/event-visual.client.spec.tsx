@@ -14,6 +14,7 @@ const bridge = vi.hoisted(() => ({
   scenes: vi.fn(async () => []),
   align: vi.fn(async (): Promise<SpeakerHint[]> => []),
   channels: vi.fn(async (): Promise<ChannelHint[]> => []),
+  cancel: vi.fn(async () => true),
   visual: vi.fn(async (): Promise<VisualShot[]> => []),
   frame: vi.fn(async (_file: unknown, _time: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xd9])),
   frameAvailable: vi.fn(() => false),
@@ -57,7 +58,7 @@ it('analyses silent video into Chinese shot clues and jumps to the shot start', 
   expect(screen.getByText(/画面线索/)).toBeTruthy()
   click('跳转画面 无声画面.mp4 00:01.0')
   expect(screen.getByLabelText('无声画面.mp4')).toHaveProperty('currentTime', 1)
-  expect(bridge.visual).toHaveBeenCalledWith(expect.any(File))
+  expect(bridge.visual).toHaveBeenCalledWith(expect.any(File), expect.any(String))
 })
 
 it('offers no visual analysis for audio-only sources and retries after failure', async () => {
@@ -99,7 +100,7 @@ it('matches selected cues to shots, jumps to b-roll and renders an independent p
   expect(bridge.render).toHaveBeenCalledWith([
     { file: interview, start: 5, end: 7, picture: { file: broll, start: 1.5, duration: 2 } },
     { file: interview, start: 8, end: 10 },
-  ], 'mp4')
+  ], 'mp4', expect.any(String))
 })
 
 it('drops a stale visual preview on edits and rescans, and restores matches after undo', async () => {
@@ -148,7 +149,7 @@ it('accepts a restored desktop ticket and drops late results after replacement o
   bridge.visual.mockResolvedValueOnce([owl])
   click('分析画面 采访.mp4')
   await screen.findByText(/猫头鹰/)
-  expect(bridge.visual).toHaveBeenCalledWith({ ticket: 'only-here', scope: key })
+  expect(bridge.visual).toHaveBeenCalledWith({ ticket: 'only-here', scope: key }, expect.any(String))
   cleanup()
 
   let resolveVisual: (shots: VisualShot[]) => void = () => {}

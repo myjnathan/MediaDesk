@@ -116,24 +116,39 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
     contextBridge.exposeInMainWorld('mediaDeskExtensions', (payload: unknown) => ipcRenderer.invoke(DESKTOP_IPC.studioExtensions, payload))
     const picked=(file:File)=>({ path:webUtils.getPathForFile(file),size:file.size,modified:file.lastModified })
     type EventFile = File | { ticket: string; scope: string }
+    type Cue = { id: string; start: number; end: number }
+    type Clip = { file: EventFile; start: number; end: number; picture?: { file: EventFile; start: number; duration: number } }
     const input = (file: EventFile) => 'ticket' in file ? { ticket: file.ticket, scope: file.scope } : picked(file)
+    const requestIdOf = (requestId?: string) => requestId ? { requestId } : {}
+    const cuesOf = (cues: Cue[]) => cues.map(c => ({ id: c.id, start: c.start, end: c.end }))
     contextBridge.exposeInMainWorld('alcaEvent', {
-      grant:(file:File,scope:string)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'grant',file:picked(file),scope }),
-      resume:(ref:{ticket:string;scope:string})=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{op:'resume',scope:ref.scope,ticket:ref.ticket}),
-      inspect:(file:File)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'inspect',file:picked(file) }),
-      transcribe:(file:EventFile)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'transcribe',file:input(file) }),
-      scenes:(file:EventFile)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'scenes',file:input(file) }),
-      visual:(file:EventFile)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'visual',file:input(file) }),
-      frame:(file:EventFile,time:number)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'frame',file:input(file),time }),
-      align:(file:EventFile,rttm:string,cues:{id:string;start:number;end:number}[])=>ipcRenderer.invoke(
-        DESKTOP_IPC.eventProduction,{ op:'align',file:input(file),rttm,cues:cues.map(c=>({id:c.id,start:c.start,end:c.end})) }),
-      channels:(file:EventFile,cues:{id:string;start:number;end:number}[])=>ipcRenderer.invoke(
-        DESKTOP_IPC.eventProduction,{ op:'channels',file:input(file),cues:cues.map(c=>({id:c.id,start:c.start,end:c.end})) }),
-      render:(clips:{ file:EventFile;start:number;end:number;picture?:{ file:EventFile;start:number;duration:number } }[],format:string)=>ipcRenderer.invoke(
-        DESKTOP_IPC.eventProduction,{ op:'render',format,clips:clips.map(c=>({
-          file:input(c.file),start:c.start,end:c.end,
-          ...(c.picture ? { picture:{ file:input(c.picture.file),start:c.picture.start,duration:c.picture.duration } } : {}),
-        })) }),
+      grant: (file: File, scope: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction,
+        { op: 'grant', file: picked(file), scope }),
+      resume: (ref: { ticket: string; scope: string }) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction,
+        { op: 'resume', scope: ref.scope, ticket: ref.ticket }),
+      inspect: (file: File, requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction,
+        { op: 'inspect', file: picked(file), ...requestIdOf(requestId) }),
+      transcribe: (file: EventFile, requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction,
+        { op: 'transcribe', file: input(file), ...requestIdOf(requestId) }),
+      scenes: (file: EventFile, requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction,
+        { op: 'scenes', file: input(file), ...requestIdOf(requestId) }),
+      visual: (file: EventFile, requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction,
+        { op: 'visual', file: input(file), ...requestIdOf(requestId) }),
+      frame: (file: EventFile, time: number) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction,
+        { op: 'frame', file: input(file), time }),
+      align: (file: EventFile, rttm: string, cues: Cue[], requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction,
+        { op: 'align', file: input(file), rttm, cues: cuesOf(cues), ...requestIdOf(requestId) }),
+      channels: (file: EventFile, cues: Cue[], requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction,
+        { op: 'channels', file: input(file), cues: cuesOf(cues), ...requestIdOf(requestId) }),
+      render: (clips: Clip[], format: string, requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction, {
+        op: 'render', format,
+        clips: clips.map(c => ({
+          file: input(c.file), start: c.start, end: c.end,
+          ...(c.picture ? { picture: { file: input(c.picture.file), start: c.picture.start, duration: c.picture.duration } } : {}),
+        })),
+        ...requestIdOf(requestId),
+      }),
+      cancel: (requestId: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProductionCancel, { requestId }),
     })
     contextBridge.exposeInMainWorld('mediaDeskMedia', (payload: unknown) => ipcRenderer.invoke(DESKTOP_IPC.studioMedia, payload))
   }

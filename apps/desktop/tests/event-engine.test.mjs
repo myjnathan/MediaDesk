@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { detectScenes, inspectSource, renderEvent, transcribe } from '../src/event-engine.ts'
+import { detectScenes, inspectSource, probe, renderEvent, transcribe } from '../src/event-engine.ts'
+
+const LONG_SAMPLE = '/Volumes/Lenovo PS10/Alca-Work/M42-long-event/source/eduwiki-ai-chinese-106m.webm'
 
 function ffmpeg(...args) {
   return execFileSync('ffmpeg', ['-nostdin', '-v', 'error', ...args])
@@ -203,4 +206,105 @@ test('M42 export fallback never clobbers existing destinations or symlinks', asy
   }), error => error.code === 'EACCES')
   assert.ok(!(await readdir(dir)).includes('拒绝.wav'))
   assert.deepEqual((await readdir(dir)).filter(name => name.startsWith('.alca-event-')), [])
+})
+
+function toneRises(samples, startSeconds, seconds) {
+  const from = Math.round(startSeconds * 8000)
+  const to = Math.min(samples.length / 2 - 1, from + Math.round(seconds * 8000))
+  let rises = 0
+  for (let i = from + 1; i <= to; i++) {
+    if (samples.readInt16LE((i - 1) * 2) <= 0 && samples.readInt16LE(i * 2) > 0) rises++
+  }
+  return rises
+}
+
+test('M42 probe exposes separate audio and video stream durations', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'event-probe-tracks-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const video = join(dir, '双轨.mp4')
+  ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=25:duration=2',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-map', '0:v', '-map', '1:a',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', video)
+  const info = await probe(video)
+  assert.ok(Math.abs(info.audioDuration - 2) < 0.15, String(info.audioDuration))
+  assert.ok(Math.abs(info.videoDuration - 2) < 0.15, String(info.videoDuration))
+  const audio = join(dir, '单轨.wav')
+  ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', audio)
+  const single = await probe(audio)
+  assert.ok(Math.abs(single.audioDuration - 1) < 0.1, String(single.audioDuration))
+  assert.equal(single.videoDuration, undefined)
+})
+
+test('M42 offset-timestamp export keeps audio and video durations within 100ms', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'event-atrim-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const source = join(dir, '合成长片.webm')
+  ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=25:duration=12',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=12', '-map', '0:v', '-map', '1:a',
+    '-c:v', 'libvpx-vp9', '-b:v', '80k', '-deadline', 'realtime', '-cpu-used', '8',
+    '-c:a', 'libopus', source)
+  const original = await readFile(source)
+  for (const format of ['wav', 'mp3', 'mp4']) {
+    const output = join(dir, 'offset.' + format)
+    await renderEvent([{ path: source, start: 6, end: 10 }], format, output)
+    const result = await probe(output)
+    const audioDuration = result.audioDuration ?? result.duration
+    assert.ok(Math.abs(audioDuration - 4) <= 0.1, format + ' audio ' + String(audioDuration))
+    if (format === 'mp4') {
+      assert.equal(result.audio, true)
+      assert.equal(result.video, true)
+      assert.ok(Math.abs(result.videoDuration - 4) <= 0.1, 'mp4 video ' + String(result.videoDuration))
+    } else {
+      assert.equal(result.video, false)
+    }
+    const samples = ffmpeg('-i', output, '-ac', '1', '-ar', '8000', '-f', 's16le', '-')
+    assert.ok(Math.abs(toneRises(samples, 0.3, 0.3) / 0.3 - 440) < 20, format + ' start tone')
+    assert.ok(Math.abs(toneRises(samples, 3.3, 0.3) / 0.3 - 440) < 20, format + ' tail tone')
+  }
+  assert.deepEqual(await readFile(source), original)
+})
+
+test('M42 export rejects a missing audio range instead of masking it with video', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'event-truncated-audio-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const source = join(dir, '先停音轨.mkv')
+  ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=25:duration=6',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-map', '0:v', '-map', '1:a',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', source)
+  for (const format of ['wav', 'mp3', 'mp4']) {
+    await assert.rejects(renderEvent([{ path: source, start: 0, end: 4 }], format, join(dir, 'bad.' + format)),
+      /导出时长或轨道异常/)
+  }
+})
+
+test('M42 real 106m AV1/Opus export keeps full tracks at head and tail offsets', {
+  skip: !existsSync(LONG_SAMPLE), timeout: 180_000,
+}, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'event-long-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  for (const start of [3190, 6300]) {
+    for (const format of ['wav', 'mp3', 'mp4']) {
+      const output = join(dir, 'long-' + String(start) + '.' + format)
+      await renderEvent([{ path: LONG_SAMPLE, start, end: start + 4 }], format, output)
+      const result = await probe(output)
+      const audioDuration = result.audioDuration ?? result.duration
+      assert.ok(Math.abs(audioDuration - 4) <= 0.1, String(start) + ' ' + format + ' audio ' + String(audioDuration))
+      assert.equal(result.audio, true)
+      if (format === 'mp4') {
+        assert.equal(result.video, true)
+        assert.ok(Math.abs(result.videoDuration - 4) <= 0.1, String(start) + ' mp4 video ' + String(result.videoDuration))
+      } else {
+        assert.equal(result.video, false)
+      }
+      const bytes = await readFile(output)
+      assert.ok(bytes.length > 1000)
+    }
+  }
+  const voice = join(dir, 'long-3190.wav')
+  const samples = ffmpeg('-i', voice, '-ac', '1', '-ar', '8000', '-f', 's16le', '-')
+  let active = 0
+  for (let i = 0; i < samples.length; i += 2) {
+    if (Math.abs(samples.readInt16LE(i)) > 200) active++
+  }
+  assert.ok(active > 4000, 'tail export voice sample count ' + String(active))
 })

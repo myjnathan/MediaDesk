@@ -1,17 +1,58 @@
-import { execFile, spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { constants, existsSync } from 'node:fs'
-import { copyFile, link, lstat, mkdtemp, readFile, rename, rm } from 'node:fs/promises'
+import { access, copyFile, link, lstat, mkdtemp, readFile, rename, rm, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
-import { promisify } from 'node:util'
 import { z } from 'zod'
 
-const run = promisify(execFile)
-const env = { HOME: homedir(), TMPDIR: tmpdir(), PATH: '/usr/bin:/bin' }
-const options = { env, timeout: 7_200_000, maxBuffer: 16 * 1024 * 1024, killSignal: 'SIGKILL' as const }
+const TOOL_TIMEOUT_MS = 7_200_000
+const MAX_BUFFER = 16 * 1024 * 1024
+const CANCEL_POLL_MS = 50
 const ffmpeg = ['-nostdin', '-hide_banner', '-nostats', '-xerror', '-n']
 const allowed = ['-protocol_whitelist', 'file', '-format_whitelist',
   'mov,mp4,m4a,3gp,3g2,mj2,wav,mp3,aac,flac,ogg,aiff,matroska,webm,mpegts,mpeg,avi,caf']
+
+type Control = { active?: (() => boolean) | undefined; signal?: AbortSignal | undefined }
+
+class EventInterrupted extends Error {
+  readonly reason: 'cancelled' | 'inactive' | 'timeout'
+
+  constructor(reason: 'cancelled' | 'inactive' | 'timeout', message: string) {
+    super(message)
+    this.name = 'EventInterrupted'
+    this.reason = reason
+  }
+}
+
+function interrupted(error: unknown): EventInterrupted | undefined {
+  return error instanceof EventInterrupted ? error : undefined
+}
+
+function inactiveError() {
+  return new EventInterrupted('inactive', '项目已切换。')
+}
+
+function cancelError() {
+  return new EventInterrupted('cancelled', '已取消当前操作。')
+}
+
+function toolEnv(): NodeJS.ProcessEnv {
+  return { HOME: homedir(), TMPDIR: tmpdir(), PATH: '/usr/bin:/bin' }
+}
+
+function signalProcess(pid: number, name: NodeJS.Signals): unknown {
+  try {
+    return process.kill(pid, name)
+  } catch (error) {
+    return error
+  }
+}
+
+function killProcess(child: ChildProcess) {
+  if (!child.pid) return
+  if (process.platform !== 'win32') signalProcess(-child.pid, 'SIGKILL')
+  signalProcess(child.pid, 'SIGKILL')
+}
 
 function tool(name: string) {
   const executable = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']
@@ -20,12 +61,102 @@ function tool(name: string) {
   return executable
 }
 
-async function convert(args: string[], timeout = options.timeout) {
+function toolError(error: unknown, fallback: () => Error): never {
+  const stopped = interrupted(error)
+  if (stopped && stopped.reason !== 'timeout') throw stopped
+  throw fallback()
+}
+
+type ProcessOptions = Control & {
+  env?: NodeJS.ProcessEnv | undefined
+  cwd?: string | undefined
+  timeoutMs?: number | undefined
+  maxBuffer?: number | undefined
+}
+
+function runProcess(binary: string, args: string[], settings: ProcessOptions = {}): Promise<{ stdout: Buffer; stderr: Buffer }> {
+  const { active, signal, env = toolEnv(), cwd, timeoutMs = TOOL_TIMEOUT_MS } = settings
+  const maxBuffer = settings.maxBuffer ?? MAX_BUFFER
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(cancelError()); return }
+    if (active && !active()) { reject(inactiveError()); return }
+    let settled = false
+    let pendingError: Error | undefined
+    let timeoutTimer: ReturnType<typeof setTimeout> | undefined
+    let pollTimer: ReturnType<typeof setInterval> | undefined
+    let forcedTimer: ReturnType<typeof setTimeout> | undefined
+    let onAbort: () => void = () => {}
+    const stdout: Buffer[] = []
+    const stderr: Buffer[] = []
+    let outBytes = 0
+    let errBytes = 0
+    const child = spawn(binary, args, {
+      env, ...(cwd === undefined ? {} : { cwd }),
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
+    })
+    const clearTimers = () => {
+      if (timeoutTimer !== undefined) clearTimeout(timeoutTimer)
+      if (pollTimer !== undefined) clearInterval(pollTimer)
+      if (forcedTimer !== undefined) clearTimeout(forcedTimer)
+      timeoutTimer = undefined
+      pollTimer = undefined
+      forcedTimer = undefined
+    }
+    const finish = (error?: Error) => {
+      if (settled) return
+      settled = true
+      clearTimers()
+      signal?.removeEventListener('abort', onAbort)
+      if (pendingError !== undefined) { reject(pendingError); return }
+      if (error !== undefined) { reject(error); return }
+      resolve({ stdout: Buffer.concat(stdout, outBytes), stderr: Buffer.concat(stderr, errBytes) })
+    }
+    const halt = (error: Error) => {
+      if (settled || pendingError !== undefined) return
+      pendingError = error
+      if (timeoutTimer !== undefined) clearTimeout(timeoutTimer)
+      if (pollTimer !== undefined) clearInterval(pollTimer)
+      timeoutTimer = undefined
+      pollTimer = undefined
+      killProcess(child)
+      forcedTimer = setTimeout(() => { finish() }, 2000)
+      forcedTimer.unref()
+    }
+    onAbort = () => { halt(cancelError()) }
+    if (signal) signal.addEventListener('abort', onAbort, { once: true })
+    timeoutTimer = setTimeout(() => { halt(new EventInterrupted('timeout', '操作超时。')) }, timeoutMs)
+    pollTimer = setInterval(() => {
+      if (signal?.aborted) { halt(cancelError()); return }
+      if (active && !active()) halt(inactiveError())
+    }, CANCEL_POLL_MS)
+    const collect = (chunks: Buffer[], chunk: Buffer, stream: 'out' | 'err') => {
+      if (settled || pendingError !== undefined) return
+      if (stream === 'out') outBytes += chunk.length
+      else errBytes += chunk.length
+      if (outBytes + errBytes > maxBuffer) { halt(new Error('工具输出过大。')); return }
+      chunks.push(chunk)
+    }
+    child.stdout.on('data', (chunk: Buffer) => { collect(stdout, chunk, 'out') })
+    child.stderr.on('data', (chunk: Buffer) => { collect(stderr, chunk, 'err') })
+    child.on('error', (error) => { finish(error) })
+    child.on('close', (code) => {
+      if (pendingError !== undefined) { finish(); return }
+      if (code !== 0) { finish(new Error('工具退出码 ' + String(code))); return }
+      finish()
+    })
+  })
+}
+
+async function convert(args: string[], timeout = TOOL_TIMEOUT_MS, control: Control = {}) {
   const binary = tool('ffmpeg')
   try {
-    return await run(binary, [...ffmpeg, ...args], { ...options, timeout })
-  } catch {
-    throw new Error('媒体处理失败，请检查原片能否播放、选段范围与可用空间。')
+    const result = await runProcess(binary, [...ffmpeg, ...allowed, ...args], {
+      env: toolEnv(), timeoutMs: timeout, active: control.active, signal: control.signal,
+    })
+    return { stdout: result.stdout.toString('utf8'), stderr: result.stderr.toString('utf8') }
+  } catch (error) {
+    return toolError(error, () => new Error('媒体处理失败，请检查原片能否播放、选段范围与可用空间。'))
   }
 }
 
@@ -39,30 +170,69 @@ const probeResult = z.object({
   format: z.object({ duration: z.string().optional() }),
 })
 
-export async function probe(path: string) {
+/**
+ * Resolves the media temp root for one operation without changing process.env.TMPDIR.
+ * @returns The configured absolute writable directory or the system temp directory.
+ */
+export async function eventTempRoot(): Promise<string> {
+  const configured = process.env.ALCA_EVENT_TMPDIR
+  if (configured === undefined || configured === '') return tmpdir()
+  if (!isAbsolute(configured)) throw new Error('ALCA_EVENT_TMPDIR 必须是绝对路径。')
+  let info
+  try {
+    info = await stat(configured)
+  } catch {
+    throw new Error('ALCA_EVENT_TMPDIR 指向的目录不存在或无法访问。')
+  }
+  if (!info.isDirectory()) throw new Error('ALCA_EVENT_TMPDIR 必须指向一个目录。')
+  try {
+    await access(configured, constants.W_OK | constants.X_OK)
+  } catch {
+    throw new Error('ALCA_EVENT_TMPDIR 指向的目录不可写。')
+  }
+  return configured
+}
+
+async function tempDir(prefix: string): Promise<string> {
+  const root = await eventTempRoot()
+  try {
+    return await mkdtemp(join(root, prefix))
+  } catch {
+    throw new Error('无法创建活动临时目录，请检查 ALCA_EVENT_TMPDIR 的可用空间与权限。')
+  }
+}
+
+export async function probe(path: string, control: Control = {}) {
   if (!isAbsolute(path) || !(await lstat(path)).isFile()) throw new Error('请重新选择本机素材文件。')
   const binary = tool('ffprobe')
   try {
-    const { stdout } = await run(binary, ['-v', 'error', ...allowed, '-show_entries',
-      'format=duration:stream=codec_type,channels,duration:stream_disposition=attached_pic', '-of', 'json', path], options)
-    const metadata = probeResult.parse(JSON.parse(stdout))
+    const args = ['-v', 'error', ...allowed, '-show_entries',
+      'format=duration:stream=codec_type,channels,duration:stream_disposition=attached_pic', '-of', 'json', path]
+    const result = await runProcess(binary, args, { env: toolEnv(), active: control.active, signal: control.signal })
+    const metadata = probeResult.parse(JSON.parse(result.stdout.toString('utf8')))
     const audioStreams = metadata.streams.filter(stream => stream.codec_type === 'audio')
     const audio = audioStreams[0]
     const video = metadata.streams.find(stream => stream.codec_type === 'video' && !stream.disposition?.attached_pic)
     const duration = Number(audio?.duration ?? metadata.format.duration)
     if ((!audio && !video) || !Number.isFinite(duration) || duration <= 0) throw new Error()
-    return { duration, audio: !!audio, video: !!video, channels: audio?.channels ?? 0, audioStreams: audioStreams.length }
-  } catch {
-    throw new Error('无法读取素材时长或音视频轨道，请更换本机文件。')
+    const audioDuration = Number(audio?.duration)
+    const videoDuration = Number(video?.duration)
+    return {
+      duration, audio: !!audio, video: !!video, channels: audio?.channels ?? 0, audioStreams: audioStreams.length,
+      ...(Number.isFinite(audioDuration) ? { audioDuration } : {}),
+      ...(Number.isFinite(videoDuration) ? { videoDuration } : {}),
+    }
+  } catch (error) {
+    return toolError(error, () => new Error('无法读取素材时长或音视频轨道，请更换本机文件。'))
   }
 }
 
-export async function inspectSource(path: string) {
-  const info = await probe(path)
+export async function inspectSource(path: string, control: Control = {}) {
+  const info = await probe(path, control)
   const silences: { start: number; end: number }[] = []
   if (info.audio) {
     const { stderr } = await convert([...allowed, '-i', path, '-map', '0:a:0', '-af',
-      'asetpts=PTS-STARTPTS,silencedetect=noise=-40dB:d=0.5', '-f', 'null', '-'])
+      'asetpts=PTS-STARTPTS,silencedetect=noise=-40dB:d=0.5', '-f', 'null', '-'], TOOL_TIMEOUT_MS, control)
     let start: number | undefined
     for (const match of stderr.matchAll(/^\[silencedetect[^\]]*\] silence_(start|end): (\S+)/gm)) {
       const time = Math.max(0, Math.min(info.duration, Number(match[2])))
@@ -76,8 +246,8 @@ export async function inspectSource(path: string) {
   return { ...info, silences }
 }
 
-async function audioSource(path: string) {
-  const info = await probe(path)
+async function audioSource(path: string, control: Control = {}) {
+  const info = await probe(path, control)
   if (!info.audio) throw new Error('素材没有音轨，请选择包含原声的文件。')
   return info
 }
@@ -85,12 +255,14 @@ async function audioSource(path: string) {
 const MAX_SCENES = 200
 const SCENE_GAP_MS = 200
 
-export async function detectScenes(path: string, timeoutMs = 7_200_000): Promise<number[]> {
-  const info = await probe(path)
+export async function detectScenes(path: string, timeoutMs = TOOL_TIMEOUT_MS, control: Control = {}): Promise<number[]> {
+  if (control.signal?.aborted) throw cancelError()
+  if (control.active && !control.active()) throw inactiveError()
+  const info = await probe(path, control)
   if (!info.video) throw new Error('素材没有画面，无法检测镜头切换。')
   const { stderr } = await convert([...allowed, '-i', path, '-map', '0:V:0', '-an',
     '-vf', "fps=5,scale=160:-2,select='gt(scene,0.28)',showinfo",
-    '-frames:v', String(MAX_SCENES), '-f', 'null', '-'], timeoutMs)
+    '-frames:v', String(MAX_SCENES), '-f', 'null', '-'], timeoutMs, control)
   const scenes: number[] = []
   for (const match of stderr.matchAll(/pts_time:(\S+)/g)) {
     const time = Number(match[1])
@@ -155,35 +327,41 @@ function frameQuality(gray: Uint8Array): { quality: number } | undefined {
   return { quality }
 }
 
-async function extractVisualSample(path: string, time: number, jpg: string, raw: string, timeout: number) {
+async function extractVisualSample(path: string, time: number, jpg: string, raw: string, timeout: number, control: Control) {
   const binary = tool('ffmpeg')
   try {
-    await run(binary, [...ffmpeg, ...allowed, '-ss', time.toFixed(6), '-i', path, '-an', '-sn', '-dn',
+    await runProcess(binary, [...ffmpeg, ...allowed, '-ss', time.toFixed(6), '-i', path, '-an', '-sn', '-dn',
       '-filter_complex', '[0:V:0]split=2[a][b];[a]' + VISUAL_SCALE + '[s1];[b]' + VISUAL_STATS + '[s2]',
       '-map', '[s1]', '-frames:v', '1', '-update', '1', '-q:v', '3', jpg,
       '-map', '[s2]', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', raw],
-    { env, timeout, maxBuffer: 256 * 1024, killSignal: 'SIGKILL' as const })
-  } catch {
-    throw new Error('画面抽帧失败，请重试或继续原声剪辑。')
+    { env: toolEnv(), timeoutMs: timeout, maxBuffer: 256 * 1024, active: control.active, signal: control.signal })
+  } catch (error) {
+    return toolError(error, () => new Error('画面抽帧失败，请重试或继续原声剪辑。'))
   }
 }
 
 /**
  * Classify one local video into whole-scene shots using bounded mid-scene frame samples.
  * @param path - Absolute authorized local video path.
- * @param options - Host-provided recognizer path and cancellation check.
+ * @param options - Host-provided recognizer path and cancellation controls.
  * @returns Recognized shots with Chinese-mappable vision labels and image quality.
  */
 export async function classifyVisual(
   path: string,
-  options: { helper?: string; active?: () => boolean } = {},
+  options: { helper?: string | undefined; active?: (() => boolean) | undefined; signal?: AbortSignal | undefined } = {},
 ): Promise<VisualShot[]> {
   const active = options.active ?? (() => true)
-  if (!active()) throw new Error('项目已切换。')
-  const info = await probe(path)
+  const signal = options.signal
+  const check = () => {
+    if (signal?.aborted) throw cancelError()
+    if (!active()) throw inactiveError()
+  }
+  check()
+  const control: Control = { active, signal }
+  const info = await probe(path, control)
   if (!info.video) throw new Error('素材没有画面，无法分析画面。')
-  const cuts = await detectScenes(path, SCENE_TIMEOUT_MS)
-  if (!active()) throw new Error('项目已切换。')
+  const cuts = await detectScenes(path, SCENE_TIMEOUT_MS, control)
+  check()
   const edges = [0, ...cuts.filter(time => time > 0 && time < info.duration), info.duration]
   const scenes: { start: number; end: number }[] = []
   for (let i = 0; i < edges.length - 1; i++) {
@@ -193,17 +371,18 @@ export async function classifyVisual(
   }
   const picked = pickScenes(scenes, MAX_VISUAL_SAMPLES)
   const deadline = Date.now() + VISUAL_BUDGET_MS
-  const dir = await mkdtemp(join(tmpdir(), 'alca-visual-'))
+  const dir = await tempDir('alca-visual-')
   try {
     const kept: { start: number; end: number; quality: number }[] = []
     for (const [index, scene] of picked.entries()) {
-      if (!active()) throw new Error('项目已切换。')
+      check()
       const remaining = deadline - Date.now()
       if (remaining <= 0) throw new Error('画面分析超时，请缩短原片或重试。')
       const candidateJpg = join(dir, 'c' + String(index) + '.jpg')
       const candidateRaw = join(dir, 'c' + String(index) + '.raw')
       await extractVisualSample(path, (scene.start + scene.end) / 2, candidateJpg, candidateRaw,
-        Math.min(EXTRACT_TIMEOUT_MS, remaining))
+        Math.min(EXTRACT_TIMEOUT_MS, remaining), control)
+      check()
       const gray = new Uint8Array(await readFile(candidateRaw))
       const quality = frameQuality(gray)
       if (!quality) continue
@@ -216,21 +395,23 @@ export async function classifyVisual(
     if (!helper || !isAbsolute(helper) || !existsSync(helper)) {
       throw new Error('本机画面识别组件不可用，可继续原声剪辑。')
     }
-    if (!active()) throw new Error('项目已切换。')
+    check()
     let parsed: z.infer<typeof helperResult>
     try {
       const remaining = deadline - Date.now()
       if (remaining <= 0) throw new Error()
-      const { stdout } = await run(helper, ['classify'], {
-        cwd: dir, timeout: Math.min(HELPER_TIMEOUT_MS, remaining), maxBuffer: HELPER_OUTPUT_BYTES, killSignal: 'SIGKILL' as const,
+      const result = await runProcess(helper, ['classify'], {
+        cwd: dir, timeoutMs: Math.min(HELPER_TIMEOUT_MS, remaining), maxBuffer: HELPER_OUTPUT_BYTES,
+        active, signal,
         env: { PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8', HOME: process.env.HOME ?? homedir() },
       })
+      const stdout = result.stdout.toString('utf8')
       if (Buffer.byteLength(stdout, 'utf8') > HELPER_OUTPUT_BYTES) throw new Error()
       parsed = helperResult.parse(JSON.parse(stdout))
-    } catch {
-      throw new Error('画面识别失败，请重试或继续原声剪辑。')
+    } catch (error) {
+      return toolError(error, () => new Error('画面识别失败，请重试或继续原声剪辑。'))
     }
-    if (!active()) throw new Error('项目已切换。')
+    check()
     if (parsed.images.length !== kept.length) throw new Error('画面识别失败，请重试或继续原声剪辑。')
     const shots: VisualShot[] = []
     for (const [index, scene] of kept.entries()) {
@@ -251,7 +432,7 @@ export async function classifyVisual(
 const FRAME_MAX_EDGE = 1280
 const FRAME_MAX_BYTES = 8 * 1024 * 1024
 const FRAME_TIMEOUT_MS = 12_000
-const FRAME_SCALE = "scale='min(" + FRAME_MAX_EDGE + ",iw)':'min(" + FRAME_MAX_EDGE + ",ih)':force_original_aspect_ratio=decrease"
+const FRAME_SCALE = `scale='min(${FRAME_MAX_EDGE},iw)':'min(${FRAME_MAX_EDGE},ih)':force_original_aspect_ratio=decrease`
 
 /**
  * Extracts one deterministic JPEG frame near a source time through local ffmpeg and bounded stdout.
@@ -263,67 +444,67 @@ const FRAME_SCALE = "scale='min(" + FRAME_MAX_EDGE + ",iw)':'min(" + FRAME_MAX_E
 export async function extractFrame(
   path: string,
   time: number,
-  options: { active?: () => boolean; timeoutMs?: number; maxBytes?: number } = {},
+  options: {
+    active?: (() => boolean) | undefined
+    signal?: AbortSignal | undefined
+    timeoutMs?: number | undefined
+    maxBytes?: number | undefined
+  } = {},
 ): Promise<Uint8Array> {
   const active = options.active ?? (() => true)
+  const signal = options.signal
+  const check = () => {
+    if (signal?.aborted) throw cancelError()
+    if (!active()) throw inactiveError()
+  }
   if (!Number.isFinite(time) || time < 0) throw new Error('取帧时间无效。')
-  if (!active()) throw new Error('项目已切换。')
-  const info = await probe(path)
+  check()
+  const control: Control = { active, signal }
+  const info = await probe(path, control)
   if (!info.video) throw new Error('素材没有画面，无法取帧。')
   if (time >= info.duration) throw new Error('取帧时间超出原片范围。')
-  if (!active()) throw new Error('项目已切换。')
+  check()
   const timeoutMs = Math.max(1, Math.floor(options.timeoutMs ?? FRAME_TIMEOUT_MS))
   const maxBytes = Math.max(1, Math.floor(options.maxBytes ?? FRAME_MAX_BYTES))
   const binary = tool('ffmpeg')
   const args = [...ffmpeg, ...allowed, '-ss', time.toFixed(6), '-i', path, '-map', '0:V:0',
     '-an', '-sn', '-dn', '-vf', FRAME_SCALE, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '3', 'pipe:1']
-  return await new Promise<Uint8Array>((resolve, reject) => {
-    let settled = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const chunks: Buffer[] = []
-    let total = 0
-    const child = spawn(binary, args, { env, stdio: ['ignore', 'pipe', 'pipe'] })
-    const finish = (error?: Error) => {
-      if (settled) return
-      settled = true
-      if (timer !== undefined) clearTimeout(timer)
-      if (error) {
-        child.kill('SIGKILL')
-        reject(error)
-        return
-      }
-      const bytes = Buffer.concat(chunks, total)
-      if (bytes.length < 4 || bytes.length > maxBytes || bytes[0] !== 0xff || bytes[1] !== 0xd8 ||
-        bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9) {
-        reject(new Error('取帧失败，请重试。'))
-        return
-      }
-      resolve(new Uint8Array(bytes))
+  let bytes: Buffer
+  try {
+    const result = await runProcess(binary, args, {
+      env: toolEnv(), timeoutMs, maxBuffer: maxBytes, active, signal,
+    })
+    bytes = result.stdout
+  } catch (error) {
+    const stopped = interrupted(error)
+    if (stopped) {
+      if (stopped.reason === 'timeout') throw new Error('取帧超时，请重试。')
+      throw stopped
     }
-    timer = setTimeout(() => { finish(new Error('取帧超时，请重试。')) }, timeoutMs)
-    child.on('error', () => { finish(new Error('取帧失败，请检查原片与本地工具。')) })
-    child.stdout.on('data', (chunk: Buffer) => {
-      if (settled) return
-      if (!active()) { finish(new Error('项目已切换。')); return }
-      total += chunk.length
-      if (total > maxBytes) { finish(new Error('取帧输出过大。')); return }
-      chunks.push(chunk)
-    })
-    child.stderr.resume()
-    child.on('close', (code) => {
-      if (settled) return
-      if (!active()) { finish(new Error('项目已切换。')); return }
-      if (code !== 0) { finish(new Error('取帧失败，请检查原片能否播放。')); return }
-      finish()
-    })
-  })
+    if (error instanceof Error && error.message === '工具输出过大。') throw new Error('取帧输出过大。')
+    throw new Error('取帧失败，请检查原片与本地工具。')
+  }
+  if (bytes.length < 4 || bytes.length > maxBytes || bytes[0] !== 0xff || bytes[1] !== 0xd8 ||
+    bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9) {
+    throw new Error('取帧失败，请重试。')
+  }
+  return new Uint8Array(bytes)
 }
 
 export async function transcribe(
   path: string,
-  controls: { cli?: string; exec?: typeof run } = {},
+  controls: {
+    cli?: string | undefined
+    exec?: ((binary: string, args: string[], options: Record<string, unknown>) => Promise<{ stdout?: string; stderr?: string }>) | undefined
+    active?: (() => boolean) | undefined
+    signal?: AbortSignal | undefined
+  } = {},
 ): Promise<string> {
-  const source = await inspectSource(path)
+  const control: Control = {
+    ...(controls.active ? { active: controls.active } : {}),
+    ...(controls.signal ? { signal: controls.signal } : {}),
+  }
+  const source = await inspectSource(path, control)
   if(!source.audio)throw Error('素材没有音轨。')
   const model = process.env.ALCA_WHISPERKIT_MODEL ?? ['small','base','tiny']
     .map(size => join(homedir(), 'Documents', 'huggingface', 'models', 'argmaxinc', 'whisperkit-coreml', 'openai_whisper-' + size))
@@ -331,23 +512,37 @@ export async function transcribe(
   if (!model || !isAbsolute(model) || !completeModel(model)) {
     throw new Error('缺少本地 WhisperKit 模型，请导入 SRT，或将 ALCA_WHISPERKIT_MODEL 指向完整模型目录。')
   }
-  const dir = await mkdtemp(join(tmpdir(), 'alca-speech-'))
+  const dir = await tempDir('alca-speech-')
   try {
     const audio = join(dir, 'source.wav')
-    await convert([...allowed, '-i', path, '-map', '0:a:0', '-ac', '1', '-ar', '16000', audio])
+    await convert([...allowed, '-i', path, '-map', '0:a:0', '-ac', '1', '-ar', '16000', audio], TOOL_TIMEOUT_MS, control)
+    if (controls.signal?.aborted) throw cancelError()
+    if (controls.active && !controls.active()) throw inactiveError()
     const cli = controls.cli ?? tool('whisperkit-cli')
-    const execute = controls.exec ?? run
+    const args = ['-p', '(version 1)(allow default)(deny network*)', cli,
+      'transcribe', '--model-path', model, '--audio-path', audio, '--chunking-strategy', 'vad',
+      '--skip-special-tokens', '--language', 'zh', '--report', '--report-path', dir]
     try {
-      await execute('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)(deny network*)', cli,
-        'transcribe', '--model-path', model, '--audio-path', audio, '--chunking-strategy', 'vad',
-        '--skip-special-tokens', '--language', 'zh', '--report', '--report-path', dir], { ...options, cwd: dir })
+      if (controls.exec) {
+        await controls.exec('/usr/bin/sandbox-exec', args, {
+          env: toolEnv(), cwd: dir, timeout: TOOL_TIMEOUT_MS, maxBuffer: MAX_BUFFER, killSignal: 'SIGKILL' as const,
+          active: controls.active, signal: controls.signal,
+        })
+      } else {
+        await runProcess('/usr/bin/sandbox-exec', args, {
+          env: toolEnv(), cwd: dir, timeoutMs: TOOL_TIMEOUT_MS, maxBuffer: MAX_BUFFER,
+          active: controls.active, signal: controls.signal,
+        })
+      }
       const report = join(dir, 'source.srt')
       const stats = await lstat(report)
       if (!stats.isFile()) throw new Error()
       const srt = await readFile(report, 'utf8')
       if (!srt.includes('-->')) throw new Error()
       return cleanAsr(srt, source.duration, source.silences)
-    } catch {
+    } catch (error) {
+      const stopped = interrupted(error)
+      if (stopped && stopped.reason !== 'timeout') throw stopped
       throw new Error('本地转写未得到字幕，请检查模型与分词器缓存，或直接导入 SRT。')
     }
   } finally {
@@ -377,10 +572,16 @@ export async function renderEvent(
   clips: Clip[],
   format: 'wav' | 'mp3' | 'mp4',
   dest: string,
-  controls: { link?: typeof link } = {},
+  controls: { link?: typeof link | undefined; active?: (() => boolean) | undefined; signal?: AbortSignal | undefined } = {},
 ): Promise<void> {
   if (!clips.length || !['wav', 'mp3', 'mp4'].includes(format) || !isAbsolute(dest) || existsSync(dest)) {
     throw new Error('请选择片段并导出到新的本机文件，不覆盖原片。')
+  }
+  if (controls.signal?.aborted) throw cancelError()
+  if (controls.active && !controls.active()) throw inactiveError()
+  const control: Control = {
+    ...(controls.active ? { active: controls.active } : {}),
+    ...(controls.signal ? { signal: controls.signal } : {}),
   }
   const inputs: string[] = []
   const filters: string[] = []
@@ -392,15 +593,16 @@ export async function renderEvent(
   let inputCount = 0
   for (const [index, { path, start, end, picture }] of clips.entries()) {
     const i = String(index)
-    const info = sources.get(path) ?? await audioSource(path)
+    const info = sources.get(path) ?? await audioSource(path, control)
     sources.set(path, info)
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= end || end > info.duration) {
       throw new Error('选段超出原声范围，请调整起止时间。')
     }
     const length = (end - start).toFixed(6)
-    inputs.push(...allowed, '-ss', start.toFixed(6), '-t', length, '-i', path)
+    inputs.push(...allowed, '-ss', start.toFixed(6), '-i', path)
     const audioInput = String(inputCount++)
-    filters.push('[' + audioInput + ':a:0]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS[a' + i + ']')
+    filters.push('[' + audioInput + ':a:0]aresample=48000,aformat=channel_layouts=stereo,atrim=duration=' +
+      length + ',asetpts=PTS-STARTPTS[a' + i + ']')
     if (video) {
       let pictureInput: string | undefined
       let hasPicture = false
@@ -409,7 +611,7 @@ export async function renderEvent(
           picture.duration <= 0 || Math.abs(picture.duration - (end - start)) > 1e-3) {
           throw new Error('配画选段无效，请调整镜头范围。')
         }
-        const pictureInfo = pictures.get(picture.path) ?? await probe(picture.path)
+        const pictureInfo = pictures.get(picture.path) ?? await probe(picture.path, control)
         pictures.set(picture.path, pictureInfo)
         if (!pictureInfo.video) throw new Error('配画素材没有画面，请选择可用镜头。')
         if (picture.start + picture.duration > pictureInfo.duration + 1e-6) {
@@ -421,7 +623,7 @@ export async function renderEvent(
         }
         used.push({ start: picture.start, end: picture.start + picture.duration })
         usedPictures.set(picture.path, used)
-        inputs.push(...allowed, '-ss', picture.start.toFixed(6), '-t', picture.duration.toFixed(6), '-i', picture.path)
+        inputs.push(...allowed, '-ss', picture.start.toFixed(6), '-i', picture.path)
         pictureInput = String(inputCount++)
         hasPicture = true
       }
@@ -444,10 +646,26 @@ export async function renderEvent(
   const dir = await mkdtemp(join(dirname(dest), '.alca-event-'))
   try {
     const staged = join(dir, 'cut.' + format)
-    await convert([...inputs, '-filter_complex', filters.join(';'), '-map', '[a]', ...codecs[format], staged])
-    const result = await audioSource(staged)
+    await convert([...inputs, '-filter_complex', filters.join(';'), '-map', '[a]', ...codecs[format], staged],
+      TOOL_TIMEOUT_MS, control)
+    if (controls.signal?.aborted) throw cancelError()
+    if (controls.active && !controls.active()) throw inactiveError()
+    let result: Awaited<ReturnType<typeof probe>>
+    try {
+      result = await probe(staged, control)
+    } catch (error) {
+      const stopped = interrupted(error)
+      if (stopped && stopped.reason !== 'timeout') throw stopped
+      throw new Error('导出时长或轨道异常，请检查选段。')
+    }
     const expected = clips.reduce((sum, clip) => sum + (clip.end - clip.start), 0)
-    if (result.video !== video || Math.abs(result.duration - expected) > 0.1) throw new Error('导出时长或轨道异常，请检查选段。')
+    const audioDuration = result.audio ? (result.audioDuration ?? result.duration) : undefined
+    if (result.video !== video || !result.audio || audioDuration === undefined ||
+      !Number.isFinite(audioDuration) || Math.abs(audioDuration - expected) > 0.1 ||
+      (video && (result.videoDuration === undefined || !Number.isFinite(result.videoDuration) ||
+        Math.abs(result.videoDuration - expected) > 0.1))) {
+      throw new Error('导出时长或轨道异常，请检查选段。')
+    }
     // Exclusive publication on the same volume also protects a destination created during encoding.
     await publish(staged, dest, controls.link ?? link)
   } finally {
@@ -503,28 +721,30 @@ function coverageInUnion(starts: number[], ends: number[], prefix: number[], sta
   let high = ends.length
   while (low < high) {
     const mid = (low + high) >> 1
-    if (ends[mid]! <= start) low = mid + 1
+    if ((ends[mid] ?? start) <= start) low = mid + 1
     else high = mid
   }
   const first = low
-  if (first >= starts.length || starts[first]! >= end) return 0
+  const firstStart = starts[first]
+  if (first >= starts.length || firstStart === undefined || firstStart >= end) return 0
   low = first
   high = starts.length
   while (low < high) {
     const mid = (low + high) >> 1
-    if (starts[mid]! < end) low = mid + 1
+    if ((starts[mid] ?? end) < end) low = mid + 1
     else high = mid
   }
   const last = low - 1
   if (last < first) return 0
   if (first === last) {
-    const from = Math.max(start, starts[first]!)
-    const to = Math.min(end, ends[first]!)
+    const from = Math.max(start, firstStart)
+    const to = Math.min(end, ends[first] ?? firstStart)
     return to > from ? to - from : 0
   }
-  const firstPart = ends[first]! - Math.max(start, starts[first]!)
-  const middle = prefix[last]! - prefix[first + 1]!
-  const lastPart = Math.min(end, ends[last]!) - starts[last]!
+  const lastStart = starts[last] ?? end
+  const firstPart = (ends[first] ?? firstStart) - Math.max(start, firstStart)
+  const middle = (prefix[last] ?? 0) - (prefix[first + 1] ?? 0)
+  const lastPart = Math.min(end, ends[last] ?? lastStart) - lastStart
   return firstPart + middle + lastPart
 }
 
@@ -564,7 +784,7 @@ export function alignRttm(
   }
   if (!intervals.length) throw new Error('RTTM 没有可用的说话人区间。')
   for (const cue of cues) {
-    if (!cue || typeof cue.id !== 'string' || !cue.id || !Number.isFinite(cue.start) || !Number.isFinite(cue.end) ||
+    if (typeof cue.id !== 'string' || !cue.id || !Number.isFinite(cue.start) || !Number.isFinite(cue.end) ||
       cue.start < 0 || cue.end <= cue.start || cue.end > duration + 0.001) throw new Error('原句时间范围无效。')
   }
   const byLabel = new Map<string, { start: number; end: number }[]>()
@@ -594,7 +814,10 @@ export function alignRttm(
     const starts = list.map(item => item.start)
     const ends = list.map(item => item.end)
     const prefix = [0]
-    for (let i = 0; i < list.length; i++) prefix.push(prefix[i]! + (ends[i]! - starts[i]!))
+    for (let i = 0; i < list.length; i++) {
+      const startValue = starts[i] ?? 0
+      prefix.push((prefix[i] ?? 0) + ((ends[i] ?? startValue) - startValue))
+    }
     return { label, starts, ends, prefix }
   })
   const suggestions: SpeakerSuggestion[] = []
@@ -635,18 +858,28 @@ const ACTIVE_EVERY_WINDOWS = 25
 export async function channelAdvice(
   path: string,
   cues: CueRange[],
-  options: { active?: () => boolean; timeoutMs?: number; maxSeconds?: number } = {},
+  options: {
+    active?: (() => boolean) | undefined
+    signal?: AbortSignal | undefined
+    timeoutMs?: number | undefined
+    maxSeconds?: number | undefined
+  } = {},
 ): Promise<ChannelSuggestion[]> {
   const active = options.active ?? (() => true)
-  if (!active()) throw new Error('项目已切换。')
-  const info = await probe(path)
+  const signal = options.signal
+  const check = () => {
+    if (signal?.aborted) throw cancelError()
+    if (!active()) throw inactiveError()
+  }
+  check()
+  const info = await probe(path, { active, signal })
   if (!info.audio) throw new Error('素材没有音轨，无法辨别左右麦。')
   if (info.audioStreams > 1) throw new Error('原片有多个音轨，无法辨别左右麦。')
   if (info.channels !== 2) throw new Error('原片不是双声道，无法辨别左右麦。')
   type State = { cue: CueRange; left: number; right: number; ambiguous: number }
   const states: State[] = []
   for (const cue of cues) {
-    if (!cue || typeof cue.id !== 'string' || !cue.id || !Number.isFinite(cue.start) || !Number.isFinite(cue.end) ||
+    if (typeof cue.id !== 'string' || !cue.id || !Number.isFinite(cue.start) || !Number.isFinite(cue.end) ||
       cue.start < 0 || cue.end <= cue.start || cue.end > info.duration + 1e-6) continue
     states.push({ cue, left: 0, right: 0, ambiguous: 0 })
   }
@@ -656,7 +889,7 @@ export async function channelAdvice(
   let activeCount = 0
   let ended = 0
   for (const state of sorted) {
-    while (ended < ends.length && ends[ended]! <= state.cue.start) { ended++; activeCount-- }
+    while (ended < ends.length && (ends[ended] ?? Infinity) <= state.cue.start) { ended++; activeCount-- }
     activeCount++
     if (activeCount > MAX_ACTIVE_CUES) throw new Error('原句重叠过多，无法辨别左右麦。')
   }
@@ -671,9 +904,15 @@ export async function channelAdvice(
   const activeStates: State[] = []
   const consume = (buffer: Buffer) => {
     const center = (windowIndex + 0.5) * WINDOW_SECONDS
-    while (next < sorted.length && sorted[next]!.cue.start <= center) activeStates.push(sorted[next++]!)
+    while (next < sorted.length) {
+      const candidate = sorted[next]
+      if (candidate === undefined || candidate.cue.start > center) break
+      activeStates.push(candidate)
+      next++
+    }
     for (let i = activeStates.length - 1; i >= 0; i--) {
-      if (activeStates[i]!.cue.end <= center) activeStates.splice(i, 1)
+      const activeState = activeStates[i]
+      if (activeState === undefined || activeState.cue.end <= center) activeStates.splice(i, 1)
     }
     windowIndex++
     if (!activeStates.length) return
@@ -699,15 +938,32 @@ export async function channelAdvice(
   return await new Promise<ChannelSuggestion[]>((resolve, reject) => {
     let settled = false
     let timer: ReturnType<typeof setTimeout> | undefined
-    const child = spawn(binary, args, { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let poll: ReturnType<typeof setInterval> | undefined
+    let onAbort: () => void = () => {}
+    const child = spawn(binary, args, {
+      env: toolEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32',
+    })
+    const clear = () => {
+      if (timer !== undefined) clearTimeout(timer)
+      if (poll !== undefined) clearInterval(poll)
+      timer = undefined
+      poll = undefined
+      signal?.removeEventListener('abort', onAbort)
+    }
     const fail = (error: Error) => {
       if (settled) return
       settled = true
-      if (timer !== undefined) clearTimeout(timer)
-      child.kill('SIGKILL')
+      clear()
+      killProcess(child)
       reject(error)
     }
+    onAbort = () => { fail(cancelError()) }
+    signal?.addEventListener('abort', onAbort, { once: true })
     timer = setTimeout(() => { fail(new Error('声道分析超时，请重试或缩短原片。')) }, timeoutMs)
+    poll = setInterval(() => {
+      if (signal?.aborted) { fail(cancelError()); return }
+      if (!active()) fail(inactiveError())
+    }, CANCEL_POLL_MS)
     child.on('error', () => { fail(new Error('媒体处理失败，请检查原片与本地工具。')) })
     child.stderr.resume()
     child.stdout.on('data', (chunk: Buffer) => {
@@ -716,7 +972,7 @@ export async function channelAdvice(
         pending = pending.length ? Buffer.concat([pending, chunk]) : chunk
         let offset = 0
         while (pending.length - offset >= WINDOW_BYTES) {
-          if (windowIndex % ACTIVE_EVERY_WINDOWS === 0 && !active()) throw new Error('项目已切换。')
+          if (windowIndex % ACTIVE_EVERY_WINDOWS === 0) check()
           if ((windowIndex + 1) * WINDOW_SECONDS > maxSeconds) throw new Error('原片过长，无法辨别左右麦。')
           consume(pending.subarray(offset, offset + WINDOW_BYTES))
           offset += WINDOW_BYTES
@@ -729,9 +985,9 @@ export async function channelAdvice(
     child.on('close', (code) => {
       if (settled) return
       if (code !== 0) { fail(new Error('媒体处理失败，请检查原片能否解码。')); return }
-      if (!active()) { fail(new Error('项目已切换。')); return }
+      try { check() } catch (error) { fail(error instanceof Error ? error : inactiveError()); return }
       settled = true
-      if (timer !== undefined) clearTimeout(timer)
+      clear()
       const suggestions: ChannelSuggestion[] = []
       for (const state of states) {
         if (state.left > 0 && state.right > 0) continue

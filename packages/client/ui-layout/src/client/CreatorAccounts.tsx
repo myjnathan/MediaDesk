@@ -1,5 +1,5 @@
 /** Manage local website identities. Only the site can establish a login. */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DouyinAccess } from './DouyinAccess.tsx'
 import css from './Publish.module.css'
 import account from './CreatorAccounts.module.css'
@@ -20,16 +20,27 @@ export function CreatorAccounts({ platform, disabled, onBinding, allowClear = fa
   const [name, edit] = useState('')
   const [busy, working] = useState(false)
   const [notice, report] = useState('')
+  const sequence = useRef(0)
+  const alive = useRef(true)
+  useEffect(() => () => {
+    alive.current = false
+    sequence.current += 1
+  }, [])
   const current = directory?.options.find(o => o.id === directory.current)
   const blocked = busy || disabled
   const request = async (action: object) => {
+    const token = ++sequence.current
     onBinding?.(true)
     working(true)
     report('')
     try {
       const bridge = (window as Window & AccountsBridge).mediaDeskPlatforms
-      if (!bridge) { report('请在桌面客户端管理账号'); return }
+      if (!bridge) {
+        if (alive.current && token === sequence.current) report('请在桌面客户端管理账号')
+        return
+      }
       const result = await bridge({ platform, ...action })
+      if (!alive.current || token !== sequence.current) return
       if (result.kind === 'accounts') {
         set(result)
         share(false)
@@ -38,8 +49,14 @@ export function CreatorAccounts({ platform, disabled, onBinding, allowClear = fa
         report(result.message)
         if (result.kind === 'cleared') show(undefined)
       }
-    } catch { report('无法核对账号，请重新打开账号中心') }
-    finally { working(false);onBinding?.(false) }
+    } catch {
+      if (alive.current && token === sequence.current) report('无法核对账号，请重新打开账号中心')
+    } finally {
+      if (token === sequence.current) {
+        if (alive.current) working(false)
+        onBinding?.(false)
+      }
+    }
   }
   const toggle = (next: 'manage' | 'clear') => {
     report('')

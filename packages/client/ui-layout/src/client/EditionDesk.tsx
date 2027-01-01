@@ -2,7 +2,7 @@ import { AccountReport } from './AccountReport.tsx'
 import { useEditionBook } from './useEditionBook.ts'
 import { editionStatus, siblingEditions } from './edition-book.ts'
 import { EditionReview } from './EditionReview.tsx'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { accountLabel, latest, reviseWork, type Work, type Shelf } from './studio-store.ts'
 import { destinations } from './PublishRules.ts'
@@ -28,6 +28,13 @@ type Props = {
  */
 export function EditionDesk({ work, shelf, disabled, editing, open, create, update }: Props) {
   const attempt = useRef(0)
+  const alive = useRef(true)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const clearTimer = () => {
+    const current = timer.current
+    if (current !== undefined) clearTimeout(current)
+    timer.current = undefined
+  }
   const [expanded, expand] = useState(false)
   const book = useEditionBook(expanded)
   const [directory, set] = useState<Directory>()
@@ -36,23 +43,46 @@ export function EditionDesk({ work, shelf, disabled, editing, open, create, upda
   const source = work.edition?.source ?? work.id
   const parent = shelf.works.find(w => w.id === source && w.channel === work.channel && !w.edition)
   const copies = shelf.works.filter(w => w.channel === work.channel && w.edition?.source === source)
+  useEffect(() => () => {
+    alive.current = false
+    attempt.current += 1
+    clearTimer()
+  }, [])
+  useEffect(() => {
+    attempt.current += 1
+    clearTimer()
+    expand(false)
+    fail('')
+    set(undefined)
+  }, [work.id, work.channel])
   async function refresh() {
     const token = ++attempt.current
     expand(true)
     fail('')
     set(undefined)
-    const timeout = AbortSignal.timeout(8000)
+    clearTimer()
+    const timeout = new Promise<undefined>((resolve) => {
+      timer.current = setTimeout(() => {
+        timer.current = undefined
+        resolve(undefined)
+      }, 8000)
+    })
     try {
-      const list = await Promise.race([
-        (window as Window & Bridge).mediaDeskPlatforms?.({ op: 'accounts', platform }),
-        new Promise<undefined>((resolve) =>{  timeout.addEventListener('abort', () =>{  resolve(undefined) }, { once: true }) }),
-      ])
-      if (token !== attempt.current) return
+      const bridge = (window as Window & Bridge).mediaDeskPlatforms
+      const request = bridge
+        ? Promise.resolve().then(() => bridge({ op: 'accounts', platform }))
+        : Promise.resolve(undefined)
+      const list = await Promise.race([request, timeout])
+      clearTimer()
+      if (!alive.current || token !== attempt.current) return
       if (!list || list.kind !== 'accounts' || !list.options.some(o => o.id === list.current)
         || list.options.some(o => !o.id.trim() || !o.name.trim())
         || new Set(list.options.map(o => o.id)).size !== list.options.length) throw Error()
       set(list)
-    } catch { if (token === attempt.current) fail('无法读取账号目录。已保留本机稿，请检查账号中心。') }
+    } catch {
+      clearTimer()
+      if (alive.current && token === attempt.current) fail('无法读取账号目录。已保留本机稿，请检查账号中心。')
+    }
   }
   function select(profile: Profile) {
     const existing = copies.filter(w => w.edition?.account === profile.id)

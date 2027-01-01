@@ -11,7 +11,7 @@ import { StudioPlugins } from './studio-plugins.ts'
 import { serveCurrentStudio } from './studio-current.ts'
 import { editorTarget, openEditorCopy } from './studio-editor.ts'
 import { StudioPlatforms } from './studio-platform-windows.ts'
-import { eventAccess, eventStream } from './event-access.ts'
+import { cancelEventAccess, eventAccess, eventStream } from './event-access.ts'
 import { isAlbumRead, processMedia, mediaPath } from './studio-media.ts'
 import { previewLocale } from './preview-locale.ts'
 import { installFileActions } from './file-actions.ts'
@@ -841,6 +841,14 @@ async function main(): Promise<void> {
       const result=await eventAccess(event.sender, pane.home, payload, active)
       if(!active())throw Error('项目已切换，请回到原活动重试。')
       return result
+    })
+    ipcMain.handle(DESKTOP_IPC.eventProductionCancel, (event, payload: unknown) => {
+      const pane = owned(event)
+      if (!payload || typeof payload !== 'object' || !('requestId' in payload) ||
+        typeof payload.requestId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(payload.requestId)) {
+        throw Error('无效的取消请求。')
+      }
+      return cancelEventAccess(event.sender, pane.home, payload.requestId)
     })
     ipcMain.handle(DESKTOP_IPC.studioMedia, async (event, payload: unknown) => {
       // An album mounts before its project becomes visible. Resolve the sender's own export folder.

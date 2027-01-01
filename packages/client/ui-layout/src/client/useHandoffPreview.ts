@@ -3,13 +3,14 @@ import { readCopy } from './studio-media.ts'
 import { useStudioEvent } from './useStudioEvent.ts'
 
 type Target = { platform: string; workId: string; version: number; title: string; body: string; files: string[] }
-type Account = { id: string; name: string }
+type Account = { id?: string; name?: string }
+type AccountInfo = { id: string; name: string }
 type Directory = { kind: string; current?: string; options?: Account[] }
 type Snapshot = {
   generation: object
   scope: object
   urls: Map<string, string>
-  account?: Account
+  account?: AccountInfo
   binding?: { account: string; digest: string }
   error?: string
 }
@@ -17,12 +18,12 @@ async function hash(data: ArrayBuffer) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 }
-async function currentAccount(platform: string) {
+async function currentAccount(platform: string): Promise<AccountInfo> {
   const bridge = (window as Window & { mediaDeskPlatforms?: (request: object) => Promise<Directory> })
     .mediaDeskPlatforms
   const list = await bridge?.({ op: 'accounts', platform })
   const row = list?.kind === 'accounts' && list.options?.find(v => v.id === list.current)
-  if (!row || !row.name?.trim() || !row.id) throw Error()
+  if (!row || !row.id || !row.name || !row.name.trim()) throw Error()
   return { id: row.id, name: row.name }
 }
 
@@ -79,54 +80,91 @@ export function useHandoffPreview(
   })
   useEffect(() => {
     if (!required) return
-    const reset = () => bump(n => n + 1)
+    const reset = () => { bump(n => n + 1) }
     window.addEventListener('mediadesk:projects-changed', reset)
-    return () => window.removeEventListener('mediadesk:projects-changed', reset)
+    return () => { window.removeEventListener('mediadesk:projects-changed', reset) }
   }, [required])
   useEffect(() => {
     if (!validating) return
     let live = true
+    let failed = false
+    const alive = () => live && !failed
     const fail = (error: string) => {
       if (!live) return
       live = false
       set({ generation, scope, urls: new Map(), error })
     }
-    const timer = window.setTimeout(() => fail('核对超时。请重新核对附件，或先进入后台。'), 8000)
+    const timer = window.setTimeout(() => { fail('核对超时。请重新核对附件，或先进入后台。') }, 8000)
+    type Row = { size: number; digest: string; item?: File }
     const operation = async () => {
       const { platform, workId, version, title, body, files } = target
       const account = await currentAccount(platform)
-      if (!live) return
-      let size = 0
-      const hashes: string[] = []
-      for (const file of files) {
-        const cached = scope.get(file)
-        if (cached) {
-          size += cached.size
-          if (size > 32 * 1024 * 1024) throw Error()
-          hashes.push(cached.digest)
-          continue
+      if (!alive()) return
+      const limit = 32 * 1024 * 1024
+      const rows = Array.from({ length: files.length }, (): Row | undefined => undefined)
+      let next = 0
+      let total = 0
+      const worker = async () => {
+        while (alive()) {
+          const index = next++
+          if (index >= files.length) return
+          const file = files[index]
+          if (file === undefined) return
+          const cached = scope.get(file)
+          if (cached) {
+            total += cached.size
+            if (total > limit) throw Error()
+            rows[index] = { size: cached.size, digest: cached.digest }
+            continue
+          }
+          try {
+            const item = await readCopy(file)
+            if (!alive()) return
+            if (!item.size) throw Error()
+            total += item.size
+            if (total > limit) throw Error()
+            const digest = await hash(await item.arrayBuffer())
+            if (!alive()) return
+            rows[index] = { size: item.size, digest, item }
+          } catch (error) {
+            failed = true
+            throw error
+          }
         }
-        const item = await readCopy(file)
-        if (!live) return
-        size += item.size
-        if (!item.size || size > 32 * 1024 * 1024) throw Error()
-        const digest = await hash(await item.arrayBuffer())
-        hashes.push(digest)
-        if (!live) return
-        if (previews.has(file)) {
-          const used = Array.from(scope.values()).reduce((sum, row) => sum + row.size, 0)
-          if (item.size > 4 * 1024 * 1024 || used + item.size > 16 * 1024 * 1024) throw Error()
-          scope.set(file, { url: URL.createObjectURL(item), digest, size: item.size })
-        }
+      }
+      await Promise.all(Array.from({ length: Math.min(4, files.length) }, () => worker()))
+      if (!alive()) return
+      const ordered: Row[] = []
+      for (let index = 0; index < files.length; index++) {
+        const row = rows[index]
+        if (!row) throw Error()
+        ordered.push(row)
+      }
+      const hashes = ordered.map(row => row.digest)
+      let used = Array.from(scope.values()).reduce((sum, row) => sum + row.size, 0)
+      const pending: { file: string; row: Row }[] = []
+      for (let index = 0; index < files.length; index++) {
+        const file = files[index]
+        const row = ordered[index]
+        if (file === undefined || row === undefined) continue
+        if (!row.item || !previews.has(file)) continue
+        if (row.size > 4 * 1024 * 1024 || used + row.size > 16 * 1024 * 1024) throw Error()
+        used += row.size
+        pending.push({ file, row })
+      }
+      for (const { file, row } of pending) {
+        if (!row.item) continue
+        scope.set(file, { url: URL.createObjectURL(row.item), digest: row.digest, size: row.size })
       }
       const fields = [platform, account.id, workId, version, title, body, files, hashes]
       const digest = await hash(new TextEncoder().encode(JSON.stringify(fields)).buffer)
+      if (!alive()) return
       const urls = new Map(Array.from(scope, ([name, row]) => [name, row.url]))
-      if (live) set({ generation, scope, account, binding: { account: account.id, digest }, urls })
+      set({ generation, scope, account, binding: { account: account.id, digest }, urls })
     }
     void operation()
-      .catch(() => fail('无法核对本机账号或附件，请检查后重新核对。'))
-      .finally(() => window.clearTimeout(timer))
+      .catch(() => { fail('无法核对本机账号或附件，请检查后重新核对。') })
+      .finally(() => { window.clearTimeout(timer) })
     return () => {
       live = false
       window.clearTimeout(timer)
@@ -148,6 +186,6 @@ export function useHandoffPreview(
     message,
     urls: snapshot?.scope === scope ? snapshot.urls : undefined,
     current: () => !required || (!!binding && latest() === binding),
-    invalidate: () => expire(key),
+    invalidate: () => { expire(key) },
   }
 }
