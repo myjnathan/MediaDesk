@@ -8,7 +8,7 @@ import { EditionDesk } from '../src/client/EditionDesk.tsx'
 import { useHandoffPreview } from '../src/client/useHandoffPreview.ts'
 import type { Work } from '../src/client/studio-store.ts'
 
-const readCopyMock = vi.hoisted(() => vi.fn<(file: string) => Promise<File>>())
+const readCopyMock = vi.hoisted(() => vi.fn<(file: string) => Promise<NodeFile>>())
 vi.mock('../src/client/studio-media.ts', async importOriginal => ({
   ...await importOriginal<typeof import('../src/client/studio-media.ts')>(),
   readCopy: readCopyMock,
@@ -178,9 +178,9 @@ function handoffTarget(files: string[], title = '标题') {
 it('useHandoffPreview reads four uncached files concurrently and keeps order and digests', async () => {
   vi.stubGlobal('mediaDeskPlatforms', accountsBridge())
   const files = Array.from({ length: 8 }, (_, i) => 'MediaDesk-file-' + String(i + 1) + '.png')
-  const reads: { file: string; deferred: Deferred<File> }[] = []
+  const reads: { file: string; deferred: Deferred<NodeFile> }[] = []
   readCopyMock.mockImplementation((file: string) => {
-    const pending = deferred<File>()
+    const pending = deferred<NodeFile>()
     reads.push({ file, deferred: pending })
     return pending.promise
   })
@@ -205,7 +205,7 @@ it('useHandoffPreview reads four uncached files concurrently and keeps order and
   await waitFor(() => { expect(result.current.binding).toEqual(binding) })
   expect(Array.from(result.current.urls?.keys() ?? [])).toEqual(files)
   expect(created).toHaveLength(files.length)
-  expect(result.current.urls?.get(files[0])).toBe(created[0])
+  expect(result.current.urls?.get(files[0]!)).toBe(created[0])
   expect(result.current.urls?.get(files.at(-1)!)).toBe(created.at(-1))
 })
 
@@ -238,9 +238,9 @@ it('useHandoffPreview keeps the 32 MiB total and 16 MiB preview limits without l
 it('useHandoffPreview drops in-flight reads on scope change or unmount and revokes preview URLs', async () => {
   vi.stubGlobal('mediaDeskPlatforms', accountsBridge())
   const files = ['MediaDesk-scope.png']
-  const reads: Deferred<File>[] = []
+  const reads: Deferred<NodeFile>[] = []
   readCopyMock.mockImplementation(() => {
-    const pending = deferred<File>()
+    const pending = deferred<NodeFile>()
     reads.push(pending)
     return pending.promise
   })
@@ -252,11 +252,11 @@ it('useHandoffPreview drops in-flight reads on scope change or unmount and revok
   rerender({ title: '新标题' })
   await waitFor(() => { expect(reads.length).toBe(2) })
   await act(async () => {
-    reads[0]!.resolve(new NodeFile([encoder.encode('旧内容')], files[0]))
+    reads[0]!.resolve(new NodeFile([encoder.encode('旧内容')], files[0]!))
   })
   expect(created).toEqual([])
   await act(async () => {
-    reads[1]!.resolve(new NodeFile([encoder.encode('新内容')], files[0]))
+    reads[1]!.resolve(new NodeFile([encoder.encode('新内容')], files[0]!))
   })
   await waitFor(() => { expect(result.current.binding).toBeDefined() })
   expect(created).toHaveLength(1)
