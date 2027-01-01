@@ -2,14 +2,15 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { EventDesk } from '../src/client/EventDesk.tsx'
+import type { ChannelHint, SpeakerHint } from '../src/client/event-bridge.ts'
 
 const bridge = vi.hoisted(() => ({
   inspect: vi.fn(async () => ({ duration: 45, audio: true, video: true, silences: [] })),
   transcribe: vi.fn(async (file: File) => '1\n00:00:31,000 --> 00:00:33,000\n湖面' + file.name + '\n'),
   render: vi.fn(async () => ({ name: '采访.wav', url: 'blob:out' })),
   scenes: vi.fn(async () => [2, 4]),
-  align: vi.fn(async () => []),
-  channels: vi.fn(async () => []),
+  align: vi.fn(async (): Promise<SpeakerHint[]> => []),
+  channels: vi.fn(async (): Promise<ChannelHint[]> => []),
 }))
 vi.mock('../src/client/event-bridge.ts', () => bridge)
 const revoke = vi.fn()
