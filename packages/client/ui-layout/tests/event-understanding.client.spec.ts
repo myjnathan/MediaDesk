@@ -23,7 +23,7 @@ it('T059 recommends a grounded interview question and its substantive answer tog
     ['00:00:14,000', '00:00:22,000', '摄影师：把光圈调小，等雾散开再拍。'],
     ['00:00:23,000', '00:00:25,000', '主持人：谢谢。'],
   ]), '采访A', 100)
-  expect(plan.analyse(cues).highlights).toEqual([cues[0].id, cues[1].id])
+  expect(plan.analyse(cues).highlights).toEqual([cues[0]!.id, cues[1]!.id])
 })
 
 it('T059 keeps adjacent corrections and rebuttals inside the answer group', () => {
@@ -61,7 +61,7 @@ it('T059 dedups repeated subtitles across sources and keeps stable source order'
     ['00:00:08,000', '00:00:10,000', '摄影师：先沿山脊走三百米再回头拍雾。'],
   ]), '甲片', 60)
   const result = plan.analyse([...second, ...first])
-  expect(result.highlights).toEqual([second[1].id, first[0].id])
+  expect(result.highlights).toEqual([second[1]!.id, first[0]!.id])
   expect(result.groups.map(g => g.source)).toEqual(['乙片', '甲片'])
 })
 
@@ -73,7 +73,7 @@ it('T059 recommends a short actionable answer but not vague highlight wording', 
   const short = plan.parseCues(rows([
     ['00:00:31,000', '00:00:33,000', '摄影师：给船头留一点水。'],
   ]), '短句', 60)
-  expect(plan.analyse(short).highlights).toEqual([short[0].id])
+  expect(plan.analyse(short).highlights).toEqual([short[0]!.id])
 })
 
 it('T059 keeps an adjacent correction attached to a standalone action', () => {
@@ -132,7 +132,7 @@ it('T059 does not swallow an unrelated following segment into an interview group
     ['00:00:14,000', '00:00:19,000', '摄影师：把相机贴近水面拍倒影。'],
     ['00:00:20,000', '00:00:24,000', '主持人：今天现场来了很多朋友。'],
   ]), '相邻', 60)
-  expect(plan.analyse(cues).groups.map(g => g.cueIds)).toEqual([[cues[0].id, cues[1].id]])
+  expect(plan.analyse(cues).groups.map(g => g.cueIds)).toEqual([[cues[0]!.id, cues[1]!.id]])
 })
 
 it('T059 does not label a long informal remark as field action', () => {

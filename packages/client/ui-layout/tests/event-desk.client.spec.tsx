@@ -552,7 +552,7 @@ it('re-evaluates local edits without changing selected cuts and keeps them after
       { id: cueId('采访.mp4', 0), source: '采访.mp4', start: 31, end: 33, text: '今天雾很大', speaker: '' },
       { id: cueId('采访.mp4', 1), source: '采访.mp4', start: 34, end: 36, text: '先沿山脊走三百米再回头拍雾', speaker: '摄影师' },
     ] }
-  localStorage.setItem(key, JSON.stringify({ title: '湖畔', sources: [source], edits: {}, order: [source.cues[1].id] }))
+  localStorage.setItem(key, JSON.stringify({ title: '湖畔', sources: [source], edits: {}, order: [source.cues[1]!.id] }))
   render(desk('stage3-reopen'))
   expect(await screen.findByDisplayValue('先沿山脊走三百米再回头拍雾')).toBeTruthy()
   expect(screen.getAllByText(/现场行动/).length).toBeGreaterThan(0)
