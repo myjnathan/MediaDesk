@@ -4,7 +4,7 @@ const text='1\n00:00:00,500 --> 00:00:02,500\n主持人：怎样构图？\n\n2\n
 it('M37 preserves a late quote, speaker and source',()=>{
   const rows=plan.parseCues(text,'A',42)
   expect(rows).toHaveLength(2)
-  expect(rows[1]).toMatchObject({speaker:'摄影师',source:'A',start:36,end:39})
+  expect(rows[1]).toMatchObject({ speaker:'摄影师',source:'A',start:36,end:39 })
   expect(plan.analyse(rows).highlights.length).toBeGreaterThan(0)
 })
 it('M37 rejects overrun and reverse timecodes',()=>{

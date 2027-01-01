@@ -26,12 +26,18 @@ export async function eventService(request:unknown,active:()=>boolean) {
     }
     if(request.op!=='render'||!('format' in request)||!['mp4','mp3','wav'].includes(String(request.format))||
        !('clips' in request)||!Array.isArray(request.clips)||!request.clips.length||request.clips.length>500)throw Error('请选取 1 至 500 段。')
-    const {format}=request
+    const { format }=request
     if(format!=='mp4'&&format!=='mp3'&&format!=='wav')throw Error('输出格式不支持。')
     const clips=[]
-    for(const clip of request.clips){
-      if(!Number.isFinite(clip?.start)||!Number.isFinite(clip?.end)||clip.start<0||clip.end<=clip.start)throw Error('选段时间无效。')
-      clips.push({path:await selected(clip.file),start:Number(clip.start),end:Number(clip.end)})
+    for(const rawClip of request.clips as unknown[]){
+      if(typeof rawClip!=='object'||rawClip===null||!('start' in rawClip)||!('end' in rawClip)||
+        !('file' in rawClip))throw Error('选段时间无效。')
+      const start=rawClip.start
+      const end=rawClip.end
+      const file=rawClip.file
+      if(typeof start!=='number'||typeof end!=='number'||
+        !Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start)throw Error('选段时间无效。')
+      clips.push({ path:await selected(file),start,end })
     }
     if(!active())throw Error('项目已切换。')
     const folder=await mkdtemp(join(tmpdir(),'alca-event-'))
@@ -41,6 +47,6 @@ export async function eventService(request:unknown,active:()=>boolean) {
       const info=await lstat(dest)
       if(!info.isFile()||info.size===0||info.size>128*1024*1024)throw Error('预览副本为空或超过 128 MiB，请缩短选段或改用 MP3。')
       return new Uint8Array(await readFile(dest))
-    }finally{await rm(folder,{recursive:true,force:true})}
+    }finally{await rm(folder,{ recursive:true,force:true })}
   }finally{running--}
 }

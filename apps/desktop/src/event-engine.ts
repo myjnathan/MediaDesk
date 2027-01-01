@@ -82,7 +82,7 @@ async function audioSource(path: string) {
 
 export async function transcribe(path: string): Promise<string> {
   const source = await inspectSource(path)
-  if(!source.audio)throw Error("素材没有音轨。")
+  if(!source.audio)throw Error('素材没有音轨。')
   const model = process.env.ALCA_WHISPERKIT_MODEL ?? ['small','base','tiny']
     .map(size => join(homedir(), 'Documents', 'huggingface', 'models', 'argmaxinc', 'whisperkit-coreml', 'openai_whisper-' + size))
     .find(completeModel)
@@ -161,35 +161,35 @@ export async function renderEvent(clips: Clip[], format: 'wav' | 'mp3' | 'mp4', 
 }
 
 export function cleanAsr(srt: string, duration = Infinity, silences: { start: number; end: number }[] = []): string {
-  const cues: string[] = [];
-  const toMs = (m: RegExpExecArray, o: number) => (Number(m[o]) * 3600 + Number(m[o + 1]) * 60 + Number(m[o + 2])) * 1000 + Number(m[o + 3]);
-  const re = /^(\d{2}):([0-5]\d):([0-5]\d),(\d{3})\s*-->\s*(\d{2}):([0-5]\d):([0-5]\d),(\d{3})/;
-  const sorted = silences.slice().sort((a, b) => a.start - b.start);
-  for (const block of srt.replace(/\r/g, "").split(/\n\s*\n/)) {
-    const lines = block.split("\n");
-    const i = lines.findIndex(l => l.includes("-->"));
-    if (i < 0) continue;
-    const line = lines[i];
-    if (!line) continue;
-    const time = line.trim();
-    const m = re.exec(time);
-    if (!m) continue;
-    const start = toMs(m, 1)/1000, end = toMs(m, 5)/1000;
-    if (end <= start || end > duration) continue;
-    let covered = start;
-    for (const s of sorted) { if (s.start > covered) break; if (s.end > covered) covered = s.end; if (covered >= end) break; }
-    if (covered >= end) continue;
-    const text = lines.slice(i + 1).join(" ").replace(/<\|[^|]*\|>/g, " ").replace(/\s+/g, " ").trim();
-    if (text) cues.push(`${cues.length + 1}\n${time}\n${text}`);
+  const cues: string[] = []
+  const toMs = (m: RegExpExecArray, o: number) => (Number(m[o]) * 3600 + Number(m[o + 1]) * 60 + Number(m[o + 2])) * 1000 + Number(m[o + 3])
+  const re = /^(\d{2}):([0-5]\d):([0-5]\d),(\d{3})\s*-->\s*(\d{2}):([0-5]\d):([0-5]\d),(\d{3})/
+  const sorted = silences.slice().sort((a, b) => a.start - b.start)
+  for (const block of srt.replace(/\r/g, '').split(/\n\s*\n/)) {
+    const lines = block.split('\n')
+    const i = lines.findIndex(l => l.includes('-->'))
+    if (i < 0) continue
+    const line = lines[i]
+    if (!line) continue
+    const time = line.trim()
+    const m = re.exec(time)
+    if (!m) continue
+    const start = toMs(m, 1)/1000, end = toMs(m, 5)/1000
+    if (end <= start || end > duration) continue
+    let covered = start
+    for (const s of sorted) { if (s.start > covered) break; if (s.end > covered) covered = s.end; if (covered >= end) break }
+    if (covered >= end) continue
+    const text = lines.slice(i + 1).join(' ').replace(/<\|[^|]*\|>/g, ' ').replace(/\s+/g, ' ').trim()
+    if (text) cues.push(`${cues.length + 1}\n${time}\n${text}`)
   }
-  if (!cues.length) throw new Error("未识别到有效语音文本");
-  return cues.join("\n\n");
+  if (!cues.length) throw new Error('未识别到有效语音文本')
+  return cues.join('\n\n')
 }
 
 export function completeModel(folder: string): boolean {
   return [
-    "AudioEncoder.mlmodelc/weights/weight.bin",
-    "TextDecoder.mlmodelc/weights/weight.bin",
-    "MelSpectrogram.mlmodelc",
-  ].every(p => existsSync(join(folder, p)));
+    'AudioEncoder.mlmodelc/weights/weight.bin',
+    'TextDecoder.mlmodelc/weights/weight.bin',
+    'MelSpectrogram.mlmodelc',
+  ].every(p => existsSync(join(folder, p)))
 }

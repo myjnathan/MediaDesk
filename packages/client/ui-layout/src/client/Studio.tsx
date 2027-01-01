@@ -159,6 +159,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   const mixedPicker = useRef<HTMLInputElement>(null)
   const moviePicker = useRef<HTMLInputElement>(null)
   const [eventOpen,openEvent]=useState(false)
+  const closeEvent=useCallback(()=>{ openEvent(false) },[])
   const eventWrite=useRef(false)
   const [importing,setImporting] = useState(false)
   const importOwner = useRef(false)
@@ -642,12 +643,12 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       for(const photo of photos){
         const bytes=await encodeStudioPhoto(photo)
         verify()
-        const result=await eventMedia({op:'image',bytes})
+        const result=await eventMedia({ op:'image',bytes })
         if(!result.file)throw Error('配图未导入，请检查后重试。')
         ids.push(result.file)
       }
       verify()
-      if(!importDraft({channel,title,body,tags:''},ids))throw Error('未保存新稿，请检查暂存空间。')
+      if(!importDraft({ channel,title,body,tags:'' },ids))throw Error('未保存新稿，请检查暂存空间。')
       openEvent(false)
     }finally{eventWrite.current=false}
   })
@@ -1092,8 +1093,8 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   const workspace = () => {
     if(eventOpen&&page==='创作'){
       const key=JSON.stringify([cwd,session])
-      return <div style={{gridRow:'1 / -1',height:'100%',minHeight:0,minWidth:0,overflow:'auto'}}>
-        <EventDesk key={key} scope={key} onClose={()=>openEvent(false)} onDraft={eventDraft}/>
+      return <div style={{ gridRow:'1 / -1',height:'100%',minHeight:0,minWidth:0,overflow:'auto' }}>
+        <EventDesk key={key} scope={key} onClose={closeEvent} onDraft={eventDraft}/>
       </div>
     }
     const editor = <MediaEditor startDraft={fromText} startMovie={editMovie} importing={importing} control={mediaControl} matches={matches} substitute={replacePage} layout={layout} visible={page === '资料'} onBack={back} attach={attachCopy} handoff={useInEditor} current={draft ? draft.text.title || '当前临时稿' : current.title}
@@ -1169,7 +1170,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
           </select>
         </div>
         <div className={ui.line}>
-          <button type="button" disabled={locked} onClick={()=>openEvent(true)}>活动制作台</button>
+          <button type="button" disabled={locked} onClick={()=>{ openEvent(true) }}>活动制作台</button>
           <button type="button" disabled={locked} onClick={() => { picker.current?.click() }} aria-description="选择一组图片或 ZIP 发布包">添加配图</button>
           {canStage && layout.renderSlot('shell.prompt', {
             label:'生成动态视频',
