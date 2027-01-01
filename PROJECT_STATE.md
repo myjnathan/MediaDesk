@@ -9,12 +9,16 @@ next_review: 2027-01-09
 approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M45 一份事实，多平台独立交付（T081–T084）已完成独立 G4 本地产物验收（61b14866bb）并合入 main。下一步按 M42–M46-ROADMAP 编写 M46（specs/046-delegated-cycle/）规格（可暂停有预算持续委托、跨会话恢复/去重/撤销队列、按账号记忆控制、授权反馈回链版本与证据化复盘），完成后统一执行收尾 Computer Use 跨功能交互专项验收。"
+next_action: "M42–M46 五个里程碑均已完成独立 G4 本地产物验收并合入 origin/main（最新 M46 实现 3beb2e6d1b）。下一步执行已排期的 L1/L2 连续流程核验 + 独立 Computer Use 跨功能交互专项验收（msg_ebb97e62b0fa），覆盖单功能 A、A→B→A、切项目、返回、取消重试及 M42–M46 已记录的 UI/UX 观察项。"
 ---
 
 # Alca · 海雀 项目状态
 
-## 当前 M45
+## 当前 M46
+
+[持续委托与反馈复盘实测](specs/046-delegated-cycle/verification.md) · 候选 `3beb2e6d1b`（隔离包 `/Volumes/Lenovo PS10/Alca-Work/builds/m46-3beb2e6d1b/Alca.app`，`app.asar` SHA-256 `e1b040067349c183aa666f67ae51897ab2cff5c428a3742ac90e58cf1ae942cd`）已完成原子持久化委托队列（`userData/cycle-queues/`、去重、3D 静图停点、预算耗尽停机、重试上限、崩溃恢复与取消/撤权永久墓碑零副作用）、按账号四类记忆严格隔离与敏感拦截、授权反馈导入（仅播放量标未知、观察与推断分离、整批撤回）及全套回归（后端 65/65、host `tsc`、client `tsrs`、2× `--maxWorkers=4` 与 `--maxWorkers=1` 全量 75 文件 825 项全绿），验收等级 `local_artifact`（`product` 为 `NOT_VERIFIED`）。[T085–088](specs/046-delegated-cycle/tasks.md) 均已核验勾选。已记录 `观察` 9 列表格在窄栏竖排过密（MAJOR UX 观察）。`/Applications/Alca.app` 仍为 M41.1 未覆盖。
+
+## 历史 M45
 
 [一份事实多平台独立交付实测](specs/045-multi-platform/verification.md) · 候选 `61b14866bb`（隔离包 `/Volumes/Lenovo PS10/Alca-Work/builds/m45-61b14866bb/Alca.app`，`app.asar` SHA-256 `d32912652300973a95858a5f8f6f345dbcd2451195dbae70bdb7b0b5989f4b04`）已完成不可变事实母版与哈希、七端诚实支持层级矩阵（`platformReceived: false`）、多账号过期与改稿隔离、`stale` 失效与仅重试受影响项、账号不匹配与 X 280 码点拒绝、真实参数化 `16:9`/`9:16` 批量变体 MP4 渲染与取消（`314ms`）、`overflow360=false`、重启恢复及全套回归（后端 57/57、host `tsc`、client `tsrs`、2× `--maxWorkers=4` 与 `--maxWorkers=1` 全量 73 文件 806 项全绿），验收等级 `local_artifact`（`product` 为 `NOT_VERIFIED`，止于发布前）。[T081–084](specs/045-multi-platform/tasks.md) 均已核验勾选。`/Applications/Alca.app` 仍为 M41.1 未覆盖。
 
@@ -349,7 +353,7 @@ Nathan 认为打开整套 DSH 工作区会打断创作，要求参考 LobsterAI 
 
 ## 下一步
 
-基于已推送的 `main` 基线，按 [M42–M46 方案](M42-M46-ROADMAP.md) 复用 `edition-book.ts`（`mandates`/`batches`/`ingest`）、`AccountReport.tsx`、`EditionReview.tsx`，补齐 `specs/046-delegated-cycle/{spec,plan,tasks}.md`（G0–G3）并由 Claude Code 实现、Antigravity 独立验收。M46 合入 `main` 后立即执行 L1/L2 前置 + Computer Use 跨功能交互专项验收。M35.1 T042 因本机未安装剪映/PS 保持阻塞标注。
+M42–M46 研发已全部合入 `main`。下一步执行收尾 **L1/L2 连续流程核验 + 独立 Computer Use 跨功能交互专项验收**（对照 `msg_ebb97e62b0fa` 与 `product-evaluation` 规范），汇总 M42–M46 全部已记录的 UX 观察项与实操发现并出具仓库外专项验收回执。M35.1 T042 因本机未安装剪映/PS 保持阻塞标注。
 
 ### 旧安排
 
