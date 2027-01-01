@@ -8,6 +8,8 @@ const bridge = vi.hoisted(() => ({
   transcribe: vi.fn(async (file: File) => '1\n00:00:31,000 --> 00:00:33,000\n湖面' + file.name + '\n'),
   render: vi.fn(async () => ({ name: '采访.wav', url: 'blob:out' })),
   scenes: vi.fn(async () => [2, 4]),
+  align: vi.fn(async () => []),
+  channels: vi.fn(async () => []),
 }))
 vi.mock('../src/client/event-bridge.ts', () => bridge)
 const revoke = vi.fn()
@@ -341,4 +343,143 @@ it('finds shots for a restored desktop ticket without loading the file', async (
   click('找镜头 采访.mp4')
   await screen.findByRole('button', { name: '跳转镜头 采访.mp4 02:00.0' })
   expect(bridge.scenes).toHaveBeenCalledWith({ ticket: source.grant, scope: key })
+})
+
+function deferredHints<T>() {
+  let resolve: (value: T) => void = () => {}
+  const promise = new Promise<T>((r) => { resolve = r })
+  return { promise, resolve }
+}
+
+const cueId = (source: string, index = 0) => JSON.stringify([source, index])
+const rttmText = (name: string, start = 31, duration = 2, speaker = 'A') =>
+  `SPEAKER ${name} 1 ${start} ${duration} <NA> <NA> ${speaker} <NA> <NA>`
+const rttmFile = (text: string) =>
+  Object.assign(new File([text], '标注.rttm', { type: 'text/plain' }), { text: async () => text })
+
+it('aligns RTTM, adopts the anonymous suggestion into a blank speaker and undoes once', async () => {
+  render(desk('rttm'))
+  await prepare()
+  const id = cueId(a.name)
+  const text = rttmText(a.name)
+  bridge.align.mockResolvedValueOnce([{ cueId: id, speaker: '发言人 1' }])
+  upload('导入 RTTM · ' + a.name, rttmFile(text))
+  await screen.findByRole('button', { name: '采用建议 岸边.mp4 00:31' })
+  expect(bridge.align).toHaveBeenCalledWith(a, text, [{ id, start: 31, end: 33 }])
+  expect(screen.getByText('建议：发言人 1')).toBeTruthy()
+  click('采用建议 岸边.mp4 00:31')
+  expect(screen.getByLabelText('说话人 岸边.mp4 00:31')).toHaveProperty('value', '发言人 1')
+  expect(screen.queryByRole('button', { name: '采用建议 岸边.mp4 00:31' })).toBeNull()
+  click('撤销')
+  expect(screen.getByLabelText('说话人 岸边.mp4 00:31')).toHaveProperty('value', '')
+  expect(await screen.findByRole('button', { name: '采用建议 岸边.mp4 00:31' })).toBeTruthy()
+})
+
+it('does not block manual edits during RTTM analysis and protects manual input or clearing', async () => {
+  const pending = deferredHints<{ cueId: string; speaker: string }[]>()
+  bridge.align.mockReturnValueOnce(pending.promise)
+  render(desk('rttm-manual'))
+  await prepare()
+  const text = rttmText(a.name)
+  upload('导入 RTTM · ' + a.name, rttmFile(text))
+  await screen.findByText('正在对齐说话人…')
+  expect(screen.getByLabelText('说话人 岸边.mp4 00:31')).toHaveProperty('disabled', false)
+  expect(screen.getByLabelText('原话 岸边.mp4 00:31')).toHaveProperty('disabled', false)
+  fireEvent.change(screen.getByLabelText('说话人 岸边.mp4 00:31'), { target: { value: '手写' } })
+  fireEvent.change(screen.getByLabelText('说话人 岸边.mp4 00:31'), { target: { value: '' } })
+  pending.resolve([{ cueId: cueId(a.name), speaker: '发言人 1' }])
+  await waitFor(() => { expect(screen.queryByText('正在对齐说话人…')).toBeNull() })
+  expect(screen.getByLabelText('说话人 岸边.mp4 00:31')).toHaveProperty('value', '')
+  expect(screen.queryByRole('button', { name: '采用建议 岸边.mp4 00:31' })).toBeNull()
+})
+
+it('drops a suggestion after the original line is edited and keeps the manual text', async () => {
+  render(desk('rttm-text'))
+  await prepare()
+  bridge.align.mockResolvedValueOnce([{ cueId: cueId(a.name), speaker: '发言人 1' }])
+  upload('导入 RTTM · ' + a.name, rttmFile(rttmText(a.name)))
+  await screen.findByRole('button', { name: '采用建议 岸边.mp4 00:31' })
+  fireEvent.change(screen.getByLabelText('原话 岸边.mp4 00:31'), { target: { value: '改过的原话' } })
+  expect(screen.queryByRole('button', { name: '采用建议 岸边.mp4 00:31' })).toBeNull()
+  expect(screen.getByLabelText('原话 岸边.mp4 00:31')).toHaveProperty('value', '改过的原话')
+})
+
+it('bounds local RTTM reading and shows retryable desktop errors', async () => {
+  render(desk('rttm-errors'))
+  await prepare()
+  let read = false
+  const huge = Object.assign(new File([], 'huge.rttm'), {
+    text: async () => { read = true; return '' },
+  })
+  Object.defineProperty(huge, 'size', { value: 1024 * 1024 + 1 })
+  upload('导入 RTTM · ' + a.name, huge)
+  await screen.findByText(/RTTM 文件过大/)
+  expect(read).toBe(false)
+  expect(bridge.align).not.toHaveBeenCalled()
+  bridge.align.mockRejectedValueOnce(Error('RTTM 来源与原片不一致。'))
+  upload('导入 RTTM · ' + a.name, rttmFile(rttmText('别的.mp4')))
+  await waitFor(() => { expect(screen.getByRole('alert').textContent).toMatch(/来源/) })
+  bridge.align.mockResolvedValueOnce([{ cueId: cueId(a.name), speaker: '发言人 1' }])
+  upload('导入 RTTM · ' + a.name, rttmFile(rttmText(a.name)))
+  await screen.findByRole('button', { name: '采用建议 岸边.mp4 00:31' })
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('suggests left or right mic on request, adopts and undoes, and retries a failed stereo check', async () => {
+  render(desk('channels'))
+  await prepare()
+  bridge.channels.mockRejectedValueOnce(Error('原片不是双声道，无法辨别左右麦。'))
+  click('辨别左右麦 岸边.mp4')
+  await waitFor(() => { expect(screen.getByRole('alert').textContent).toMatch(/双声道/) })
+  expect(bridge.channels).toHaveBeenCalledWith(a, [{ id: cueId(a.name), start: 31, end: 33 }])
+  bridge.channels.mockResolvedValueOnce([{ cueId: cueId(a.name), side: 'left' }])
+  click('辨别左右麦 岸边.mp4')
+  await screen.findByRole('button', { name: '采用建议 岸边.mp4 00:31' })
+  expect(screen.getByText('建议：左麦')).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+  click('采用建议 岸边.mp4 00:31')
+  expect(screen.getByLabelText('说话人 岸边.mp4 00:31')).toHaveProperty('value', '左麦')
+  click('撤销')
+  expect(screen.getByLabelText('说话人 岸边.mp4 00:31')).toHaveProperty('value', '')
+})
+
+it('drops late speaker results after source replacement and scope switch, and restores loading', async () => {
+  const pending = deferredHints<{ cueId: string; speaker: string }[]>()
+  bridge.align.mockReturnValueOnce(pending.promise)
+  const { rerender } = render(desk('speaker-race'))
+  await prepare()
+  upload('导入 RTTM · ' + a.name, rttmFile(rttmText(a.name)))
+  await screen.findByText('正在对齐说话人…')
+  click('移除素材 岸边.mp4')
+  upload('添加素材', new File(['z'], '岸边.mp4', { type: 'video/mp4' }))
+  pending.resolve([{ cueId: cueId(a.name), speaker: '发言人 1' }])
+  await waitFor(() => { expect(screen.queryByText('正在对齐说话人…')).toBeNull() })
+  expect(screen.queryByRole('button', { name: /^采用建议 岸边/ })).toBeNull()
+  expect(screen.getByLabelText('导入 RTTM · 岸边.mp4')).toHaveProperty('disabled', false)
+
+  const second = deferredHints<{ cueId: string; speaker: string }[]>()
+  bridge.align.mockReturnValueOnce(second.promise)
+  await screen.findByLabelText('船上.mp4')
+  upload('导入 RTTM · ' + b.name, rttmFile(rttmText(b.name)))
+  await screen.findByText('正在对齐说话人…')
+  rerender(desk('speaker-race-other'))
+  second.resolve([{ cueId: cueId(b.name), speaker: '发言人 1' }])
+  await waitFor(() => { expect(bridge.align).toHaveBeenCalledTimes(2) })
+  rerender(desk('speaker-race'))
+  await screen.findByLabelText('船上.mp4')
+  expect(screen.queryByRole('button', { name: /^采用建议 船上/ })).toBeNull()
+  expect(screen.getByLabelText('导入 RTTM · 船上.mp4')).toHaveProperty('disabled', false)
+})
+
+it('keeps adopted speaker annotations on reopen without persisting pending suggestions', async () => {
+  const key = 'alca.event.1.adopted'
+  const source = { binding: 'kept', name: '采访.mp4', size: 10, modified: 10,
+    media: { duration: 45, audio: true, video: true, silences: [] },
+    cues: [{ id: cueId('采访.mp4'), source: '采访.mp4', start: 31, end: 33, text: '你好', speaker: '发言人 2' }] }
+  localStorage.setItem(key, JSON.stringify({ title: '湖畔', sources: [source], edits: {}, order: [] }))
+  render(desk('adopted'))
+  const speaker = await screen.findByLabelText('说话人 采访.mp4 00:31')
+  expect(speaker).toHaveProperty('value', '发言人 2')
+  expect(screen.queryByRole('button', { name: /采用建议/ })).toBeNull()
+  expect(bridge.align).not.toHaveBeenCalled()
 })

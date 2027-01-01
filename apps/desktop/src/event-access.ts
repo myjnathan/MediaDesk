@@ -42,8 +42,8 @@ export async function eventAccess(owner: Electron.WebContents, project: string, 
     leases.set(owner, urls)
     return { url, name, size, modified }
   }
-  if ((request.op === 'transcribe' || request.op === 'scenes') && 'file' in request) {
-    return eventService({ op: request.op, file: await resolve(request.file) }, active)
+  if ((request.op === 'transcribe' || request.op === 'scenes' || request.op === 'align' || request.op === 'channels') && 'file' in request) {
+    return eventService({ ...request, file: await resolve(request.file) }, active)
   }
   if (request.op === 'render' && 'clips' in request && Array.isArray(request.clips) && request.clips.length <= 500) {
     const clips = await Promise.all(request.clips.map(async (clip: unknown) =>

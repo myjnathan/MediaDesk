@@ -1,8 +1,8 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { link, lstat, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, isAbsolute, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { promisify } from 'node:util'
 import { z } from 'zod'
 
@@ -32,24 +32,26 @@ async function convert(args: string[]) {
 const probeResult = z.object({
   streams: z.array(z.object({
     codec_type: z.string(),
+    channels: z.number().optional(),
     duration: z.string().optional(),
     disposition: z.object({ attached_pic: z.number().optional() }).optional(),
   })),
   format: z.object({ duration: z.string().optional() }),
 })
 
-async function probe(path: string) {
+export async function probe(path: string) {
   if (!isAbsolute(path) || !(await lstat(path)).isFile()) throw new Error('请重新选择本机素材文件。')
   const binary = tool('ffprobe')
   try {
     const { stdout } = await run(binary, ['-v', 'error', ...allowed, '-show_entries',
-      'format=duration:stream=codec_type,duration:stream_disposition=attached_pic', '-of', 'json', path], options)
+      'format=duration:stream=codec_type,channels,duration:stream_disposition=attached_pic', '-of', 'json', path], options)
     const metadata = probeResult.parse(JSON.parse(stdout))
-    const audio = metadata.streams.find(stream => stream.codec_type === 'audio')
+    const audioStreams = metadata.streams.filter(stream => stream.codec_type === 'audio')
+    const audio = audioStreams[0]
     const video = metadata.streams.find(stream => stream.codec_type === 'video' && !stream.disposition?.attached_pic)
     const duration = Number(audio?.duration ?? metadata.format.duration)
     if ((!audio && !video) || !Number.isFinite(duration) || duration <= 0) throw new Error()
-    return { duration, audio: !!audio, video: !!video }
+    return { duration, audio: !!audio, video: !!video, channels: audio?.channels ?? 0, audioStreams: audioStreams.length }
   } catch {
     throw new Error('无法读取素材时长或音视频轨道，请更换本机文件。')
   }
@@ -214,4 +216,211 @@ export function completeModel(folder: string): boolean {
     'TextDecoder.mlmodelc/weights/weight.bin',
     'MelSpectrogram.mlmodelc',
   ].every(p => existsSync(join(folder, p)))
+}
+
+export type CueRange = { id: string; start: number; end: number }
+export type SpeakerSuggestion = { cueId: string; speaker: string }
+export type ChannelSuggestion = { cueId: string; side: 'left' | 'right' }
+
+const RTTM_BYTES = 1024 * 1024
+const RTTM_LINES = 50_000
+const RTTM_NUMBER = /^(?:\d+(?:\.\d*)?|\.\d+)$/
+
+export function alignRttm(
+  text: string,
+  source: string,
+  cues: CueRange[],
+  duration: number,
+  options: { audioStreams?: number } = {},
+): SpeakerSuggestion[] {
+  if (typeof text !== 'string' || Buffer.byteLength(text, 'utf8') > RTTM_BYTES) throw new Error('RTTM 文件过大，请缩小标注范围。')
+  const name = basename(source)
+  if (!name || !Number.isFinite(duration) || duration <= 0) throw new Error('原片信息无效。')
+  if ((options.audioStreams ?? 0) > 1) throw new Error('原片有多个音轨，无法确定 RTTM 对应音轨。')
+  const lines = text.replace(/^﻿/, '').split(/\r\n?|\n/)
+  if (lines.length > RTTM_LINES) throw new Error('RTTM 行数过多，无法自动对齐。')
+  const intervals: { start: number; end: number; label: string }[] = []
+  for (const raw of lines) {
+    const line = raw.trim()
+    if (!line) continue
+    const fields = line.split(/\s+/)
+    if (fields.length !== 10 || fields[0] !== 'SPEAKER') throw new Error('RTTM 存在无法识别的行。')
+    if (fields[1] !== name) throw new Error('RTTM 来源与原片不一致。')
+    if (fields[2] !== '1' && fields[2] !== '<NA>') throw new Error('RTTM 存在多音轨或声道歧义。')
+    const startField = fields[3] ?? ''
+    const lengthField = fields[4] ?? ''
+    if (!RTTM_NUMBER.test(startField) || !RTTM_NUMBER.test(lengthField)) throw new Error('RTTM 时间范围无效。')
+    const start = Number(startField)
+    const length = Number(lengthField)
+    const end = start + length
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || length <= 0 || end > duration + 1e-6) {
+      throw new Error('RTTM 时间范围超出原片。')
+    }
+    const label = fields[7]
+    if (!label || label === '<NA>') throw new Error('RTTM 缺少说话人标签。')
+    intervals.push({ start, end, label })
+  }
+  if (!intervals.length) throw new Error('RTTM 没有可用的说话人区间。')
+  for (const cue of cues) {
+    if (!cue || typeof cue.id !== 'string' || !cue.id || !Number.isFinite(cue.start) || !Number.isFinite(cue.end) ||
+      cue.start < 0 || cue.end <= cue.start || cue.end > duration + 0.001) throw new Error('原句时间范围无效。')
+  }
+  const byLabel = new Map<string, { start: number; end: number }[]>()
+  for (const item of intervals) {
+    const list = byLabel.get(item.label) ?? []
+    list.push({ start: item.start, end: item.end })
+    byLabel.set(item.label, list)
+  }
+  const merged = new Map<string, { start: number; end: number }[]>()
+  for (const [label, list] of byLabel) {
+    list.sort((a, b) => a.start - b.start || a.end - b.end)
+    const union: { start: number; end: number }[] = []
+    for (const item of list) {
+      const last = union.at(-1)
+      if (last && item.start <= last.end + 1e-9) last.end = Math.max(last.end, item.end)
+      else union.push({ ...item })
+    }
+    merged.set(label, union)
+  }
+  const order = [...merged.keys()].sort((a, b) => {
+    const first = (merged.get(a)?.[0]?.start ?? 0) - (merged.get(b)?.[0]?.start ?? 0)
+    return first || (a < b ? -1 : a > b ? 1 : 0)
+  })
+  const anonymous = new Map(order.map((label, i) => [label, '发言人 ' + String(i + 1)]))
+  const suggestions: SpeakerSuggestion[] = []
+  for (const cue of cues) {
+    const coverage = new Map<string, number>()
+    for (const [label, list] of merged) {
+      let total = 0
+      for (const item of list) {
+        const start = Math.max(cue.start, item.start)
+        const end = Math.min(cue.end, item.end)
+        if (end > start) total += end - start
+      }
+      if (total > 1e-9) coverage.set(label, total)
+    }
+    if (coverage.size !== 1) continue
+    const entry = coverage.entries().next().value
+    if (!entry) continue
+    const [label, total] = entry
+    if (total + 1e-9 >= 0.8 * (cue.end - cue.start)) {
+      const speaker = anonymous.get(label)
+      if (speaker) suggestions.push({ cueId: cue.id, speaker })
+    }
+  }
+  return suggestions
+}
+
+const WINDOW_SECONDS = 0.02
+const WINDOW_RATE = 8000
+const WINDOW_SAMPLES = 160
+const WINDOW_BYTES = WINDOW_SAMPLES * 4
+const MIN_DBFS = -45
+const MIN_CHANNEL_DIFF_DB = 12
+const MIN_VOICE_MS = 200
+const MIN_COVERAGE = 0.3
+const MAX_DECODE_SECONDS = 6 * 3600
+const DECODE_TIMEOUT_MS = 300_000
+const ACTIVE_EVERY_WINDOWS = 25
+
+export async function channelAdvice(
+  path: string,
+  cues: CueRange[],
+  options: { active?: () => boolean; timeoutMs?: number; maxSeconds?: number } = {},
+): Promise<ChannelSuggestion[]> {
+  const active = options.active ?? (() => true)
+  if (!active()) throw new Error('项目已切换。')
+  const info = await probe(path)
+  if (!info.audio) throw new Error('素材没有音轨，无法辨别左右麦。')
+  if (info.audioStreams > 1) throw new Error('原片有多个音轨，无法辨别左右麦。')
+  if (info.channels !== 2) throw new Error('原片不是双声道，无法辨别左右麦。')
+  type State = { cue: CueRange; left: number; right: number }
+  const states: State[] = []
+  for (const cue of cues) {
+    if (!cue || typeof cue.id !== 'string' || !cue.id || !Number.isFinite(cue.start) || !Number.isFinite(cue.end) ||
+      cue.start < 0 || cue.end <= cue.start || cue.end > info.duration + 1e-6) continue
+    states.push({ cue, left: 0, right: 0 })
+  }
+  if (!states.length) return []
+  const sorted = states.slice().sort((a, b) => a.cue.start - b.cue.start)
+  const maxSeconds = options.maxSeconds ?? MAX_DECODE_SECONDS
+  const timeoutMs = options.timeoutMs ?? DECODE_TIMEOUT_MS
+  const binary = tool('ffmpeg')
+  const args = [...ffmpeg, ...allowed, '-i', path, '-map', '0:a:0', '-vn', '-sn', '-dn',
+    '-ac', '2', '-ar', String(WINDOW_RATE), '-f', 's16le', '-']
+  let next = 0
+  let windowIndex = 0
+  let pending: Buffer = Buffer.alloc(0)
+  const activeStates: State[] = []
+  const consume = (buffer: Buffer) => {
+    const center = (windowIndex + 0.5) * WINDOW_SECONDS
+    while (next < sorted.length && sorted[next]!.cue.start <= center) activeStates.push(sorted[next++]!)
+    for (let i = activeStates.length - 1; i >= 0; i--) {
+      if (activeStates[i]!.cue.end <= center) activeStates.splice(i, 1)
+    }
+    windowIndex++
+    if (!activeStates.length) return
+    let left = 0
+    let right = 0
+    for (let i = 0; i < WINDOW_SAMPLES; i++) {
+      const l = buffer.readInt16LE(i * 4)
+      const r = buffer.readInt16LE(i * 4 + 2)
+      left += l * l
+      right += r * r
+    }
+    const db = (sum: number) => sum === 0 ? -Infinity : 10 * Math.log10(sum / WINDOW_SAMPLES / (32768 * 32768))
+    const leftDb = db(left)
+    const rightDb = db(right)
+    if (!(Math.max(leftDb, rightDb) > MIN_DBFS) || Math.abs(leftDb - rightDb) < MIN_CHANNEL_DIFF_DB) return
+    const side = leftDb > rightDb ? 'left' : 'right'
+    for (const state of activeStates) state[side]++
+  }
+  return await new Promise<ChannelSuggestion[]>((resolve, reject) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const child = spawn(binary, args, { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const fail = (error: Error) => {
+      if (settled) return
+      settled = true
+      if (timer !== undefined) clearTimeout(timer)
+      child.kill('SIGKILL')
+      reject(error)
+    }
+    timer = setTimeout(() => { fail(new Error('声道分析超时，请重试或缩短原片。')) }, timeoutMs)
+    child.on('error', () => { fail(new Error('媒体处理失败，请检查原片与本地工具。')) })
+    child.stderr.resume()
+    child.stdout.on('data', (chunk: Buffer) => {
+      if (settled) return
+      try {
+        pending = pending.length ? Buffer.concat([pending, chunk]) : chunk
+        let offset = 0
+        while (pending.length - offset >= WINDOW_BYTES) {
+          if (windowIndex % ACTIVE_EVERY_WINDOWS === 0 && !active()) throw new Error('项目已切换。')
+          if ((windowIndex + 1) * WINDOW_SECONDS > maxSeconds) throw new Error('原片过长，无法辨别左右麦。')
+          consume(pending.subarray(offset, offset + WINDOW_BYTES))
+          offset += WINDOW_BYTES
+        }
+        pending = offset ? Buffer.from(pending.subarray(offset)) : pending
+      } catch (error) {
+        fail(error instanceof Error ? error : new Error('声道分析失败。'))
+      }
+    })
+    child.on('close', (code) => {
+      if (settled) return
+      if (code !== 0) { fail(new Error('媒体处理失败，请检查原片能否解码。')); return }
+      if (!active()) { fail(new Error('项目已切换。')); return }
+      settled = true
+      if (timer !== undefined) clearTimeout(timer)
+      const suggestions: ChannelSuggestion[] = []
+      for (const state of states) {
+        if (state.left > 0 && state.right > 0) continue
+        const count = state.left > 0 ? state.left : state.right
+        if (!count) continue
+        const ms = count * WINDOW_SECONDS * 1000
+        if (ms + 1e-6 < MIN_VOICE_MS || ms + 1e-6 < MIN_COVERAGE * (state.cue.end - state.cue.start) * 1000) continue
+        suggestions.push({ cueId: state.cue.id, side: state.left > 0 ? 'left' : 'right' })
+      }
+      resolve(suggestions)
+    })
+  })
 }

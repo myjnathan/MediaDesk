@@ -1,7 +1,7 @@
 import { lstat, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { detectScenes, inspectSource, renderEvent, transcribe } from './event-engine.ts'
+import { alignRttm, channelAdvice, detectScenes, inspectSource, probe, renderEvent, transcribe, type CueRange } from './event-engine.ts'
 
 async function selected(value: unknown) {
   if (!value || typeof value !== 'object' || !('path' in value) || typeof value.path !== 'string' ||
@@ -10,6 +10,16 @@ async function selected(value: unknown) {
   if(!info.isFile() || !('size' in value) || value.size!==info.size || !('modified' in value) ||
       typeof value.modified!=='number' || Math.abs(value.modified-info.mtimeMs)>2) throw Error('源文件已变化，请重新关联。')
   return value.path
+}
+
+function cues(value: unknown): CueRange[] {
+  if (!Array.isArray(value) || value.length > 10_000) throw Error('原句时间无效。')
+  return value.map((cue) => {
+    if (!cue || typeof cue !== 'object' || !('id' in cue) || typeof cue.id !== 'string' || !cue.id || cue.id.length > 512 ||
+      !('start' in cue) || !('end' in cue) || typeof cue.start !== 'number' || typeof cue.end !== 'number' ||
+      !Number.isFinite(cue.start) || !Number.isFinite(cue.end) || cue.start < 0 || cue.end <= cue.start) throw Error('原句时间无效。')
+    return { id: cue.id, start: cue.start, end: cue.end }
+  })
 }
 
 let running=0
@@ -25,6 +35,25 @@ export async function eventService(request:unknown,active:()=>boolean) {
       if(request.op==='inspect')return await inspectSource(file)
       if(request.op==='scenes')return await detectScenes(file)
       return await transcribe(file)
+    }
+    if(request.op==='align'&&'file' in request){
+      const file=await selected(request.file)
+      if(!active())throw Error('项目已切换。')
+      if(!('rttm' in request)||typeof request.rttm!=='string')throw Error('请提供本机 RTTM 文件。')
+      if(Buffer.byteLength(request.rttm,'utf8')>1024*1024)throw Error('RTTM 文件过大，请缩小标注范围。')
+      const ranges=cues('cues' in request?request.cues:undefined)
+      const info=await probe(file)
+      if(!active())throw Error('项目已切换。')
+      if(!info.audio)throw Error('素材没有音轨，无法对齐说话人。')
+      if(info.audioStreams>1)throw Error('原片有多个音轨，无法确定 RTTM 对应音轨。')
+      const result=alignRttm(request.rttm,file,ranges,info.duration,{ audioStreams:info.audioStreams })
+      if(!active())throw Error('项目已切换。')
+      return result
+    }
+    if(request.op==='channels'&&'file' in request){
+      const file=await selected(request.file)
+      if(!active())throw Error('项目已切换。')
+      return await channelAdvice(file,cues('cues' in request?request.cues:undefined),{ active })
     }
     if(request.op!=='render'||!('format' in request)||!['mp4','mp3','wav'].includes(String(request.format))||
        !('clips' in request)||!Array.isArray(request.clips)||!request.clips.length||request.clips.length>500)throw Error('请选取 1 至 500 段。')

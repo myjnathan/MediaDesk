@@ -9,7 +9,7 @@ import { grant, resume, type Ticket } from './event-reconnect.ts'
 import { remember, recover, linkId } from './event-links.ts'
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
 import { analyse, edition, parseCues, type Cue } from './event-plan.ts'
-import { inspect, render, transcribe, scenes as findScenes } from './event-bridge.ts'
+import { align, channels as detectChannels, inspect, render, transcribe, scenes as findScenes } from './event-bridge.ts'
 import css from './EventDesk.module.css'
 
 type Source = {
@@ -33,6 +33,12 @@ type Work = {
 type Linked = { file: File | Ticket; url: string }
 type Output = { name: string; url: string; format: string; track: string | undefined }
 type Scan = { status: 'loading' } | { status: 'ready'; times: number[] } | { status: 'error'; message: string }
+type HintMode = 'rttm' | 'channels'
+type Hint = { cueId: string; start: number; end: number; text: string; label: string }
+type HintScan = { status: 'loading'; mode: HintMode }
+  | { status: 'ready'; mode: HintMode; hints: Hint[] }
+  | { status: 'error'; mode: HintMode; message: string }
+type SuggestionItem = { cueId: string; speaker?: string; side?: 'left' | 'right' }
 
 const sceneKey = (s: Source) => JSON.stringify([s.name, s.size, s.modified, s.binding ?? ''])
 
@@ -108,6 +114,11 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   const scanTokens = useRef(new Map<string, number>())
   const scanSeq = useRef(0)
   const scanLoading = useRef(new Set<string>())
+  const [speakerScans, setSpeakerScans] = useState<Record<string, HintScan>>({})
+  const speakerTokens = useRef(new Map<string, number>())
+  const speakerSeq = useRef(0)
+  const speakerLoading = useRef(new Set<string>())
+  const touchedCues = useRef(new Set<string>())
   const liveSources = useRef(work.sources)
   useEffect(() => { liveSources.current = work.sources }, [work.sources])
   const [filesById, setLinks] = useState(new Map<string, Linked>())
@@ -275,7 +286,8 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     })
   }
 
-  function edit(cue: Cue, patch: Partial<Cue>) {
+  function edit(source: Source, cue: Cue, patch: Partial<Cue>) {
+    touchedCues.current.add(sceneKey(source) + '|' + cue.id)
     update({ sources: sources.map(s => s.name === cue.source
       ? { ...s, cues: s.cues.map(c => c === cue ? { ...cue, ...patch } : c) } : s) })
   }
@@ -326,6 +338,76 @@ function Workspace({ scope, onDraft, onClose }: Props) {
       }
       setScans(prev => ({ ...prev, [key]: next }))
     })()
+  }
+
+  function analyseHints(source: Source, mode: HintMode, action: (ranges: { id: string; start: number; end: number }[]) => Promise<SuggestionItem[]>) {
+    const key = sceneKey(source)
+    if (speakerLoading.current.has(key)) return
+    const token = ++speakerSeq.current
+    speakerTokens.current.set(key, token)
+    speakerLoading.current.add(key)
+    setSpeakerScans(prev => ({ ...prev, [key]: { status: 'loading', mode } }))
+    const snapshots = new Map(source.cues.map(c => [c.id, { start: c.start, end: c.end, text: c.text }]))
+    const ranges = source.cues.map(c => ({ id: c.id, start: c.start, end: c.end }))
+    void (async () => {
+      let next: HintScan
+      try {
+        const list = await action(ranges)
+        const hints: Hint[] = []
+        if (Array.isArray(list)) {
+          for (const item of list) {
+            if (!item || typeof item !== 'object') continue
+            const snapshot = snapshots.get(item.cueId)
+            if (!snapshot || hints.some(h => h.cueId === item.cueId)) continue
+            const label = mode === 'rttm'
+              ? (typeof item.speaker === 'string' && item.speaker ? item.speaker : undefined)
+              : item.side === 'left' ? '左麦' : item.side === 'right' ? '右麦' : undefined
+            if (!label || label.length > 64) continue
+            hints.push({ cueId: item.cueId, ...snapshot, label })
+          }
+        }
+        next = { status: 'ready', mode, hints }
+      } catch (cause) {
+        next = { status: 'error', mode, message: String(cause instanceof Error ? cause.message : cause) }
+      }
+      if (!resources.current.active || speakerTokens.current.get(key) !== token) return
+      speakerLoading.current.delete(key)
+      speakerTokens.current.delete(key)
+      if (!liveSources.current.some(s => sceneKey(s) === key)) {
+        setSpeakerScans((prev) => {
+          if (!(key in prev)) return prev
+          const rest = { ...prev }
+          Reflect.deleteProperty(rest, key)
+          return rest
+        })
+        return
+      }
+      setSpeakerScans(prev => ({ ...prev, [key]: next }))
+    })()
+  }
+
+  function readRttm(source: Source, files: File[]) {
+    const first = files[0]
+    const link = links.get(source.name)
+    if (!first || !link) return
+    analyseHints(source, 'rttm', async (ranges) => {
+      if (first.size > 1024 * 1024) throw Error('RTTM 文件过大，请缩小标注范围。')
+      const text = await first.text()
+      if (typeof text !== 'string') throw Error('无法读取本机 RTTM 文件。')
+      return align(link.file, text, ranges)
+    })
+  }
+
+  function detectMics(source: Source) {
+    const link = links.get(source.name)
+    if (!link) return
+    analyseHints(source, 'channels', ranges => detectChannels(link.file, ranges))
+  }
+
+  function adopt(source: Source, cue: Cue, label: string) {
+    if (cue.speaker.trim() || touchedCues.current.has(sceneKey(source) + '|' + cue.id)) return
+    update({ sources: sources.map(s => s.name === cue.source
+      ? { ...s, cues: s.cues.map(c => c === cue ? { ...c, speaker: label } : c) } : s) })
   }
 
   function move(from: number, to: number) {
@@ -423,6 +505,8 @@ function Workspace({ scope, onDraft, onClose }: Props) {
           const first = files[0]
           if (first) subtitle(s, () => first.text())
         }
+        const sourceKey = sceneKey(s)
+        const speakerScan = speakerScans[sourceKey]
         const results = s.cues.filter(matches)
         return <section key={s.name} className={css.card}>
           <div className={css.row}>
@@ -440,6 +524,22 @@ function Workspace({ scope, onDraft, onClose }: Props) {
               onClick={() => { if (file) subtitle(s, () => transcribe(file.file)) }}>本机转写</button>
             {picker({ label: '导入 SRT · ' + s.name, accept: '.srt', pick: readSubtitle })}
           </div>
+          {info.audio && <div className={css.row}>
+            <label className={css.picker}>导入 RTTM · {s.name}
+              <input type="file" accept=".rttm" aria-label={'导入 RTTM · ' + s.name}
+                disabled={!file || speakerScan?.status === 'loading'} onChange={(e) => {
+                  const files = Array.from(e.target.files ?? [])
+                  e.target.value = ''
+                  if (files.length) readRttm(s, files)
+                }} />
+            </label>
+            <button type="button" disabled={!file || speakerScan?.status === 'loading'}
+              aria-label={'辨别左右麦 ' + s.name} onClick={() => { detectMics(s) }}>辨别左右麦</button>
+            {speakerScan?.status === 'loading' && <small role="status">
+              {speakerScan.mode === 'rttm' ? '正在对齐说话人…' : '正在辨别左右麦…'}
+            </small>}
+            {speakerScan?.status === 'error' && <span role="alert">{speakerScan.message}</span>}
+          </div>}
           {info.video && (() => {
             const key = sceneKey(s)
             const scan = scans[key]
@@ -471,6 +571,12 @@ function Workspace({ scope, onDraft, onClose }: Props) {
           {results.length > 0 && <div className={css.transcript}>{results.map((c) => {
             const selected = order.includes(c.id)
             const name = s.name + ' ' + stamp(c.start)
+            const matched = speakerScan?.status === 'ready'
+              ? speakerScan.hints.find(h => h.cueId === c.id &&
+                h.start === c.start && h.end === c.end && h.text === c.text)
+              : undefined
+            const suggestion = matched && !c.speaker.trim() &&
+              !touchedCues.current.has(sourceKey + '|' + c.id) ? matched : undefined
             return <div key={c.id} data-selected={selected} className={css.cue}>
               <div className={css.row}>
                 <input type="checkbox" aria-label={'选入 ' + name} checked={selected}
@@ -478,11 +584,16 @@ function Workspace({ scope, onDraft, onClose }: Props) {
                 <button type="button" aria-label={'跳播 ' + name} disabled={!file}
                   onClick={() => { jump(c) }}>▶ {stamp(c.start)}–{stamp(c.end)}</button>
                 <input aria-label={'说话人 ' + name} placeholder="说话人" value={c.speaker}
-                  onChange={(e) => { edit(c, { speaker: e.target.value }) }} />
+                  onChange={(e) => { edit(s, c, { speaker: e.target.value }) }} />
+                {suggestion && <>
+                  <small>建议：{suggestion.label}</small>
+                  <button type="button" aria-label={'采用建议 ' + name}
+                    onClick={() => { adopt(s, c, suggestion.label) }}>采用</button>
+                </>}
                 {suggested.highlights.includes(c.id) && <small>推荐</small>}
               </div>
               <textarea rows={2} aria-label={'原话 ' + name} value={c.text}
-                onChange={(e) => { edit(c, { text: e.target.value }) }} />
+                onChange={(e) => { edit(s, c, { text: e.target.value }) }} />
             </div>
           })}</div>}
         </section>
