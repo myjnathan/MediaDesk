@@ -143,6 +143,56 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
     }
     const input = (file: EventFile) => 'ticket' in file ? { ticket: file.ticket, scope: file.scope } : picked(file)
     const requestIdOf = (requestId?: string) => requestId ? { requestId } : {}
+    type ProAspect = '16:9' | '9:16'
+    type ProClip = { file: EventFile; start: number; end: number; subtitle?: string }
+    type ProBlenderSpec = {
+      aspect: ProAspect
+      transparentBg?: boolean
+      engine?: 'cycles_metal' | 'eevee'
+      cameraYawDeg?: number
+      cameraDistance?: number
+      subjectScale?: number
+      accent?: string
+      title?: string
+      samples?: number
+    }
+    type ProLayer = {
+      id: string
+      tag?: string
+      role?: string
+      animations?: { property: string }[]
+      blur?: { fullScreen?: boolean; dynamic?: boolean; prerendered?: boolean }
+    }
+    type ProHeadline = {
+      text: string
+      position?: 'center' | 'bottom' | 'top'
+      startSec?: number
+      endSec?: number
+      fontSizePx?: number
+      color?: string
+    }
+    type ProImage = { bytes: Uint8Array } | { file: EventFile }
+    type ProCodeVideo = {
+      aspect: ProAspect
+      layers: ProLayer[]
+      plate: { file: EventFile }
+      headline?: ProHeadline
+      heroPng?: ProImage
+      hero?: { widthPct?: number; xPct?: number; yPct?: number }
+      foreground?: { file: EventFile; keyColor?: string; similarity?: number; blend?: number }
+    }
+    const blenderParams = (spec: ProBlenderSpec) => ({
+      aspect: spec.aspect,
+      ...(spec.transparentBg !== undefined ? { transparentBg: spec.transparentBg } : {}),
+      ...(spec.engine !== undefined ? { engine: spec.engine } : {}),
+      ...(spec.cameraYawDeg !== undefined ? { cameraYawDeg: spec.cameraYawDeg } : {}),
+      ...(spec.cameraDistance !== undefined ? { cameraDistance: spec.cameraDistance } : {}),
+      ...(spec.subjectScale !== undefined ? { subjectScale: spec.subjectScale } : {}),
+      ...(spec.accent !== undefined ? { accent: spec.accent } : {}),
+      ...(spec.title !== undefined ? { title: spec.title } : {}),
+      ...(spec.samples !== undefined ? { samples: spec.samples } : {}),
+    })
+    const imageOf = (image: ProImage) => 'file' in image ? { file: input(image.file) } : image.bytes
     const cuesOf = (cues: Cue[]) => cues.map(c => ({ id: c.id, start: c.start, end: c.end }))
     const trackFieldsOf = (track: RadioTrackFields) => ({
       ...(track.gainDb !== undefined ? { gainDb: track.gainDb } : {}),
@@ -211,6 +261,46 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
         ...requestIdOf(requestId),
       }),
       cancel: (requestId: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProductionCancel, { requestId }),
+      proProbe: (requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction,
+        { op: 'pro-probe', ...requestIdOf(requestId) }),
+      proRenderEdit: (spec: { title?: string; aspect: ProAspect; burnSubtitles: boolean; clips: ProClip[] }, requestId?: string) =>
+        ipcRenderer.invoke(DESKTOP_IPC.eventProduction, {
+          op: 'pro-render-edit',
+          ...(spec.title !== undefined ? { title: spec.title } : {}),
+          aspect: spec.aspect,
+          burnSubtitles: spec.burnSubtitles,
+          clips: spec.clips.map(clip => ({
+            file: input(clip.file), start: clip.start, end: clip.end,
+            ...(clip.subtitle !== undefined ? { subtitle: clip.subtitle } : {}),
+          })),
+          ...requestIdOf(requestId),
+        }),
+      proBlenderHero: (spec: ProBlenderSpec, requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction,
+        { op: 'pro-blender-hero', ...blenderParams(spec), ...requestIdOf(requestId) }),
+      proBlenderSeq: (spec: ProBlenderSpec & { heroApproved: boolean; frames?: number }, requestId?: string) =>
+        ipcRenderer.invoke(DESKTOP_IPC.eventProduction, {
+          op: 'pro-blender-seq', ...blenderParams(spec), heroApproved: spec.heroApproved,
+          ...(spec.frames !== undefined ? { frames: spec.frames } : {}),
+          ...requestIdOf(requestId),
+        }),
+      proCodeVideo: (spec: ProCodeVideo, requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction, {
+        op: 'pro-codevideo',
+        aspect: spec.aspect,
+        layers: spec.layers,
+        plate: { file: input(spec.plate.file) },
+        ...(spec.headline !== undefined ? { headline: spec.headline } : {}),
+        ...(spec.heroPng !== undefined ? { heroPng: imageOf(spec.heroPng) } : {}),
+        ...(spec.hero !== undefined ? { hero: spec.hero } : {}),
+        ...(spec.foreground !== undefined ? {
+          foreground: {
+            file: input(spec.foreground.file),
+            ...(spec.foreground.keyColor !== undefined ? { keyColor: spec.foreground.keyColor } : {}),
+            ...(spec.foreground.similarity !== undefined ? { similarity: spec.foreground.similarity } : {}),
+            ...(spec.foreground.blend !== undefined ? { blend: spec.foreground.blend } : {}),
+          },
+        } : {}),
+        ...requestIdOf(requestId),
+      }),
     })
     contextBridge.exposeInMainWorld('mediaDeskMedia', (payload: unknown) => ipcRenderer.invoke(DESKTOP_IPC.studioMedia, payload))
   }

@@ -18,6 +18,7 @@ const known = new Map([
   ['DaVinci Resolve', ['/Applications/DaVinci Resolve/DaVinci Resolve.app', '/Applications/DaVinci Resolve.app']],
   ['Adobe Premiere Pro', ['/Applications/Adobe Premiere Pro.app']],
   ['CapCut', ['/Applications/CapCut.app']],
+  ['Blender', ['/Applications/Blender.app']],
 ])
 
 /** @param editor - Fixed application label, never a path. @returns Verified app or no selection. */

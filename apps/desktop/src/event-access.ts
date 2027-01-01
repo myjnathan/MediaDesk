@@ -120,6 +120,32 @@ export async function eventAccess(owner: Electron.WebContents, project: string, 
       if (handle?.signal.aborted) throw Error('已取消当前操作。')
       return await call(next)
     }
+    if (request.op === 'pro-render-edit' && 'clips' in request && Array.isArray(request.clips) && request.clips.length <= 200) {
+      const clips = await Promise.all(request.clips.map(async (clip: unknown) => {
+        if (!clip || typeof clip !== 'object' || !('file' in clip)) return clip
+        sameScope(clip.file)
+        return { ...clip, file: await resolve(clip.file) }
+      }))
+      if (handle?.signal.aborted) throw Error('已取消当前操作。')
+      return await call({ ...request, clips })
+    }
+    if (request.op === 'pro-codevideo') {
+      const next: Record<string, unknown> = { ...request }
+      if ('plate' in request && request.plate && typeof request.plate === 'object' && 'file' in request.plate) {
+        const plate = request.plate
+        next.plate = { ...plate, file: await resolve(plate.file) }
+      }
+      if ('foreground' in request && request.foreground && typeof request.foreground === 'object' && 'file' in request.foreground) {
+        const foreground = request.foreground
+        next.foreground = { ...foreground, file: await resolve(foreground.file) }
+      }
+      if ('heroPng' in request && request.heroPng && typeof request.heroPng === 'object' && 'file' in request.heroPng) {
+        const heroPng = request.heroPng
+        next.heroPng = { ...heroPng, file: await resolve(heroPng.file) }
+      }
+      if (handle?.signal.aborted) throw Error('已取消当前操作。')
+      return await call(next)
+    }
     if (request.op === 'render' && 'clips' in request && Array.isArray(request.clips) && request.clips.length <= 500) {
       const clips = await Promise.all(request.clips.map(async (clip: unknown) => {
         if (!clip || typeof clip !== 'object' || !('file' in clip)) return clip
