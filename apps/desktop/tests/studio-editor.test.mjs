@@ -45,3 +45,40 @@ test('known macOS target only, copy before handover, preserve original', async t
   assert.equal((await openEditorCopy(root, { file: link, editor }, send)).ok, false)
   assert.equal(calls.length, 1)
 })
+
+test('photography handoff scopes saved PNGs to the exact work, source and signed app', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-photo-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const source = file.replace('mp4','png')
+  await mkdir(join(root,'Exports'))
+  const original = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+  const path = join(root,'Exports',source)
+  await writeFile(path,original)
+  const req = { op:'photo-open', editor:'预览', file:source, scope:'article-a', ticket:'11111111-1111-4111-8111-111111111111' }
+  const inspect = { ...req, op:'photo-read' }
+  const calls = []
+  const send = async (app,copy) => { calls.push([app,copy]) }
+  const run = input => openEditorCopy(root,input,send)
+  const opened = await run(req)
+  assert.equal(opened.ok,true)
+  const copy = calls[0][1]
+  assert.equal(calls[0][0],'/System/Applications/Preview.app')
+  assert.deepEqual(await readFile(copy),original)
+  assert.equal((await run(inspect)).changed,false)
+  assert.equal((await run(req)).ok,false)
+  assert.equal(calls.length,1)
+  const updated = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64')
+  await writeFile(copy,updated)
+  for (const patch of [{ scope:'article-b' },{ editor:'Adobe Photoshop' },{ ticket:'../' },{ editor:'QuickTime Player' }]) {
+    assert.equal((await run({ ...inspect,...patch })).ok,false)
+  }
+  const result = await run(inspect)
+  assert.equal(result.changed,true)
+  assert.deepEqual(Buffer.from(result.bytes),updated)
+  assert.deepEqual(await readFile(path),original)
+  await writeFile(copy,updated.subarray(0,36))
+  assert.equal((await run(inspect)).ok,false)
+  await rm(copy)
+  await symlink(path,copy)
+  assert.equal((await run(inspect)).ok,false)
+})

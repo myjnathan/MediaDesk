@@ -33,15 +33,15 @@ it('loads 8 different PNGs in an old session outside Studio through the actual w
   await writeFile(join(outside,name),'cross-session')
   await symlink(outside,join(cwd,'outside-link'))
   f.ctx.provide('sessionPersistence',{ stat:async (id:string)=>{
-    if(id===sessionId) return { header:{ cwd } }
-    if(id==='other') return { header:{ cwd:outside } }
+    if(id===sessionId) return { header:{ cwd }, eventCount:0 }
+    if(id==='other') return { header:{ cwd:outside }, eventCount:0 }
     return undefined
   } } as never)
   const service=f.endpoint()
   const scope=await service.scopeOf(sessionId)
-  expect(scope?.workspaceRoot).toBe(cwd)
+  expect(scope?.roots).toEqual([{host:{kind:'local'},rootDir:cwd}])
   if (!scope) throw Error('session missing')
-  expect((await service.list(scope,'cards',signal())).entries.map(file=>file.name)).toEqual(files)
+  expect((await service.list(scope,{path:join(cwd,'cards')},signal())).entries.map(file=>file.name)).toEqual(files)
   const preview=async (path:string,id:string=sessionId) => processMedia({ op:'preview',sessionId:id,cwd,path },
     exportsRoot,undefined,undefined,address=>localDragResource(f.ctx,address))
   for (const bad of [await preview(name,'other'),await preview(name,'missing'),await preview('outside-link/'+name)]) expect(bad.ok).toBe(false)

@@ -14,7 +14,7 @@
 .identity dl > div { display: grid; grid-template-columns: 75px 1fr; gap: 8px; margin: 10px 0; }
 .identity dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
 .agenda label, .identity label { display: grid; gap: 5px; font-size: 13px; margin: 12px 0; }
-.agenda input, .identity input {
+.agenda input, .identity input, .identity select {
   min-width: 0;
   border: 1px solid color-mix(in srgb, var(--desk-ink) 12%, transparent);
   border-radius: var(--dsw-radius-md);
@@ -155,3 +155,4 @@
 .arrange :is(input, textarea, select) { scroll-margin-block-end: 95px; }
 .arrange .footer p { margin: 0; flex: 1 1 180px; }
 .arrange .pages { justify-content: center; }
+.identity select { width: 100%; text-overflow: ellipsis; }

@@ -14,7 +14,7 @@ export function StudioSidebar({ collapsed, workId, renderSlot, recent, onDraftin
   return <>
     {!recent && <div hidden>{renderSlot('sidebar.settings', { wide: false })}</div>}
     {renderSlot('sidebar.workspaces', {
-      wide: !collapsed, recent, workId, onDraftingChange, expandSidebar: () => {},
+      wide: !collapsed, collapsed, recent, workId, onDraftingChange, expandSidebar: () => {},
     }, { hookContext })}
   </>
 }

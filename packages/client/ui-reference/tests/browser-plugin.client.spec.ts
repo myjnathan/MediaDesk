@@ -18,7 +18,7 @@ import { RemoteError, TestSessions } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionFixture } from '@deepseek-ai/dsh-client-test-runtime'
 import type {
   CandidateRequest, ClientSessionContext, InputTriggerCandidate, InputTriggerSource,
-} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+} from '@deepseek-ai/dsh-client-input-trigger/client'
 import type { FileReferenceCandidate } from '@deepseek-ai/dsh-file-reference/types'
 import type { SessionReferenceMentionCandidate } from '@deepseek-ai/dsh-session-reference/types'
 import { apply, inject } from '../src/client/index.ts'
@@ -810,10 +810,11 @@ describe('pick and codec', () => {
 describe('reference preview', () => {
   it('stats each mention through its rendering Session and aborts outstanding stats on disposal', async () => {
     const stat = vi.fn<PathStat>(() => new Promise(() => {}))
-    const { ctx, fiber } = await bench(undefined, undefined, {}, {}, stat)
+    const { ctx, fiber, sessions } = await bench(undefined, undefined, {}, {}, stat)
+    await sessions.setProjection(session.sessionId, 'workingDirectoryHost', { id: 'build', cwd: '/remote' })
     injectedPresence(ctx, 'file')(session.sessionId).keyedHooks.pathPresence('LICENSE').subscribe(vi.fn())
     injectedPresence(ctx, 'folder')(sid('other')).keyedHooks.pathPresence('docs/').subscribe(vi.fn())
-    expect(stat.mock.calls.map(([id, path]) => [id, path])).toEqual([['target', 'LICENSE'], ['other', 'docs/']])
+    expect(stat.mock.calls.map(([sessionId, location]) => [sessionId, location])).toEqual([['target', { hostId: 'build', path: '/remote/LICENSE' }], ['other', { path: 'docs/' }]])
     expect(stat.mock.calls.some(([, , signal]) => signal.aborted)).toBe(false)
     await fiber.dispose()
     expect(stat.mock.calls.every(([, , signal]) => signal.aborted)).toBe(true)
@@ -838,6 +839,44 @@ describe('reference preview', () => {
       ['dsh-resource://file/session/target/docs/a%20b.md'],
       ['dsh-resource://file/session/other/notes.md'],
     ])
+  })
+
+  it('keeps studio preview local while remote-host paths use the host-aware sidebar address', async () => {
+    const { ctx, sessions } = await bench()
+    const entry = ctx.slots.entries('conversation.user.text.node').find(candidate => candidate.options.key === 'file')!
+    const factory = entry.inject as NonNullable<typeof entry.inject> & ((id: SessionId) => FileReferenceInjected)
+    const openResource = vi.spyOn(ctx.sidebarRight, 'openResource')
+    const preview = vi.fn<(event: Event) => void>()
+    const view = new EventTarget()
+    Object.assign(view, { mediaDeskPreview: true })
+    view.addEventListener('mediadesk:preview-file', preview)
+    vi.stubGlobal('window', view)
+    try {
+      await sessions.updateSummary(session.sessionId, { cwd: '/local' })
+      factory(session.sessionId).openFile('docs/same.md')
+      expect(preview).toHaveBeenCalledOnce()
+      expect(preview.mock.calls[0]?.[0]).toMatchObject({
+        detail: { sessionId: session.sessionId, cwd: '/local', path: 'docs/same.md' },
+      })
+      expect(openResource).not.toHaveBeenCalled()
+
+      await sessions.setProjection(session.sessionId, 'workingDirectoryHost', { id: 'build', cwd: '/srv/remote' })
+      factory(session.sessionId).openFile('docs/same.md')
+      expect(preview).toHaveBeenCalledOnce()
+      expect(openResource).toHaveBeenLastCalledWith(
+        'dsh-resource://file/session/target//srv/remote/docs/same.md?host=build',
+      )
+
+      await sessions.setProjection(session.sessionId, 'workingDirectoryHost', null)
+      factory(session.sessionId).openFile('docs/same.md')
+      expect(preview).toHaveBeenCalledTimes(2)
+      expect(preview.mock.calls[1]?.[0]).toMatchObject({
+        detail: { sessionId: session.sessionId, cwd: '/local', path: 'docs/same.md' },
+      })
+      expect(openResource).toHaveBeenCalledOnce()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('opens plain and quoted file references without treating folders or sessions as files', async () => {

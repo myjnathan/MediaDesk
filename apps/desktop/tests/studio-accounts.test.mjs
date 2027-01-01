@@ -25,7 +25,7 @@ const fixture = new URL('data:text/javascript,' + encodeURIComponent(`
   function profile(key) {
     if (!profiles.has(key)) profiles.set(key, {
       key, setPermissionCheckHandler(){},setPermissionRequestHandler(){},setDevicePermissionHandler(){},
-      setDisplayMediaRequestHandler(){},on(){},webRequest:{onBeforeRequest(){}},
+      setDisplayMediaRequestHandler(){},on(){},cookies:new EventEmitter(),webRequest:{onBeforeRequest(){}},
       async clearStorageData(){state.cleared.push(key); await state.clear}, async clearCache(){}
     })
     return profiles.get(key)

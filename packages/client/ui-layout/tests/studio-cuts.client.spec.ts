@@ -47,3 +47,11 @@ it('keeps subtitles on the right source segment and blocks invalid lines before 
     expect(check({ ...plan, cuts: [{ ...cut, caption: { ...caption, text } }] }, 3).reason).toContain('字幕')
   }
 })
+
+it('locates a rushed caption after retiming without rejecting export',()=>{
+  const cuts=[...plan.cuts,{ start:'2',end:'3',speed:2,caption:{ text:'看船头的方向再决定留白',tone:'白色' as const,position:'底部' as const } }]
+  const result=check({ ...plan,cuts },3)
+  expect(result.reason).toBe('')
+  expect(result.rushed).toEqual([3])
+  expect(check({ ...plan,cuts:cuts.map(c=>({ ...c,speed:0.5 })) },3).rushed).toBeUndefined()
+})

@@ -827,9 +827,9 @@ async function main(): Promise<void> {
       assertProductSender(event)
       if (!payload || typeof payload !== 'object' || !('op' in payload) || !('editor' in payload)) return { ok: false }
       if (payload.op === 'check') return { ok: true, installed: !!await editorTarget(payload.editor) }
-      if (payload.op !== 'open' || !('file' in payload) || handingOff) return { ok: false, error: '请先核对本次打开结果。' }
+      if ((payload.op !== 'open' && payload.op !== 'photo-open' && payload.op !== 'photo-read') || !('file' in payload) || handingOff) return { ok: false, error: '请先核对本次打开结果。' }
       handingOff = true
-      try { return await openEditorCopy(join(owned(event).home, 'Studio'), { editor: payload.editor, file: payload.file }) }
+      try { return await openEditorCopy(join(owned(event).home, 'Studio'), payload) }
       finally { handingOff = false }
     })
     const officePython = join(process.resourcesPath, 'runtime', 'primary-runtime', 'dependencies', 'python', 'bin', 'python3')
@@ -1917,7 +1917,9 @@ async function main(): Promise<void> {
       app.quit()
     })
     const caption = (event: Electron.IpcMainEvent, action: unknown): void => {
-      if (linuxCloseAllowed(businessClose) || window.isDestroyed() || event.sender !== foreground()
+      if (linuxCloseAllowed(businessClose) || window.isDestroyed()) return
+      const owner = window === welcomeWindow ? window.webContents : window === mainWindow ? foreground() : undefined
+      if (!owner || event.sender !== owner
         || event.senderFrame !== event.sender.mainFrame) return
       if (action === 'maximize' && window === mainWindow) {
         if (window.isMaximized()) window.unmaximize()

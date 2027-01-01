@@ -24,8 +24,13 @@ figure{margin:0}.lake{aspect-ratio:1.7;position:relative;border-radius:16px;over
 <div class="pair"><div><h3>你说</h3><p>“教摄影新手判断小船前面该留多少水面。用我拍的那段视频，做一条抖音和一篇小红书。”</p></div>
 <div><h3>小雀建议并开始做</h3><p>“我建议先让船头贴近画面边缘，再切回宽阔的水面。观众先感受差别，再听理由。短片里保留水声，图解里并排放三种取景。”</p></div></div>
 <div class="flow" aria-label="主流程"><b>说出目标</b><b>选取原片副本</b><b>剪映粗剪</b><b>右侧接手</b><b>分别改稿</b><b>两端核对</b><b>停在发布前</b></div>
-<div class="panel"><div class="line"><h3>右侧应该怎样回应你</h3><small>点选情形看预期行为 · 交互示意</small></div>
-<div class="tabs" id="tabs"></div><div id="state" aria-live="polite"></div></div>
+<div class="panel"><div class="line"><h3>右侧应该怎样回应你</h3><small>离线走查 · 不操作剪映或平台 · 可用 Tab 和回车逐步体验</small></div>
+<div class="tabs" id="tabs" role="group" aria-label="选择情形"></div>
+<div id="state">
+<div aria-live="polite" aria-atomic="true"><strong id="scenario"></strong><p id="outcome"></p></div>
+<p id="step" role="status" aria-live="polite" aria-atomic="true"></p>
+<div class="tabs" id="actions" role="group" aria-label="走查操作"></div>
+</div></div>
 <aside><strong>整轮委托只认同一份来源。</strong> 右侧保留原片、剪映工程和预览的版本关系，两份平台稿各自记录采用的版本。标题、素材或目标账号变化时，只让受影响的发布准备过期。小雀随时能说明哪一版还有效。</aside>
 </section>
 
@@ -61,13 +66,106 @@ figure{margin:0}.lake{aspect-ratio:1.7;position:relative;border-radius:16px;over
 </main>
 <footer>依据　<a href="README.md">北极星</a><a href="../../docs/discovery/strategy.md">产品战略</a><a href="../../docs/discovery/community-collaboration.md">平台边界</a><a href="../changes/studio-m19/return-and-fill.md">M19 回切记录</a><a href="../../apps/desktop/src/studio-platforms.ts">平台交接代码</a><a href="../../PROJECT_STATE.md">项目状态</a><br>2026 年 12 月 30 日 · 本地评审稿 · M19 分支 e8b9c231 · 签名包源码 76e94c77 · 页面不连接客户端或平台。</footer>
 <script>
-const cases=[
-['我来剪一刀','你在剪映把开头缩短了一秒。','小雀暂停桌面操作，回读新时间线。你说“后半段字幕换成看船头”，它在新版本上只改后半段。右侧预览自动更新，可撤回这次字幕修改。'],
-['我们改到同一处','你和小雀都改了第二条字幕。','画面沿用你的版本，小雀的文字放在旁边供比较。它继续处理独立部分，不弹确认框，也不悄悄换掉你的字幕。'],
-['我切走了','导出时你开始了另一篇作品。','结果留在原对话，不占用新作品的右侧。点回原对话就能看到成片和工程入口。点加号后仍能一步回到上篇，重启不恢复空白稿。'],
-['抖音登录失效','小红书已就绪，抖音需要本人验证。','小红书继续保留准备结果。你在右侧完成抖音登录后，小雀核对目标账号和作品版本，再接着填入。若网站已有内容，保留原稿，避免重复上传。'],
-['发布前再改','你只在抖音短片里改了一条字幕。','旧抖音准备标记过期，重新导出并核对新视频。小红书图解仍可用。两端都停在发布前，最终提交由你完成。']
+const cases = [
+  ['我来剪一刀', '你想把开头缩短一秒。', '接管后小雀停止键鼠操作。你说“后半段字幕换成看船头”，它回读新时间线，只改后半段。右侧预览自动更新，可撤回这次字幕修改。', {
+    start: ['editing', '小雀正在剪辑「湖上行船 · 副本 01」。A 段 8 秒，B 段 10 秒，字幕为“留出水面”。', {'接管剪辑': 'takeover'}],
+    takeover: ['cancelled', '旧操作已停止。现在由你控制剪映，小雀不会沿用旧计划。', {'把 A 缩短一秒': 'trim'}],
+    trim: ['editing', '你的第 2 版保留 A 段 7 秒，B 段仍是“留出水面”。', {'只改 B 字幕': 'read'}],
+    read: ['loading', '小雀正在重新定位副本 01，核对新时间线、B 字幕选区和输入焦点。', {'查看续剪结果': 'changed', '模拟回读失败': 'failed'}],
+    failed: ['error', '焦点离开了 B 字幕输入框，小雀停止输入。保留第 2 版手改，断点在 B 字幕。', {'重新读取副本': 'retry'}],
+    retry: ['recovered', '重新定位到第 2 版，A 段 7 秒，选区和输入焦点都在 B 字幕。', {'查看续剪结果': 'changed'}],
+    changed: ['ready', '第 3 版预览保留 A 段 7 秒，只有 B 字幕改为“看船头”。', {'撤销小雀的字幕': 'undo'}],
+    undo: ['recovered', '回到你的第 2 版。A 段仍是 7 秒，B 字幕恢复为“留出水面”。', {}]
+  }],
+  ['我们改到同一处', '你和小雀都改了第二条字幕。', '画面沿用你的版本，小雀的文字放在旁边供比较。它继续处理独立部分，不弹确认框，也不悄悄换掉你的字幕。', {
+    start: ['editing', '两个项目都叫「湖上行船」。你在项目 01 的摄影对话里把 B 改成“看船的方向”，保存为第 4 版。', {'模拟旧任务晚到': 'locate'}],
+    locate: ['loading', '第 3 版的任务返回。正在核对项目、会话、作品标识和最新版本。', {'比较两版': 'compare', '模拟只读到同名标题': 'unknown'}],
+    unknown: ['error', '仅凭标题无法区分两个工程，停止入稿。项目 02 保持原样。', {'重新定位原会话': 'found'}],
+    found: ['recovered', '已找回项目 01 的摄影对话和第 4 版手改。旧结果仅作候选。', {'比较两版': 'compare'}],
+    compare: ['ready', '项目 01 · 第 4 版沿用“看船的方向”。小雀候选为“看船头”。项目 02 未改动。', {'模拟相同结果再次返回': 'duplicate'}],
+    duplicate: ['ready', '仍为第 4 版，保留一份候选，没有重复入稿。', {}]
+  }],
+  ['我切走了', '导出时你开始了另一篇作品。', '结果留在原对话，不占用新作品的右侧。点回原对话就能看到成片和工程入口。点加号后仍能一步回到上篇，重启不恢复空白稿。', {
+    start: ['loading', '「湖上行船」第 3 版正在导出。上一份有效预览是第 2 版。', {'加号新建一篇': 'away', '模拟导出失败': 'failed'}],
+    away: ['editing', '你在另一篇里输入标题。第 3 版回到原对话，当前输入和焦点不变。', {'回到上篇': 'preview'}],
+    preview: ['ready', '「湖上行船」第 3 版。右侧可播放 17 秒预览，也能回到工程副本。B 字幕为“看船头”。', {'撤销小雀的字幕': 'undo'}],
+    undo: ['editing', 'B 字幕恢复为“留出水面”。A 段仍是你剪的 7 秒。', {'模拟重启': 'restored'}],
+    failed: ['error', '第 3 版未生成可播放文件。保留工程和第 2 版预览，不用空稿替换。', {'回到有效预览': 'restored'}],
+    restored: ['recovered', '回到「湖上行船」第 2 版，右侧可播放原预览。A 段 7 秒，B 字幕为“留出水面”。', {}]
+  }],
+  ['抖音登录失效', '小红书已就绪，抖音需要本人验证。', '小红书继续保留准备结果。你在右侧完成抖音登录后，小雀核对目标账号和作品版本，再接着填入。若网站已有内容，保留原稿，避免重复上传。', {
+    start: ['error', '抖音登录过期，暂停该端。小红书摄影号的四页图解、正文和话题仍在发布前页面。', {'模拟本人重新登录': 'login'}],
+    login: ['loading', '正在核对抖音摄影号、视频版本和网站已有内容。', {'模拟空白编辑器': 'resume', '模拟已有草稿': 'occupied'}],
+    occupied: ['error', '网站已有内容，保留原稿，不填入也不上传。小红书不受影响。', {'重新核对目标': 'login'}],
+    resume: ['recovered', '抖音摄影号与第 3 版一致，空白编辑器可继续准备。', {'查看填稿进度': 'fill'}],
+    fill: ['editing', '小雀在抖音空白稿中填入第 3 版的正文和话题，准备同版视频。', {'查看视频处理进度': 'processing'}],
+    processing: ['loading', '视频已上传，等待平台处理完成。文件框清空不能证明视频就绪。', {'模拟处理完成': 'ready', '模拟手动补话题': 'topics'}],
+topics: ['editing', '作者已在原抖音页花了5分钟手动补充原生话题。', {'只核对当前页': 'verify'}],
+verify: ['loading', '仅只读核对当前页，不会重新上传视频。', {'模拟核对通过': 'ready', '模拟换号': 'changed'}],
+changed: ['error', '检测到已换号，保留原页手动内容，不上传也不发布。', {}],
+    ready: ['ready', '抖音摄影号 · 第 3 版。核对 17 秒视频的时长、首尾画面、正文和话题后停在发布前。', {}]
+  }],
+  ['发布前再改', '你只在抖音短片里改了一条字幕。', '旧抖音准备标记过期，重新导出并核对新视频。小红书图解仍可用。两端都停在发布前，最终提交由你完成。', {
+    start: ['editing', '抖音第 4 版替换了第 3 版，撤回旧版准备状态。小红书摄影号沿用四页图解、正文和话题。', {'查看新版准备': 'processing'}],
+    processing: ['loading', '抖音摄影号 · 第 4 版已上传，等待平台处理。此时还不能交给你发布。', {'模拟新版处理完成': 'ready', '模拟旧版先返回': 'stale'}],
+    stale: ['error', '返回的是第 3 版，不能用它确认第 4 版已就绪。没有再次上传。', {'取回最新进度': 'latest'}],
+    latest: ['recovered', '已定位第 4 版，继续等待该视频处理完成。', {'模拟新版处理完成': 'ready'}],
+    ready: ['ready', '抖音摄影号 · 第 4 版。时长、抽帧、字幕、正文和话题与新稿一致。两端都停在发布前。', {}]
+  }],
+  ['重开剪映工程', '专员在授权副本里剪出两段并添加字幕。', '原片保持不变。重开后要能分别选中 A、B 两段并编辑字幕，单看播放时长无法判断片段是否在时间线上。', {
+    start: ['loading', '正在核对唯一的剪映窗口和工程「湖上行船 · 副本 01」。', {'查看副本时间线': 'cut', '模拟窗口不明确': 'unknown'}],
+    unknown: ['error', '无法确定窗口对应哪个工程，停在写入前。原片未动。', {'重新定位副本': 'found'}],
+    found: ['recovered', '窗口和副本标识一致，可以从断点继续。', {'查看副本时间线': 'cut'}],
+    cut: ['editing', '时间线上有 A、B 两段和独立字幕。重开时需重新定位窗口和时间线缩放。', {'模拟重开': 'open', '模拟找不到 A 段': 'missing'}],
+    missing: ['error', '只能读到播放时长，无法在时间线上定位 A 段。停在交还前，保留副本。', {'重新核对时间线': 'cut'}],
+    open: ['ready', '副本 01 已重开。分别选择片段，检查字幕能否继续编辑。', {'选中 A 段': 'a', '选中 B 段': 'b'}],
+    a: ['ready', 'A 段 8 秒，开头为船头贴近边缘的画面。字幕可编辑。', {'选中 B 段': 'b'}],
+    b: ['ready', 'B 段 10 秒，画面切回湖面。可编辑字幕“留出水面”。', {'选中 A 段': 'a'}]
+  }]
 ]
-const tabs=document.getElementById('tabs'),state=document.getElementById('state')
-cases.forEach(([label,title,body],i)=>{const b=document.createElement('button');b.textContent=label;b.type='button';b.onclick=()=>{for(const x of tabs.children)x.setAttribute('aria-pressed',String(x===b));const h=document.createElement('strong'),p=document.createElement('p');h.textContent=title;p.textContent=body;state.replaceChildren(h,p)};tabs.append(b);if(!i)b.click();else b.setAttribute('aria-pressed','false')})
+
+const phases = {loading: '核对中', editing: '编辑中', ready: '可查看', cancelled: '已暂停', error: '受阻', recovered: '已恢复'}
+const tabs = document.getElementById('tabs')
+const actions = document.getElementById('actions')
+const step = document.getElementById('step')
+
+function button(label, onClick) {
+  const control = document.createElement('button')
+  control.type = 'button'
+  control.textContent = label
+  control.onclick = onClick
+  return control
+}
+
+function showStep(steps, key, moveFocus) {
+  const [phase, description, choices] = steps[key]
+  step.dataset.phase = phase
+  step.textContent = `示例 · ${phases[phase]}　${description}`
+  const controls = Object.entries(choices).map(([label, next]) =>
+    button(label, () => showStep(steps, next, true)))
+  if ((phase === 'loading' || phase === 'editing') && !Object.values(choices).includes('takeover')) {
+    controls.push(button('接管并暂停', () => {
+      step.dataset.phase = 'cancelled'
+      step.textContent = `示例 · 已暂停　小雀停止操作，由你接管。暂停前进度为“${description}”`
+      const resume = button('回到这一步', () => showStep(steps, key, true))
+      actions.replaceChildren(resume)
+      resume.focus()
+    }))
+  }
+  if (key !== 'start') controls.push(button('重新走查', () => showStep(steps, 'start', true)))
+  actions.replaceChildren(...controls)
+  if (moveFocus) actions.firstElementChild.focus()
+}
+
+for (const [label, title, outcome, steps] of cases) {
+  const tab = button(label, () => {
+    for (const item of tabs.children) item.setAttribute('aria-pressed', String(item === tab))
+    document.getElementById('scenario').textContent = title
+    document.getElementById('outcome').textContent = outcome
+    showStep(steps, 'start', false)
+  })
+  tab.setAttribute('aria-controls', 'state')
+  tabs.append(tab)
+}
+tabs.firstElementChild.click()
 </script></html>

@@ -1,9 +1,11 @@
+import { useEditionBook } from './useEditionBook.ts'
+import { editionStatus } from './edition-book.ts'
 /** Local work navigation with a reversible archive independent of publication status. */
 import { useState } from 'react'
 import { PendingEditions } from './CreatorSchedule.tsx'
 import { useAgenda } from './creator-plans.ts'
 import type { Note } from './draft-journal.ts'
-import { latest, platforms, type Work } from './studio-store.ts'
+import { accountLabel, latest, platforms, type Work } from './studio-store.ts'
 import { galleryFor, starterImage } from './studio-gallery.ts'
 import { findWorks, useWorkIndex } from './work-library.ts'
 import css from './WorkLibrary.module.css'
@@ -11,7 +13,7 @@ import ui from './Studio.module.css'
 
 type Props = { works: Work[]; choose: (w: Work) => void; current: string; create: () => void }
 
-function Card({ work, choose, current }: { work: Work; choose: Props['choose']; current: string }) {
+function Card({ work, choose, current, status }: { status:string; work: Work; choose: Props['choose']; current: string }) {
   const revision = latest(work)
   const file = revision.media?.[0]
   const src = file ? starterImage(file) : revision.media === undefined && work.id.startsWith('sample-') ? galleryFor(work)[0][0] : undefined
@@ -19,6 +21,7 @@ function Card({ work, choose, current }: { work: Work; choose: Props['choose']; 
     {src ? <img alt="" src={src} /> : <b>{file ? file.split('.').at(-1)?.toUpperCase() : '文'}</b>}
     <span><strong>{revision.title}</strong>
       <small>{work.channel}　·　版本 {revision.version}</small>
+      {work.edition && <small>{accountLabel(work.edition.account,work.edition.name)} · {status}</small>}
     </span>
   </button>
 }
@@ -30,6 +33,7 @@ export function WorkLibrary({ works, choose, current, create }: Props) {
   const [archive, browse] = useState(false)
   const [notice, report] = useState('')
   const { index, toggle, error } = useWorkIndex()
+  const book=useEditionBook(works.some(w=>!!w.edition))
   const found = findWorks(works, index, { keywords, channel, archive })
   const clear = () => { search(''); select(''); report('') }
   const change = (group: keyof typeof index, id: string) => {
@@ -62,7 +66,7 @@ export function WorkLibrary({ works, choose, current, create }: Props) {
     {found.map((work) => {
       const pinned = index.pinned.includes(work.id)
       return <article key={work.id} aria-label={work.channel + ' · ' + latest(work).title}>
-        <Card work={work} choose={choose} current={current} />
+        <Card status={editionStatus(book,work)} work={work} choose={choose} current={current} />
         {!error && <div className={css.actions}>
           {!archive && <button type="button" aria-pressed={pinned} onClick={() => { change('pinned', work.id) }}>
             {pinned ? '取消置顶' : '置顶'}

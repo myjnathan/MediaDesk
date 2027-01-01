@@ -1,11 +1,13 @@
 /** Project-local history, with the same search, access checks and Session actions as the workspace. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+import type {
+  SessionListState, SessionSearchArchived, SessionSearchItem,
+} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { SessionNode } from '../tree.ts'
 import {
-  currentRowSessionId, deriveFlat, deriveSearchResults, orderByRecency, owningGroupKey,
+  currentRowSessionId, deriveFlat, deriveSearchResults, matchSessionMetadata, orderByRecency, owningGroupKey,
   sessionMemberIds, sessionSearchIndex, visibleSessionIds,
 } from '../tree.ts'
 import { StudioNewChat } from './StudioNewChat.tsx'
@@ -13,8 +15,15 @@ import css from './StudioHistory.module.css'
 
 const filters = ['all', 'work', 'pinned', 'archive'] as const
 type Filter = typeof filters[number]
-type Matches = Awaited<ReturnType<WorkspaceBrowserProps['searchSessions']>>
-type Query = { query: string; matches?: Matches; failed?: boolean }
+type Query = {
+  query: string
+  archived: SessionSearchArchived
+  items: readonly SessionSearchItem[]
+  hasMore: boolean
+  done: boolean
+  failed: boolean
+}
+const NO_CONTENT: { items: readonly SessionSearchItem[]; hasMore: boolean } = { items: [], hasMore: false }
 
 function returnToChat() {
   window.dispatchEvent(new CustomEvent('mediadesk:conversation'))
@@ -137,6 +146,7 @@ function SearchHistory({
   const input = useRef<HTMLInputElement>(null)
   const query = text.trim()
   const archivedFilter = filter === 'archive' ? 'only' : 'default'
+  const archived: SessionSearchArchived = archivedFilter === 'only' ? 'only' : 'exclude'
   const current = currentRowSessionId(list)
 
   useEffect(() => {
@@ -148,16 +158,43 @@ function SearchHistory({
   useEffect(() => {
     if (!messages || !query) { update(undefined); return }
     const controller = new AbortController()
+    const scope = { query, archived }
+    update({ ...scope, items: [], hasMore: false, done: false, failed: false })
     const timer = window.setTimeout(() => {
-      void searchSessions(query, controller.signal).then((matches) => {
-        if (!controller.signal.aborted) update({ query, matches })
-      }, () => {
-        if (!controller.signal.aborted) update({ query, failed: true })
-      })
+      void (async () => {
+        const items = new Map<SessionSearchItem['sessionId'], SessionSearchItem>()
+        try {
+          for await (const frame of searchSessions(scope, controller.signal)) {
+            if (controller.signal.aborted) return
+            if (frame.type === 'matches') {
+              for (const item of frame.items) items.set(item.sessionId, item)
+              update({ ...scope, items: [...items.values()], hasMore: false, done: false, failed: false })
+            } else {
+              update({
+                ...scope, items: [...items.values()], hasMore: frame.hasMore && items.size > 0, done: true,
+                failed: !frame.available,
+              })
+              return
+            }
+          }
+          if (!controller.signal.aborted) {
+            update({ ...scope, items: [...items.values()], hasMore: false, done: true, failed: true })
+          }
+        } catch {
+          if (!controller.signal.aborted) {
+            update({ ...scope, items: [...items.values()], hasMore: false, done: true, failed: true })
+          }
+        }
+      })()
     }, 250)
     return () => { window.clearTimeout(timer); controller.abort() }
-  }, [messages, query, searchSessions])
+  }, [messages, query, archived, searchSessions])
 
+  const index = useMemo(
+    () => sessionSearchIndex(list, items, archivedSessionIds, archivedFilter),
+    [list, items, archivedSessionIds, archivedFilter],
+  )
+  const local = useMemo(() => matchSessionMetadata(index, query), [index, query])
   const sessions = useMemo(() => deriveFlat(list, orderByRecency(sessionMemberIds(list), list.byId),
     { pinnedSessionIds, archivedSessionIds, archivedFilter }, statuses),
   [list, pinnedSessionIds, archivedSessionIds, archivedFilter, statuses])
@@ -179,11 +216,10 @@ function SearchHistory({
       warn(true)
     }
   }
-  const result = messages && query === remote?.query ? remote : undefined
-  const matches = useMemo(() => query ? deriveSearchResults(
-    list, items, query, archivedSessionIds, archivedFilter, statuses, result?.matches ?? { items: [], hasMore: false },
-    searchResultLimit, sessionSearchIndex(list, items, archivedSessionIds, archivedFilter),
-  ) : undefined, [list, items, query, archivedSessionIds, archivedFilter, statuses, result, searchResultLimit])
+  const result = messages && query !== '' && remote?.query === query && remote.archived === archived ? remote : undefined
+  const content = result ?? NO_CONTENT
+  const matches = useMemo(() => query ? deriveSearchResults(local, statuses, content, searchResultLimit) : undefined,
+    [query, local, statuses, content, searchResultLimit])
   const byId = new Map(sessions.map(row => [row.id, row]))
   const found = matches?.items.flatMap((hit) => {
     const row = byId.get(hit.id)
@@ -194,7 +230,7 @@ function SearchHistory({
     if (filter === 'pinned') return row.pinned
     return true
   })
-  const pending = messages && !!query && !result
+  const pending = messages && !!query && (!result || !result.done)
   const label = messages ? t('history.full') : t('history.search')
   return <section className={css.history} aria-label={t('history.title')}>
     <div className={css.heading}>
@@ -254,7 +290,7 @@ function SearchHistory({
         <p>{query && !messages ? t('history.noTitle') : t('search.noMatches')}</p>
         <button type="button" onClick={() => { select('all'); change('') }}>{t('history.clear')}</button>
       </div>}
-      {matches?.hasMore && <p>{t('search.hasMore', { n: searchResultLimit })}</p>}
+      {matches?.hasMore && <p>{t('search.more')}</p>}
     </div>
     <small>{t('history.note')}</small>
   </section>

@@ -29,7 +29,7 @@ export function playbackPrompt(goal: PlaybackGoal, receipt: EditorReceipt | unde
   return [
     '请使用 Computer Use 完成一次「' + goal + '」。先阅读 computer-use 技能，按正常流程取得系统和目标应用授权。',
     '仅在提供 cua 对象的 Computer Use 程序环境运行这一项操作，禁止改用终端、快捷键、坐标或其他窗口。',
-    'await cua.mediaDesk(' + JSON.stringify(params) + ')',
+    'inspect(await cua.mediaDesk(' + JSON.stringify(params) + '))',
     '只在返回 observed 时报告观察到的播放状态和返回的时间码（positionMs 为毫秒）。若方法不可用、未授权、返回 stopped 或 unconfirmed，或结果不明，请立即停止并交还控制，不要重试。',
     '不得改写、保存、导出、分享或发布。仅报告是否尝试过操作、已核实的状态和需要我处理的事项。',
   ].join('\n')

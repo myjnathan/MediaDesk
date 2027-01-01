@@ -67,7 +67,7 @@ async function accounts(channel: Channel) {
   return result.kind === 'accounts' ? result : null
 }
 
-function AccountPicker({ copy, select }: { copy: Edition; select: (account: Edition['account']) => void }) {
+function AccountPicker({ copy, select, pinned }: { pinned: boolean; copy: Edition; select: (account: Edition['account']) => void }) {
   const [directory, set] = useState<Directory | null>()
   useEffect(() => {
     let active = true
@@ -78,7 +78,7 @@ function AccountPicker({ copy, select }: { copy: Edition; select: (account: Edit
   const current = directory.options.find(option => option.id === directory.current)
   const target = directory.options.find(option => option.id === copy.account?.id)
   return <>
-    <label>目标账号<select value={target?.id ?? ''} onChange={(event) => {
+    <label>目标账号<select disabled={pinned} value={target?.id ?? ''} onChange={(event) => {
       const option = directory.options.find(item => item.id === event.target.value)
       select(option && { id: option.id, name: option.name })
     }}>
@@ -114,11 +114,13 @@ function start({ work, day, existing, resume, selection }: ArrangeProps) {
   }
   const seed: Edition = existing?.edition ?? {
     title: revision?.title ?? '', body: revision?.body ?? '', tags: revision?.tags ?? '', channel: work.channel,
+    ...(work.edition && { account: { id: work.edition.account, name: work.edition.name } }),
     media: revision ? pagesOf({ ...work, revisions: [revision] }) : [],
     ...(selection !== undefined && { media: selection, checked: true }),
   }
   const find = (pending: Pending[], channel: Channel) => pending.find(d => d.work === fields.work &&
-    d.version === fields.version && d.planId === fields.planId && d.edition.channel === channel)
+    d.version === fields.version && d.planId === fields.planId && d.edition.channel === channel
+      && (!work.edition || d.edition.account?.id === work.edition.account))
   const initial = (pending: Pending[]): Pending => {
     if (resume) return resume
     const fresh = { ...fields, edition: seed }
@@ -127,7 +129,7 @@ function start({ work, day, existing, resume, selection }: ArrangeProps) {
     if (!unassigned) return fresh
     return { ...unassigned, edition: { ...unassigned.edition, media: selection, checked: true } }
   }
-  return { fields, seed, initial, find, canSwitch: !!revision && !existing }
+  return { fields, seed, initial, find, canSwitch: !!revision && !existing && !work.edition }
 }
 
 /**
@@ -239,7 +241,7 @@ export function Arrange(props: ArrangeProps) {
           <small>来自 v{version} · {copy.checked ? '发布准备勾选的 ' + String(copy.media.length) + ' 份素材' : '原版素材'}</small>
         </div>
         <div className={css.line}>
-          <div>{(channel === '小红书' || channel === '抖音') && <AccountPicker key={channel} copy={copy} select={setAccount} />}</div>
+          <div>{(channel === '小红书' || channel === '抖音') && <AccountPicker key={channel} pinned={!!props.work.edition} copy={copy} select={setAccount} />}</div>
           <div className={css.actions}>
             <label>计划日期<input type="date" value={date} required onChange={(event) => { remember({ ...draft, date: event.target.value }) }} /></label>
             <label>计划时间<input type="time" value={time} required onChange={(event) => { remember({ ...draft, time: event.target.value }) }} /></label>

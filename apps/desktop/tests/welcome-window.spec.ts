@@ -212,7 +212,7 @@ it('accepts only permitted event fields and reads the current policy over IPC', 
 
 it('passes the preview identity through the isolated welcome preload', () => {
   const locale = resolveDesktopLocale('zh-CN')
-  const branded = { ...locale, messages: { ...locale.messages, welcomeBrand: 'MediaDesk' } }
+  const branded = { ...locale, messages: { ...locale.messages, welcomeBrand: 'Alca' } }
   const preferences = welcomeWindowOptions('darwin', branded).webPreferences
   expect(preferences?.additionalArguments).toEqual(['--dsh-welcome-locale=zh-CN', '--mediadesk-preview'])
 })

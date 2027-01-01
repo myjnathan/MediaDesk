@@ -78,7 +78,7 @@ export function MovieEditor({ copy, subtitles, exportSubtitles, player, url, dur
   const index = Math.min(selected, cuts.length - 1)
   const cut = cuts[index]
   if (!cut) throw Error('剪辑时间线中没有可用片段。')
-  const { total, reason } = check(plan, duration)
+  const { total, reason, rushed } = check(plan, duration)
   const { start, end, speed } = cut
   const stop = () => {
     if (animation.current !== undefined) cancelAnimationFrame(animation.current)
@@ -246,6 +246,10 @@ export function MovieEditor({ copy, subtitles, exportSubtitles, player, url, dur
       <button type="button" disabled={!!reason || previewing} onClick={() => { play(0, true) }}>连播成片</button>
       {!reason && <span>{cuts.length} 段 · 选中 {length(cut).toFixed(2)} 秒 · 共 {total.toFixed(2)} 秒</span>}
     </div>
+    {rushed?.map(n=><button key={n} type="button" onClick={()=>{
+      const item=cuts[n-1]
+      if(item){stop(); select(n-1); seek(Number(item.start))}
+    }}>片段 {n} 字幕每秒超过 8 字，建议精简或放慢 · 定位</button>)}
     {reason && <p role="alert">{reason}</p>}
     {copy.endsWith('.mp4') && <RoughCut file={copy} duration={duration} plan={plan} accept={accept} />}
   </>

@@ -27,16 +27,18 @@
   font: inherit;
   padding: 6px 14px;
   border: 1px solid var(--alca-line);
-  border-radius: 9px;
+  border-radius: var(--dsw-radius-sm);
   background: var(--desk-paper);
   color: var(--desk-ink);
   cursor: pointer;
 }
-.actions button:hover, .recovery button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+@media (hover: hover) {
+  .actions button:hover, .recovery button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
 .card {
   width: min(560px,100%);
   padding: 14px 17px;
-  border-radius: 18px;
+  border-radius: var(--dsw-radius-xl);
   border: 1px solid var(--alca-line);
   box-shadow: var(--dsw-elevation-panel);
   overflow-wrap: anywhere;

@@ -19,7 +19,7 @@ type Lens = {
   mediaPreview?: { steps: string[]; label: string; rendering: boolean } | undefined
   receiving?: boolean
   unsaved?: boolean
-  editing?: { channel: Work['channel']; title: string } | undefined
+  editing?: { edition?: Work['edition']; channel: Work['channel']; title: string } | undefined
   index: number
   pages: string[]
   layout: AppFrameProps

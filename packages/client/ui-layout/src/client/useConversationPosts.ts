@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
 import { canResumeNote, type Note } from './draft-journal.ts'
-import { latest, type Work } from './studio-store.ts'
+import { accountLabel, latest, type Work } from './studio-store.ts'
 
 function readIds(key: string) {
   if (!key) return []
@@ -38,7 +38,9 @@ export function useConversationPosts(session: string | undefined, id: string | u
     const saved = works.find(w => w.id === (note?.base ?? value))
     if (!saved || (!note && value.startsWith('sample-') && latest(saved).version === 1) || (note && note.kind !== 'fresh' && latest(saved).version !== note.version)) return []
     const title = (note ?? latest(saved)).title.trim() || '未命名稿件'
-    const label = (note?.channel ?? saved.channel) + ' · ' + title + (note ? '（暂存）' : '')
+    const pin = value === saved.id && saved.edition
+    const account = pin ? accountLabel(pin.account,pin.name) + ' · ' : ''
+    const label = (note?.channel ?? saved.channel) + ' · ' + account + title + (note ? '（暂存）' : '')
     return [{ id:value, label }]
   })
 }

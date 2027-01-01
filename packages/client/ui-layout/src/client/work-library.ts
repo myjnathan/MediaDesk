@@ -24,7 +24,7 @@ export function findWorks(works: Work[], index: Index, filter: Filter): Work[] {
     if (archived.has(w.id) !== filter.archive || filter.channel && w.channel !== filter.channel) return false
     const current = latest(w)
     if (!keywords.length) return true
-    const text = normalize([current.title, current.body, current.tags].join('\n'))
+    const text = normalize([current.title, current.body, current.tags, w.edition?.name, w.edition?.account].join('\n'))
     return keywords.every(term => text.includes(term))
   }).sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)))
 }

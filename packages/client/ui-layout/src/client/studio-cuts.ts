@@ -57,6 +57,7 @@ export const length = (cut: Cut): number => (Number(cut.end) - Number(cut.start)
  */
 export function check(plan: Plan, duration: number): {
   total: number
+  rushed?: number[]
   reason: string
   cuts: { start: number; end: number; speed: number; caption?: Caption }[]
 } {
@@ -76,7 +77,12 @@ export function check(plan: Plan, duration: number): {
     : invalid >= 0 ? '片段 ' + String(invalid + 1) + ' 请在片长内保留至少 0.1 秒。'
       : total < 0.1 - 1e-8 || total > 600 ? '成片须在 0.1 秒到 10 分钟之间。'
         : !cuts.length || cuts.length > 8 ? '请保留 1 到 8 个片段。' : ''
-  return { total, reason, cuts }
+  // A reading-speed hint, never an export restriction.
+  const rushed = plan.cuts.flatMap((cut,i) => {
+    if (!cut.caption || reason) return []
+    return Array.from(cut.caption.text.replace(/\s/g,'')).length > 8 * length(cut) ? [i+1] : []
+  })
+  return { total, reason, cuts, ...(rushed.length && { rushed }) }
 }
 
 /**

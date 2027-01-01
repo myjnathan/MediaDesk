@@ -1,4 +1,6 @@
 /** Remember only explicit author preferences and keep scheduled work inside the studio. */
+import { useEditionBook } from './useEditionBook.ts'
+import { editionStatus } from './edition-book.ts'
 import { useStudioEvent } from './useStudioEvent.ts'
 import { Arrange, calendarDate, PendingEditions, PlanPages } from './CreatorSchedule.tsx'
 import { starterImage } from './studio-gallery.ts'
@@ -9,8 +11,8 @@ import type { AppFrameProps } from './AppFrame.tsx'
 import type { Work } from './studio-store.ts'
 import { fields, blank, matches, memoryLabels, reference, today, useAgenda, useNow, type Plan } from './creator-plans.ts'
 import { CreatorContext } from './StudioCompanion.tsx'
-import { readStyles, saveStyles } from './style-notebook.ts'
-import { readShelf } from './studio-store.ts'
+import { CalendarPreferences } from './CreatorIntent.tsx'
+import { StyleMemory } from './StyleMemory.tsx'
 import css from './CreatorAgenda.module.css'
 
 const looksPrivate = (value: string) =>
@@ -22,26 +24,10 @@ const reason = (error: unknown) => error instanceof Error ? error.message : '未
 export function Identity({ layout, close }: { layout: AppFrameProps; close: () => void }) {
   const { state: { memory }, error, save } = useAgenda()
   const creator = useContext(CreatorContext)
-  const [book, setBook] = useState(() => {
-    try { return readStyles() } catch { return null }
-  })
-  const [titles] = useState(() => {
-    const map = new Map<string, string>()
-    try { for (const item of readShelf().works) map.set(item.id, latest(item).title) } catch { return map }
-    return map
-  })
   const [text, set] = useState(memory ?? blank)
   const [mode, select] = useState<'read' | 'edit' | 'forget'>('read')
   const [notice, report] = useState('')
-  const channel = creator?.editing?.channel ?? creator?.work.channel
-  const [ruleText, typeRule] = useState('')
-  const visible = book?.rules.filter(r => r.channel === channel && (r.accepted || r.kind.startsWith('manual-') || r.sources.length >= 2)) ?? []
-  const active = visible.filter(r => r.accepted)
-  const update = (next: ReturnType<typeof readStyles>) => {
-    try {
-      if (book) { saveStyles(book, next); setBook(next); report('已更新本项目的风格记录。') }
-    } catch { report('本机风格已变化或无法保存。请重新打开分身。') }
-  }
+  const target = creator?.editing ?? creator?.work
   const apply = (clear: boolean) => {
     try {
       if (!clear && Object.values(text).some(looksPrivate)) { report('请勿在偏好中填写密码或密钥。'); return }
@@ -76,38 +62,8 @@ export function Identity({ layout, close }: { layout: AppFrameProps; close: () =
             completed: (ok) => { report(ok ? '已加入草稿，尚未发送。' : '当前没有可用对话。') } })}</>}
       </div>}
     </>}
-    {mode === 'read' && (book ? <section aria-label="创作记忆">
-      <div className={css.line}><strong>创作记忆 · {channel}</strong>
-        <button type="button" onClick={() => { update({ ...book, paused: !book.paused }) }}>
-          {book.paused ? '恢复学习' : '暂停学习'}</button></div>
-      <p>{book.paused ? '已暂停采集和引用。' : '在编辑文案时勾选学习。两篇不同作品有相同改动后，建议会出现在这里。'}</p>
-      {channel && !book.paused && <form onSubmit={(e) => {
-        e.preventDefault()
-        const value = ruleText.trim()
-        if (looksPrivate(value)) { report('请勿在偏好中填写密码或密钥。'); return }
-        if (!value || book.rules.some(r => r.channel === channel && r.text === value)) { report('请输入一条新的风格偏好。'); return }
-        update({ ...book, rules:[...book.rules, { channel, kind:'manual-' + randomUUID(), text:value, sources:[], accepted:true }] })
-        typeRule('')
-      }}>
-        <label>本平台写作偏好<input value={ruleText} maxLength={160} placeholder="例如，开头保留一句现场对话" onChange={(e) => { typeRule(e.target.value) }}/></label>
-        <button type="submit" disabled={!ruleText.trim()}>记住这条偏好</button>
-      </form>}
-      {visible.map(rule => <article key={rule.kind}>
-        <b>{rule.text}</b><p>{rule.accepted ? '已采纳' : '待确认'} · {rule.kind.startsWith('manual-') ? '亲自填写' : rule.sources.length ? String(rule.sources.length) + ' 篇作品' : '原稿已改回，保留你的采纳决定'}</p>
-        {!!rule.sources.length && <details><summary>查看来源</summary>{rule.sources.map(id => <p key={id}>{titles.get(id) ?? '来源已不可用'}</p>)}</details>}
-        <div className={css.line}><button type="button" onClick={() => { update({ ...book, rules: book.rules.map(r =>
-          r === rule ? { ...r, accepted: !r.accepted } : r) }) }}>{rule.accepted ? '停止使用' : '采纳'}</button>
-        <button type="button" onClick={() => { update({ ...book, rules: book.rules.filter(r => r !== rule) }) }}>忘记</button></div>
-      </article>)}
-      {!book.paused && active.length > 0 && <div className={css.line}>{layout.renderSlot('shell.prompt', {
-        label: '引用已采纳风格 · ' + String(active.length),
-        prompt: '这篇' + String(channel) + '稿件参考以下风格要求：\n' + active.map(item => item.text).join('\n'),
-        completed: (ok) => { report(ok ? '已加入草稿，尚未发送。' : '未能写入草稿。') },
-      })}</div>}
-      {book.rules.some(rule => !rule.kind.startsWith('manual-')) && <div className={css.line}><button type="button" onClick={() => {
-        if (confirm('清空本项目所有平台从作品中学习的建议和采纳记录？作品和手填偏好将保留。')) update({ ...book, rules: book.rules.filter(rule => rule.kind.startsWith('manual-')) })
-      }}>清空记忆</button></div>}
-    </section> : <p>本机记忆暂时无法读取，已保留原数据。</p>)}
+    {mode === 'read' && target && <StyleMemory key={JSON.stringify([target.channel, target.edition?.account])}
+      channel={target.channel} edition={target.edition} layout={layout} privateText={looksPrivate} />}
     {error ? <p role="alert">{error}</p> : notice && <p role="status">{notice}</p>}
   </div>
 }
@@ -162,6 +118,7 @@ export function Agenda({ work, works, choose, tasks = false, hasDraft = false }:
   works: Work[]
   choose: (work: Work) => void
 }) {
+  const book=useEditionBook(works.some(w=>!!w.edition))
   const { state: { plans, notebook }, save, error } = useAgenda()
   const [day, pick] = useState('')
   const [open, inspect] = useState('')
@@ -198,6 +155,9 @@ export function Agenda({ work, works, choose, tasks = false, hasDraft = false }:
     const linked = target?.revisions.find(r => r.version === p.version)
     const copy = p.edition ?? linked
     const files = p.edition?.media ?? (target && linked ? pagesOf({ ...target, revisions: [linked] }) : [])
+    const sameCopy = !p.edition || (target?.edition && target.channel===p.edition.channel &&
+      target.edition.account===p.edition.account?.id && linked && linked.title===p.edition.title &&
+      linked.body===p.edition.body && linked.tags===p.edition.tags && JSON.stringify(files)===JSON.stringify(linked.media??[]))
     const next = new Date(p.at)
     next.setDate(next.getDate() + 1)
     return <article key={p.id}>
@@ -206,6 +166,7 @@ export function Agenda({ work, works, choose, tasks = false, hasDraft = false }:
       {p.body && <p>{p.body}</p>}
       <p>{p.edition?.channel ?? target?.channel} · {p.edition?.account?.name ?? '未指定账号'} · 版本 {p.version}
         {!p.edition && linked && ' · ' + linked.title}</p>
+      {target?.edition && current && <small>{sameCopy ? editionStatus(book,target) : '计划内容或账号不同，交付状态未知'}</small>}
       {!target && <p>原作品不可用，请先到作品库恢复。</p>}
       {!copy && <p>找不到当时的版本，无法展示计划内容。</p>}
       {expanded && copy && <div className={css.snapshot}>
@@ -275,6 +236,7 @@ export function Agenda({ work, works, choose, tasks = false, hasDraft = false }:
         </button>
       })}
       <div className={css.notebook}>
+        <CalendarPreferences key={JSON.stringify([work.id,work.channel,work.edition?.account])} work={work}/>
         <label>运营笔记<textarea rows={3} maxLength={4000} value={notebook ?? ''} disabled={!!error}
           placeholder="这周有哪些内容值得再做一次？"
           onChange={(event) => {

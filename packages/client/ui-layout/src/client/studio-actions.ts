@@ -76,14 +76,17 @@ function decode(raw: unknown) {
   return input
 }
 
-function record(row: Work | Note, removed: boolean, revision: string, active: string | null, full = false) {
+function record(shelf: Shelf, row: Work | Note, removed: boolean, revision: string, active: string | null, full = false) {
   const text = 'revisions' in row ? latest(row) : row
   const media = 'revisions' in row ? pagesOf(row) : row.media ?? []
   const attachmentCount = media.filter(file => !file.startsWith('Sample-')).length
+  const parent = 'revisions' in row ? row : shelf.works.find(w => row.kind === 'current' && w.id === row.id && w.id === row.base)
+  const pinned = parent?.edition
   let source = 'draft'
   if ('revisions' in row) source = row.id.startsWith('sample-') ? 'sample' : 'work'
   return { id: row.id, channel: row.channel, title: text.title, removed, revision, active: !removed && active === row.id,
     mediaCount: media.length, media, source, attachmentCount,
+    ...(pinned && { edition: { account: pinned.account, source: pinned.source, version: pinned.version } }),
     ...(full ? { body: text.body, tags: text.tags, version: text.version } : {}) }
 }
 const display = (text: Copy) => [text.title || '未命名',text.body,text.tags].filter(Boolean).join('\n')
@@ -105,12 +108,12 @@ export function planStudio(raw: unknown, state: EditorState): Plan {
   const active = drafts ? journal.active : shelf.current
   const stamp = (drafts ? journal.revision : shelf.stamp) || version
   if (action === 'list') return ok('本项目的' + name,[
-    ...live.map(x => record(x,false,stamp,active)), ...trash.map(x => record(x,true,stamp,active)),
+    ...live.map(x => record(shelf,x,false,stamp,active)), ...trash.map(x => record(shelf,x,true,stamp,active)),
   ])
   const archived = trash.find(row => row.id === id)
   const previous = archived ?? live.find(row => row.id === id)
   if (action !== 'create' && !previous) return fail('本项目没有该记录。','missing')
-  if (action === 'get' && previous) return ok(name,record(previous,!!archived,stamp,active,true))
+  if (action === 'get' && previous) return ok(name,record(shelf,previous,!!archived,stamp,active,true))
   if (action === 'get') return fail('找不到目标。')
   if (previous && (input.revision !== stamp || !!archived !== (action === 'restore'))) return conflict()
   const base = shelf.works.find(w => w.id === shelf.current)
@@ -162,7 +165,7 @@ export function planStudio(raw: unknown, state: EditorState): Plan {
       const next = removing && active === id ? null : active ?? (row.base === base.id && !removing ? row.id : null)
       const saved = writeJournal(localStorage,journal,entries,next,journal.positions,removed)
       changed(shelf,saved,delivered)
-      return ok('已' + title,record(row,removing,saved.revision,next,true))
+      return ok('已' + title,record(shelf,row,removing,saved.revision,next,true))
     } }
   }
   if (previous && !('revisions' in previous)) return conflict()
@@ -186,7 +189,7 @@ export function planStudio(raw: unknown, state: EditorState): Plan {
     if (!current) return conflict()
     const saved = persist(shelf,{ ...shelf, works, removed, current })
     changed(saved,undefined,delivered)
-    return ok('已' + title,record(row,removing,saved.stamp,current,true))
+    return ok('已' + title,record(shelf,row,removing,saved.stamp,current,true))
   } }
 }
 

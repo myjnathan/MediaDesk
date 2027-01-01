@@ -17,10 +17,25 @@ export type Work = {
   id: string
   channel: Channel
   revisions: Revision[]
+  /** A separate editorial family pinned to a local platform profile, never a login credential. */
+  edition?: { source: string; version: number; account: string; name: string }
   /** Unsaved siblings can become independent works before their first source revision exists. */
   family?: string
   origin?: { family: string; work: string; version: number }
 }
+// Keep local identifiers intact for matching, but distinguish same-name profiles in narrow menus.
+/**
+ * @param account - Local profile identifier.
+ * @param name - Display name.
+ * @returns Short local label, never used as a record key.
+ */
+export function accountLabel(account: string, name: string) {
+  let suffix = account.slice(-8)
+  if (account === 'default') suffix = '默认账号'
+  if (account === 'project') suffix = '项目专用'
+  return name === suffix ? name : name + ' · ' + suffix
+}
+
 /** Local library snapshot including the selected work and write guard. */
 export type Shelf = { removed?: Work[]; works: Work[]; current: string; stamp: string }
 /** Storage key for the original profile library. */
@@ -129,6 +144,11 @@ export function readShelf(): Shelf {
   const records = [...shelf.works, ...shelf.removed ?? []]
   if (typeof shelf.stamp !== 'string' || new Set(records.map(w => w.id)).size !== records.length || !shelf.stamp || !shelf.works.some(w => w.id === shelf.current)
       || !records.every(w => typeof w.id === 'string' && platforms.includes(w.channel) && w.revisions.length > 0
+        && (w.edition === undefined || !!w.edition && (w.channel === '小红书' || w.channel === '抖音')
+          && typeof w.edition.source === 'string' && !!w.edition.source && w.edition.source !== w.id
+          && Number.isSafeInteger(w.edition.version) && w.edition.version > 0
+          && typeof w.edition.account === 'string' && !!w.edition.account.trim()
+          && typeof w.edition.name === 'string' && !!w.edition.name.trim())
         && (w.family === undefined || typeof w.family === 'string' && !!w.family)
         && (!w.origin || typeof w.origin.family === 'string' && !!w.origin.family && typeof w.origin.work === 'string'
           && !!w.origin.work && Number.isSafeInteger(w.origin.version) && w.origin.version > 0)

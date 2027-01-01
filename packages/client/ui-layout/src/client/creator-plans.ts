@@ -73,12 +73,12 @@ export function draftSlot(draft: Pending) {
 /**
  * @param pending - Local platform drafts, if any.
  * @param work - The saved work displayed in publication preparation.
- * @returns Only the unassigned draft. Preparation has no verified account selection.
+ * @returns Only the draft belonging to this exact account, or an unassigned draft for a regular work.
  */
 export function preparationDraft(pending: Pending[] | undefined, work: Work) {
   const version = latest(work).version
   return pending?.find(row => !row.planId && row.work === work.id && row.version === version
-    && row.edition.channel === work.channel && !row.edition.account)
+    && row.edition.channel === work.channel && row.edition.account?.id === work.edition?.account)
 }
 
 function parse(raw: string | null) {

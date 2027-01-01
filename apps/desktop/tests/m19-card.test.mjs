@@ -102,6 +102,7 @@ async function editor(t,original) {
     define:{'process.env.NODE_ENV':'"production"'},nodePaths:[join(root,'apps/web/node_modules')],
     stdin:{resolveDir:resolve('packages/client/ui-layout/src/client'),contents:`
       import {createElement,useState} from 'react'
+      import {flushSync} from 'react-dom'
       import {createRoot} from 'react-dom/client'
       import {useRenumber} from './Renumber.tsx'
       import {renderCard} from './render-card.ts'
@@ -128,7 +129,7 @@ async function editor(t,original) {
             write:(files,position)=>{writes.push(files);set({files,position,revision:crypto.randomUUID()})}})
           return port.controls
         }
-        createRoot(document.body).render(createElement(Editor))
+        flushSync(()=>createRoot(document.body).render(createElement(Editor)))
       }
       window.printed=async ()=>Promise.all(writes.at(-1).map(async file=>{
         const bytes=store.get(file)
@@ -140,11 +141,25 @@ async function editor(t,original) {
   const browser=await chromium.launch({channel:'chrome',headless:true})
   t.after(()=>browser.close())
   const page=await browser.newPage()
-  await page.route('https://editor.test/',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}))
-  await page.goto('https://editor.test/')
-  await page.addScriptTag({content:bundle.outputFiles[0].text})
-  await page.evaluate(names=>window.start(names),original)
-  await page.waitForFunction(()=>window.port)
+  const pageErrors=[]
+  let failPage
+  const pageFailed=new Promise((_,reject)=>{failPage=reject})
+  pageFailed.catch(()=>{})
+  page.on('pageerror',error=>{pageErrors.push(error);failPage(error)})
+  const details=error=>{
+    const message=error instanceof Error?error.stack??error.message:String(error)
+    const pages=pageErrors.map(value=>value.stack??value.message??String(value)).join('\n')
+    return new Error(`Card editor did not mount in real Chrome: ${message}${pages?'\nUncaught page errors:\n'+pages:''}`,{cause:error})
+  }
+  try{
+    await page.route('https://editor.test/',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}))
+    await page.goto('https://editor.test/')
+    await page.addScriptTag({content:bundle.outputFiles[0].text})
+    await page.evaluate(names=>window.start(names),original)
+    await Promise.race([page.waitForFunction(()=>window.port),pageFailed])
+  }catch(error){
+    throw details(error)
+  }
   return page
 }
 

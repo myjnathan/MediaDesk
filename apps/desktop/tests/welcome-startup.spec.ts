@@ -260,6 +260,8 @@ it.each([['darwin', false], ['linux', false], ['win32', true]] as const)('starts
   if (platform === 'linux') {
     const sender = state.welcomeContents
     const caption = state.listeners.get(DESKTOP_IPC.linuxCaption)!
+    const unrelated = { mainFrame: {} }
+    caption({ sender: unrelated, senderFrame: unrelated.mainFrame }, 'dismiss')
     caption({ sender, senderFrame: {} }, 'dismiss')
     expect(state.minimizeWelcome).not.toHaveBeenCalled()
     caption({ sender, senderFrame: sender.mainFrame }, 'dismiss')

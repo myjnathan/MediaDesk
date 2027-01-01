@@ -1,0 +1,25 @@
+.desk { min-width: 0; overflow-wrap: anywhere; }
+.desk fieldset { display: grid; gap: 10px; min-width: 0; margin: 8px 0; padding: 12px; border: 1px solid color-mix(in srgb,currentColor 14%,transparent); border-radius: 16px; }
+.desk legend { font-weight: 600; padding: 0 5px; }
+.desk button { max-width: 100%; white-space: normal; height: auto; border-radius: 14px; text-align: start; overflow-wrap: anywhere; }
+.desk button[aria-pressed=true] { color: var(--desk-tint); background: color-mix(in srgb,var(--desk-tint) 10%,transparent); }
+.desk input:not([type=checkbox]), .desk select { min-width: 0; width: 100%; padding: 7px; border-radius: 8px; background: transparent; color: inherit; border: 1px solid color-mix(in srgb,currentColor 18%,transparent); }
+.desk small { opacity: .84; line-height: 1.5; }
+.desk p { margin: 0; }
+.desk > fieldset { background: color-mix(in srgb, var(--desk-tint) 3%, transparent); }
+.desk fieldset fieldset { background: var(--desk-paper); margin: 4px 0 0; }
+.desk fieldset button, .desk > button[type=button] { border-radius: 12px; white-space: normal; }
+.desk fieldset label { display: flex; align-items: center; gap: 8px; margin: 0; }
+.desk label input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--desk-tint); }
+.desk fieldset button:disabled { opacity: .6; cursor: default; }
+.desk fieldset a { color: var(--desk-tint); font-size: 14px; }
+.desk [role=alert] { font-weight: 600; }
+
+.desk[data-brief] { margin-block: 6px; }
+.desk[data-brief] summary { cursor: pointer; color: var(--desk-muted); font-size: 14px; padding-block: 5px; }
+.desk[data-brief][open] > summary { color: var(--desk-tint); }
+.desk[data-brief] details[open] { display: grid; gap: 8px; min-width: 0; }
+.desk[data-brief] fieldset > div button { color: var(--desk-tint); }
+.desk[data-brief] fieldset input:not([type=checkbox]) { background: var(--desk-paper); }
+
+.desk[data-brief] :is(input, fieldset, button) { box-sizing: border-box; max-width: 100%; }

@@ -1,3 +1,7 @@
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
+import { useEditionBook } from './useEditionBook.ts'
+import { deliveryIssue,deliveryAttempt,loadBook, recordPreparation, saveBook } from './edition-book.ts'
+import { handoffText } from './platform-topics.ts'
 import { useHandoffPreview } from './useHandoffPreview.ts'
 /** The author hands an immutable revision to an isolated official site. Publication remains on that site. */
 import { preparationDraft, useAgenda, type Plan } from './creator-plans.ts'
@@ -5,7 +9,7 @@ import { Arrange } from './CreatorSchedule.tsx'
 import { Photo } from './MediaPreview.tsx'
 import { preflight, previewableImages } from './studio-delivery.ts'
 import { useMediaNames, copyLabel } from './media-names.ts'
-import { latest } from './studio-store.ts'
+import { accountLabel, latest } from './studio-store.ts'
 import { readJournal } from './draft-journal.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { media, suffix, type MediaFile } from './studio-media.ts'
@@ -19,7 +23,7 @@ import { useSiteDock } from './useSiteDock.ts'
 import { destinations, publicationRefusal, type ChannelInfo } from './PublishRules.ts'
 
 const browserOption = (target: ChannelInfo) => ['tiktok', 'instagram', 'youtube'].includes(target.id)
-type Receipt = { waitingForLogin?: boolean; kind: 'ready' | 'waiting' | 'stale' | 'error' | 'manual' | 'handover' | 'opened' | 'cleared'; message: string }
+type Receipt = { notSubmitted?:true; waitingForLogin?: boolean; kind: 'ready' | 'waiting' | 'stale' | 'error' | 'manual' | 'handover' | 'opened' | 'cleared'; message: string }
 type Bridge = { mediaDeskPlatforms?: (payload: object) => Promise<Receipt> }
 const failed = (message: string): Receipt => ({ kind: 'error', message })
 const key = 'mediadesk.handoffs.v1'
@@ -64,8 +68,9 @@ function usePlatform(interrupt?: () => void) {
         if (ticket !== revision.current) return
         if (!bounds) {
           dock.leave()
-          show(failed('官网区域暂时不可见，请放大窗口后重试。'))
-          return
+          const issue={ ...failed('官网区域暂时不可见，请放大窗口后重试。'),notSubmitted:true as const }
+          show(issue)
+          return issue
         }
         payload = { ...request, dock: bounds }
       }
@@ -101,10 +106,11 @@ function usePlatform(interrupt?: () => void) {
   return { invoke, show, busy, note, reply, dock, close, leave }
 }
 
-function Website({ site, state, exit, retry, disabled, prepare, postInfo }: {
+function Website({ site, state, exit, retry, retryText,disabled, prepare, postInfo }: {
   site: ChannelInfo
   state: ReturnType<typeof usePlatform>
   exit?: () => void
+  retryText?:string
   retry?: () => Promise<void>
   disabled?: boolean
   postInfo?: string | undefined
@@ -119,7 +125,7 @@ function Website({ site, state, exit, retry, disabled, prepare, postInfo }: {
       {prepare && <button type="button" className={css.fill} onClick={prepare}>用当前稿准备填入</button>}
       {retry && reply?.kind !== 'handover' &&
         <button type="button" className={css.fill} disabled={busy || disabled || dock.closing}
-          onClick={() => { void retry() }}>自动填入当前稿</button>}
+          onClick={() => { void retry() }}>{retryText??'自动填入当前稿'}</button>}
       {!retry && (reply?.kind === 'manual' || reply?.kind === 'error') &&
         <button type="button" disabled={busy} onClick={() => { void state.invoke({ op: 'dashboard', platform: site.id }) }}>重试</button>}
       <button type="button" onClick={() => { dock.ask(true) }}>{t.close}</button>
@@ -198,7 +204,7 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
   const target = destinations[work.channel]
   const { title, body, tags, version, media: files = [] } = latest(work)
   const { names } = useMediaNames()
-  const post = [body, tags].filter(Boolean).join('\n\n')
+  const post = handoffText(target.id,body,tags)
   const examples = files.some(file => file.startsWith('Sample-'))
     ? <p>内置示例图片不会上传。请确认下面列出的素材是否齐全。</p> : null
   const available = files.filter(file => ['png', 'mp4'].includes(suffix(file)))
@@ -242,6 +248,10 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
   const reason = publicationRefusal(work.channel, chosen, length)
   const handoff=useHandoffPreview({ workId:work.id,platform:target.id,version,title,body:post,files:chosen },
     audit.ready&&!reason,attempt,stamp,previews)
+  const wrongAccount = work.edition && handoff.binding && handoff.binding.account !== work.edition.account
+  const incomplete = work.edition && JSON.stringify(chosen) !== JSON.stringify(files)
+  const issue = wrongAccount ? '请在账号中心切换到本稿绑定的账号，再重新核对。'
+    : incomplete ? '请选齐本版本的全部素材，或返回改稿后另存版本。' : ''
   const latestSelection = useStudioEvent(() => chosen)
   const currentSource = () => {
     try {
@@ -250,6 +260,7 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
       const currentFiles = source && latest(source).media
       if (prepared !== undefined && readJournal(localStorage).token === prepared
         && shelf.stamp === stamp && shelf.current === work.id && source?.channel === work.channel
+        && source.edition?.account === work.edition?.account
         && latest(source).version === version && latest(source).title === title
         && latest(source).body === body && latest(source).tags === tags
         && JSON.stringify(currentFiles ?? []) === JSON.stringify(files)
@@ -258,11 +269,15 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
     } catch { show(failed(t.verifyFailed)) }
     return false
   }
-  const current = () => currentSource() && handoff.current()
+  const current = () => !issue && currentSource() && handoff.current()
   const leavePreparation = useStudioEvent(() => {
     state.leave()
     exit()
   })
+  const book=useEditionBook(!!work.edition)
+  const problem=deliveryIssue(book,work)
+  const reviewOnly=problem?.state==='unknown'
+  const retryText=reviewOnly?'只核对'+target.name+'填稿页':'仅重试'+target.name
   const pendingLogin = useRef<string | undefined>(undefined)
   const compose = useStudioEvent(async (resuming = false) => {
     if (blocked || checking.current || reason || !audit.ready || !handoff.current() || !current()) return
@@ -281,9 +296,19 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
       if (!checked.ready) { if (state.dock.slot) show(failed(checked.message)); return }
       if (!current()) return
     }
-    const result = await invoke({ op: 'compose', workId: work.id, platform: target.id, version,
+    const request = randomUUID()
+    const digest=work.edition?handoff.binding?.digest:undefined
+    if(digest){
+      try{deliveryAttempt(work,digest,request,problem?.request,'unknown')}
+      catch{report('无法核对上次交接，请检查本机记录及素材。');return}
+    }
+    const result = await invoke({ op: 'compose', ...(reviewOnly?{ readbackOnly:true }:{}), workId: work.id, platform: target.id, version,
       title, body: post, files: chosen, ...(handoff.binding?{ binding:handoff.binding }:{}) }, current)
-    if (result?.waitingForLogin) {
+    if(digest&&!reviewOnly&&(result?.notSubmitted||result?.waitingForLogin)){
+      try{deliveryAttempt(work,digest,request,request,'retry')}
+      catch{report('交接记录已变化，未重试。');return}
+    }
+    if (result?.waitingForLogin&&!reviewOnly) {
       if (resuming) {
         show(failed('登录尚未完成。请确认已进入' + target.name + '后台，再点「自动填入当前稿」。'))
       } else pendingLogin.current = handoff.binding?.digest
@@ -293,6 +318,12 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
     if (result?.kind !== 'handover' && result?.kind !== 'manual') return
     if (!current()) return
     try {
+      if (work.edition && result.kind === 'handover' && handoff.binding) {
+        const before = loadBook()
+        saveBook(before, recordPreparation(before, work, {
+          ...handoff.binding, request, work: work.id, version, platform: target.id, files: chosen, kind: result.kind,
+        }))
+      }
       const row = { work: work.id, version, target: target.name, time: Date.now(), state: result.kind,
         ...(handoff.binding?{ account:handoff.binding.account,positions:chosen.map(f=>available.indexOf(f)+1) }:{}) }
       localStorage.setItem(key, JSON.stringify([row, ...history()].slice(0, 20)))
@@ -330,8 +361,8 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
     timer = window.setTimeout(() => { void poll() }, 700)
     return () => { live = false; window.clearTimeout(timer) }
   }, [reply, slot, blocked, state.dock.closing, checkLogin, compose, handoff.binding, show])
-  const unavailable = reason || (!audit.ready ? audit.message : handoff.required && !handoff.binding ? handoff.message : '')
-  const cannotFill = !!reason || blocked || !audit.ready || (handoff.required && !handoff.binding)
+  const unavailable = issue || reason || (!audit.ready ? audit.message : handoff.required && !handoff.binding ? handoff.message : '')
+  const cannotFill = !!issue || !!reason || blocked || !audit.ready || (handoff.required && !handoff.binding)
   const postInfo = unavailable
     ? unavailable + ' 请返回准备核对。'
     : '《' + title + '》 · ' + String(chosen.length) + ' 份素材 · 填入后由你发布'
@@ -339,6 +370,14 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
     try { await navigator.clipboard.writeText(text); report('已复制到剪贴板') }
     catch { report('请选中上方文字手动复制。') }
   }
+  const recover=problem&&reviewOnly&&!blocked&&handoff.binding?.digest===problem.digest&&!issue&&
+    <button type="button" onClick={()=>{
+      if(!current())return
+      try{
+        deliveryAttempt(work,problem.digest,randomUUID(),problem.request,'retry')
+        report('已记录你的核对结果。仅在你点击重试后填入此账号。')
+      }catch{ report('交接状态已变化，请重新核对。') }
+    }}>我已核对官网，未填入素材或文字</button>
   const retry = <div className={css.row}>
     <small role="status">{confirming ? t.rechecking : audit.message}</small>
     <button type="button" disabled={busy || confirming || listing === undefined} onClick={() => {
@@ -353,7 +392,9 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
     if (saved) schedule(saved)
   })
   if (state.dock.slot) return <section className={css.webPanel} aria-label="发布准备">
-    <Website site={target} state={state} exit={leavePreparation} retry={compose} disabled={cannotFill} postInfo={postInfo} />
+    <Website site={target} state={state} exit={leavePreparation} retry={compose}
+      retryText={problem&&!reply?.waitingForLogin?retryText:'自动填入当前稿'} disabled={cannotFill} postInfo={postInfo} />
+    {!busy&&reviewOnly&&<p>结果未知，只核对已打开的填稿页，不会再次上传。</p>}
     {hint && <p role="status">{hint}</p>}
   </section>
   if (arranging) return <Arrange work={work} selection={chosen} close={finishArrangement} />
@@ -369,9 +410,12 @@ export function Publish({ work, stamp, journalToken, exit, materials }: Props) {
     <div className={css.row}><strong>{target.name} · 版本 {version}</strong>
       <button type="button" disabled={blocked} onClick={() => { if (currentSource()) arrange(true) }}>用这版安排</button>
       <button type="button" onClick={leavePreparation}>返回文案</button></div>
+    {work.edition && <p>账号稿 · {accountLabel(work.edition.account,work.edition.name)}</p>}
     {embedded(target.id) && <div className={css.quickFill}>
-      <button type="button" className={css.fill} disabled={cannotFill} onClick={() => { void compose() }}>{t.send}</button>
-      <small role="status">{reason || (!audit.ready ? '请先核对下方的附件状态。' : !handoff.binding ? handoff.message
+      {reviewOnly&&<small>结果未知，请先查看填稿页，不会重复上传。</small>}
+      {recover}
+      <button type="button" className={css.fill} disabled={cannotFill} onClick={() => { void compose() }}>{problem?retryText:t.send}</button>
+      <small role="status">{issue || reason || (!audit.ready ? '请先核对下方的附件状态。' : !handoff.binding ? handoff.message
         : '自动填入' + target.name + '的标题、正文、话题和所选素材。登录后会继续，发布由你决定。')}</small>
     </div>}
     <h2>{target.id === 'x' ? '帖子预览' : title}</h2>

@@ -71,7 +71,10 @@
   border-radius: 2px;
   background: color-mix(in srgb, var(--desk-muted) 46%, var(--desk-paper));
 }
-.divider:is(:hover, :focus-visible, :active)::after { background: var(--desk-tint); }
+.divider:is(:focus-visible, :active)::after { background: var(--desk-tint); }
+@media (hover: hover) {
+  .divider:hover::after { background: var(--desk-tint); }
+}
 .chatHead button[aria-expanded='true'] { padding-inline: 8px; color: var(--desk-tint); }
 .frame {
   --desk-conversation: transparent;

@@ -41,7 +41,7 @@ export function cardRequest(input:string,index:number) {
   const preserveTitle = /保留原标题|标题(?:保持)?不变/u.test(tail ?? '')
   const preserveBody = /保留原说明|说明(?:保持)?不变/u.test(tail ?? '')
   return { from,to, title:field !== '说明' && !preserveTitle, body:field !== '标题' && !preserveBody,
-    source:source && source[1]+'\n'+source[2] }
+    source:source && source.slice(1,3).join('\n') }
 }
 
 async function key(bytes:ArrayBuffer) {
@@ -121,12 +121,28 @@ export async function originalCover(name:string,count:number) {
   return { original,hash,title:text.split('\n')[0]??'' }
 }
 
-const batchFile = /^MediaDesk-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.png$/u
+export const batchFile = /^MediaDesk-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.png$/u
 type SnapshotFile={ name:string;hash:string }
 async function cardHash(name:string) {
   const file=await readCopy(name)
   if(!file.size||file.size>8*1024*1024)throw new CardFailure(unavailable)
   return key(await file.arrayBuffer())
+}
+
+/** Capture the exact manual group before offering a conflicting set for adoption.
+ * @param files - Current page order, never paths from the agent.
+ * @param guard - Stop if the active owner changes.
+ * @returns A reversible snapshot of the manual images.
+ */
+export async function snapshotCards(files:string[],guard:()=>void) {
+  if(!files.length||files.length>12||!files.every(name=>batchFile.test(name)))throw new CardFailure(unavailable)
+  const rows:SnapshotFile[]=[]
+  for(const name of files){
+    guard()
+    rows.push({ name,hash:await cardHash(name) })
+  }
+  guard()
+  return rows
 }
 
 export async function verifyCards(rows:SnapshotFile[],guard:()=>void) {
@@ -140,7 +156,7 @@ export async function verifyCards(rows:SnapshotFile[],guard:()=>void) {
 /** A failed source comparison requires the author to supply every page together. */
 export class MissingCardSet extends CardFailure {
   constructor(count:number) {
-    super('无法核实全部原文，原稿已保留。请提供完整新卡，首行写“整组替换为'+count+'张知识卡”，随后每行写“标题｜说明”')
+    super('无法核实全部原文，原稿已保留。请提供完整新卡，首行写“整组替换为'+String(count)+'张知识卡”，随后每行写“标题｜说明”')
   }
 }
 /** Read only the normalized set instruction sent by the studio host.
@@ -155,7 +171,7 @@ export function cardSet(value:unknown) {
   const count=Number(match[1])
   const cards=rows.map(row=>row.split(/[｜|]/u).map(part=>part.trim()).join('\n'))
   if(cards.length&&(cards.length!==count||!cards.every(valid)))throw new MissingCardSet(count)
-  return {count,cards}
+  return { count,cards }
 }
 
 type CardSet=NonNullable<ReturnType<typeof cardSet>>
@@ -211,3 +227,23 @@ export async function reprint(files:string[],page:number,guard:()=>void,progress
 }
 
 export { key as cardDigest }
+
+/** Compare a withdrawn quote to the local card sources matching this exact draft.
+ * @param files - Ordered media in the visible editor.
+ * @param quote - Author-supplied text, never a path or command.
+ * @param signal - Stop reading on navigation or replacement.
+ * @returns One-based page numbers, distinguishing unknown images from no literal match.
+ */
+export async function citationPages(files: readonly string[], quote: string, signal?: AbortSignal) {
+  const matches: number[] = []
+  const unknown: number[] = []
+  for (const [index, name] of files.entries()) {
+    signal?.throwIfAborted()
+    try {
+      const text = batchFile.test(name) && stored(localStorage.getItem(await cardHash(name)), index, files.length)
+      if (!text) unknown.push(index + 1)
+      else if (quote.trim() && text.includes(quote.trim())) matches.push(index + 1)
+    } catch { unknown.push(index + 1) }
+  }
+  return { matches, unknown }
+}

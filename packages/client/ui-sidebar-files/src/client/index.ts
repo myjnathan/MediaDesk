@@ -16,7 +16,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { createSnapshotStore, type BoundActions } from '@deepseek-ai/dsh-client-store'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
+import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { FILES_ID, FILES_KIND, filesDefinition } from './definition.tsx'
 import { canOpenOf, createList, createWatch, filesFace, type FilesInjected } from './face.ts'
 import { createSearch } from './search-workspace.ts'
@@ -50,6 +50,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
       owner: {
         /** Absolute directory path displayed by the file tree. */
         readonly absolutePath: string
+        /** Non-local execution host identifier; absent for the local filesystem. */
+        readonly hostId?: string
       }
     }
   }
@@ -92,35 +94,47 @@ export function apply(ctx: ClientContext): void {
       const search = createSearch(ctx.remote)
       const read = (event: Event) => {
         if (!(event instanceof CustomEvent) || !event.detail || event.defaultPrevented) return
-        const { sessionId,path,query,signal,complete } = event.detail as {
+        const { sessionId, path, query, signal, complete } = event.detail as {
           sessionId: SessionId
           path: string
           query: string
           signal: AbortSignal
           complete: (result?: unknown) => void
         }
-        const visible = () => {
+        const localCwd = () => {
           const owners = Object.values(ctx.sessions.list.getSnapshot().byId).filter(s => (s.retainedBy.mainView ?? 0) > 0)
-          return owners.length === 1 && owners[0]?.id === sessionId
+          const owner = owners[0]
+          if (owners.length !== 1 || !owner || owner.id !== sessionId) return undefined
+          const binding = ctx.sessions.binding(sessionId)
+          if (!binding) return undefined
+          const host = binding.session.projections.faceOf('workingDirectoryHost').getSnapshot()
+          if (host != null) return undefined
+          const live = binding.session.executionWorkingDirectory()
+          const projected = owner.projectionValues?.workingDirectory
+          const cwd = live || (typeof projected === 'string' && projected ? projected : owner.cwd)
+          return typeof cwd === 'string' && cwd ? cwd : undefined
         }
-        if (!visible() || typeof complete !== 'function' || typeof path !== 'string' || typeof query !== 'string' ||
-          !(signal instanceof AbortSignal) || signal.aborted || (path !== '.' && path.split('/').some(s => !s || s.startsWith('.') || /[\\:]/.test(s)))) return
+        const cwd = localCwd()
+        if (!cwd || typeof complete !== 'function' || typeof path !== 'string' || typeof query !== 'string' ||
+          !(signal instanceof AbortSignal) || signal.aborted ||
+          (path !== '.' && (path === '~' || path.startsWith('~/') || path.split('/').some(s => !s || s.startsWith('.') || /[\\:\0]/.test(s))))) return
         event.preventDefault()
         const run = async () => {
           if (query) {
-            const res = await search(sessionId,{ query,excludedPaths:[],includeHidden:false,respectGitignore:true },signal)
-            if (res.ok) return { rows:res.value.matches,truncated:res.value.truncated || res.value.incomplete }
+            const res = await search(sessionId, { path: cwd }, { query, excludedPaths: [], includeHidden: false, respectGitignore: true }, signal)
+            if (res.ok) return { rows: res.value.matches, truncated: res.value.truncated || res.value.incomplete }
           } else {
-            const res = await list(sessionId,path,signal)
+            const target = path === '.' ? cwd : resolveWorkspacePath(cwd, path)
+            const res = await list(sessionId, { path: target }, signal)
             if (res.ok) return {
-              rows:res.value.entries.filter(item => !item.name.startsWith('.')).map(item => ({
-                type:item.type,path:path === '.' ? item.name : path + '/' + item.name,
-              })),truncated:res.value.truncated,
+              rows: res.value.entries.filter(item => !item.name.startsWith('.')).map(item => ({
+                type: item.type, path: path === '.' ? item.name : path + '/' + item.name,
+              })), truncated: res.value.truncated,
             }
           }
           return undefined
         }
-        void run().then((result) => { if (!signal.aborted) complete(visible() ? result : undefined) },
+        void run().then((result) => { if (!signal.aborted) complete(localCwd() === cwd ? result : undefined) },
           () => { if (!signal.aborted) complete() })
       }
       const open = (event: Event) => {

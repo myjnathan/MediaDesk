@@ -458,3 +458,18 @@ it('keeps a different platform’s checked media on switch and sends no automati
   expect(agendaSnapshot().state.pending?.map(d => d.edition.media)).toEqual([[photos[1]]])
   expect(bridge.mock.calls.every(([request]) => request.op === 'accounts')).toBe(true)
 })
+
+it('starts reminders for the pinned account and never redirects to the default profile', async () => {
+  const work: Work = { ...original, id: 'pinned',
+    edition: { source: original.id, account: 'project', name: '工作账号', version: 2 } }
+  vi.stubGlobal('mediaDeskPlatforms', async () => ({ kind:'accounts', current:'default',
+    options: [{ id:'default', name:'默认账号' }, { id:'project', name:'工作账号' }] }))
+  render(<Agenda work={work} works={[work]} choose={vi.fn()} />)
+  click('安排当前稿')
+  const picker = await screen.findByLabelText<HTMLSelectElement>('目标账号')
+  expect(picker.value).toBe('project')
+  expect(picker.disabled).toBe(true)
+  expect(screen.getByText(/账号不一致/)).toBeTruthy()
+  click('存到日历')
+  expect(agendaSnapshot().state.plans[0]?.edition?.account?.id).toBe('project')
+})

@@ -240,5 +240,5 @@ it('M5.2 keeps history and filtered settings connected in the assembled studio',
   expect(screen.queryByRole('region', { name: '对话历史' })).toBeNull()
   const commands = client.ctx.shortcuts.catalog.getSnapshot().map(entry => entry.id)
   expect(commands).toEqual(expect.arrayContaining(['session.search', 'workspace.files', 'studio.extensions']))
-  expect(commands).not.toContain('terminal.new')
+  expect(commands).toContain('terminal.new')
 }, 60_000)

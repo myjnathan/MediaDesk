@@ -21,24 +21,87 @@ import { waitFor } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
 import { apply, inject } from '../../ui-sidebar-files/src/client/index.ts'
 
-async function bridge(){
+async function bridge(options: {
+  readonly cwd?: string
+  readonly host?: unknown
+  readonly hasBinding?: boolean
+  readonly listImpl?: (
+    id: string,
+    location: { readonly path: string; readonly hostId?: string },
+    signal?: unknown,
+  ) => Promise<{
+    readonly ok: true
+    readonly value: {
+      readonly truncated: boolean
+      readonly entries: readonly { readonly type: 'directory' | 'file'; readonly name: string }[]
+    }
+  }>
+} = {}) {
+  type WorkspaceLocation = { readonly path: string; readonly hostId?: string }
+  type ListEntry = { readonly type: 'directory' | 'file'; readonly name: string }
+  type ListResponse = { readonly ok: true; readonly value: { readonly truncated: boolean; readonly entries: readonly ListEntry[] } }
   const ctx = new Context()
-  const list = vi.fn(async (_id:string,path:string) => ({ ok:true,value:{ truncated:false,entries:path === '.'
-    ? [{ type:'directory',name:'cards' },{ type:'file',name:'文案.txt' },{ type:'file',name:'.hidden' }]
-    : [{ type:'file',name:'10.png' },{ type:'file',name:'2.png' }] } }))
-  const search = vi.fn(async ()=>({ ok:true,value:{ matches:[{ type:'file',path:'cards/2.png' }],truncated:false,incomplete:false } }))
-  const register=()=>()=>{}
-  ctx.provide('sessions',{ list:{ getSnapshot:()=>({ byId:{ old:session } }) } } as never)
-  ctx.provide('slots',{ inject:register,registerFactory:register,register } as never)
-  ctx.provide('locale',{ bind:()=>()=>'',register } as never)
-  ctx.provide('sidebarRightTabs',{ register,entries:()=>[] } as never)
-  ctx.provide('sidebarRight',{ commandTarget: () => undefined } as never)
-  ctx.provide('remote',{ workspaceFiles:{ list,search } } as never)
-  ctx.provide('remote:workspaceFiles',{ list,search } as never)
-  vi.stubGlobal('mediaDeskPreview',true)
-  const fiber=ctx.plugin({ inject:[...inject],apply })
+  let cwd = options.cwd ?? session.cwd
+  const host = options.host
+  const hasBinding = options.hasBinding ?? true
+  let currentSession: typeof session & { projectionValues?: { readonly workingDirectory: string } } = {
+    ...session,
+    cwd,
+  }
+  const setWorkingDirectory = (nextCwd: string): void => {
+    cwd = nextCwd
+    currentSession = { ...currentSession, cwd: nextCwd, projectionValues: { workingDirectory: nextCwd } }
+  }
+
+  const listLocations: WorkspaceLocation[] = []
+  const searchLocations: WorkspaceLocation[] = []
+  const list = vi.fn(async (id: string, location: WorkspaceLocation, signal?: unknown): Promise<ListResponse> => {
+    listLocations.push(location)
+    if (options.listImpl) return options.listImpl(id, location, signal)
+    return {
+      ok: true,
+      value: {
+        truncated: false,
+        entries: location.path === cwd
+          ? [{ type: 'directory', name: 'cards' }, { type: 'file', name: '文案.txt' }, { type: 'file', name: '.hidden' }]
+          : location.path === `${cwd}/cards`
+            ? [{ type: 'file', name: '10.png' }, { type: 'file', name: '2.png' }]
+            : [],
+      },
+    }
+  })
+  const search = vi.fn(async (_id: string, location: WorkspaceLocation, _options: Record<string, unknown>, _signal?: unknown) => {
+    searchLocations.push(location)
+    return { ok: true as const,
+    value: { matches: [{ type: 'file' as const, path: 'cards/2.png' }], truncated: false, incomplete: false } }
+  })
+  const register = () => () => {}
+  ctx.provide('sessions', {
+    list: { getSnapshot: () => ({ byId: { old: currentSession } }) },
+    binding: (id: string) => {
+      if (!hasBinding || id !== session.id) return undefined
+      return {
+        session: {
+          projections: {
+            faceOf: (name: string) => ({
+              getSnapshot: () => (name === 'workingDirectoryHost' ? host : undefined),
+            }),
+          },
+          executionWorkingDirectory: () => cwd,
+        },
+      }
+    },
+  } as never)
+  ctx.provide('slots', { inject: register, registerFactory: register, register } as never)
+  ctx.provide('locale', { bind: () => () => '', register } as never)
+  ctx.provide('sidebarRightTabs', { register, entries: () => [] } as never)
+  ctx.provide('sidebarRight', { commandTarget: () => undefined } as never)
+  ctx.provide('remote', { workspaceFiles: { list, search } } as never)
+  ctx.provide('remote:workspaceFiles', { list, search } as never)
+  vi.stubGlobal('mediaDeskPreview', true)
+  const fiber = ctx.plugin({ inject: [...inject], apply })
   await fiber.await()
-  return { fiber,list,search }
+  return { fiber, list, search, listLocations, searchLocations, setWorkingDirectory }
 }
 it('uses the native directory service, refuses another session and retains checked pages across searches and previews',async()=>{
   const { fiber,list,search }=await bridge()
@@ -66,7 +129,7 @@ it('uses the native directory service, refuses another session and retains check
     expect((view.getByLabelText('选择 cards/10.png') as HTMLInputElement).checked).toBe(true)
     fireEvent.change(view.getByRole('searchbox'),{ target:{ value:'2.png' } })
     fireEvent.click(await view.findByLabelText('选择 cards/2.png'))
-    expect(search).toHaveBeenCalledWith('old',expect.objectContaining({ query:'2.png' }),expect.anything())
+    expect(search).toHaveBeenCalledWith('old',{path:'/old'},expect.objectContaining({ query:'2.png' }),expect.anything())
     fireEvent.click(view.getByText('加入当前作品'))
     await waitFor(()=>{ expect(received).toHaveBeenCalledOnce() })
     expect(received.mock.calls[0]?.[0].detail.files.map((f:File)=>f.name)).toEqual(['cards/2.png','cards/10.png'])
@@ -128,6 +191,99 @@ it('cancels a pending image handoff when the session starts work and restores th
     expect((view.getByText('加入当前作品') as HTMLButtonElement).disabled).toBe(false)
   } finally {
     window.removeEventListener('mediadesk:import-files',received)
+    await fiber.dispose()
+  }
+})
+
+it('fails closed when the session binding is missing or targets a remote host', async () => {
+  for (const config of [{ hasBinding: false }, { host: 'ssh://remote-box' }] as const) {
+    const { fiber, list, search } = await bridge(config)
+    try {
+      for (const detail of [
+        { sessionId: 'old', path: '.', query: '' },
+        { sessionId: 'old', path: '.', query: '2.png' },
+      ]) {
+        const complete = vi.fn((_result?: unknown) => {})
+        const event = new CustomEvent('mediadesk:workspace-files', {
+          cancelable: true,
+          detail: { ...detail, signal: new AbortController().signal, complete },
+        })
+        expect(window.dispatchEvent(event)).toBe(true)
+        expect(complete).not.toHaveBeenCalled()
+      }
+      expect(list).not.toHaveBeenCalled()
+      expect(search).not.toHaveBeenCalled()
+    } finally {
+      await fiber.dispose()
+    }
+  }
+})
+
+it('drops a pending list response when the session workingDirectory changes before completion', async () => {
+  const pending = Promise.withResolvers<{
+    readonly ok: true
+    readonly value: {
+      readonly truncated: boolean
+      readonly entries: readonly { readonly type: 'directory' | 'file'; readonly name: string }[]
+    }
+  }>()
+  const { fiber, list, setWorkingDirectory } = await bridge({
+    listImpl: () => pending.promise,
+  })
+  try {
+    const complete = vi.fn((_result?: unknown) => {})
+    const controller = new AbortController()
+    const event = new CustomEvent('mediadesk:workspace-files', {
+      cancelable: true,
+      detail: { sessionId: 'old', path: '.', query: '', signal: controller.signal, complete },
+    })
+    expect(window.dispatchEvent(event)).toBe(false)
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(list.mock.calls[0]?.[1]).toStrictEqual({ path: '/old' })
+    setWorkingDirectory('/new')
+    pending.resolve({
+      ok: true,
+      value: { truncated: false, entries: [{ type: 'file', name: '文案.txt' }] },
+    })
+    await pending.promise
+    await new Promise<void>(resolve => { setTimeout(resolve, 0) })
+    expect(controller.signal.aborted).toBe(false)
+    expect(complete.mock.calls.every(call => call[0] === undefined)).toBe(true)
+  } finally {
+    await fiber.dispose()
+  }
+})
+
+it('passes exact canonical local WorkspaceLocation objects for root list, nested list, and search', async () => {
+  const { fiber, listLocations, searchLocations } = await bridge()
+  try {
+    const dispatch = (path: string, query: string) => new Promise<unknown>(resolve => {
+      const event = new CustomEvent('mediadesk:workspace-files', {
+        cancelable: true,
+        detail: { sessionId: 'old', path, query, signal: new AbortController().signal, complete: resolve },
+      })
+      expect(window.dispatchEvent(event)).toBe(false)
+    })
+    const rootResult = await dispatch('.', '')
+    const nestedResult = await dispatch('cards', '')
+    const searchResult = await dispatch('cards', '2.png')
+    expect(rootResult).toEqual({
+      rows: [{ type: 'directory', path: 'cards' }, { type: 'file', path: '文案.txt' }],
+      truncated: false,
+    })
+    expect(nestedResult).toEqual({
+      rows: [{ type: 'file', path: 'cards/10.png' }, { type: 'file', path: 'cards/2.png' }],
+      truncated: false,
+    })
+    expect(searchResult).toEqual({
+      rows: [{ type: 'file', path: 'cards/2.png' }],
+      truncated: false,
+    })
+    expect(listLocations).toStrictEqual([{ path: '/old' }, { path: '/old/cards' }])
+    expect(listLocations.map(loc => Object.keys(loc))).toEqual([['path'], ['path']])
+    expect(searchLocations).toStrictEqual([{ path: '/old' }])
+    expect(searchLocations.map(loc => Object.keys(loc))).toEqual([['path']])
+  } finally {
     await fiber.dispose()
   }
 })

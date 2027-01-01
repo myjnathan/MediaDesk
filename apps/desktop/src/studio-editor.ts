@@ -1,14 +1,17 @@
-/** User-directed handover of a private MP4 working copy to a local signed editor. */
+/** User-directed handover of a private working copy to a local signed editor. */
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, realpath, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { photoCopy, type CopyRequest } from './studio-photo.ts'
 import { mediaPath } from './studio-media.ts'
 
 const execute = promisify(execFile)
 const known = new Map([
+  ['预览', ['/System/Applications/Preview.app']],
+  ['Adobe Photoshop', ['/Applications/Adobe Photoshop.app']],
   ['QuickTime Player', ['/System/Applications/QuickTime Player.app']],
   ['剪映专业版', ['/Applications/剪映专业版.app', '/Applications/JianyingPro.app']],
   ['Final Cut Pro', ['/Applications/Final Cut Pro.app']],
@@ -23,6 +26,12 @@ export async function editorTarget(editor: unknown): Promise<string | undefined>
   const entries = known.get(editor)
   if (!entries) return
   const candidates = [...entries]
+  if (editor === 'Adobe Photoshop') {
+    const folders = await readdir('/Applications').catch(() => [] as string[])
+    for (const name of folders.filter(item => /^Adobe Photoshop 20\d\d$/.test(item)).sort().reverse()) {
+      candidates.push(join('/Applications',name,name + '.app'))
+    }
+  }
   if (editor === 'Adobe Premiere Pro') {
     const folders = await readdir('/Applications').catch(() => [] as string[])
     for (const folder of folders.filter(name => /^Adobe Premiere Pro 20\d\d$/.test(name)).sort().reverse()) {
@@ -32,7 +41,9 @@ export async function editorTarget(editor: unknown): Promise<string | undefined>
   for (const path of candidates) {
     try {
       if (await realpath(path) !== path || !(await lstat(path)).isDirectory()) continue
-      await execute('/usr/bin/codesign', ['--verify', '--strict', '-R=anchor apple generic', path], { timeout: 12000 })
+      const requirement = editor === 'Adobe Photoshop' ? 'anchor apple generic and identifier "com.adobe.Photoshop"'
+        : editor === '预览' ? 'anchor apple and identifier "com.apple.Preview"' : 'anchor apple generic'
+      await execute('/usr/bin/codesign', ['--verify', '--strict', '-R=' + requirement, path], { timeout: 12000 })
       return path
     } catch { /* Unavailable or not signed by an Apple-issued identity. */ }
   }
@@ -48,7 +59,9 @@ async function launch(application: string, file: string) {
  * @param deliver - LaunchServices request, replaceable by a non-launching test.
  * @returns Delivery state only. No claim that the application imported or edited the clip.
  */
-export async function openEditorCopy(root: string, payload: { editor?: unknown; file?: unknown }, deliver: Delivery = launch) {
+export async function openEditorCopy(root: string, payload: CopyRequest, deliver: Delivery = launch) {
+  if (payload.op === 'photo-open' || payload.op === 'photo-read') return photoCopy(root,payload,editorTarget,deliver)
+  if (payload.editor === '预览' || payload.editor === 'Adobe Photoshop') return { ok:false }
   let name: string | undefined
   try {
     if (typeof payload.file !== 'string' || !payload.file.endsWith('.mp4')) throw Error()

@@ -22,7 +22,7 @@ test('M5.2 routes legacy plugin, schedule and sidebar navigation without leaving
   const layout = new LayoutController({
     selectPanel: id => native.push(id),
     toggleSidebar: () => native.push('sidebar'),
-    openRightbar: () => native.push('right'),
+    openRightbar: (track, fullscreen) => native.push(['right', track, fullscreen]),
   }, () => true, {})
   for (const type of ['history', 'extensions', 'tasks']) {
     view.addEventListener('mediadesk:' + type, e => actions.push([type, e.detail]))
@@ -30,9 +30,11 @@ test('M5.2 routes legacy plugin, schedule and sidebar navigation without leaving
   layout.selectPanel('plugins')
   layout.selectPanel('schedules')
   layout.toggleSidebar()
-  layout.openRightbar(true, false)
   assert.deepEqual(actions, [['extensions', 'suites'], ['tasks', null], ['history', null]])
   assert.deepEqual(native, [])
+  // The editor now also hosts the native file pane. Only an explicit call may open it.
+  layout.openRightbar(true, false)
+  assert.deepEqual(native, [['right', true, false]])
   layout.selectPanel(null)
-  assert.deepEqual(native, [null])
+  assert.deepEqual(native, [['right', true, false], null])
 })
