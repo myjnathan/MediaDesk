@@ -96,6 +96,12 @@ type DecodeSetup = {
 
 let restoreCreate: (() => void) | undefined
 
+function resetDecoder() {
+  restoreCreate?.()
+  restoreCreate = undefined
+  vi.restoreAllMocks()
+}
+
 function installDecoder(setup: DecodeSetup = {}) {
   const width = setup.width ?? 1920
   const height = setup.height ?? 1080
@@ -170,9 +176,7 @@ function installDecoder(setup: DecodeSetup = {}) {
 }
 
 afterEach(() => {
-  restoreCreate?.()
-  restoreCreate = undefined
-  vi.restoreAllMocks()
+  resetDecoder()
 })
 
 describe('captureFrame', () => {
@@ -201,9 +205,7 @@ describe('captureFrame', () => {
     const file = await first
     expect(file).toBeInstanceOf(File)
     expect(portrait.drawImage).toHaveBeenCalledWith(portrait.videos[0], 0, 0, 360, 640)
-    restoreCreate?.()
-    restoreCreate = undefined
-    vi.restoreAllMocks()
+    resetDecoder()
 
     const small = installDecoder({ width: 320, height: 240, duration: 20 })
     const pending = captureFrame('blob:small', 99, 's.jpg', { maxEdge: 1280 })
@@ -220,15 +222,11 @@ describe('captureFrame', () => {
     await expect(pending).rejects.toThrow(/超时/)
     expect(removed).toHaveBeenCalledWith('src')
     expect(timed.load).toHaveBeenCalled()
-    restoreCreate?.()
-    restoreCreate = undefined
-    vi.restoreAllMocks()
+    resetDecoder()
 
     installDecoder({ error: true })
     await expect(captureFrame('blob:error', 5, 'e.jpg')).rejects.toThrow(/无法解码原片画面/)
-    restoreCreate?.()
-    restoreCreate = undefined
-    vi.restoreAllMocks()
+    resetDecoder()
 
     const aborted = installDecoder({ auto: false })
     const controller = new AbortController()
@@ -236,30 +234,22 @@ describe('captureFrame', () => {
     controller.abort()
     await expect(active).rejects.toThrow(/取消/)
     expect(aborted.load).toHaveBeenCalled()
-    restoreCreate?.()
-    restoreCreate = undefined
-    vi.restoreAllMocks()
+    resetDecoder()
 
     const early = installDecoder({ auto: false })
     const before = new AbortController()
     before.abort()
     await expect(captureFrame('blob:early', 5, 'a.jpg', { signal: before.signal })).rejects.toThrow(/取消/)
     expect(early.videos).toHaveLength(0)
-    restoreCreate?.()
-    restoreCreate = undefined
-    vi.restoreAllMocks()
+    resetDecoder()
 
     installDecoder({ context: false })
     await expect(captureFrame('blob:context', 5, 'c.jpg')).rejects.toThrow(/无法从原片取图/)
-    restoreCreate?.()
-    restoreCreate = undefined
-    vi.restoreAllMocks()
+    resetDecoder()
 
     installDecoder({ blob: null })
     await expect(captureFrame('blob:blob', 5, 'b.jpg')).rejects.toThrow(/未生成图片/)
-    restoreCreate?.()
-    restoreCreate = undefined
-    vi.restoreAllMocks()
+    resetDecoder()
 
     const empty = installDecoder({ width: 0, height: 0 })
     await expect(captureFrame('blob:empty', 5, 'z.jpg')).rejects.toThrow(/没有可用画面/)
