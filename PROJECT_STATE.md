@@ -9,12 +9,15 @@ next_review: 2027-01-02
 approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M41.1 · b017a003ad 本地恢复与合成样本交接已测，T051 真实长活动及独立整包验收待补。M35.1 T042 保留未验。"
+next_action: "M42 · T052 本机镜头切点，接 T053 桌面和 T054 独立验收。T051 真实长活动待验。M35.1 T042 保留未验。"
 ---
 
 # Alca · 海雀 项目状态
 
-## 当前 M41.1
+## 当前 M42
+[规格与任务](specs/042-event-understanding/tasks.md)。Claude Code 独立执行，单一写入工位，另行复测。允许将 M41.1 基线和 M42 规格共享到 version/m42，M42 产品留本机。M41.1 b017a003ad 已获授权生成 DMG 并覆盖安装，安装位置核验重启、选段导出和三端本地独立暂存，未发布。仅清理旧包和打包副本。T051 真实活动保留。
+
+## 历史 M41.1
 
 本地 b017a003ad，远端仅 a3d19904b5。恢复和缺件路径见[验证记录](specs/036-event-desk/verification.md)。无安装或真实平台交付。
 
@@ -333,7 +336,7 @@ Nathan 认为打开整套 DSH 工作区会打断创作，要求参考 LobsterAI 
 
 ## 下一步
 
-按 [T049–051](specs/036-event-desk/tasks.md) 继续活动制作，补真实长活动、多说话人转写与分段标点检查。
+先执行 [T052–054](specs/042-event-understanding/tasks.md)。按 [T049–051](specs/036-event-desk/tasks.md) 继续活动制作，补真实长活动、多说话人转写与分段标点检查。
 
 ### 旧安排
 
