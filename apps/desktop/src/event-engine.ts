@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { link, lstat, mkdtemp, readFile, readdir, rename, rm } from 'node:fs/promises'
+import { constants, existsSync } from 'node:fs'
+import { copyFile, link, lstat, mkdtemp, readFile, rename, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -248,7 +248,10 @@ export async function classifyVisual(
   }
 }
 
-export async function transcribe(path: string): Promise<string> {
+export async function transcribe(
+  path: string,
+  controls: { cli?: string; exec?: typeof run } = {},
+): Promise<string> {
   const source = await inspectSource(path)
   if(!source.audio)throw Error('素材没有音轨。')
   const model = process.env.ALCA_WHISPERKIT_MODEL ?? ['small','base','tiny']
@@ -261,16 +264,18 @@ export async function transcribe(path: string): Promise<string> {
   try {
     const audio = join(dir, 'source.wav')
     await convert([...allowed, '-i', path, '-map', '0:a:0', '-ac', '1', '-ar', '16000', audio])
-    const cli = tool('whisperkit-cli')
+    const cli = controls.cli ?? tool('whisperkit-cli')
+    const execute = controls.exec ?? run
     try {
-      await run('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)(deny network*)', cli,
+      await execute('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)(deny network*)', cli,
         'transcribe', '--model-path', model, '--audio-path', audio, '--chunking-strategy', 'vad',
-        '--word-timestamps', '--skip-special-tokens', '--language', 'zh', '--report', '--report-path', dir], { ...options, cwd: dir })
-      const name = (await readdir(dir)).find(file => file.endsWith('.srt'))
-      if (!name) throw new Error()
-      const srt = await readFile(join(dir, name), 'utf8')
+        '--skip-special-tokens', '--language', 'zh', '--report', '--report-path', dir], { ...options, cwd: dir })
+      const report = join(dir, 'source.srt')
+      const stats = await lstat(report)
+      if (!stats.isFile()) throw new Error()
+      const srt = await readFile(report, 'utf8')
       if (!srt.includes('-->')) throw new Error()
-      return cleanAsr(srt,source.duration,source.silences)
+      return cleanAsr(srt, source.duration, source.silences)
     } catch {
       throw new Error('本地转写未得到字幕，请检查模型与分词器缓存，或直接导入 SRT。')
     }
@@ -281,7 +286,28 @@ export async function transcribe(path: string): Promise<string> {
 
 type Clip = { path: string; start: number; end: number; picture?: { path: string; start: number; duration: number } }
 
-export async function renderEvent(clips: Clip[], format: 'wav' | 'mp3' | 'mp4', dest: string): Promise<void> {
+function linkUnsupported(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return false
+  const code = (error as { code?: unknown }).code
+  return code === 'ENOTSUP' || code === 'EOPNOTSUPP' || code === 'ENOSYS'
+}
+
+async function publish(staged: string, dest: string, linkFile: typeof link): Promise<void> {
+  try {
+    await linkFile(staged, dest)
+    return
+  } catch (error) {
+    if (!linkUnsupported(error)) throw error
+  }
+  await copyFile(staged, dest, constants.COPYFILE_EXCL)
+}
+
+export async function renderEvent(
+  clips: Clip[],
+  format: 'wav' | 'mp3' | 'mp4',
+  dest: string,
+  controls: { link?: typeof link } = {},
+): Promise<void> {
   if (!clips.length || !['wav', 'mp3', 'mp4'].includes(format) || !isAbsolute(dest) || existsSync(dest)) {
     throw new Error('请选择片段并导出到新的本机文件，不覆盖原片。')
   }
@@ -352,7 +378,7 @@ export async function renderEvent(clips: Clip[], format: 'wav' | 'mp3' | 'mp4', 
     const expected = clips.reduce((sum, clip) => sum + (clip.end - clip.start), 0)
     if (result.video !== video || Math.abs(result.duration - expected) > 0.1) throw new Error('导出时长或轨道异常，请检查选段。')
     // Exclusive publication on the same volume also protects a destination created during encoding.
-    await link(staged, dest)
+    await publish(staged, dest, controls.link ?? link)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

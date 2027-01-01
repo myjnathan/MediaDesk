@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -89,4 +89,118 @@ test('M42 detects real cut points, still frames, audio-only and bad input', asyn
   const bad = join(dir, '坏输入.mp4')
   await writeFile(bad, 'not a video')
   await assert.rejects(detectScenes(bad))
+})
+
+test('M42 reads only source.srt captions with segment timing', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'event-asr-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const audio = join(dir, 'speech.wav')
+  ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', audio)
+  const model = join(dir, 'model')
+  await mkdir(join(model, 'AudioEncoder.mlmodelc', 'weights'), { recursive: true })
+  await writeFile(join(model, 'AudioEncoder.mlmodelc', 'weights', 'weight.bin'), '')
+  await mkdir(join(model, 'TextDecoder.mlmodelc', 'weights'), { recursive: true })
+  await writeFile(join(model, 'TextDecoder.mlmodelc', 'weights', 'weight.bin'), '')
+  await mkdir(join(model, 'MelSpectrogram.mlmodelc'), { recursive: true })
+  const previous = process.env.ALCA_WHISPERKIT_MODEL
+  process.env.ALCA_WHISPERKIT_MODEL = model
+  t.after(() => {
+    if (previous === undefined) delete process.env.ALCA_WHISPERKIT_MODEL
+    else process.env.ALCA_WHISPERKIT_MODEL = previous
+  })
+  const transcribeWith = async report => {
+    let invocation
+    const exec = async (binary, args) => {
+      invocation = { binary, args }
+      const reportDir = args[args.indexOf('--report-path') + 1]
+      await report(reportDir)
+      return { stdout: '', stderr: '' }
+    }
+    const text = await transcribe(audio, { cli: '/fake/whisperkit-cli', exec })
+    return { text, invocation }
+  }
+  const { text, invocation } = await transcribeWith(async reportDir => {
+    await writeFile(join(reportDir, '._source.srt'), '1\n00:00:00,000 --> 00:00:01,000\n元数据\n')
+    await writeFile(join(reportDir, 'source.srt'), '1\n00:00:00,000 --> 00:00:01,000\n<|zh|>湖面\n')
+  })
+  assert.equal(text, '1\n00:00:00,000 --> 00:00:01,000\n湖面')
+  assert.equal(invocation.binary, '/usr/bin/sandbox-exec')
+  assert.deepEqual(invocation.args.slice(0, 4), [
+    '-p', '(version 1)(allow default)(deny network*)', '/fake/whisperkit-cli', 'transcribe',
+  ])
+  assert.ok(!invocation.args.some(arg => arg.startsWith('--word-timestamps')))
+  assert.equal(invocation.args[invocation.args.indexOf('--model-path') + 1], model)
+  assert.equal(invocation.args[invocation.args.indexOf('--chunking-strategy') + 1], 'vad')
+  assert.equal(invocation.args[invocation.args.indexOf('--language') + 1], 'zh')
+  assert.ok(invocation.args.includes('--skip-special-tokens'))
+  assert.ok(invocation.args.includes('--report'))
+  await assert.rejects(transcribeWith(async reportDir => {
+    await writeFile(join(reportDir, '._source.srt'), '1\n00:00:00,000 --> 00:00:01,000\n元数据\n')
+  }), /转写|字幕/)
+  await assert.rejects(transcribeWith(async reportDir => {
+    await writeFile(join(reportDir, 'notes.srt'), '1\n00:00:00,000 --> 00:00:01,000\n无关\n')
+  }), /转写|字幕/)
+  const outside = join(dir, 'outside.srt')
+  await writeFile(outside, '1\n00:00:00,000 --> 00:00:01,000\n外部\n')
+  await assert.rejects(transcribeWith(async reportDir => {
+    await symlink(outside, join(reportDir, 'source.srt'))
+  }), /转写|字幕/)
+})
+
+async function unsupportedLink(staged, target, create) {
+  assert.equal((await lstat(staged)).isFile(), true)
+  await create(target)
+  const error = new Error('unsupported link')
+  error.code = 'ENOTSUP'
+  throw error
+}
+
+test('M42 export copies exclusively when hard links are unsupported', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'event-export-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const source = join(dir, '原声.wav')
+  ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', source)
+  const dest = join(dir, '导出.wav')
+  let attempts = 0
+  await renderEvent([{ path: source, start: 0, end: 1 }], 'wav', dest, {
+    link: async (staged, target) => {
+      attempts++
+      return unsupportedLink(staged, target, async () => {})
+    },
+  })
+  assert.equal(attempts, 1)
+  const info = await inspectSource(dest)
+  assert.equal(info.audio, true)
+  assert.ok(Math.abs(info.duration - 1) < 0.1)
+  assert.deepEqual((await readdir(dir)).filter(name => name.startsWith('.alca-event-')), [])
+})
+
+test('M42 export fallback never clobbers existing destinations or symlinks', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'event-export-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const source = join(dir, '原声.wav')
+  ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', source)
+  const existing = join(dir, '已存在.wav')
+  await assert.rejects(renderEvent([{ path: source, start: 0, end: 1 }], 'wav', existing, {
+    link: (staged, target) => unsupportedLink(staged, target, path => writeFile(path, 'keep')),
+  }))
+  assert.equal(await readFile(existing, 'utf8'), 'keep')
+  const victim = join(dir, '目标.txt')
+  await writeFile(victim, 'original')
+  const alias = join(dir, '符号链接.wav')
+  await assert.rejects(renderEvent([{ path: source, start: 0, end: 1 }], 'wav', alias, {
+    link: (staged, target) => unsupportedLink(staged, target, path => symlink(victim, path)),
+  }))
+  assert.equal((await lstat(alias)).isSymbolicLink(), true)
+  assert.equal(await readFile(victim, 'utf8'), 'original')
+  const denied = join(dir, '拒绝.wav')
+  await assert.rejects(renderEvent([{ path: source, start: 0, end: 1 }], 'wav', denied, {
+    link: async () => {
+      const error = new Error('denied')
+      error.code = 'EACCES'
+      throw error
+    },
+  }), error => error.code === 'EACCES')
+  assert.ok(!(await readdir(dir)).includes('拒绝.wav'))
+  assert.deepEqual((await readdir(dir)).filter(name => name.startsWith('.alca-event-')), [])
 })
