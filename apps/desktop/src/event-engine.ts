@@ -224,7 +224,38 @@ export type ChannelSuggestion = { cueId: string; side: 'left' | 'right' }
 
 const RTTM_BYTES = 1024 * 1024
 const RTTM_LINES = 50_000
+const RTTM_LABELS = 256
 const RTTM_NUMBER = /^(?:\d+(?:\.\d*)?|\.\d+)$/
+
+function coverageInUnion(starts: number[], ends: number[], prefix: number[], start: number, end: number): number {
+  let low = 0
+  let high = ends.length
+  while (low < high) {
+    const mid = (low + high) >> 1
+    if (ends[mid]! <= start) low = mid + 1
+    else high = mid
+  }
+  const first = low
+  if (first >= starts.length || starts[first]! >= end) return 0
+  low = first
+  high = starts.length
+  while (low < high) {
+    const mid = (low + high) >> 1
+    if (starts[mid]! < end) low = mid + 1
+    else high = mid
+  }
+  const last = low - 1
+  if (last < first) return 0
+  if (first === last) {
+    const from = Math.max(start, starts[first]!)
+    const to = Math.min(end, ends[first]!)
+    return to > from ? to - from : 0
+  }
+  const firstPart = ends[first]! - Math.max(start, starts[first]!)
+  const middle = prefix[last]! - prefix[first + 1]!
+  const lastPart = Math.min(end, ends[last]!) - starts[last]!
+  return firstPart + middle + lastPart
+}
 
 export function alignRttm(
   text: string,
@@ -271,6 +302,7 @@ export function alignRttm(
     list.push({ start: item.start, end: item.end })
     byLabel.set(item.label, list)
   }
+  if (byLabel.size > RTTM_LABELS) throw new Error('RTTM 说话人标签过多，无法自动对齐。')
   const merged = new Map<string, { start: number; end: number }[]>()
   for (const [label, list] of byLabel) {
     list.sort((a, b) => a.start - b.start || a.end - b.end)
@@ -287,22 +319,26 @@ export function alignRttm(
     return first || (a < b ? -1 : a > b ? 1 : 0)
   })
   const anonymous = new Map(order.map((label, i) => [label, '发言人 ' + String(i + 1)]))
+  const entries = [...merged].map(([label, list]) => {
+    const starts = list.map(item => item.start)
+    const ends = list.map(item => item.end)
+    const prefix = [0]
+    for (let i = 0; i < list.length; i++) prefix.push(prefix[i]! + (ends[i]! - starts[i]!))
+    return { label, starts, ends, prefix }
+  })
   const suggestions: SpeakerSuggestion[] = []
   for (const cue of cues) {
-    const coverage = new Map<string, number>()
-    for (const [label, list] of merged) {
-      let total = 0
-      for (const item of list) {
-        const start = Math.max(cue.start, item.start)
-        const end = Math.min(cue.end, item.end)
-        if (end > start) total += end - start
-      }
-      if (total > 1e-9) coverage.set(label, total)
+    let label: string | undefined
+    let total = 0
+    let mixed = false
+    for (const entry of entries) {
+      const covered = coverageInUnion(entry.starts, entry.ends, entry.prefix, cue.start, cue.end)
+      if (covered <= 1e-9) continue
+      if (label !== undefined) { mixed = true; break }
+      label = entry.label
+      total = covered
     }
-    if (coverage.size !== 1) continue
-    const entry = coverage.entries().next().value
-    if (!entry) continue
-    const [label, total] = entry
+    if (mixed || label === undefined) continue
     if (total + 1e-9 >= 0.8 * (cue.end - cue.start)) {
       const speaker = anonymous.get(label)
       if (speaker) suggestions.push({ cueId: cue.id, speaker })
@@ -318,6 +354,8 @@ const WINDOW_BYTES = WINDOW_SAMPLES * 4
 const MIN_DBFS = -45
 const MIN_CHANNEL_DIFF_DB = 12
 const MIN_VOICE_MS = 200
+const MIN_AMBIGUOUS_MS = 100
+const MAX_ACTIVE_CUES = 64
 const MIN_COVERAGE = 0.3
 const MAX_DECODE_SECONDS = 6 * 3600
 const DECODE_TIMEOUT_MS = 300_000
@@ -334,15 +372,23 @@ export async function channelAdvice(
   if (!info.audio) throw new Error('素材没有音轨，无法辨别左右麦。')
   if (info.audioStreams > 1) throw new Error('原片有多个音轨，无法辨别左右麦。')
   if (info.channels !== 2) throw new Error('原片不是双声道，无法辨别左右麦。')
-  type State = { cue: CueRange; left: number; right: number }
+  type State = { cue: CueRange; left: number; right: number; ambiguous: number }
   const states: State[] = []
   for (const cue of cues) {
     if (!cue || typeof cue.id !== 'string' || !cue.id || !Number.isFinite(cue.start) || !Number.isFinite(cue.end) ||
       cue.start < 0 || cue.end <= cue.start || cue.end > info.duration + 1e-6) continue
-    states.push({ cue, left: 0, right: 0 })
+    states.push({ cue, left: 0, right: 0, ambiguous: 0 })
   }
   if (!states.length) return []
   const sorted = states.slice().sort((a, b) => a.cue.start - b.cue.start)
+  const ends = sorted.map(item => item.cue.end).sort((a, b) => a - b)
+  let activeCount = 0
+  let ended = 0
+  for (const state of sorted) {
+    while (ended < ends.length && ends[ended]! <= state.cue.start) { ended++; activeCount-- }
+    activeCount++
+    if (activeCount > MAX_ACTIVE_CUES) throw new Error('原句重叠过多，无法辨别左右麦。')
+  }
   const maxSeconds = options.maxSeconds ?? MAX_DECODE_SECONDS
   const timeoutMs = options.timeoutMs ?? DECODE_TIMEOUT_MS
   const binary = tool('ffmpeg')
@@ -371,7 +417,11 @@ export async function channelAdvice(
     const db = (sum: number) => sum === 0 ? -Infinity : 10 * Math.log10(sum / WINDOW_SAMPLES / (32768 * 32768))
     const leftDb = db(left)
     const rightDb = db(right)
-    if (!(Math.max(leftDb, rightDb) > MIN_DBFS) || Math.abs(leftDb - rightDb) < MIN_CHANNEL_DIFF_DB) return
+    if (!(Math.max(leftDb, rightDb) > MIN_DBFS)) return
+    if (Math.abs(leftDb - rightDb) < MIN_CHANNEL_DIFF_DB) {
+      for (const state of activeStates) state.ambiguous++
+      return
+    }
     const side = leftDb > rightDb ? 'left' : 'right'
     for (const state of activeStates) state[side]++
   }
@@ -414,6 +464,7 @@ export async function channelAdvice(
       const suggestions: ChannelSuggestion[] = []
       for (const state of states) {
         if (state.left > 0 && state.right > 0) continue
+        if (state.ambiguous * WINDOW_SECONDS * 1000 + 1e-6 >= MIN_AMBIGUOUS_MS) continue
         const count = state.left > 0 ? state.left : state.right
         if (!count) continue
         const ms = count * WINDOW_SECONDS * 1000

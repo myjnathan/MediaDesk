@@ -184,6 +184,13 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   const title = work.title.trim() || '活动现场'
   const all = useMemo(() => sources.flatMap(s => s.cues), [sources])
   const index = useMemo(() => new Map(all.map(c => [c.id, c])), [all])
+  const hintMaps = useMemo(() => {
+    const maps = new Map<string, Map<string, Hint>>()
+    for (const [sourceKey, scan] of Object.entries(speakerScans)) {
+      if (scan.status === 'ready') maps.set(sourceKey, new Map(scan.hints.map(hint => [hint.cueId, hint])))
+    }
+    return maps
+  }, [speakerScans])
   const cuts = useMemo(() => order.flatMap(id => index.get(id) ?? []), [order, index])
   const suggested = useMemo(() => analyse(all), [all])
   const copy = useMemo(() => cuts.length ? edition(title, cuts) : null, [title, cuts])
@@ -354,15 +361,17 @@ function Workspace({ scope, onDraft, onClose }: Props) {
       try {
         const list = await action(ranges)
         const hints: Hint[] = []
+        const seen = new Set<string>()
         if (Array.isArray(list)) {
           for (const item of list) {
             if (!item || typeof item !== 'object') continue
             const snapshot = snapshots.get(item.cueId)
-            if (!snapshot || hints.some(h => h.cueId === item.cueId)) continue
+            if (!snapshot || seen.has(item.cueId)) continue
             const label = mode === 'rttm'
               ? (typeof item.speaker === 'string' && item.speaker ? item.speaker : undefined)
               : item.side === 'left' ? '左麦' : item.side === 'right' ? '右麦' : undefined
             if (!label || label.length > 64) continue
+            seen.add(item.cueId)
             hints.push({ cueId: item.cueId, ...snapshot, label })
           }
         }
@@ -507,6 +516,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
         }
         const sourceKey = sceneKey(s)
         const speakerScan = speakerScans[sourceKey]
+        const hintById = hintMaps.get(sourceKey)
         const results = s.cues.filter(matches)
         return <section key={s.name} className={css.card}>
           <div className={css.row}>
@@ -571,10 +581,9 @@ function Workspace({ scope, onDraft, onClose }: Props) {
           {results.length > 0 && <div className={css.transcript}>{results.map((c) => {
             const selected = order.includes(c.id)
             const name = s.name + ' ' + stamp(c.start)
-            const matched = speakerScan?.status === 'ready'
-              ? speakerScan.hints.find(h => h.cueId === c.id &&
-                h.start === c.start && h.end === c.end && h.text === c.text)
-              : undefined
+            const hint = speakerScan?.status === 'ready' ? hintById?.get(c.id) : undefined
+            const matched = hint && hint.start === c.start && hint.end === c.end && hint.text === c.text
+              ? hint : undefined
             const suggestion = matched && !c.speaker.trim() &&
               !touchedCues.current.has(sourceKey + '|' + c.id) ? matched : undefined
             return <div key={c.id} data-selected={selected} className={css.cue}>

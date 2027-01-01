@@ -122,6 +122,58 @@ test('dual-mic advice abandons a cue that switches sides, has too few windows or
   assert.deepEqual(await channelAdvice(brief, [{ id: 'brief', start: 0, end: 0.15 }]), [])
 })
 
+test('RTTM alignment stays exact on a large multi-hour sample with reversed input', () => {
+  const count = 7200
+  const labels = ['B', 'A', 'C']
+  const rank = { B: 1, A: 2, C: 3 }
+  const cues = []
+  const lines = []
+  for (let i = 0; i < count; i++) {
+    const label = labels[i % 3]
+    cues.push({ id: 'c' + i, start: i, end: i + 0.9 })
+    lines.push(rttm('长活动.mp4', i, 0.9, label))
+    if (i % 10 === 0) lines.push(rttm('长活动.mp4', i + 0.2, 0.7, label))
+  }
+  lines.reverse()
+  const result = alignRttm(lines.join('\n'), '长活动.mp4', cues, count)
+  assert.equal(result.length, count)
+  for (let i = 0; i < count; i++) {
+    assert.deepEqual(result[i], { cueId: 'c' + i, speaker: '发言人 ' + String(rank[labels[i % 3]]) })
+  }
+})
+
+test('RTTM alignment bounds the number of distinct speaker labels', () => {
+  const cues = [{ id: 'a', start: 0, end: 1 }]
+  const lines = Array.from({ length: 257 }, (_, i) => rttm('采访.mp4', i, 0.1, 'S' + i)).join('\n')
+  assert.throws(() => alignRttm(lines, '采访.mp4', cues, 300), /标签|过多/)
+})
+
+test('dual-mic advice rejects mixed simultaneous content on both channels', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'event-mics-mixed-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const mixed = join(dir, 'mixed.wav')
+  ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=440:duration=2',
+    '-f', 'lavfi', '-i', 'sine=frequency=220:duration=1',
+    '-filter_complex',
+    '[0:a]volume=4,pan=stereo|c0=0.6*c0|c1=0*c0[left];' +
+    '[1:a]volume=4,pan=stereo|c0=0*c0|c1=0.5*c0,adelay=1000|1000[right];' +
+    '[left][right]amix=inputs=2:normalize=0[out]',
+    '-map', '[out]', '-ar', '8000', '-c:a', 'pcm_s16le', mixed)
+  assert.deepEqual(await channelAdvice(mixed, [{ id: 'mix', start: 0, end: 2 }]), [])
+  const clear = await stereo(dir, 'clear.wav', 'pan=stereo|c0=0.8*c0|c1=0*c0', 2)
+  assert.deepEqual(await channelAdvice(clear, [{ id: 'clear', start: 0, end: 2 }]), [
+    { cueId: 'clear', side: 'left' },
+  ])
+})
+
+test('dual-mic advice rejects excessively overlapping cues before decoding', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'event-mics-overlap-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = await stereo(dir, 'left.wav', 'pan=stereo|c0=0.8*c0|c1=0*c0', 0.5)
+  const cues = Array.from({ length: 10_000 }, (_, i) => ({ id: 'c' + i, start: 0, end: 0.5 }))
+  await assert.rejects(channelAdvice(path, cues), /重叠|过多|同时/)
+})
+
 test('event service routes RTTM and dual-mic through the original file and cancellation', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'event-mics-service-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
