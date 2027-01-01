@@ -9,12 +9,16 @@ next_review: 2027-01-02
 approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M36–41 活动制作台 T044–048，本地开发。M35.1 T042 保留未验。"
+next_action: "M41 · 737ed80 本地独立复验。下一步用长活动核对重联、转写与三端完整交接。M35.1 T042 保留未验。"
 ---
 
 # Alca · 海雀 项目状态
 
-## 当前 M30.1 至 M35
+## 当前 M36 至 M41
+
+[T044–048](specs/036-event-desk/tasks.md) 本地产物复验通过。737ed80 验收范围为组件、真实媒体和本机语音。桌面候选 4c253a1 验至小红书本地暂存。未推产品、未覆盖安装、未发布。未验证完整活动、多说话人自动分离或真实账号。详见 [复验](specs/036-event-desk/verification.md)。
+
+## 历史 M30.1 至 M35
 
 M30.1 至 M35 本地独立验证通过。下一步复核并发回归、外部工具接管、真实账号和作者复用，保留 M24.1 实机缺口。
 
