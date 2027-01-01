@@ -17,7 +17,7 @@ next_action: "M42 · T052–054 本地合成样本已验。T055–058 已用合�
 ## 当前 M42
 
 [五阶段实测](specs/042-event-understanding/verification.md) · 第五阶段 987ec14894 真实短采访本地产物已验，已安装 M41.1。
-[规格与任务](specs/042-event-understanding/tasks.md)。Claude Code 独立执行，单一写入工位，另行复测。已共享第三阶段基线和第四阶段规格到 version/m42（fe0b18d508）。已共享第四阶段已验基线和第五阶段规格到 version/m42（17a7186185）。第五阶段代码只在本机，录像和验收产物仅在外挂硬盘。M41.1 b017a003ad 已获授权生成 DMG 并覆盖安装，安装位置核验重启、选段导出和三端本地独立暂存，未发布。仅清理旧包和打包副本。T051 真实活动保留。
+[规格与任务](specs/042-event-understanding/tasks.md)。Claude Code 独立执行，单一写入工位，另行复测。已共享第三阶段基线和第四阶段规格到 version/m42（fe0b18d508）。已共享第四阶段已验基线和第五阶段规格到 version/m42（17a7186185）。第五阶段六个提交已共享至 version/m42（e62abf4706），录像和验收产物仅在外挂硬盘。见 [AGY 交接](AGY-HANDOFF.md) 和 [M42–M46 方案](M42-M46-ROADMAP.md)。M41.1 b017a003ad 已获授权生成 DMG 并覆盖安装，安装位置核验重启、选段导出和三端本地独立暂存，未发布。仅清理旧包和打包副本。T051 真实活动保留。
 
 ## 历史 M41.1
 
