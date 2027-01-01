@@ -4,20 +4,20 @@ project: "Alca · 海雀"
 owner: "Nathan"
 phase: build
 lifecycle: active
-updated: 2027-01-01
-next_review: 2027-01-02
+updated: 2027-01-02
+next_review: 2027-01-09
 approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M42 · T052–054 本地合成样本已验。T055–058 已用合成录音在隔离桌面验收，T059–062 已用合成采访完成隔离桌面复验。T063–066 隔离客户端合成样片复验通过，下一步 T067–069 视频取图与真实活动三端本地复验。T051 真实长活动待验。M35.1 T042 保留未验。"
+next_action: "M42 · T052–054 本地合成样本已验。T055–058 已用合成录音在隔离桌面验收，T059–062 已用合成采访完成隔离桌面复验。T063–066 隔离客户端合成样片复验通过，T067–069 已完成真实短采访三端本地复验，下一步核验长活动及高负载稳定性。T051 真实长活动待验。M35.1 T042 保留未验。"
 ---
 
 # Alca · 海雀 项目状态
 
 ## 当前 M42
 
-[四阶段实测](specs/042-event-understanding/verification.md) · 第四阶段 7b9ebb016c 本地样片已验，已安装 M41.1。
-[规格与任务](specs/042-event-understanding/tasks.md)。Claude Code 独立执行，单一写入工位，另行复测。已共享第三阶段基线和第四阶段规格到 version/m42（fe0b18d508）。已授权共享第四阶段已验基线和第五阶段规格到 version/m42。第五阶段代码只在本机，录像和验收产物仅在外挂硬盘。M41.1 b017a003ad 已获授权生成 DMG 并覆盖安装，安装位置核验重启、选段导出和三端本地独立暂存，未发布。仅清理旧包和打包副本。T051 真实活动保留。
+[五阶段实测](specs/042-event-understanding/verification.md) · 第五阶段 987ec14894 真实短采访本地产物已验，已安装 M41.1。
+[规格与任务](specs/042-event-understanding/tasks.md)。Claude Code 独立执行，单一写入工位，另行复测。已共享第三阶段基线和第四阶段规格到 version/m42（fe0b18d508）。已共享第四阶段已验基线和第五阶段规格到 version/m42（17a7186185）。第五阶段代码只在本机，录像和验收产物仅在外挂硬盘。M41.1 b017a003ad 已获授权生成 DMG 并覆盖安装，安装位置核验重启、选段导出和三端本地独立暂存，未发布。仅清理旧包和打包副本。T051 真实活动保留。
 
 ## 历史 M41.1
 
