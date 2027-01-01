@@ -9,12 +9,16 @@ next_review: 2027-01-09
 approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M42 已完成长活动（106m/35m/20m CC BY-SA 4.0）、取消、高负载并发稳定性、断盘重连与 T049–T051 独立 G4 本地产物验收（c4fed7302f）并合入 main。下一步按 M42–M46-ROADMAP 编写 M43（specs/043-radio-program/）规格并推进研发；M35.1 T042 保留待 M44 实机收口。"
+next_action: "M43 广播节目制作（T073–T076）已完成独立 G4 本地产物验收（ee34bc1cf1）并合入 main。下一步按 M42–M46-ROADMAP 编写 M44（specs/044-pro-handoff/）规格（Blender 5.3.1 METAL 实测可用、剪映/PS 本机未安装保持只读探测、开源生态许可审计）并推进研发；M35.1 T042 保留待 M44 收口。"
 ---
 
 # Alca · 海雀 项目状态
 
-## 当前 M42
+## 当前 M43
+
+[广播节目制作实测](specs/043-radio-program/verification.md) · 候选 `ee34bc1cf1`（隔离包 `/Volumes/Lenovo PS10/Alca-Work/builds/m43-ee34bc1cf1/Alca.app`，`app.asar` SHA-256 `75bfc6f9b237043b603217b0e5383c13a9c911e255d74d7ba123b5003602a68d`）已完成真实 M42 中文素材四轨混音、缺主持分件标注、否定更正风险审计、轨锁保护、参考风格提取、三套盲听预览、48kHz 24-bit WAV（`-14.3` / `-14.0 LUFS`，`-1.5 dBTP`）/ 192k MP3（`-14.7` / `-14.2 LUFS`，`-1.8 dBTP`）、引擎与独立 `ebur128` 一致、削波/22050Hz 反例必拒、频谱 PNG、取消清理与重启恢复，以及工程全套回归（后端 45/45、host `tsc`、client `tsrs`、2× `--maxWorkers=4` 与 `--maxWorkers=1` 全量 69 文件 764 项全绿），验收等级 `local_artifact`（`product` 为 `NOT_VERIFIED`，不声称电台播出认证）。[T073–076](specs/043-radio-program/tasks.md) 均已核验勾选。自然停顿抽吸提示与界面小项观察已记录待收尾 Computer Use 走查。`/Applications/Alca.app` 仍为 M41.1 未覆盖。
+
+## 历史 M42
 
 [第六阶段与 T051 实测](specs/042-event-understanding/verification.md) · 候选 `c4fed7302f`（隔离包 `/Volumes/Lenovo PS10/Alca-Work/builds/m42-c4fed7302f/Alca.app`，`app.asar` SHA-256 `6194be249a72c851496f9090d1af9adc40d850778a5b3f6ccc7b3f90ddf4240f`）已完成真实 106.4m/35m/20m CC 中文长活动全链路、AV1/Opus 音轨完整性、子进程取消与 `ALCA_EVENT_TMPDIR`、高负载并发稳定性（3× `--maxWorkers=4` 含并发 `ffmpeg` + `--maxWorkers=1`，67 文件 749 项全绿）及断盘重连独立验收，验收等级 `local_artifact`（`product` 为 `NOT_VERIFIED`）。[T049–051](specs/036-event-desk/tasks.md) 与 [T052–072](specs/042-event-understanding/tasks.md) 均已核验勾选。仓库已统一为 `origin/main` 单主分支（历史过程分支已清理）。`/Applications/Alca.app` 仍为 M41.1 未覆盖。见 [AGY 交接](AGY-HANDOFF.md) 和 [M42–M46 方案](M42-M46-ROADMAP.md)。M35.1 T042 留待 M44 实机链路收口。
 
@@ -337,7 +341,7 @@ Nathan 认为打开整套 DSH 工作区会打断创作，要求参考 LobsterAI 
 
 ## 下一步
 
-基于已推送的 `main` 基线，按 [M42–M46 方案](M42-M46-ROADMAP.md) 盘点现有音频与广播编排能力，补齐 `specs/043-radio-program/{spec,plan,tasks}.md`（G0–G3）并由 Claude Code 实现、Antigravity 独立验收。M42–M46 全部完成后统一执行 L1/L2 前置 + Computer Use 跨功能交互专项验收。M35.1 T042 保留待 M44 实机验证。
+基于已推送的 `main` 基线，按 [M42–M46 方案](M42-M46-ROADMAP.md) 盘点 `studio-editor.ts`、`studio-photo.ts`、Blender 5.3.1（`METAL` / `BLENDER_EEVEE`）与外部生态许可，补齐 `specs/044-pro-handoff/{spec,plan,tasks}.md`（G0–G3）并由 Claude Code 实现、Antigravity 独立验收。M42–M46 全部完成后统一执行 L1/L2 前置 + Computer Use 跨功能交互专项验收。M35.1 T042 按本机未安装剪映/PS 的事实如实保持阻塞标注并跟踪。
 
 ### 旧安排
 
