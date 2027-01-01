@@ -9,12 +9,16 @@ next_review: 2027-01-09
 approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M43 广播节目制作（T073–T076）已完成独立 G4 本地产物验收（ee34bc1cf1）并合入 main。下一步按 M42–M46-ROADMAP 编写 M44（specs/044-pro-handoff/）规格（Blender 5.3.1 METAL 实测可用、剪映/PS 本机未安装保持只读探测、开源生态许可审计）并推进研发；M35.1 T042 保留待 M44 收口。"
+next_action: "M44 专业软件接管与续剪（T077–T080）已完成独立 G4 本地产物验收（f1c928c8de）并合入 main。下一步按 M42–M46-ROADMAP 编写 M45（specs/045-multi-platform/）规格（一份事实多平台独立交付、参数化批量变体模板、16:9/9:16 适配与账号隔离）并推进研发；M35.1 T042 因本机未安装剪映/PS 保持诚实阻塞标注。"
 ---
 
 # Alca · 海雀 项目状态
 
-## 当前 M43
+## 当前 M44
+
+[专业软件接管与续剪实测](specs/044-pro-handoff/verification.md) · 候选 `f1c928c8de`（隔离包 `/Volumes/Lenovo PS10/Alca-Work/builds/m44-f1c928c8de/Alca.app`，`app.asar` SHA-256 `424fc74fce0e05d7693eef327b01785888dd26e66616596850a551d24a98b6b9`）已完成真实本机探测（Blender 5.3.1 `CYCLES_METAL` 与 `BLENDER_EEVEE` 可用、剪映/PS 未安装 T042 诚实阻塞）、开源许可登记（`Cash-OneTake` `PolyForm-Noncommercial-1.0.0` 严禁并入）、非破坏工作副本续剪与双候选冲突保留（`14.96s/15.00s`、`12.48s/12.52s`）、Blender 5.3.1 `METAL` 单帧 RGBA 定妆门禁（`3763ms`/`4935ms`、`.blend` 保存、出框反例必拒、取消 `358ms`）、三层夹心代码剪辑预检与绿幕去色溢合成（`16:9`/`9:16`）及全套回归（后端 53/53、host `tsc`、client `tsrs`、2× `--maxWorkers=4` 与 `--maxWorkers=1` 全量 71 文件 787 项全绿），验收等级 `local_artifact`（`product` 为 `NOT_VERIFIED`）。[T077–080](specs/044-pro-handoff/tasks.md) 均已核验勾选。`/Applications/Alca.app` 仍为 M41.1 未覆盖。
+
+## 历史 M43
 
 [广播节目制作实测](specs/043-radio-program/verification.md) · 候选 `ee34bc1cf1`（隔离包 `/Volumes/Lenovo PS10/Alca-Work/builds/m43-ee34bc1cf1/Alca.app`，`app.asar` SHA-256 `75bfc6f9b237043b603217b0e5383c13a9c911e255d74d7ba123b5003602a68d`）已完成真实 M42 中文素材四轨混音、缺主持分件标注、否定更正风险审计、轨锁保护、参考风格提取、三套盲听预览、48kHz 24-bit WAV（`-14.3` / `-14.0 LUFS`，`-1.5 dBTP`）/ 192k MP3（`-14.7` / `-14.2 LUFS`，`-1.8 dBTP`）、引擎与独立 `ebur128` 一致、削波/22050Hz 反例必拒、频谱 PNG、取消清理与重启恢复，以及工程全套回归（后端 45/45、host `tsc`、client `tsrs`、2× `--maxWorkers=4` 与 `--maxWorkers=1` 全量 69 文件 764 项全绿），验收等级 `local_artifact`（`product` 为 `NOT_VERIFIED`，不声称电台播出认证）。[T073–076](specs/043-radio-program/tasks.md) 均已核验勾选。自然停顿抽吸提示与界面小项观察已记录待收尾 Computer Use 走查。`/Applications/Alca.app` 仍为 M41.1 未覆盖。
 
@@ -341,7 +345,7 @@ Nathan 认为打开整套 DSH 工作区会打断创作，要求参考 LobsterAI 
 
 ## 下一步
 
-基于已推送的 `main` 基线，按 [M42–M46 方案](M42-M46-ROADMAP.md) 盘点 `studio-editor.ts`、`studio-photo.ts`、Blender 5.3.1（`METAL` / `BLENDER_EEVEE`）与外部生态许可，补齐 `specs/044-pro-handoff/{spec,plan,tasks}.md`（G0–G3）并由 Claude Code 实现、Antigravity 独立验收。M42–M46 全部完成后统一执行 L1/L2 前置 + Computer Use 跨功能交互专项验收。M35.1 T042 按本机未安装剪映/PS 的事实如实保持阻塞标注并跟踪。
+基于已推送的 `main` 基线，按 [M42–M46 方案](M42-M46-ROADMAP.md) 复用 `edition-book.ts`、`studio-platforms.ts` 等现有多账号/平台模块，补齐 `specs/045-multi-platform/{spec,plan,tasks}.md`（G0–G3）并由 Claude Code 实现、Antigravity 独立验收。M42–M46 全部完成后统一执行 L1/L2 前置 + Computer Use 跨功能交互专项验收。M35.1 T042 因本机未安装剪映/PS 保持阻塞标注。
 
 ### 旧安排
 
