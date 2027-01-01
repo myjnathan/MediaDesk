@@ -117,9 +117,12 @@ it('adds all suggested highlights once and keeps mixed audio and video available
   const wav = new File(['wave'], '问答.wav', { type: 'audio/wav' })
   upload('添加素材', wav, b)
   await screen.findByLabelText('问答.wav')
-  const srt = '1\n00:00:01,000 --> 00:00:02,000\n问题\n\n2\n00:00:31,000 --> 00:00:33,000\n最关键的建议'
+  const scripts: Record<string, string> = {
+    [wav.name]: '1\n00:00:01,000 --> 00:00:02,000\n欢迎大家来到活动现场\n\n2\n00:00:31,000 --> 00:00:33,000\n先沿山脊走三百米再回头拍雾',
+    [b.name]: '1\n00:00:01,000 --> 00:00:02,000\n喂喂，麦克风测试\n\n2\n00:00:31,000 --> 00:00:33,000\n把相机贴近水面拍倒影',
+  }
   for (const file of [wav, b]) {
-    upload('导入 SRT · ' + file.name, Object.assign(new File([], '采访.srt'), { text: async () => srt }))
+    upload('导入 SRT · ' + file.name, Object.assign(new File([], '采访.srt'), { text: async () => scripts[file.name] }))
     await screen.findByLabelText('原话 ' + file.name + ' 00:31')
   }
   click('选入推荐重点')
@@ -483,4 +486,80 @@ it('keeps adopted speaker annotations on reopen without persisting pending sugge
   expect(speaker).toHaveProperty('value', '发言人 2')
   expect(screen.queryByRole('button', { name: /采用建议/ })).toBeNull()
   expect(bridge.align).not.toHaveBeenCalled()
+})
+
+const budgetSrt = '1\n00:00:00,000 --> 00:00:25,000\n湖面很平静\n\n2\n00:00:26,000 --> 00:00:28,000\n主持人：怎样拍雾？\n\n3\n00:00:29,000 --> 00:00:35,000\n摄影师：把相机的光圈调小，等雾散开再拍。'
+
+async function loadBudget(scope = 'budget') {
+  bridge.inspect.mockResolvedValueOnce({ video: false, audio: true, duration: 45, silences: [] })
+  const wav = new File(['wave'], '预算.wav', { type: 'audio/wav' })
+  render(desk(scope))
+  upload('添加素材', wav)
+  await screen.findByLabelText('预算.wav')
+  upload('导入 SRT · 预算.wav', Object.assign(new File([], '采访.srt'), { text: async () => budgetSrt }))
+  await screen.findByLabelText('原话 预算.wav 00:26')
+  return wav
+}
+
+it('shows reasons, jumps to the answer, and budgets whole groups with a single undo', async () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play')
+  await loadBudget()
+  expect(screen.getAllByText(/完整问答/).length).toBeGreaterThanOrEqual(2)
+  fireEvent.click(screen.getByLabelText('选入 预算.wav 00:00'))
+  expect(screen.getByLabelText('选入 预算.wav 00:00')).toHaveProperty('checked', true)
+  click('跳播 预算.wav 00:29')
+  expect(document.querySelector('audio')?.currentTime).toBe(29)
+  expect(play).toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText('推荐总时长'), { target: { value: '30' } })
+  click('选入推荐重点')
+  expect(screen.getByLabelText('选入 预算.wav 00:26')).toHaveProperty('checked', false)
+  expect(screen.getByLabelText('选入 预算.wav 00:29')).toHaveProperty('checked', false)
+  expect(screen.getByText(/没有可追加的完整组/)).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('推荐总时长'), { target: { value: '60' } })
+  click('选入推荐重点')
+  expect(screen.getByLabelText('选入 预算.wav 00:26')).toHaveProperty('checked', true)
+  expect(screen.getByLabelText('选入 预算.wav 00:29')).toHaveProperty('checked', true)
+  expect(screen.getByText('3 段 · 00:33')).toBeTruthy()
+  click('选入推荐重点')
+  expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(3)
+  expect(screen.getByText('3 段 · 00:33')).toBeTruthy()
+  click('撤销')
+  expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(1)
+  expect(screen.getByText('1 段 · 00:25')).toBeTruthy()
+})
+
+it('keeps searched-out halves out of auto selection and allows manual selections past the budget', async () => {
+  await loadBudget('budget-search')
+  fireEvent.change(screen.getByLabelText('推荐总时长'), { target: { value: '30' } })
+  fireEvent.change(screen.getByLabelText('搜索全文'), { target: { value: '怎样拍雾' } })
+  expect(screen.getByDisplayValue('怎样拍雾？')).toBeTruthy()
+  click('选入推荐重点')
+  expect(screen.getByText('0 段 · 00:00')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('搜索全文'), { target: { value: '' } })
+  click('全选')
+  expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(3)
+  expect(screen.getByText('3 段 · 00:33')).toBeTruthy()
+  click('选入推荐重点')
+  expect(screen.getByText(/手选已超过 30 秒，保持原状/)).toBeTruthy()
+  expect(screen.getByText('3 段 · 00:33')).toBeTruthy()
+})
+
+it('re-evaluates local edits without changing selected cuts and keeps them after reopen', async () => {
+  const key = 'alca.event.1.stage3-reopen'
+  const source = { binding: 'kept', name: '采访.mp4', size: 10, modified: 10,
+    media: { duration: 45, audio: true, video: true, silences: [] },
+    cues: [
+      { id: cueId('采访.mp4', 0), source: '采访.mp4', start: 31, end: 33, text: '今天雾很大', speaker: '' },
+      { id: cueId('采访.mp4', 1), source: '采访.mp4', start: 34, end: 36, text: '先沿山脊走三百米再回头拍雾', speaker: '摄影师' },
+    ] }
+  localStorage.setItem(key, JSON.stringify({ title: '湖畔', sources: [source], edits: {}, order: [source.cues[1].id] }))
+  render(desk('stage3-reopen'))
+  expect(await screen.findByDisplayValue('先沿山脊走三百米再回头拍雾')).toBeTruthy()
+  expect(screen.getAllByText(/现场行动/).length).toBeGreaterThan(0)
+  expect(screen.getByLabelText('选入 采访.mp4 00:34')).toHaveProperty('checked', true)
+  expect(screen.getByText('1 段 · 00:02')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('原话 采访.mp4 00:34'), { target: { value: '欢迎大家来到活动现场' } })
+  expect(screen.queryByText(/现场行动/)).toBeNull()
+  expect(screen.getByLabelText('选入 采访.mp4 00:34')).toHaveProperty('checked', true)
+  expect(screen.getByText('1 段 · 00:02')).toBeTruthy()
 })

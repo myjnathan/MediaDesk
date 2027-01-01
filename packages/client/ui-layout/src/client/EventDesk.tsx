@@ -8,7 +8,7 @@ import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { grant, resume, type Ticket } from './event-reconnect.ts'
 import { remember, recover, linkId } from './event-links.ts'
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
-import { analyse, edition, parseCues, type Cue } from './event-plan.ts'
+import { analyse, cutBudgets, edition, parseCues, planRoughCut, type Cue } from './event-plan.ts'
 import { align, channels as detectChannels, inspect, render, transcribe, scenes as findScenes } from './event-bridge.ts'
 import css from './EventDesk.module.css'
 
@@ -108,6 +108,8 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [budget, setBudget] = useState<number>(60)
   const [unsaved, setUnsaved] = useState(false)
   const [output, setOutput] = useState<Output>()
   const [scans, setScans] = useState<Record<string, Scan>>({})
@@ -193,6 +195,11 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   }, [speakerScans])
   const cuts = useMemo(() => order.flatMap(id => index.get(id) ?? []), [order, index])
   const suggested = useMemo(() => analyse(all), [all])
+  const reasons = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const group of suggested.groups) for (const id of group.cueIds) map.set(id, group.reason)
+    return map
+  }, [suggested])
   const copy = useMemo(() => cuts.length ? edition(title, cuts) : null, [title, cuts])
   const photos = sources.filter(s => !s.media)
   const missing = sources.some(s => !links.has(s.name))
@@ -202,6 +209,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
 
   function update(change: Partial<Work>, undo = false) {
     if (!resources.current.active) return
+    setNotice('')
     const next = { ...work, ...change }
     setHistory(undo ? history.slice(0, -1) : [...history.slice(-29), work])
     if (next.order !== order || next.sources !== sources) {
@@ -464,6 +472,12 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   const media = sources.filter(s => s.media)
   const cutSources = media.filter(s => cuts.some(c => c.source === s.name))
   const visible = all.filter(matches)
+  function addRecommended() {
+    const visibleIds = needle ? new Set(visible.map(c => c.id)) : undefined
+    const plan = planRoughCut(all, order, budget, visibleIds)
+    if (plan.added.length) update({ order: plan.order })
+    setNotice(plan.message)
+  }
   return <section className={css.desk} ref={mount} aria-label="活动制作台">
     <header className={css.bar}>
       <strong>活动制作台</strong>
@@ -499,8 +513,11 @@ function Workspace({ scope, onDraft, onClose }: Props) {
         <small>{visible.length} / {all.length} 句</small>
         <button type="button" disabled={!visible.length} onClick={() => {
           update({ order: [...new Set([...order, ...visible.map(c => c.id)])] }) }}>{needle ? '全选结果' : '全选'}</button>
-        <button type="button" disabled={!suggested.highlights.length} onClick={() => {
-          update({ order: [...new Set([...order, ...suggested.highlights])] }) }}>选入推荐重点</button>
+        <select aria-label="推荐总时长" value={budget} onChange={(e) => { setBudget(Number(e.target.value)) }}>
+          {cutBudgets.map(seconds => <option key={seconds} value={seconds}>{seconds} 秒</option>)}
+        </select>
+        <button type="button" disabled={!suggested.groups.length} onClick={addRecommended}>选入推荐重点</button>
+        {notice && <small role="status">{notice}</small>}
       </div>}
       {media.map((s) => {
         const info = s.media
@@ -599,7 +616,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
                   <button type="button" aria-label={'采用建议 ' + name}
                     onClick={() => { adopt(s, c, suggestion.label) }}>采用</button>
                 </>}
-                {suggested.highlights.includes(c.id) && <small>推荐</small>}
+                {reasons.has(c.id) && <small>推荐 · {reasons.get(c.id)}</small>}
               </div>
               <textarea rows={2} aria-label={'原话 ' + name} value={c.text}
                 onChange={(e) => { edit(s, c, { text: e.target.value }) }} />

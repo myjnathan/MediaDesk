@@ -1,4 +1,133 @@
 export type Cue={ id:string;source:string;start:number;end:number;text:string;speaker:string }
+export type RecoKind = 'interview' | 'experience' | 'action'
+export type RecoGroup = {
+  id: string
+  kind: RecoKind
+  reason: string
+  source: string
+  cueIds: string[]
+  start: number
+  end: number
+}
+export type CutPlan = {
+  order: string[]
+  added: string[]
+  skipped: number
+  message: string
+}
+export const cutBudgets = [30, 60, 90] as const
+
+const ADJACENT = 10
+const ACK = /^(?:嗯+|啊+|哦+|呃+|好的?|行|可以|对|是的|没错|谢谢|你好|大家好|然后呢?|这个|那个|就是说|怎么说呢?|哈哈+|呵+)+$/
+const QUESTION = /[？?]$|(怎么|怎样|如何|为什么|为何|什么|哪里|哪儿|哪个|哪些|谁|多少|几时|几点|是否|能否|能不能|可不可以|有没有|是不是|对不对|好不好|行不行|吗|呢|请问|想问|问一下|怎么办)|请.{0,12}(介绍|说说|讲讲|分享|谈谈|演示|示范)|(介绍|说说|讲讲|分享|谈谈).{0,8}(经验|方法|做法)/
+const CORRECTION = /不对|说错|错了|更正|纠正|改口|收回|不是这样|不赞同|不同意|反驳|准确地说|确切地说|更准确|准确讲|应该是|其实我|补充一下|修正/
+const MIC = /(麦克风|话筒|试音|声音).{0,4}(测试|试一下|试音|检查)|(听得到|能听到|听得见|声音怎么样|喂.{0,4}喂)|测试.{0,2}(麦克风|话筒|声音)|试音|试麦|调麦|校音/
+const AD = /扫码|扫一扫|关注.{0,4}(公众号|账号|直播间)|二维码|优惠券|优惠|下单|购买|抢购|领取|限时|免费|报名|抽奖|点赞|转发|评论|私信|广告|赞助|品牌方|赞助商|链接在/
+const SLOGAN = /携手|共创|美好明天|再创辉煌|圆满成功|圆满结束|隆重|盛大|热烈欢迎|掌声|口号|精彩纷呈|不容错过|敬请期待|拭目以待|激动人心/
+const WELCOME = /^(欢迎|感谢|谢谢|大家好|各位来宾|各位朋友|各位观众)/
+const GENERIC = /^(这|那)?最(关键|重要|精彩|棒|好|美|大|难忘|有意义)的?(建议|内容|事情|环节|时刻|瞬间|话)?$/
+const ACTION = /先|再|然后|接着|把|用|拿|走|沿|拍|调|设置|打开|关闭|检查|准备|留|放|站|蹲|等|保持|记录|安排|清理|搭|布置|采访|提问|收集|换|试|看|听|记|方法|步骤|经验|技巧|习惯|通常|一般|注意|记得|最好|需要|应该|别|不要|靠近|贴近|降低|提高|放慢|加快|固定|移动|选择|对准|避免|提前|预留|抓拍|构图|光圈|快门|感光|iso|白平衡|曝光|镜头|角度|位置/i
+const EXPERIENCE = /经验|方法|技巧|习惯|通常|一般|以前|上次|过去|每次|总是|记得|注意|最好|建议|避免/
+
+function compact(text: string) {
+  return text.replace(/[\s\p{P}\p{S}]+/gu, '')
+}
+function isQuestion(text: string) { return QUESTION.test(text) }
+function isCorrection(text: string) { return CORRECTION.test(text) }
+function isFiller(text: string) {
+  const s = compact(text)
+  if (!s) return true
+  if (ACK.test(s)) return true
+  if (MIC.test(text) || AD.test(text) || SLOGAN.test(text)) return true
+  if (GENERIC.test(s)) return true
+  if (WELCOME.test(s) && !isQuestion(text) && !ACTION.test(s)) return true
+  if (/(精彩|难忘|盛大|隆重|圆满)/.test(s) && !ACTION.test(s)) return true
+  return false
+}
+function substantive(text: string) {
+  return compact(text).length >= 3 && !isFiller(text)
+}
+function groupOf(kind: RecoKind, reason: string, source: string, members: Cue[]): RecoGroup {
+  const cueIds = members.map(m => m.id)
+  return {
+    id: 'group:' + source + ':' + cueIds.join('|'),
+    kind,
+    reason,
+    source,
+    cueIds,
+    start: Math.min(...members.map(m => m.start)),
+    end: Math.max(...members.map(m => m.end)),
+  }
+}
+export function recommendations(cues: Cue[]): RecoGroup[] {
+  const sources = new Map<string, { cue: Cue; i: number }[]>()
+  cues.forEach((cue, i) => {
+    const list = sources.get(cue.source) ?? []
+    list.push({ cue, i })
+    sources.set(cue.source, list)
+  })
+  const groups: RecoGroup[] = []
+  const usedCue = new Set<string>()
+  const usedId = new Set<string>()
+  const usedText = new Set<string>()
+  for (const [, entries] of sources) {
+    const items = entries.sort((a, b) => a.cue.start - b.cue.start || a.i - b.i).map(e => e.cue)
+    for (let i = 0; i < items.length; i++) {
+      const cue = items[i]
+      if (!cue || usedCue.has(cue.id) || usedId.has(cue.id)) continue
+      const text = compact(cue.text)
+      if (!text || !substantive(cue.text) || usedText.has(text)) continue
+      if (isQuestion(cue.text)) {
+        const members: Cue[] = [cue]
+        let prev: Cue = cue
+        let found = false
+        for (let j = i + 1; j < items.length; j++) {
+          const next = items[j]
+          if (!next || next.source !== cue.source) break
+          if (next.start - prev.end > ADJACENT || next.start < prev.start) break
+          if (usedCue.has(next.id) || usedId.has(next.id)) break
+          const correction = isCorrection(next.text)
+          const answer = !isQuestion(next.text) && substantive(next.text)
+          if (!answer && !correction) break
+          if (!correction && usedText.has(compact(next.text))) break
+          members.push(next)
+          if (answer) found = true
+          prev = next
+        }
+        if (!found) continue
+        for (const member of members) {
+          usedCue.add(member.id)
+          usedId.add(member.id)
+          usedText.add(compact(member.text))
+        }
+        groups.push(groupOf('interview', '完整问答', cue.source, members))
+        i += members.length - 1
+        continue
+      }
+      if (!ACTION.test(cue.text)) continue
+      const members: Cue[] = [cue]
+      let prev: Cue = cue
+      for (let j = i + 1; j < items.length; j++) {
+        const next = items[j]
+        if (!next || next.source !== cue.source) break
+        if (next.start - prev.end > ADJACENT || next.start < prev.start) break
+        if (!isCorrection(next.text)) break
+        if (usedCue.has(next.id) || usedId.has(next.id)) break
+        members.push(next)
+        prev = next
+      }
+      for (const member of members) {
+        usedCue.add(member.id)
+        usedId.add(member.id)
+        usedText.add(compact(member.text))
+      }
+      const experience = EXPERIENCE.test(members.map(m => m.text).join(' '))
+      groups.push(groupOf(experience ? 'experience' : 'action', experience ? '现场经验' : '现场行动', cue.source, members))
+      i += members.length - 1
+    }
+  }
+  return groups
+}
 function seconds(code:string){
   const m=/^(?:(\d+):)?([0-5]\d):([0-5]\d)[,.](\d{3})$/.exec(code)
   if(!m)throw Error('无法识别字幕时间码。')
@@ -27,17 +156,57 @@ export function parseCues(srt:string,source:string,duration:number):Cue[]{
 export function analyse(cues:Cue[]){
   const chapters:{ title:string;cueId:string }[]=[]
   let last=-Infinity
-  const scored=cues.map((c,i)=>{
+  cues.forEach((c,i)=>{
     if(c.source!==cues[i-1]?.source||c.start-last>=90||c.start-(cues[i-1]?.end??0)>10){
       chapters.push({ title:c.text.slice(0,22),cueId:c.id })
       last=c.start
     }
-    const points=Number(/核心|关键|第一次|因为|建议|精彩|所以|重要|真正|最|\d+%/.test(c.text))*3+Math.min(c.text.length,50)/25
-    return { points,i,id:c.id }
   })
-  const highlights=scored.sort((a,b)=>b.points-a.points).slice(0,Math.min(12,Math.ceil(cues.length/3)))
-    .sort((a,b)=>a.i-b.i).map(row=>row.id)
-  return { chapters,highlights }
+  const groups=recommendations(cues)
+  const seen=new Set<string>()
+  const highlights:string[]=[]
+  for(const group of groups) for(const id of group.cueIds) if(!seen.has(id)){
+    seen.add(id)
+    highlights.push(id)
+  }
+  return { chapters,highlights,groups }
+}
+export function planRoughCut(cues: Cue[], order: string[], limit: number, visible?: ReadonlySet<string>): CutPlan {
+  const index = new Map(cues.map(c => [c.id, c]))
+  const selected = new Set(order)
+  const duration = (ids: string[]) => ids.reduce((sum, id) => {
+    const cue = index.get(id)
+    return sum + (cue ? cue.end - cue.start : 0)
+  }, 0)
+  const used = duration(order)
+  if (used > limit) return { order: [...order], added: [], skipped: 0, message: `手选已超过 ${limit} 秒，保持原状。` }
+  const ranked = recommendations(cues)
+    .map((group, i) => ({ group, i }))
+    .sort((a, b) => Number(b.group.kind === 'interview') - Number(a.group.kind === 'interview') || a.i - b.i)
+    .map(row => row.group)
+  const added: string[] = []
+  let skipped = 0
+  let occupied = used
+  for (const group of ranked) {
+    const ids = group.cueIds
+    if (!ids.length) continue
+    if (visible && !ids.every(id => visible.has(id))) { skipped++; continue }
+    const chosen = ids.filter(id => selected.has(id)).length
+    if (chosen === ids.length) continue
+    if (chosen > 0) { skipped++; continue }
+    const seconds = duration(ids)
+    if (!(seconds > 0) || occupied + seconds > limit) { skipped++; continue }
+    for (const id of ids) {
+      selected.add(id)
+      added.push(id)
+    }
+    occupied += seconds
+  }
+  const next = [...order, ...added]
+  const message = added.length
+    ? `已按 ${limit} 秒内追加 ${added.length} 句${skipped ? `，跳过 ${skipped} 组` : ''}。`
+    : skipped ? `没有可追加的完整组（${limit} 秒内）。` : ''
+  return { order: next, added, skipped, message }
 }
 export function edition(title:string,cues:Cue[]){
   let clock=0
