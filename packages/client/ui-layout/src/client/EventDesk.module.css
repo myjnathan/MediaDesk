@@ -96,6 +96,10 @@
 .desk :is(p,figure) { margin: 0; }
 .photos { grid-template-columns: repeat(auto-fill,minmax(min(100%,110px),1fr)); font-size: 12px; }
 .photos img { aspect-ratio: 4/3; width: 100%; object-fit: cover; border-radius: 10px; }
+.frames { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,120px),1fr)); gap: 8px; font-size: 12px; }
+.frame { display: grid; gap: 4px; align-content: start; }
+.frame img { aspect-ratio: 16/9; width: 100%; object-fit: cover; border-radius: 10px; }
+.frame figcaption { overflow-wrap: anywhere; }
 @container (min-width: 660px) {
   .sheets { grid-template-columns: 1fr 1fr; }
   .sheets > :last-child { grid-column: 1 / -1; }

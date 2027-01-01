@@ -11,6 +11,7 @@ import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
 import { analyse, cutBudgets, edition, parseCues, planRoughCut, type Cue } from './event-plan.ts'
 import { align, channels as detectChannels, inspect, render, transcribe, scenes as findScenes, visual as analysePictures } from './event-bridge.ts'
 import { describeShot, matchShots, shotScore, validVisualShots, type VisualShot } from './event-visual.ts'
+import { captureFrame, frameFileName, frameLimit, frameSignature, planFrames, MAX_FRAME_PHOTOS } from './event-frame.ts'
 import css from './EventDesk.module.css'
 
 type Source = {
@@ -41,8 +42,27 @@ type HintScan = { status: 'loading'; mode: HintMode }
   | { status: 'ready'; mode: HintMode; hints: Hint[] }
   | { status: 'error'; mode: HintMode; message: string }
 type SuggestionItem = { cueId: string; speaker?: string; side?: 'left' | 'right' }
+type Frame = {
+  cueId: string
+  source: string
+  start: number
+  end: number
+  time: number
+  file: File
+  preview: string
+}
+type FrameState =
+  | { status: 'idle' }
+  | { status: 'loading'; signature: string }
+  | { status: 'ready'; signature: string; frames: Frame[] }
+  | { status: 'error'; signature: string; message: string }
 
 const sceneKey = (s: Source) => JSON.stringify([s.name, s.size, s.modified, s.binding ?? ''])
+
+function selectedCues(work: Work): Cue[] {
+  const index = new Map(work.sources.flatMap(s => s.cues.map(cue => [cue.id, cue] as const)))
+  return work.order.flatMap(id => index.get(id) ?? [])
+}
 
 function sceneClock(seconds: number) {
   const tenths = Math.round(seconds * 10)
@@ -126,9 +146,22 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   const visualTokens = useRef(new Map<string, number>())
   const visualSeq = useRef(0)
   const visualLoading = useRef(new Set<string>())
+  const [frameState, setFrameState] = useState<FrameState>({ status: 'idle' })
+  const frameStateRef = useRef<FrameState>({ status: 'idle' })
+  const frameTokens = useRef(0)
+  const frameAbort = useRef<AbortController | undefined>(undefined)
+  const framePreviews = useRef(new Set<string>())
+  const [frameNotice, setFrameNotice] = useState('')
   const touchedCues = useRef(new Set<string>())
   const liveSources = useRef(work.sources)
   useEffect(() => { liveSources.current = work.sources }, [work.sources])
+  useEffect(() => () => {
+    frameAbort.current?.abort()
+    frameAbort.current = undefined
+    frameTokens.current += 1
+    for (const url of framePreviews.current) URL.revokeObjectURL(url)
+    framePreviews.current.clear()
+  }, [])
   const [filesById, setLinks] = useState(new Map<string, Linked>())
   const links = useMemo(() => {
     const map = new Map<string, Linked>()
@@ -231,6 +264,10 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     if (!resources.current.active) return
     setNotice('')
     const next = { ...work, ...change }
+    const frames = frameStateRef.current
+    if (frames.status !== 'idle' && (next.order !== order || next.sources !== sources)) {
+      if (frameSignature(next.sources, selectedCues(next)) !== frames.signature) invalidateFrames(true)
+    }
     setHistory(undo ? history.slice(0, -1) : [...history.slice(-29), work])
     if (next.order !== order || next.sources !== sources) {
       release(resources.current.output)
@@ -256,6 +293,29 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     } finally {
       setBusy('')
     }
+  }
+
+  function changeFrames(next: FrameState) {
+    frameStateRef.current = next
+    setFrameState(next)
+  }
+
+  function releasePreviews(frames: Frame[]) {
+    for (const frame of frames) {
+      URL.revokeObjectURL(frame.preview)
+      framePreviews.current.delete(frame.preview)
+    }
+  }
+
+  function invalidateFrames(prompt: boolean) {
+    const state = frameStateRef.current
+    if (state.status === 'idle') return
+    frameTokens.current += 1
+    frameAbort.current?.abort()
+    frameAbort.current = undefined
+    if (state.status === 'ready') releasePreviews(state.frames)
+    changeFrames({ status: 'idle' })
+    setFrameNotice(prompt ? '选段、顺序或素材已变化，已丢弃旧选帧，请重新从选段取图。' : '')
   }
 
   function add(files: File[], reconnect = false) {
@@ -539,6 +599,73 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     })
   }
 
+  function extractFrames() {
+    if (frameAbort.current) return
+    const photoCount = photos.length
+    if (frameLimit(photoCount) === 0) {
+      setFrameNotice('已有照片达到 9 张，与选帧合计最多 9 张，无法再取图。')
+      return
+    }
+    const videos = new Set(sources.filter(s => s.media?.video).map(s => s.name))
+    const planned = planFrames(cuts, videos, photoCount)
+    if (!planned.length) {
+      setFrameNotice('选段都是纯音频，没有可取的原片画面。')
+      return
+    }
+    const previous = frameStateRef.current
+    if (previous.status === 'ready') releasePreviews(previous.frames)
+    const token = ++frameTokens.current
+    const signature = frameSignature(sources, cuts)
+    const abort = new AbortController()
+    frameAbort.current = abort
+    changeFrames({ status: 'loading', signature })
+    setFrameNotice('')
+    void (async () => {
+      let errorMessage = ''
+      const files: File[] = []
+      try {
+        for (let i = 0; i < planned.length; i++) {
+          const item = planned[i]
+          if (!item || abort.signal.aborted) return
+          const link = links.get(item.source)
+          if (!link) throw Error('请先重新关联原片 ' + item.source + '。')
+          files.push(await captureFrame(link.url, item.time, frameFileName(i), { signal: abort.signal }))
+        }
+      } catch (cause) {
+        errorMessage = String(cause instanceof Error ? cause.message : cause)
+      }
+      if (!resources.current.active || frameTokens.current !== token || abort.signal.aborted) return
+      if (errorMessage) {
+        frameAbort.current = undefined
+        changeFrames({ status: 'error', signature, message: '取帧失败：' + errorMessage + ' 可重试。' })
+        return
+      }
+      const frames: Frame[] = []
+      for (let i = 0; i < planned.length; i++) {
+        const item = planned[i]
+        const file = files[i]
+        if (!item || !file) continue
+        const preview = URL.createObjectURL(file)
+        framePreviews.current.add(preview)
+        frames.push({ cueId: item.cueId, source: item.source, start: item.start, end: item.end, time: item.time, file, preview })
+      }
+      frameAbort.current = undefined
+      changeFrames({ status: 'ready', signature, frames })
+    })()
+  }
+
+  function removeFrame(index: number) {
+    const state = frameStateRef.current
+    if (state.status !== 'ready') return
+    const target = state.frames[index]
+    if (!target) return
+    URL.revokeObjectURL(target.preview)
+    framePreviews.current.delete(target.preview)
+    const frames = state.frames.filter((_, i) => i !== index)
+    if (frames.length) changeFrames({ ...state, frames })
+    else changeFrames({ status: 'idle' })
+  }
+
   function handOff(sheet: keyof typeof channels, body: string) {
     void run('正在转入' + channels[sheet] + '…', async () => {
       if (sheet === 'douyin' && output?.format === 'mp4') {
@@ -548,11 +675,21 @@ function Workspace({ scope, onDraft, onClose }: Props) {
         if (resources.current.active) await onDraft(channels[sheet], title, body, [], movie)
         return
       }
+      const state = frameStateRef.current
+      if (sheet === 'red') {
+        if (state.status === 'loading') throw Error('正在从原片取图，请稍候再转入。')
+        if (state.status === 'error') throw Error('取帧失败，请重试后再转入小红书。')
+      }
       const images = photos.map((s) => {
         const file = links.get(s.name)?.file
         if (!(file instanceof File)) throw Error('请重新关联照片 ' + s.name)
         return file
       })
+      if (sheet === 'red' && state.status === 'ready' && state.frames.length > 0) {
+        images.push(...state.frames.map(frame => frame.file))
+        await onDraft(channels[sheet], title, body, images.slice(0, MAX_FRAME_PHOTOS))
+        return
+      }
       await onDraft(channels[sheet], title, body, images)
     })
   }
@@ -562,6 +699,9 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   const visualRenderable = linkedCuts && !cutSources.some(s => !s.media?.audio) &&
     visualMatches.length > 0 && !visualPending
   const visible = all.filter(matches)
+  const frameList = frameState.status === 'ready' ? frameState.frames : []
+  const frameLoading = frameState.status === 'loading'
+  const frameBlocked = frameLoading || frameState.status === 'error'
   function addRecommended() {
     const visibleIds = needle ? new Set(visible.map(c => c.id)) : undefined
     const plan = planRoughCut(all, order, budget, visibleIds)
@@ -783,6 +923,24 @@ function Workspace({ scope, onDraft, onClose }: Props) {
             <small role="status">没有匹配到可用镜头，无法生成配画 MP4。</small>}
           <small>每段都需要音轨。纯音频在 MP4 中显示黑场。字幕单独下载，与粗剪配套使用。</small>
           <small>生成配画 MP4 只替换已匹配的真实镜头，未匹配的原话保留原画；采访原声与字幕时间不变，可重新生成。</small>
+          <div className={css.row}>
+            <button type="button" disabled={frameLoading} onClick={extractFrames}>从选段取图</button>
+            {frameLoading && <small role="status">正在从原片取图…</small>}
+          </div>
+          <small>从选段取图只取原片画面，不取配画；已有照片与选帧合计最多 9 张转入小红书，手动转入照片不受影响。</small>
+          {frameNotice && <small role="status">{frameNotice}</small>}
+          {frameState.status === 'error' && <span role="alert">{frameState.message}</span>}
+          {frameList.length > 0 && <>
+            <small>以下选帧来自原片选段（非配画画面）：{frameList.length} 张，排在已有照片之后。</small>
+            <div className={css.frames}>{frameList.map((frame, i) => (
+              <figure className={css.frame} key={frame.cueId + '|' + String(frame.time)}>
+                <img src={frame.preview} alt={'原片选帧 ' + frame.source + ' ' + sceneClock(frame.time)} />
+                <figcaption>原片 · {frame.source} · {sceneClock(frame.time)}</figcaption>
+                <button type="button" aria-label={'移除选帧 ' + String(i + 1) + ' ' + frame.source + ' ' + sceneClock(frame.time)}
+                  onClick={() => { removeFrame(i) }}>移除</button>
+              </figure>
+            ))}</div>
+          </>}
         </>}
         {output && <>
           {output.format === 'mp4' ? <video key={output.url} controls src={output.url}>
@@ -803,8 +961,9 @@ function Workspace({ scope, onDraft, onClose }: Props) {
             <textarea aria-label={label + '稿'} rows={k === 'cover' ? 3 : 8} value={body}
               onChange={(e) => { update({ edits: { ...edits, [k]: e.target.value } }) }} />
             <div className={css.row}>
-              {k !== 'radio' && k !== 'cover' && <button type="button" disabled={!body.trim()}
+              {k !== 'radio' && k !== 'cover' && <button type="button" disabled={!body.trim() || (k === 'red' && frameBlocked)}
                 onClick={() => { handOff(k, body) }}>转入{label}{k === 'douyin' && output?.format === 'mp4' && '（含粗剪）'}</button>}
+              {k === 'red' && frameBlocked && <small role="status">{frameLoading ? '正在取图，完成后可转入。' : '取帧失败，请重试后再转入小红书。'}</small>}
               <button type="button" disabled={!body.trim()} onClick={() => { saveText(title + '-' + label + '.txt', body) }}>下载文本</button>
               {copy && edits[k] !== undefined && <button type="button" onClick={() => {
                 const next = { ...edits }
