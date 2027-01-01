@@ -209,6 +209,11 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   const visualMatches = useMemo(() => matchShots(cuts, visualSources), [cuts, visualSources])
   const matchByCue = useMemo(() => new Map(visualMatches.map(m => [m.cueId, m])), [visualMatches])
   const visualAnalyzed = visualSources.length > 0
+  const visualPending = sources.some((s) => {
+    if (!s.media?.video) return false
+    const key = sceneKey(s)
+    return visualScans[key]?.status === 'loading' || visualLoading.current.has(key)
+  })
   const suggested = useMemo(() => analyse(all), [all])
   const reasons = useMemo(() => {
     const map = new Map<string, string>()
@@ -554,7 +559,8 @@ function Workspace({ scope, onDraft, onClose }: Props) {
 
   const media = sources.filter(s => s.media)
   const cutSources = media.filter(s => cuts.some(c => c.source === s.name))
-  const visualRenderable = visualAnalyzed && linkedCuts && !cutSources.some(s => !s.media?.audio)
+  const visualRenderable = linkedCuts && !cutSources.some(s => !s.media?.audio) &&
+    visualMatches.length > 0 && !visualPending
   const visible = all.filter(matches)
   function addRecommended() {
     const visibleIds = needle ? new Set(visible.map(c => c.id)) : undefined
@@ -772,6 +778,9 @@ function Workspace({ scope, onDraft, onClose }: Props) {
             <button type="button" disabled={!visualRenderable} onClick={exportVisual}>生成配画 MP4</button>
             <button type="button" onClick={() => { saveText(title + '.srt', copy.srt) }}>下载 SRT</button>
           </div>
+          {visualPending && <small role="status">画面分析尚未完成，完成后才能生成配画 MP4。</small>}
+          {!visualPending && visualAnalyzed && visualMatches.length === 0 &&
+            <small role="status">没有匹配到可用镜头，无法生成配画 MP4。</small>}
           <small>每段都需要音轨。纯音频在 MP4 中显示黑场。字幕单独下载，与粗剪配套使用。</small>
           <small>生成配画 MP4 只替换已匹配的真实镜头，未匹配的原话保留原画；采访原声与字幕时间不变，可重新生成。</small>
         </>}

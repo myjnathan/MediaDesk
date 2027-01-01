@@ -85,6 +85,67 @@ it('T064 never reuses a shot, ranks by quality and confidence and rejects unrela
   expect(new Set(matches.map((m: VisualMatch) => String(m.shot.start))).size).toBe(2)
 })
 
+it('T064 requires explicit matching specific labels and allows generic terms, synonyms and underscores', () => {
+  const sources: VisualSource[] = [{
+    source: '现场.mp4',
+    shots: [
+      shot(1, 5, 0.9, [
+        { id: 'owl', confidence: 0.84 },
+        { id: 'bird', confidence: 0.97 },
+        { id: 'animal', confidence: 0.9 },
+      ]),
+      shot(6, 10, 0.9, [
+        { id: 'sunflower', confidence: 0.9 },
+        { id: 'flower', confidence: 0.97 },
+      ]),
+      shot(11, 15, 0.9, [
+        { id: 'guitar', confidence: 0.9 },
+        { id: 'musical_instrument', confidence: 0.97 },
+      ]),
+    ],
+  }]
+  expect(matchShots([cue('piano', 0, 2, '现在我们听一段钢琴。')], sources)).toEqual([])
+  expect(matchShots([cue('parrot', 0, 2, '枝头的鹦鹉')], sources)).toEqual([])
+  expect(matchShots([cue('rose', 0, 2, '闻一闻玫瑰花')], sources)).toEqual([])
+
+  const bird = matchShots([cue('bird', 0, 2, '树上的鸟')], sources)
+  expect(bird).toHaveLength(1)
+  expect(bird[0]?.shot.start).toBe(1)
+  expect(bird[0]?.label).toBe('鸟')
+  const owl = matchShots([cue('owl', 0, 2, '树上的猫头鹰')], sources)
+  expect(owl).toHaveLength(1)
+  expect(owl[0]?.label).toBe('猫头鹰')
+
+  const flower = matchShots([cue('flower', 0, 2, '路边的小花')], sources)
+  expect(flower).toHaveLength(1)
+  expect(flower[0]?.label).toBe('花')
+  const sunflower = matchShots([cue('sunflower', 0, 2, '看向日葵')], sources)
+  expect(sunflower).toHaveLength(1)
+  expect(sunflower[0]?.label).toBe('向日葵')
+
+  const instrument = matchShots([cue('instrument', 0, 2, '介绍乐器')], sources)
+  expect(instrument).toHaveLength(1)
+  expect(instrument[0]?.label).toBe('乐器')
+  const guitar = matchShots([cue('guitar', 0, 2, '弹吉他')], sources)
+  expect(guitar).toHaveLength(1)
+  expect(guitar[0]?.label).toBe('吉他')
+
+  const rose = matchShots([cue('rose-ok', 0, 2, '一朵玫瑰')], [{
+    source: '玫瑰.mp4', shots: [shot(1, 5, 0.8, [{ id: 'rose', confidence: 0.9 }])],
+  }])
+  expect(rose).toHaveLength(1)
+  expect(rose[0]?.label).toBe('玫瑰')
+  const electric = matchShots([cue('electric', 0, 2, '来一段电吉他')], [{
+    source: '电声.mp4', shots: [shot(1, 5, 0.8, [{ id: 'electric_guitar', confidence: 0.9 }])],
+  }])
+  expect(electric).toHaveLength(1)
+  expect(electric[0]?.label).toBe('电吉他')
+
+  expect(matchShots([cue('neg', 0, 2, '没有拍到鹦鹉，只看到猫头鹰')], sources)).toHaveLength(1)
+  expect(matchShots([cue('neg-only', 0, 2, '不要弹钢琴')], sources)).toEqual([])
+  expect(matchShots([cue('poster', 0, 2, '发布活动海报')], sources)).toEqual([])
+})
+
 it('T063 describes a shot reason with Chinese label and quality', () => {
   const described = describeShot(shot(1, 3, 0.8, [
     { id: 'owl', confidence: 0.92 },

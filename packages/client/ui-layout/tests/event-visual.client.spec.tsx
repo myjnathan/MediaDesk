@@ -178,6 +178,81 @@ it('accepts a restored desktop ticket and drops late results after replacement o
   expect(screen.getByRole('button', { name: '分析画面 镜头.mp4' })).toHaveProperty('disabled', false)
 })
 
+it('drops the jump when a cue becomes a piano with only guitar footage and restores it on undo', async () => {
+  render(desk('picture-specific'))
+  const interview = new File(['w'], '采访.wav', { type: 'audio/wav' })
+  const broll = new File(['v'], '配画.mp4', { type: 'video/mp4' })
+  upload('添加素材', interview, broll)
+  await screen.findByLabelText('采访.wav')
+  await screen.findByLabelText('配画.mp4')
+  const text = '1\n00:00:05,000 --> 00:00:07,000\n这朵向日葵真好看\n\n2\n00:00:08,000 --> 00:00:10,000\n今天天气不错'
+  upload('导入 SRT · 采访.wav', Object.assign(new File([], '采访2.srt'), { text: async () => text }))
+  await screen.findByLabelText('原话 采访.wav 00:05')
+  click('全选')
+  const shots: VisualShot[] = [
+    { start: 1, end: 4, quality: 0.85, labels: [{ id: 'sunflower', confidence: 0.92 }, { id: 'flower', confidence: 0.8 }] },
+    { start: 5, end: 8, quality: 0.85, labels: [{ id: 'guitar', confidence: 0.94 }, { id: 'musical_instrument', confidence: 0.8 }] },
+  ]
+  bridge.visual.mockResolvedValueOnce(shots)
+  click('分析画面 配画.mp4')
+  await screen.findByRole('button', { name: '跳播配画 采访.wav 00:05' })
+  expect(screen.getAllByText(/向日葵/).length).toBeGreaterThan(0)
+  fireEvent.change(screen.getByLabelText('原话 采访.wav 00:05'), { target: { value: '现在我们听一段钢琴。' } })
+  expect(screen.queryByRole('button', { name: '跳播配画 采访.wav 00:05' })).toBeNull()
+  expect(screen.getByText('没有匹配到可用镜头，无法生成配画 MP4。')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '生成配画 MP4' })).toHaveProperty('disabled', true)
+  expect(screen.getByRole('button', { name: '导出 MP4' })).toHaveProperty('disabled', false)
+  click('撤销')
+  expect(screen.getByRole('button', { name: '跳播配画 采访.wav 00:05' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '生成配画 MP4' })).toHaveProperty('disabled', false)
+})
+
+it('disables 生成配画 MP4 while matches are zero or a visual scan is pending without blocking normal export', async () => {
+  render(desk('picture-gate'))
+  const interview = new File(['w'], '采访.wav', { type: 'audio/wav' })
+  const first = new File(['a'], '配画A.mp4', { type: 'video/mp4' })
+  const second = new File(['b'], '配画B.mp4', { type: 'video/mp4' })
+  upload('添加素材', interview, first, second)
+  await screen.findByLabelText('采访.wav')
+  await screen.findByLabelText('配画A.mp4')
+  await screen.findByLabelText('配画B.mp4')
+  upload('导入 SRT · 采访.wav', srtFile())
+  await screen.findByLabelText('原话 采访.wav 00:05')
+  click('全选')
+  const guitar: VisualShot = {
+    start: 1, end: 4, quality: 0.85,
+    labels: [{ id: 'guitar', confidence: 0.94 }, { id: 'musical_instrument', confidence: 0.8 }],
+  }
+  bridge.visual.mockResolvedValueOnce([guitar])
+  click('分析画面 配画A.mp4')
+  await screen.findByRole('button', { name: '跳转画面 配画A.mp4 00:01.0' })
+  expect(screen.getByText('没有匹配到可用镜头，无法生成配画 MP4。')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '生成配画 MP4' })).toHaveProperty('disabled', true)
+  expect(screen.getByRole('button', { name: '导出 MP4' })).toHaveProperty('disabled', false)
+
+  let resolveSecond: (shots: VisualShot[]) => void = () => {}
+  bridge.visual.mockReturnValueOnce(new Promise<VisualShot[]>((resolve) => { resolveSecond = resolve }))
+  click('分析画面 配画B.mp4')
+  await screen.findByText('正在分析画面…')
+  expect(screen.getByRole('button', { name: '生成配画 MP4' })).toHaveProperty('disabled', true)
+  expect(screen.getByRole('button', { name: '导出 MP4' })).toHaveProperty('disabled', false)
+  resolveSecond([owl])
+  await screen.findByRole('button', { name: '跳播配画 采访.wav 00:05' })
+  expect(screen.queryByText('没有匹配到可用镜头，无法生成配画 MP4。')).toBeNull()
+  expect(screen.getByRole('button', { name: '生成配画 MP4' })).toHaveProperty('disabled', false)
+
+  let resolveFirst: (shots: VisualShot[]) => void = () => {}
+  bridge.visual.mockReturnValueOnce(new Promise<VisualShot[]>((resolve) => { resolveFirst = resolve }))
+  click('分析画面 配画A.mp4')
+  await screen.findByText('正在分析画面…')
+  expect(screen.getByRole('button', { name: '跳播配画 采访.wav 00:05' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '生成配画 MP4' })).toHaveProperty('disabled', true)
+  expect(screen.getByRole('button', { name: '导出 MP4' })).toHaveProperty('disabled', false)
+  resolveFirst([guitar])
+  await waitFor(() => { expect(screen.queryByText('正在分析画面…')).toBeNull() })
+  expect(screen.getByRole('button', { name: '生成配画 MP4' })).toHaveProperty('disabled', false)
+})
+
 it('rejects out-of-range or malformed visual shots from the desktop channel', async () => {
   render(desk('visual-malformed'))
   const video = new File(['v'], '现场.mp4', { type: 'video/mp4' })
