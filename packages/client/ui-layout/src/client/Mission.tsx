@@ -98,9 +98,10 @@ export function Mission({ group,layout,scope,text,files,disabled,channel }:Props
   }
   const detail=run?[channel+' · '+route(task),task,assess(text,files).join('，')||'文案与素材齐备',
     ...run.done.map((v,i)=>'素材 '+String(i+1)+' · '+v),...outline(text,task,files.length)].join('\n'):''
-  return <details name={group} className={ui.panel}>
+  const [expanded,expand]=useState(false)
+  return <details name={group} onToggle={e=>expand(e.currentTarget.open)} className={ui.panel}>
     <summary ref={title}>执行委托{run&&(ready?' · 已整理':' · '+String(run.done.length)+' / '+String(files.length))}</summary>
-    <div className={ui.stack}>
+    {expanded&&<div className={ui.stack}>
       <input aria-label="制作要求" placeholder="写下制作要求，留空沿用标题" maxLength={600} value={brief}
         disabled={disabled||!!run||busy} onChange={(e)=>{ write(e.target.value) }}/>
       {brief.length>=600&&<small role="status">制作要求已到 600 字符上限，请核对末尾。</small>}
@@ -116,6 +117,6 @@ export function Mission({ group,layout,scope,text,files,disabled,channel }:Props
         {run&&<button type="button" disabled={disabled} onClick={clear}>清除断点</button>}
       </div>
       {notice&&<small role="status">{notice}</small>}
-    </div>
+    </div>}
   </details>
 }

@@ -68,6 +68,7 @@ export function Lesson({ group,title,disabled,create }:Props){
             <button type="button" className={ui.primary} disabled={!valid||disabled} onClick={()=>void make()}>生成短片</button>}
         </div>
       </>}
+      {progress===0&&<small role="status">等待编码，可继续编辑其他作品。</small>}
       {busy&&<progress value={progress} aria-label="编码进度"/>}
       {result&&<div className={ui.row}>
         <button type="button" className={ui.primary} disabled={disabled} onClick={()=>{ create(result.file) }}>新建视频稿</button>

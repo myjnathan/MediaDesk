@@ -1,3 +1,4 @@
+import { encodeSlot } from './encode-slot.ts'
 type Bytes=Uint8Array<ArrayBuffer>
 type Sample={ data:Bytes;time:number;key:boolean }
 // Silent, single-track, constant-frame-rate AVC. Require ordered presentation timestamps.
@@ -44,6 +45,10 @@ export function pack(samples:Sample[],config:Bytes|undefined,{ width,height,fps 
   return new Blob([ftyp,metadata,u32(size),ascii('mdat'),...samples.map(s=>s.data)],{ type:'video/mp4' })
 }
 export async function exportVideo(frames:number,paint:(cv:HTMLCanvasElement,frame:number)=>boolean,
+  signal:AbortSignal,progress:(n:number,d:number)=>void){
+  return encodeSlot(signal,()=>encodeVideo(frames,paint,signal,progress))
+}
+async function encodeVideo(frames:number,paint:(cv:HTMLCanvasElement,frame:number)=>boolean,
   signal:AbortSignal,progress:(n:number,d:number)=>void){
   if(!globalThis.VideoEncoder)throw Error('此浏览器不能编码 MP4，请使用支持 WebCodecs 的 Chrome。')
   const canvas=document.createElement('canvas'),width=1080,height=1920,fps=24
