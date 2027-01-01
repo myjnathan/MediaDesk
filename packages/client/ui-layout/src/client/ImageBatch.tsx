@@ -72,7 +72,7 @@ async function load(source: Source, preselected: boolean, live: () => boolean) {
 }
 
 // Preserve PNG originals exactly. Other photo types use the same PNG export format as the editor.
-async function encode(file: File) {
+export async function encodeStudioPhoto(file: File) {
   const asset = await decodeMedia(file)
   try {
     if (asset.kind !== 'picture') throw Error('只支持图片。')
@@ -157,7 +157,7 @@ export function ImageBatch({ source, post, preselected = false, existing, title,
         if (!active()) return
         report('核对配图 ' + String(staged.length + 1) + ' / ' + String(count))
         let value
-        try { value = await encode(file) } catch { throw Error('无法解码「' + file.name + '」，请检查图片或重新选择。') }
+        try { value = await encodeStudioPhoto(file) } catch { throw Error('无法解码「' + file.name + '」，请检查图片或重新选择。') }
         bytes += value.byteLength
         if (bytes > limit) throw Error('转换后合计超过 128 MiB，请分批添加。')
         const digest = await fingerprint(value.buffer)

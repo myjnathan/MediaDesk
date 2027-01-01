@@ -1,0 +1,90 @@
+.desk {
+  --ink: var(--desk-tint, #277264);
+  --rule: color-mix(in srgb, currentColor 14%, transparent);
+  --wash: color-mix(in srgb, var(--ink) 8%, transparent);
+  width: 100%;
+  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  background: var(--desk-paper, Canvas);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+  container-type: inline-size;
+}
+.desk *, .desk { box-sizing: border-box; }
+.desk * { min-width: 0; max-width: 100%; }
+.stack, .card, .cue, .sheets, .photos, .cut {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+  border: 0;
+}
+.stack { padding: 12px clamp(10px, 4cqi, 32px) 60px; gap: 14px; }
+.bar, .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  padding: 12px clamp(10px, 4cqi, 32px);
+  background: inherit;
+  border-bottom: 1px solid var(--rule);
+}
+.bar strong { font-size: 18px; letter-spacing: .02em; }
+.bar strong, .row strong { margin-inline-end: auto; }
+.bar span { flex-basis: 100%; }
+.bar [role=alert] { color: light-dark(#9b3925, #ffbaab); }
+.card { border: 1px solid var(--rule); border-radius: 16px; padding: clamp(10px, 3cqi, 18px); align-content: start; }
+.desk small, .desk summary { font-size: 13px; opacity: .8; }
+.desk :is(button, a), .picker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  height: auto;
+  padding: 5px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.desk :is(button:enabled:hover, a:hover), .picker:hover, .cue[data-selected=true] { background: var(--wash); }
+.desk button:disabled { opacity: .45; cursor: default; }
+.desk :is(button, input, textarea, a):focus-visible, .picker:focus-within { outline: 2px solid var(--ink); outline-offset: 1px; }
+.picker { position: relative; overflow: hidden; }
+.picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.stack > .row > .picker:first-child, .desk a { background: var(--ink); color: var(--desk-paper, white); text-decoration: none; }
+.desk input:not([type=file],[type=checkbox]), .desk textarea {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  padding: 7px 9px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+}
+.desk input[type=checkbox] { width: 17px; height: 17px; margin: 0; accent-color: var(--ink); }
+.desk input.title { font-size: 17px; font-weight: 600; }
+.desk textarea { resize: vertical; field-sizing: content; max-height: 48vh; min-height: 4em; }
+.row input:not([type=checkbox],[type=file]) { flex: 1 1 95px; }
+.desk :is(video,audio) { display: block; width: 100%; max-height: 34vh; border-radius: 10px; }
+.transcript { max-height: 52vh; overflow: auto; }
+.cue, .cut { border-top: 1px solid var(--rule); padding: 9px 4px; gap: 6px; }
+.cue button { font-variant-numeric: tabular-nums; border: none; color: var(--ink); padding-inline: 4px; }
+.desk :is(p,figure) { margin: 0; }
+.photos { grid-template-columns: repeat(auto-fill,minmax(min(100%,110px),1fr)); font-size: 12px; }
+.photos img { aspect-ratio: 4/3; width: 100%; object-fit: cover; border-radius: 10px; }
+@container (min-width: 660px) {
+  .sheets { grid-template-columns: 1fr 1fr; }
+  .sheets > :last-child { grid-column: 1 / -1; }
+}

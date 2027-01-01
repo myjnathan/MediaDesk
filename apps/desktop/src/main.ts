@@ -11,6 +11,7 @@ import { StudioPlugins } from './studio-plugins.ts'
 import { serveCurrentStudio } from './studio-current.ts'
 import { editorTarget, openEditorCopy } from './studio-editor.ts'
 import { StudioPlatforms } from './studio-platform-windows.ts'
+import { eventService } from './event-service.ts'
 import { isAlbumRead, processMedia, mediaPath } from './studio-media.ts'
 import { previewLocale } from './preview-locale.ts'
 import { installFileActions } from './file-actions.ts'
@@ -834,6 +835,13 @@ async function main(): Promise<void> {
     })
     const officePython = join(process.resourcesPath, 'runtime', 'primary-runtime', 'dependencies', 'python', 'bin', 'python3')
     let exporting = false
+    ipcMain.handle(DESKTOP_IPC.eventProduction, async (event, payload:unknown) => {
+      const pane=owned(event)
+      const active=()=>currentPane()===pane && !event.sender.isDestroyed()
+      const result=await eventService(payload,active)
+      if(!active())throw Error('项目已切换，请回到原活动重试。')
+      return result
+    })
     ipcMain.handle(DESKTOP_IPC.studioMedia, async (event, payload: unknown) => {
       // An album mounts before its project becomes visible. Resolve the sender's own export folder.
       const pane = isAlbumRead(payload) ? projectSender(event) : owned(event)

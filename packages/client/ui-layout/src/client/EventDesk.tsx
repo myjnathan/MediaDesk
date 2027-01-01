@@ -1,0 +1,419 @@
+type Props = {
+  scope: string
+  onClose: () => void
+  onDraft: (channel: '小红书' | '抖音' | '公众号', title: string, body: string, photos: File[], movie?: File) => void | Promise<void>
+}
+
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { analyse, edition, parseCues, type Cue } from './event-plan.ts'
+import { inspect, render, transcribe } from './event-bridge.ts'
+import css from './EventDesk.module.css'
+
+type Source = {
+  name: string
+  size: number
+  modified: number
+  media: undefined | Awaited<ReturnType<typeof inspect>>
+  cues: Cue[]
+}
+const channels = { red: '小红书', douyin: '抖音', article: '公众号' } as const
+const labels = { radio: '广播串词', cover: '封面文字', ...channels }
+type Sheet = keyof typeof labels
+type Work = {
+  title: string
+  sources: Source[]
+  order: string[]
+  edits: Partial<Record<Sheet, string>>
+}
+type Linked = { file: File; url: string }
+type Output = { name: string; url: string; format: string; track: string | undefined }
+
+function restore(key: string): Work {
+  try {
+    const saved = localStorage.getItem(key)
+    if (saved) {
+      const value = JSON.parse(saved) as Work
+      if (typeof value.title === 'string' && Array.isArray(value.sources) &&
+        value.sources.every(s => typeof s.name === 'string' && Array.isArray(s.cues) &&
+          s.cues.every(c => c.source === s.name && typeof c.text === 'string' &&
+            c.start >= 0 && c.end > c.start && c.end <= (s.media?.duration ?? 0))) &&
+        Array.isArray(value.order) && typeof value.edits === 'object' && !Object.is(value.edits, null)) return value
+    }
+  } catch {
+    // Storage availability is checked again on each change.
+  }
+  return { title: '', sources: [], order: [], edits: {} }
+}
+
+function stamp(seconds: number) {
+  const pad = (n: number) => String(Math.floor(n)).padStart(2, '0')
+  return (seconds >= 3600 ? pad(seconds / 3600) + ':' : '') + pad(seconds / 60 % 60) + ':' + pad(seconds % 60)
+}
+
+function saveText(name: string, body: string) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([body], { type: 'text/plain;charset=utf-8' }))
+  link.download = name
+  link.click()
+  setTimeout(() => { URL.revokeObjectURL(link.href) }, 1000)
+}
+
+function picker({ label, accept, multiple, pick }: {
+  label: string
+  accept: string
+  multiple?: boolean
+  pick: (files: File[]) => void
+}) {
+  return <label className={css.picker}>{label}
+    <input type="file" accept={accept} multiple={multiple} aria-label={label} onChange={(e) => {
+      const files = Array.from(e.target.files ?? [])
+      e.target.value = ''
+      if (files.length) pick(files)
+    }} />
+  </label>
+}
+
+function release(output?: Output) {
+  if (output) URL.revokeObjectURL(output.url)
+  if (output?.track) URL.revokeObjectURL(output.track)
+}
+
+export function EventDesk(props: Props) {
+  return <Workspace key={props.scope} {...props} />
+}
+
+function Workspace({ scope, onDraft, onClose }: Props) {
+  const key = 'alca.event.1.' + scope
+  const [work, setWork] = useState(() => restore(key))
+  const [history, setHistory] = useState<Work[]>([])
+  const [query, setQuery] = useState('')
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const [unsaved, setUnsaved] = useState(false)
+  const [output, setOutput] = useState<Output>()
+  const [filesById, setLinks] = useState(new Map<string, Linked>())
+  const links = useMemo(() => {
+    const map = new Map<string, Linked>()
+    for (const s of work.sources) {
+      const link = filesById.get(JSON.stringify([s.name, s.size, s.modified]))
+      if (link) map.set(s.name, link)
+    }
+    return map
+  }, [filesById, work.sources])
+  const players = useRef(new Map<string, HTMLMediaElement>())
+  const resources = useRef({ active: false, urls: new Set<string>(), output: undefined as Output | undefined })
+  const mount = useCallback((node: HTMLElement | null) => {
+    const state = resources.current
+    state.active = Boolean(node)
+    if (!node) {
+      for (const url of state.urls) URL.revokeObjectURL(url)
+      release(state.output)
+    }
+  }, [])
+  const { sources, order, edits } = work
+  const title = work.title.trim() || '活动现场'
+  const all = useMemo(() => sources.flatMap(s => s.cues), [sources])
+  const index = useMemo(() => new Map(all.map(c => [c.id, c])), [all])
+  const cuts = useMemo(() => order.flatMap(id => index.get(id) ?? []), [order, index])
+  const suggested = useMemo(() => analyse(all), [all])
+  const copy = useMemo(() => cuts.length ? edition(title, cuts) : null, [title, cuts])
+  const photos = sources.filter(s => !s.media)
+  const missing = sources.some(s => !links.has(s.name))
+  const linkedCuts = cuts.length > 0 && cuts.every(c => links.has(c.source))
+  const needle = query.trim().toLowerCase()
+  const matches = (c: Cue) => [c.source, c.speaker, c.text].some(t => t.toLowerCase().includes(needle))
+
+  function update(change: Partial<Work>, undo = false) {
+    if (!resources.current.active) return
+    const next = { ...work, ...change }
+    setHistory(undo ? history.slice(0, -1) : [...history.slice(-29), work])
+    if (next.order !== order || next.sources !== sources) {
+      release(resources.current.output)
+      resources.current.output = undefined
+      setOutput(undefined)
+    }
+    setWork(next)
+    try {
+      localStorage.setItem(key, JSON.stringify(next))
+      setUnsaved(false)
+    } catch {
+      setUnsaved(true)
+    }
+  }
+
+  async function run(message: string, action: () => Promise<void>) {
+    setBusy(message)
+    setError('')
+    try {
+      await action()
+    } catch (cause) {
+      setError(String(cause instanceof Error ? cause.message : cause))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  function add(files: File[], reconnect = false) {
+    void run('正在检查素材…', async () => {
+      const next = [...sources]
+      const bound = new Map(filesById)
+      const failed: string[] = []
+      for (const file of files) {
+        try {
+          const prior = next.find(s => s.name === file.name)
+          if (reconnect && !prior || prior && (prior.size !== file.size || prior.modified !== file.lastModified))
+            throw Error('与原件不匹配，请选择原文件或更名后另行添加。')
+          const id = JSON.stringify([file.name, file.size, file.lastModified])
+          if (prior && bound.has(id)) continue
+          const photo = /^image\/(png|jpeg|webp|avif|gif|heic|heif)$/.test(file.type)
+          const media = photo ? undefined : await inspect(file)
+          if (!resources.current.active) return
+          if (prior && (prior.media?.duration !== media?.duration || prior.media?.audio !== media?.audio ||
+            prior.media?.video !== media?.video)) throw Error('媒体信息不匹配。')
+          if (media && !media.audio && !media.video) throw Error('没有可用的音轨或画面。')
+          const url = URL.createObjectURL(file)
+          resources.current.urls.add(url)
+          bound.set(id, { file, url })
+          if (!prior) next.push({ name: file.name, size: file.size, modified: file.lastModified, media, cues: [] })
+        } catch (reason) {
+          failed.push(file.name + ' · ' + String(reason))
+        }
+      }
+      setLinks(bound)
+      if (next.length !== sources.length) update({ sources: next })
+      setError(failed.join(' · '))
+    })
+  }
+
+  function reconnectFiles(files: File[]) {
+    add(files, true)
+  }
+
+  function subtitle(source: Source, read: () => Promise<string>) {
+    void run('正在读取 ' + source.name + ' 的字幕…', async () => {
+      const cues = parseCues(await read(), source.name, source.media?.duration ?? 0)
+      if (!cues.length) throw Error('未找到有效字幕，请检查 SRT 时间码后重试。')
+      update({
+        sources: sources.map(s => s === source ? { ...s, cues } : s),
+        order: order.filter(id => index.get(id)?.source !== source.name),
+      })
+    })
+  }
+
+  function edit(cue: Cue, patch: Partial<Cue>) {
+    update({ sources: sources.map(s => s.name === cue.source
+      ? { ...s, cues: s.cues.map(c => c === cue ? { ...cue, ...patch } : c) } : s) })
+  }
+
+  function jump(cue: Cue) {
+    const player = players.current.get(cue.source)
+    if (!player) return
+    for (const other of players.current.values()) if (player !== other && !other.paused) other.pause()
+    player.currentTime = cue.start
+    player.scrollIntoView({ block: 'nearest' })
+    void player.play().catch(() => { setError('无法播放，请检查原件或用播放器手动重试。') })
+  }
+
+  function move(from: number, to: number) {
+    const next = [...order]
+    next.splice(to, 0, ...next.splice(from, 1))
+    update({ order: next })
+  }
+
+  function exportFile(format: 'wav' | 'mp3' | 'mp4') {
+    void run('正在制作 ' + format.toUpperCase() + '…', async () => {
+      const clips = cuts.map(({ source, start, end }) => {
+        const link = links.get(source)
+        if (!link) throw Error('请先重新关联 ' + source)
+        return { file: link.file, start, end }
+      })
+      const result = await render(clips, format)
+      if (!resources.current.active) {  URL.revokeObjectURL(result.url); return }
+      const track = format === 'mp4' && copy ? URL.createObjectURL(new Blob([
+        'WEBVTT\n\n' + copy.srt.replace(/(\d\d:\d\d:\d\d),(\d{3})/g, '$1.$2'),
+      ], { type: 'text/vtt' })) : undefined
+      release(resources.current.output)
+      resources.current.output = { ...result, format, track }
+      setOutput(resources.current.output)
+    })
+  }
+
+  function handOff(sheet: keyof typeof channels, body: string) {
+    void run('正在转入' + channels[sheet] + '…', async () => {
+      if (sheet === 'douyin' && output?.format === 'mp4') {
+        const response = await fetch(output.url)
+        if (!response.ok) throw Error('无法读取粗剪，请重新导出。')
+        const movie = new File([await response.blob()], output.name, { type: 'video/mp4' })
+        if (resources.current.active) await onDraft(channels[sheet], title, body, [], movie)
+        return
+      }
+      const images = photos.map((s) => {
+        const file = links.get(s.name)?.file
+        if (!file) throw Error('请重新关联照片 ' + s.name)
+        return file
+      })
+      await onDraft(channels[sheet], title, body, images)
+    })
+  }
+
+  const media = sources.filter(s => s.media)
+  const cutSources = media.filter(s => cuts.some(c => c.source === s.name))
+  const visible = all.filter(matches)
+  return <section className={css.desk} ref={mount} aria-label="活动制作台">
+    <header className={css.bar}>
+      <strong>活动制作台</strong>
+      <button type="button" disabled={!!busy || !history.length} onClick={() => {
+        const last = history.at(-1)
+        if (last) update(last, true)
+      }}>撤销</button>
+      <button type="button" onClick={onClose}>关闭</button>
+      {busy && <span role="status">{busy}</span>}
+      {unsaved && <span role="alert">本机保存失败，请先下载稿件再关闭。</span>}
+      {error && <span role="alert">{error}</span>}
+    </header>
+    <fieldset disabled={!!busy} className={css.stack}>
+      <input aria-label="活动标题" className={css.title} placeholder="给这场活动起个标题" value={work.title}
+        onChange={(e) => { update({ title: e.target.value }) }} />
+      <div className={css.row}>
+        {picker({ label: '添加素材', accept: 'audio/*,video/*,image/*', multiple: true, pick: add })}
+        {missing && picker({ label: '重新关联原件', accept: 'audio/*,video/*,image/*', multiple: true, pick: reconnectFiles })}
+        <small>{media.length} 段音视频 · {photos.length} 张照片</small>
+      </div>
+      <small>{missing ? '重开后请选择原文件，文字和剪辑顺序已保留。' :
+        '可一次选择多段采访、活动视频和配图。仅在本机处理，重开需重新关联。'}</small>
+      {photos.length > 0 && <div className={css.photos}>{photos.map(s =>
+        <figure key={s.name}>
+          {links.has(s.name) ? <img src={links.get(s.name)?.url} alt={s.name} /> : <small>待关联</small>}
+          <figcaption>{s.name}</figcaption>
+          <button type="button" onClick={() => { update({ sources: sources.filter(p => p !== s) }) }}>移除照片</button>
+        </figure>)}</div>}
+      {all.length > 0 && <div className={css.row}>
+        <input type="search" aria-label="搜索全文" placeholder="搜索原话、说话人或文件名"
+          value={query} onChange={(e) => { setQuery(e.target.value) }} />
+        <small>{visible.length} / {all.length} 句</small>
+        <button type="button" disabled={!visible.length} onClick={() => {
+          update({ order: [...new Set([...order, ...visible.map(c => c.id)])] }) }}>{needle ? '全选结果' : '全选'}</button>
+        <button type="button" disabled={!suggested.highlights.length} onClick={() => {
+          update({ order: [...new Set([...order, ...suggested.highlights])] }) }}>选入推荐重点</button>
+      </div>}
+      {media.map((s) => {
+        const info = s.media
+        if (!info) return null
+        const file = links.get(s.name)
+        const capture = (node: HTMLMediaElement | null) => {
+          if (node) players.current.set(s.name, node)
+          else players.current.delete(s.name)
+        }
+        const readSubtitle = (files: File[]) => {
+          const first = files[0]
+          if (first) subtitle(s, () => first.text())
+        }
+        const results = s.cues.filter(matches)
+        return <section key={s.name} className={css.card}>
+          <div className={css.row}>
+            <strong>{s.name}</strong>
+            <small>{stamp(info.duration)} · {info.video ? '视频' : '音频'}{!info.audio && ' · 无音轨'}{!file && ' · 待关联'}</small>
+            <button type="button" aria-label={'移除素材 ' + s.name} onClick={() => { update({
+              sources: sources.filter(p => p !== s), order: order.filter(id => index.get(id)?.source !== s.name),
+            }) }}>移除</button>
+          </div>
+          {file && (info.video
+            ? <video controls preload="metadata" src={file.url} aria-label={s.name} ref={capture} />
+            : <audio controls preload="metadata" src={file.url} aria-label={s.name} ref={capture} />)}
+          <div className={css.row}>
+            <button type="button" disabled={!file || !info.audio} aria-label={'本机转写 ' + s.name}
+              onClick={() => { if (file) subtitle(s, () => transcribe(file.file)) }}>本机转写</button>
+            {picker({ label: '导入 SRT · ' + s.name, accept: '.srt', pick: readSubtitle })}
+          </div>
+          {info.silences.length > 0 && <details>
+            <summary>{info.silences.length} 处静音 · 已保留</summary>
+            {info.silences.map(t => stamp(t.start) + '–' + stamp(t.end)).join('、')}
+          </details>}
+          {s.cues.length > 0 && <small>重新转写或导入会替换本段字幕并取消本段选句，可撤销。</small>}
+          <div className={css.row}>
+            {suggested.chapters.map(({ cueId, title: chapter }) => {
+              const cue = index.get(cueId)
+              return cue?.source === s.name && <button type="button" key={cueId} disabled={!file}
+                onClick={() => { jump(cue) }}>{stamp(cue.start)} · {chapter}</button>
+            })}
+          </div>
+          {results.length > 0 && <div className={css.transcript}>{results.map((c) => {
+            const selected = order.includes(c.id)
+            const name = s.name + ' ' + stamp(c.start)
+            return <div key={c.id} data-selected={selected} className={css.cue}>
+              <div className={css.row}>
+                <input type="checkbox" aria-label={'选入 ' + name} checked={selected}
+                  onChange={() => { update({ order: selected ? order.filter(id => id !== c.id) : [...order, c.id] }) }} />
+                <button type="button" aria-label={'跳播 ' + name} disabled={!file}
+                  onClick={() => { jump(c) }}>▶ {stamp(c.start)}–{stamp(c.end)}</button>
+                <input aria-label={'说话人 ' + name} placeholder="说话人" value={c.speaker}
+                  onChange={(e) => { edit(c, { speaker: e.target.value }) }} />
+                {suggested.highlights.includes(c.id) && <small>推荐</small>}
+              </div>
+              <textarea rows={2} aria-label={'原话 ' + name} value={c.text}
+                onChange={(e) => { edit(c, { text: e.target.value }) }} />
+            </div>
+          })}</div>}
+        </section>
+      })}
+      <section className={css.card}>
+        <div className={css.row}>
+          <strong>原声粗剪</strong>
+          <small>{cuts.length} 段 · {stamp(cuts.reduce((sum, c) => sum + c.end - c.start, 0))}</small>
+          {!!cuts.length && <button type="button" onClick={() => { update({ order: [] }) }}>清空选段</button>}
+        </div>
+        {!cuts.length && <small>导入字幕或本机转写后，勾选原话即可排片和生成稿件。</small>}
+        {cuts.map((c, i) => <div key={c.id} className={css.cut}>
+          <div className={css.row}>
+            <button type="button" disabled={!links.has(c.source)} onClick={() => { jump(c) }}>
+              {i + 1} · {c.source} · {stamp(c.start)}–{stamp(c.end)}</button>
+            <button type="button" aria-label={'上移第 ' + String(i + 1) + ' 段'} disabled={!i} onClick={() => { move(i, i - 1) }}>上移</button>
+            <button type="button" aria-label={'下移第 ' + String(i + 1) + ' 段'} disabled={i === cuts.length - 1} onClick={() => { move(i, i + 1) }}>下移</button>
+            <button type="button" aria-label={'移除第 ' + String(i + 1) + ' 段'}
+              onClick={() => { update({ order: order.filter(id => id !== c.id) }) }}>移除</button>
+          </div>
+          <p>{c.speaker && <strong>{c.speaker}　</strong>}{c.text}</p>
+        </div>)}
+        {copy && <>
+          <div className={css.row}>
+            {(['wav', 'mp3', 'mp4'] as const).map(format => <button type="button" key={format}
+              disabled={!linkedCuts || cutSources.some(s => !s.media?.audio)}
+              onClick={() => { exportFile(format) }}>导出 {format.toUpperCase()}</button>)}
+            <button type="button" onClick={() => { saveText(title + '.srt', copy.srt) }}>下载 SRT</button>
+          </div>
+          <small>每段都需要音轨。纯音频在 MP4 中显示黑场。字幕单独下载，与粗剪配套使用。</small>
+        </>}
+        {output && <>
+          {output.format === 'mp4' ? <video key={output.url} controls src={output.url}>
+            <track kind="subtitles" srcLang="zh" label="中文" src={output.track} default />
+          </video> : <audio controls src={output.url} />}
+          <a href={output.url} download={output.name}>下载 {output.name}</a>
+        </>}
+      </section>
+      {(copy || Object.keys(edits).length > 0) && <>
+        <strong>广播与分端稿件</strong>
+        <small>串词与文案是写作建议。手改后该稿独立保留，选段变化时可按新选段重写。</small>
+        <div className={css.sheets}>{(Object.keys(labels) as Sheet[]).map((k) => {
+          const body = edits[k] ?? copy?.[k]
+          if (body === undefined) return null
+          const label = labels[k]
+          return <section key={k} className={css.card}>
+            <strong>{label}{edits[k] !== undefined ? ' · 已手改' : ' · 初稿'}</strong>
+            <textarea aria-label={label + '稿'} rows={k === 'cover' ? 3 : 8} value={body}
+              onChange={(e) => { update({ edits: { ...edits, [k]: e.target.value } }) }} />
+            <div className={css.row}>
+              {k !== 'radio' && k !== 'cover' && <button type="button" disabled={!body.trim()}
+                onClick={() => { handOff(k, body) }}>转入{label}{k === 'douyin' && output?.format === 'mp4' && '（含粗剪）'}</button>}
+              <button type="button" disabled={!body.trim()} onClick={() => { saveText(title + '-' + label + '.txt', body) }}>下载文本</button>
+              {copy && edits[k] !== undefined && <button type="button" onClick={() => {
+                const next = { ...edits }
+                Reflect.deleteProperty(next, k)
+                update({ edits: next })
+              }}>按选段重写</button>}
+            </div>
+          </section>
+        })}</div>
+      </>}
+    </fieldset>
+  </section>
+}

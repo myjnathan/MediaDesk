@@ -27,7 +27,9 @@ import { RemovedTasks } from './ProjectNotes.tsx'
 import { planStudio, projectDraft } from './studio-actions.ts'
 import { renderCard } from './render-card.ts'
 import { rememberCard } from './card-edit.ts'
-import { ImageBatch } from './ImageBatch.tsx'
+import { EventDesk } from './EventDesk.tsx'
+import { media as eventMedia } from './studio-media.ts'
+import { ImageBatch, encodeStudioPhoto } from './ImageBatch.tsx'
 import type { StudioTextEditor } from './studio-contract.ts'
 import { StudioRequests, useStudioSession } from './StudioRequests.tsx'
 import { Agenda } from './CreatorAgenda.tsx'
@@ -156,6 +158,8 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   const picker = useRef<HTMLInputElement>(null)
   const mixedPicker = useRef<HTMLInputElement>(null)
   const moviePicker = useRef<HTMLInputElement>(null)
+  const [eventOpen,openEvent]=useState(false)
+  const eventWrite=useRef(false)
   const [importing,setImporting] = useState(false)
   const importOwner = useRef(false)
   useEffect(() => {
@@ -620,6 +624,33 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
   const ordered = gallery ? pagesOf(draft?.work ?? work) : files
   const journalToken = cache.current.token
   const currentMediaOwner = useStudioEvent(() => JSON.stringify([session,cwd,page,visibleId,mode,mediaHidden,index]))
+  const eventOwner=useStudioEvent(()=>eventOpen && !mediaHidden && page==='创作' && importOwner.current)
+  const eventDraft=useStudioEvent(async(channel:'小红书'|'抖音'|'公众号',title:string,body:string,photos:File[],movie?:File)=>{
+    if(eventWrite.current||importing||blocked||batch||reviewing||!eventOwner())throw Error('请回到活动制作台后再试。')
+    if(photos.length>12 || (photos.length && movie))throw Error('请选择一条视频或最多 12 张图。')
+    eventWrite.current=true
+    const owner=currentMediaOwner()
+    const verify=()=>{
+      if(!eventOwner()||owner!==currentMediaOwner()||readShelf().stamp!==shelf.stamp||readJournal(localStorage).token!==journalToken){
+        throw Error('项目或稿件已变更，未写入。请回到原活动重试。')
+      }
+    }
+    try{
+      verify()
+      const ids:string[]=[]
+      if(movie)ids.push(await movieCopy(movie))
+      for(const photo of photos){
+        const bytes=await encodeStudioPhoto(photo)
+        verify()
+        const result=await eventMedia({op:'image',bytes})
+        if(!result.file)throw Error('配图未导入，请检查后重试。')
+        ids.push(result.file)
+      }
+      verify()
+      if(!importDraft({channel,title,body,tags:''},ids))throw Error('未保存新稿，请检查暂存空间。')
+      openEvent(false)
+    }finally{eventWrite.current=false}
+  })
   const startMovie = useStudioEvent(async (file:File,existing?:string) => {
     if (importing || batch || reviewing || mediaHidden || blocked) return
     const owner = currentMediaOwner()
@@ -1059,6 +1090,12 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
       current={currentVideo} exit={exitPanel} retire={retireVideo}/>
   }
   const workspace = () => {
+    if(eventOpen&&page==='创作'){
+      const key=JSON.stringify([cwd,session])
+      return <div style={{gridRow:'1 / -1',height:'100%',minHeight:0,minWidth:0,overflow:'auto'}}>
+        <EventDesk key={key} scope={key} onClose={()=>openEvent(false)} onDraft={eventDraft}/>
+      </div>
+    }
     const editor = <MediaEditor startDraft={fromText} startMovie={editMovie} importing={importing} control={mediaControl} matches={matches} substitute={replacePage} layout={layout} visible={page === '资料'} onBack={back} attach={attachCopy} handoff={useInEditor} current={draft ? draft.text.title || '当前临时稿' : current.title}
       samples={<><h3>示例作品 · 山水摄影</h3>
         <div className={ui.thumbs}>{sample.map(([src, title], n) => <button key={src} type="button"
@@ -1132,6 +1169,7 @@ export function Studio({ page, mediaHidden, back, running, layout, materials, ag
           </select>
         </div>
         <div className={ui.line}>
+          <button type="button" disabled={locked} onClick={()=>openEvent(true)}>活动制作台</button>
           <button type="button" disabled={locked} onClick={() => { picker.current?.click() }} aria-description="选择一组图片或 ZIP 发布包">添加配图</button>
           {canStage && layout.renderSlot('shell.prompt', {
             label:'生成动态视频',

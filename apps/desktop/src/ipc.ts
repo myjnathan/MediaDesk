@@ -18,6 +18,7 @@ export const DESKTOP_IPC = {
   studioProjectsChanged: 'mediadesk:projects-changed',
   studioExtensions: 'mediadesk:extensions',
   studioEditor: 'mediadesk:editor',
+  eventProduction: 'alca:event-production',
   studioMedia: 'mediadesk:media',
   studioPlatforms: 'mediadesk:platforms',
   studioDouyin: 'mediadesk:douyin-access',
