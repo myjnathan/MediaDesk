@@ -9,7 +9,8 @@ import { grant, resume, type Ticket } from './event-reconnect.ts'
 import { remember, recover, linkId } from './event-links.ts'
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
 import { analyse, cutBudgets, edition, parseCues, planRoughCut, type Cue } from './event-plan.ts'
-import { align, channels as detectChannels, inspect, render, transcribe, scenes as findScenes } from './event-bridge.ts'
+import { align, channels as detectChannels, inspect, render, transcribe, scenes as findScenes, visual as analysePictures } from './event-bridge.ts'
+import { describeShot, matchShots, shotScore, validVisualShots, type VisualShot } from './event-visual.ts'
 import css from './EventDesk.module.css'
 
 type Source = {
@@ -31,8 +32,9 @@ type Work = {
   edits: Partial<Record<Sheet, string>>
 }
 type Linked = { file: File | Ticket; url: string }
-type Output = { name: string; url: string; format: string; track: string | undefined }
+type Output = { name: string; url: string; format: string; track: string | undefined; visual?: boolean }
 type Scan = { status: 'loading' } | { status: 'ready'; times: number[] } | { status: 'error'; message: string }
+type VisualScan = { status: 'loading' } | { status: 'ready'; shots: VisualShot[] } | { status: 'error'; message: string }
 type HintMode = 'rttm' | 'channels'
 type Hint = { cueId: string; start: number; end: number; text: string; label: string }
 type HintScan = { status: 'loading'; mode: HintMode }
@@ -120,6 +122,10 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   const speakerTokens = useRef(new Map<string, number>())
   const speakerSeq = useRef(0)
   const speakerLoading = useRef(new Set<string>())
+  const [visualScans, setVisualScans] = useState<Record<string, VisualScan>>({})
+  const visualTokens = useRef(new Map<string, number>())
+  const visualSeq = useRef(0)
+  const visualLoading = useRef(new Set<string>())
   const touchedCues = useRef(new Set<string>())
   const liveSources = useRef(work.sources)
   useEffect(() => { liveSources.current = work.sources }, [work.sources])
@@ -194,6 +200,15 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     return maps
   }, [speakerScans])
   const cuts = useMemo(() => order.flatMap(id => index.get(id) ?? []), [order, index])
+  const visualSources = useMemo(() => sources.flatMap((s) => {
+    if (!s.media?.video || !links.has(s.name)) return []
+    const scan = visualScans[sceneKey(s)]
+    if (scan?.status !== 'ready') return []
+    return [{ source: s.name, shots: scan.shots }]
+  }), [sources, links, visualScans])
+  const visualMatches = useMemo(() => matchShots(cuts, visualSources), [cuts, visualSources])
+  const matchByCue = useMemo(() => new Map(visualMatches.map(m => [m.cueId, m])), [visualMatches])
+  const visualAnalyzed = visualSources.length > 0
   const suggested = useMemo(() => analyse(all), [all])
   const reasons = useMemo(() => {
     const map = new Map<string, string>()
@@ -355,6 +370,49 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     })()
   }
 
+  function invalidateVisualPreview() {
+    const current = resources.current.output
+    if (!current?.visual) return
+    release(current)
+    resources.current.output = undefined
+    setOutput(undefined)
+  }
+
+  function analyseVisual(source: Source) {
+    const link = links.get(source.name)
+    if (!link) return
+    const key = sceneKey(source)
+    if (visualLoading.current.has(key)) return
+    const token = ++visualSeq.current
+    visualTokens.current.set(key, token)
+    visualLoading.current.add(key)
+    invalidateVisualPreview()
+    setVisualScans(prev => ({ ...prev, [key]: { status: 'loading' } }))
+    const duration = source.media?.duration ?? 0
+    void (async () => {
+      let next: VisualScan
+      try {
+        next = { status: 'ready', shots: validVisualShots(await analysePictures(link.file), duration) }
+      } catch (cause) {
+        next = { status: 'error', message: String(cause instanceof Error ? cause.message : cause) }
+      }
+      if (!resources.current.active || visualTokens.current.get(key) !== token) return
+      visualLoading.current.delete(key)
+      visualTokens.current.delete(key)
+      if (!liveSources.current.some(s => sceneKey(s) === key)) {
+        setVisualScans((prev) => {
+          if (!(key in prev)) return prev
+          const rest = { ...prev }
+          Reflect.deleteProperty(rest, key)
+          return rest
+        })
+        return
+      }
+      invalidateVisualPreview()
+      setVisualScans(prev => ({ ...prev, [key]: next }))
+    })()
+  }
+
   function analyseHints(source: Source, mode: HintMode, action: (ranges: { id: string; start: number; end: number }[]) => Promise<SuggestionItem[]>) {
     const key = sceneKey(source)
     if (speakerLoading.current.has(key)) return
@@ -451,6 +509,31 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     })
   }
 
+  function exportVisual() {
+    void run('正在生成配画 MP4…', async () => {
+      const clips = cuts.map((cue) => {
+        const link = links.get(cue.source)
+        if (!link) throw Error('请先重新关联 ' + cue.source)
+        const match = matchByCue.get(cue.id)
+        if (!match) return { file: link.file, start: cue.start, end: cue.end }
+        const picture = links.get(match.source)
+        if (!picture) throw Error('请先重新关联 ' + match.source)
+        return {
+          file: link.file, start: cue.start, end: cue.end,
+          picture: { file: picture.file, start: match.clipStart, duration: cue.end - cue.start },
+        }
+      })
+      const result = await render(clips, 'mp4')
+      if (!resources.current.active) { URL.revokeObjectURL(result.url); return }
+      const track = copy ? URL.createObjectURL(new Blob([
+        'WEBVTT\n\n' + copy.srt.replace(/(\d\d:\d\d:\d\d),(\d{3})/g, '$1.$2'),
+      ], { type: 'text/vtt' })) : undefined
+      release(resources.current.output)
+      resources.current.output = { ...result, name: '活动配画.mp4', format: 'mp4', track, visual: true }
+      setOutput(resources.current.output)
+    })
+  }
+
   function handOff(sheet: keyof typeof channels, body: string) {
     void run('正在转入' + channels[sheet] + '…', async () => {
       if (sheet === 'douyin' && output?.format === 'mp4') {
@@ -471,6 +554,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
 
   const media = sources.filter(s => s.media)
   const cutSources = media.filter(s => cuts.some(c => c.source === s.name))
+  const visualRenderable = visualAnalyzed && linkedCuts && !cutSources.some(s => !s.media?.audio)
   const visible = all.filter(matches)
   function addRecommended() {
     const visibleIds = needle ? new Set(visible.map(c => c.id)) : undefined
@@ -583,6 +667,33 @@ function Workspace({ scope, onDraft, onClose }: Props) {
                   onClick={() => { jumpTo(s.name, t) }}>▶ {sceneClock(t)}</button>))}
             </div>
           })()}
+          {info.video && (() => {
+            const key = sceneKey(s)
+            const scan = visualScans[key]
+            const loading = scan?.status === 'loading'
+            const ranked = scan?.status === 'ready'
+              ? [...scan.shots].sort((a, b) => shotScore(b) - shotScore(a) || a.start - b.start)
+              : []
+            return <>
+              <div className={css.row}>
+                <button type="button" disabled={!file || loading} aria-label={'分析画面 ' + s.name}
+                  onClick={() => { analyseVisual(s) }}>分析画面</button>
+                {loading && <small role="status">正在分析画面…</small>}
+                {scan?.status === 'error' && <span role="alert">{scan.message}</span>}
+              </div>
+              {scan?.status === 'ready' && (scan.shots.length === 0
+                ? <small>未识别到可用于配画的画面。</small>
+                : <div className={css.shots}>{ranked.map((shot) => {
+                  const start = sceneClock(shot.start)
+                  const end = sceneClock(shot.end)
+                  return <div className={css.shot} key={shot.start.toFixed(3) + '-' + shot.end.toFixed(3)}>
+                    <button type="button" aria-label={'跳转画面 ' + s.name + ' ' + start}
+                      onClick={() => { jumpTo(s.name, shot.start) }}>▶ {start}–{end}</button>
+                    <small>{describeShot(shot)}</small>
+                  </div>
+                })}</div>)}
+            </>
+          })()}
           {info.silences.length > 0 && <details>
             <summary>{info.silences.length} 处静音 · 已保留</summary>
             {info.silences.map(t => stamp(t.start) + '–' + stamp(t.end)).join('、')}
@@ -640,6 +751,17 @@ function Workspace({ scope, onDraft, onClose }: Props) {
             <button type="button" aria-label={'移除第 ' + String(i + 1) + ' 段'}
               onClick={() => { update({ order: order.filter(id => id !== c.id) }) }}>移除</button>
           </div>
+          {(() => {
+            const match = matchByCue.get(c.id)
+            if (!match) return visualAnalyzed ? <small>未匹配可用镜头，保留原画。</small> : null
+            return <div className={css.row}>
+              <button type="button" disabled={!links.has(match.source)}
+                aria-label={'跳播配画 ' + c.source + ' ' + stamp(c.start)}
+                onClick={() => { jumpTo(match.source, match.clipStart) }}>
+                配画 {match.source} {stamp(match.clipStart)}–{stamp(match.clipEnd)}</button>
+              <small>{match.reason}</small>
+            </div>
+          })()}
           <p>{c.speaker && <strong>{c.speaker}　</strong>}{c.text}</p>
         </div>)}
         {copy && <>
@@ -647,9 +769,11 @@ function Workspace({ scope, onDraft, onClose }: Props) {
             {(['wav', 'mp3', 'mp4'] as const).map(format => <button type="button" key={format}
               disabled={!linkedCuts || cutSources.some(s => !s.media?.audio)}
               onClick={() => { exportFile(format) }}>导出 {format.toUpperCase()}</button>)}
+            <button type="button" disabled={!visualRenderable} onClick={exportVisual}>生成配画 MP4</button>
             <button type="button" onClick={() => { saveText(title + '.srt', copy.srt) }}>下载 SRT</button>
           </div>
           <small>每段都需要音轨。纯音频在 MP4 中显示黑场。字幕单独下载，与粗剪配套使用。</small>
+          <small>生成配画 MP4 只替换已匹配的真实镜头，未匹配的原话保留原画；采访原声与字幕时间不变，可重新生成。</small>
         </>}
         {output && <>
           {output.format === 'mp4' ? <video key={output.url} controls src={output.url}>

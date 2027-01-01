@@ -1,5 +1,6 @@
 import { app, net } from 'electron'
 import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { issueGrant, openGrant } from './event-grant.ts'
 import { eventService } from './event-service.ts'
@@ -23,9 +24,20 @@ function reference(value: unknown): value is Ref {
     'scope' in value && typeof value.scope === 'string'
 }
 
+function hasPicture(value: unknown): value is { picture: { file: unknown } } {
+  return !!value && typeof value === 'object' && 'picture' in value && !!value.picture &&
+    typeof value.picture === 'object' && 'file' in value.picture
+}
+
 export async function eventAccess(owner: Electron.WebContents, project: string, request: unknown, active: () => boolean) {
   if (!request || typeof request !== 'object' || !('op' in request)) throw Error('无效的活动操作。')
   const resolve = async (file: unknown) => reference(file) ? openGrant(await mediaVault(), project, file.scope, file.ticket) : file
+  const scopes = new Set<string>()
+  const sameScope = (file: unknown) => {
+    if (!reference(file)) return
+    if (scopes.size && !scopes.has(file.scope)) throw Error('配画与原声必须来自同一授权范围。')
+    scopes.add(file.scope)
+  }
   if (request.op === 'grant' && 'scope' in request && typeof request.scope === 'string' && 'file' in request) {
     const file = request.file
     if (!file || typeof file !== 'object' || !('path' in file) || typeof file.path !== 'string' ||
@@ -42,12 +54,24 @@ export async function eventAccess(owner: Electron.WebContents, project: string, 
     leases.set(owner, urls)
     return { url, name, size, modified }
   }
-  if ((request.op === 'transcribe' || request.op === 'scenes' || request.op === 'align' || request.op === 'channels') && 'file' in request) {
-    return eventService({ ...request, file: await resolve(request.file) }, active)
+  if ((request.op === 'transcribe' || request.op === 'scenes' || request.op === 'align' ||
+    request.op === 'channels' || request.op === 'visual') && 'file' in request) {
+    const file = await resolve(request.file)
+    const options = request.op === 'visual'
+      ? { helper: join(process.resourcesPath, 'runtime', 'bin', 'MuseRead') }
+      : {}
+    return eventService({ ...request, file }, active, options)
   }
   if (request.op === 'render' && 'clips' in request && Array.isArray(request.clips) && request.clips.length <= 500) {
-    const clips = await Promise.all(request.clips.map(async (clip: unknown) =>
-      clip && typeof clip === 'object' && 'file' in clip ? { ...clip, file: await resolve(clip.file) } : clip))
+    const clips = await Promise.all(request.clips.map(async (clip: unknown) => {
+      if (!clip || typeof clip !== 'object' || !('file' in clip)) return clip
+      if (hasPicture(clip)) {
+        sameScope(clip.file)
+        sameScope(clip.picture.file)
+        return { ...clip, file: await resolve(clip.file), picture: { ...clip.picture, file: await resolve(clip.picture.file) } }
+      }
+      return { ...clip, file: await resolve(clip.file) }
+    }))
     return eventService({ ...request, clips }, active)
   }
   return eventService(request, active)

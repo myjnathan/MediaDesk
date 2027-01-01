@@ -1,5 +1,6 @@
 import type { Ticket } from './event-reconnect.ts'
-type Clip={ file:File|Ticket;start:number;end:number }
+import type { VisualShot } from './event-visual.ts'
+type Clip={ file:File|Ticket;start:number;end:number;picture?:{ file:File|Ticket;start:number;duration:number } }
 type Format='mp4'|'wav'|'mp3'
 type Range={ id:string;start:number;end:number }
 export type SpeakerHint={ cueId:string;speaker:string }
@@ -8,6 +9,7 @@ type Bridge={
   inspect(file:File):Promise<{ duration:number;video:boolean;audio:boolean;silences:{ start:number;end:number }[] }>
   transcribe(file:File|Ticket):Promise<string>
   scenes(file:File|Ticket):Promise<number[]>
+  visual(file:File|Ticket):Promise<VisualShot[]>
   align(file:File|Ticket,rttm:string,cues:Range[]):Promise<SpeakerHint[]>
   channels(file:File|Ticket,cues:Range[]):Promise<ChannelHint[]>
   render(clips:Clip[],format:Format):Promise<Uint8Array<ArrayBuffer>>
@@ -20,6 +22,7 @@ function service(){
 export async function inspect(file:File){return service().inspect(file)}
 export async function transcribe(file:File|Ticket){return service().transcribe(file)}
 export async function scenes(file:File|Ticket){return service().scenes(file)}
+export async function visual(file:File|Ticket){return service().visual(file)}
 export async function align(file:File|Ticket,rttm:string,cues:Range[]){return service().align(file,rttm,cues)}
 export async function channels(file:File|Ticket,cues:Range[]){return service().channels(file,cues)}
 export async function render(clips:Clip[],format:Format){

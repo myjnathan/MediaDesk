@@ -123,12 +123,16 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
       inspect:(file:File)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'inspect',file:picked(file) }),
       transcribe:(file:EventFile)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'transcribe',file:input(file) }),
       scenes:(file:EventFile)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'scenes',file:input(file) }),
+      visual:(file:EventFile)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'visual',file:input(file) }),
       align:(file:EventFile,rttm:string,cues:{id:string;start:number;end:number}[])=>ipcRenderer.invoke(
         DESKTOP_IPC.eventProduction,{ op:'align',file:input(file),rttm,cues:cues.map(c=>({id:c.id,start:c.start,end:c.end})) }),
       channels:(file:EventFile,cues:{id:string;start:number;end:number}[])=>ipcRenderer.invoke(
         DESKTOP_IPC.eventProduction,{ op:'channels',file:input(file),cues:cues.map(c=>({id:c.id,start:c.start,end:c.end})) }),
-      render:(clips:{ file:EventFile;start:number;end:number }[],format:string)=>ipcRenderer.invoke(
-        DESKTOP_IPC.eventProduction,{ op:'render',format,clips:clips.map(c=>({ file:input(c.file),start:c.start,end:c.end })) }),
+      render:(clips:{ file:EventFile;start:number;end:number;picture?:{ file:EventFile;start:number;duration:number } }[],format:string)=>ipcRenderer.invoke(
+        DESKTOP_IPC.eventProduction,{ op:'render',format,clips:clips.map(c=>({
+          file:input(c.file),start:c.start,end:c.end,
+          ...(c.picture ? { picture:{ file:input(c.picture.file),start:c.picture.start,duration:c.picture.duration } } : {}),
+        })) }),
     })
     contextBridge.exposeInMainWorld('mediaDeskMedia', (payload: unknown) => ipcRenderer.invoke(DESKTOP_IPC.studioMedia, payload))
   }

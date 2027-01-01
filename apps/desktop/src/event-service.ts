@@ -1,7 +1,7 @@
 import { lstat, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { alignRttm, channelAdvice, detectScenes, inspectSource, probe, renderEvent, transcribe, type CueRange } from './event-engine.ts'
+import { alignRttm, channelAdvice, classifyVisual, detectScenes, inspectSource, probe, renderEvent, transcribe, type CueRange } from './event-engine.ts'
 
 async function selected(value: unknown) {
   if (!value || typeof value !== 'object' || !('path' in value) || typeof value.path !== 'string' ||
@@ -24,7 +24,7 @@ function cues(value: unknown): CueRange[] {
 
 let running=0
 /** A private temp directory per render. No renderer-controlled output paths. */
-export async function eventService(request:unknown,active:()=>boolean) {
+export async function eventService(request:unknown,active:()=>boolean, options: { helper?: string } = {}) {
   if (!request || typeof request!=='object'||!('op' in request))throw Error('无效的活动操作。')
   if(running>=3)throw Error('正在处理其他素材，请稍后重试。')
   running++
@@ -55,6 +55,11 @@ export async function eventService(request:unknown,active:()=>boolean) {
       if(!active())throw Error('项目已切换。')
       return await channelAdvice(file,cues('cues' in request?request.cues:undefined),{ active })
     }
+    if(request.op==='visual'&&'file' in request){
+      const file=await selected(request.file)
+      if(!active())throw Error('项目已切换。')
+      return await classifyVisual(file,{ active, ...(options.helper ? { helper: options.helper } : {}) })
+    }
     if(request.op!=='render'||!('format' in request)||!['mp4','mp3','wav'].includes(String(request.format))||
        !('clips' in request)||!Array.isArray(request.clips)||!request.clips.length||request.clips.length>500)throw Error('请选取 1 至 500 段。')
     const { format }=request
@@ -68,7 +73,20 @@ export async function eventService(request:unknown,active:()=>boolean) {
       const file=rawClip.file
       if(typeof start!=='number'||typeof end!=='number'||
         !Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start)throw Error('选段时间无效。')
-      clips.push({ path:await selected(file),start,end })
+      let picture: { path: string; start: number; duration: number } | undefined
+      if('picture' in rawClip && rawClip.picture !== undefined) {
+        const rawPicture = rawClip.picture
+        if(rawPicture===null||typeof rawPicture!=='object'||!('file' in rawPicture)||
+          !('start' in rawPicture)||!('duration' in rawPicture))throw Error('配画选段无效。')
+        const pictureStart = rawPicture.start
+        const pictureDuration = rawPicture.duration
+        if(typeof pictureStart!=='number'||typeof pictureDuration!=='number'||
+          !Number.isFinite(pictureStart)||!Number.isFinite(pictureDuration)||
+          pictureStart<0||pictureDuration<=0)throw Error('配画选段无效。')
+        if(Math.abs(pictureDuration-(end-start))>1e-3)throw Error('配画选段无效，请调整镜头范围。')
+        picture={ path:await selected(rawPicture.file), start:pictureStart, duration:pictureDuration }
+      }
+      clips.push({ path:await selected(file),start,end, ...(picture ? { picture } : {}) })
     }
     if(!active())throw Error('项目已切换。')
     const folder=await mkdtemp(join(tmpdir(),'alca-event-'))

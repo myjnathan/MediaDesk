@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { link, lstat, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { link, lstat, mkdtemp, readFile, readdir, rename, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -20,10 +20,10 @@ function tool(name: string) {
   return executable
 }
 
-async function convert(args: string[]) {
+async function convert(args: string[], timeout = options.timeout) {
   const binary = tool('ffmpeg')
   try {
-    return await run(binary, [...ffmpeg, ...args], options)
+    return await run(binary, [...ffmpeg, ...args], { ...options, timeout })
   } catch {
     throw new Error('媒体处理失败，请检查原片能否播放、选段范围与可用空间。')
   }
@@ -85,12 +85,12 @@ async function audioSource(path: string) {
 const MAX_SCENES = 200
 const SCENE_GAP_MS = 200
 
-export async function detectScenes(path: string): Promise<number[]> {
+export async function detectScenes(path: string, timeoutMs = 7_200_000): Promise<number[]> {
   const info = await probe(path)
   if (!info.video) throw new Error('素材没有画面，无法检测镜头切换。')
   const { stderr } = await convert([...allowed, '-i', path, '-map', '0:V:0', '-an',
     '-vf', "fps=5,scale=160:-2,select='gt(scene,0.28)',showinfo",
-    '-frames:v', String(MAX_SCENES), '-f', 'null', '-'])
+    '-frames:v', String(MAX_SCENES), '-f', 'null', '-'], timeoutMs)
   const scenes: number[] = []
   for (const match of stderr.matchAll(/pts_time:(\S+)/g)) {
     const time = Number(match[1])
@@ -102,6 +102,150 @@ export async function detectScenes(path: string): Promise<number[]> {
     if (scenes.length >= MAX_SCENES) break
   }
   return scenes.map(ms => ms / 1000)
+}
+
+export type VisualLabel = { id: string; confidence: number }
+export type VisualShot = { start: number; end: number; quality: number; labels: VisualLabel[] }
+
+const MAX_VISUAL_SAMPLES = 24
+const VISUAL_SCALE = 'scale=480:-2'
+const VISUAL_STATS = 'scale=64:36:force_original_aspect_ratio=increase,crop=64:36,format=gray'
+const MIN_CONFIDENCE = 0.65
+const MIN_LUMA = 12
+const MAX_LUMA = 244
+const MIN_CONTRAST = 12
+const HELPER_TIMEOUT_MS = 45_000
+const HELPER_OUTPUT_BYTES = 64 * 1024
+const VISUAL_BUDGET_MS = 180_000
+const SCENE_TIMEOUT_MS = 60_000
+const EXTRACT_TIMEOUT_MS = 20_000
+const helperResult = z.object({
+  images: z.array(z.object({
+    labels: z.array(z.object({ id: z.string().min(1).max(128), confidence: z.number().min(0).max(1) })).max(12),
+  })).max(MAX_VISUAL_SAMPLES),
+})
+
+function pickScenes<T>(items: T[], limit: number): T[] {
+  if (items.length <= limit) return items
+  const picked: T[] = []
+  const seen = new Set<number>()
+  for (let i = 0; i < limit; i++) {
+    const index = Math.round(i * (items.length - 1) / Math.max(1, limit - 1))
+    if (seen.has(index)) continue
+    seen.add(index)
+    const item = items[index]
+    if (item !== undefined) picked.push(item)
+  }
+  return picked
+}
+
+function frameQuality(gray: Uint8Array): { quality: number } | undefined {
+  if (!gray.length) return undefined
+  let sum = 0
+  let squares = 0
+  for (const value of gray) {
+    sum += value
+    squares += value * value
+  }
+  const mean = sum / gray.length
+  const contrast = Math.sqrt(Math.max(0, squares / gray.length - mean * mean))
+  if (mean < MIN_LUMA || mean > MAX_LUMA || contrast < MIN_CONTRAST) return undefined
+  const tone = 1 - Math.abs(mean - 128) / 128
+  const quality = Math.round(Math.max(0, Math.min(1, 0.75 * Math.min(1, contrast / 80) + 0.25 * tone)) * 1000) / 1000
+  return { quality }
+}
+
+async function extractVisualSample(path: string, time: number, jpg: string, raw: string, timeout: number) {
+  const binary = tool('ffmpeg')
+  try {
+    await run(binary, [...ffmpeg, ...allowed, '-ss', time.toFixed(6), '-i', path, '-an', '-sn', '-dn',
+      '-filter_complex', '[0:V:0]split=2[a][b];[a]' + VISUAL_SCALE + '[s1];[b]' + VISUAL_STATS + '[s2]',
+      '-map', '[s1]', '-frames:v', '1', '-update', '1', '-q:v', '3', jpg,
+      '-map', '[s2]', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', raw],
+    { env, timeout, maxBuffer: 256 * 1024, killSignal: 'SIGKILL' as const })
+  } catch {
+    throw new Error('画面抽帧失败，请重试或继续原声剪辑。')
+  }
+}
+
+/**
+ * Classify one local video into whole-scene shots using bounded mid-scene frame samples.
+ * @param path - Absolute authorized local video path.
+ * @param options - Host-provided recognizer path and cancellation check.
+ * @returns Recognized shots with Chinese-mappable vision labels and image quality.
+ */
+export async function classifyVisual(
+  path: string,
+  options: { helper?: string; active?: () => boolean } = {},
+): Promise<VisualShot[]> {
+  const active = options.active ?? (() => true)
+  if (!active()) throw new Error('项目已切换。')
+  const info = await probe(path)
+  if (!info.video) throw new Error('素材没有画面，无法分析画面。')
+  const cuts = await detectScenes(path, SCENE_TIMEOUT_MS)
+  if (!active()) throw new Error('项目已切换。')
+  const edges = [0, ...cuts.filter(time => time > 0 && time < info.duration), info.duration]
+  const scenes: { start: number; end: number }[] = []
+  for (let i = 0; i < edges.length - 1; i++) {
+    const start = edges[i] ?? 0
+    const end = edges[i + 1] ?? start
+    if (end - start > 0.001) scenes.push({ start, end })
+  }
+  const picked = pickScenes(scenes, MAX_VISUAL_SAMPLES)
+  const deadline = Date.now() + VISUAL_BUDGET_MS
+  const dir = await mkdtemp(join(tmpdir(), 'alca-visual-'))
+  try {
+    const kept: { start: number; end: number; quality: number }[] = []
+    for (const [index, scene] of picked.entries()) {
+      if (!active()) throw new Error('项目已切换。')
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) throw new Error('画面分析超时，请缩短原片或重试。')
+      const candidateJpg = join(dir, 'c' + String(index) + '.jpg')
+      const candidateRaw = join(dir, 'c' + String(index) + '.raw')
+      await extractVisualSample(path, (scene.start + scene.end) / 2, candidateJpg, candidateRaw,
+        Math.min(EXTRACT_TIMEOUT_MS, remaining))
+      const gray = new Uint8Array(await readFile(candidateRaw))
+      const quality = frameQuality(gray)
+      if (!quality) continue
+      const target = join(dir, 'j' + String(kept.length) + '.jpg')
+      await rename(candidateJpg, target)
+      kept.push({ ...scene, quality: quality.quality })
+    }
+    if (!kept.length) return []
+    const helper = options.helper
+    if (!helper || !isAbsolute(helper) || !existsSync(helper)) {
+      throw new Error('本机画面识别组件不可用，可继续原声剪辑。')
+    }
+    if (!active()) throw new Error('项目已切换。')
+    let parsed: z.infer<typeof helperResult>
+    try {
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) throw new Error()
+      const { stdout } = await run(helper, ['classify'], {
+        cwd: dir, timeout: Math.min(HELPER_TIMEOUT_MS, remaining), maxBuffer: HELPER_OUTPUT_BYTES, killSignal: 'SIGKILL' as const,
+        env: { PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8', HOME: process.env.HOME ?? homedir() },
+      })
+      if (Buffer.byteLength(stdout, 'utf8') > HELPER_OUTPUT_BYTES) throw new Error()
+      parsed = helperResult.parse(JSON.parse(stdout))
+    } catch {
+      throw new Error('画面识别失败，请重试或继续原声剪辑。')
+    }
+    if (!active()) throw new Error('项目已切换。')
+    if (parsed.images.length !== kept.length) throw new Error('画面识别失败，请重试或继续原声剪辑。')
+    const shots: VisualShot[] = []
+    for (const [index, scene] of kept.entries()) {
+      const image = parsed.images[index]
+      if (!image) continue
+      const labels = image.labels
+        .filter(label => label.confidence >= MIN_CONFIDENCE)
+        .map(label => ({ id: label.id, confidence: label.confidence }))
+      if (!labels.length) continue
+      shots.push({ start: scene.start, end: scene.end, quality: scene.quality, labels })
+    }
+    return shots
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 }
 
 export async function transcribe(path: string): Promise<string> {
@@ -135,7 +279,7 @@ export async function transcribe(path: string): Promise<string> {
   }
 }
 
-type Clip = { path: string; start: number; end: number }
+type Clip = { path: string; start: number; end: number; picture?: { path: string; start: number; duration: number } }
 
 export async function renderEvent(clips: Clip[], format: 'wav' | 'mp3' | 'mp4', dest: string): Promise<void> {
   if (!clips.length || !['wav', 'mp3', 'mp4'].includes(format) || !isAbsolute(dest) || existsSync(dest)) {
@@ -145,8 +289,11 @@ export async function renderEvent(clips: Clip[], format: 'wav' | 'mp3' | 'mp4', 
   const filters: string[] = []
   const parts: string[] = []
   const sources = new Map<string, Awaited<ReturnType<typeof audioSource>>>()
+  const pictures = new Map<string, Awaited<ReturnType<typeof probe>>>()
+  const usedPictures = new Map<string, { start: number; end: number }[]>()
   const video = format === 'mp4'
-  for (const [index, { path, start, end }] of clips.entries()) {
+  let inputCount = 0
+  for (const [index, { path, start, end, picture }] of clips.entries()) {
     const i = String(index)
     const info = sources.get(path) ?? await audioSource(path)
     sources.set(path, info)
@@ -155,12 +302,39 @@ export async function renderEvent(clips: Clip[], format: 'wav' | 'mp3' | 'mp4', 
     }
     const length = (end - start).toFixed(6)
     inputs.push(...allowed, '-ss', start.toFixed(6), '-t', length, '-i', path)
-    filters.push('[' + i + ':a:0]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS[a' + i + ']')
+    const audioInput = String(inputCount++)
+    filters.push('[' + audioInput + ':a:0]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS[a' + i + ']')
     if (video) {
-      const picture = info.video
-        ? '[' + i + ':V:0]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2'
+      let pictureInput: string | undefined
+      let hasPicture = false
+      if (picture) {
+        if (!Number.isFinite(picture.start) || !Number.isFinite(picture.duration) || picture.start < 0 ||
+          picture.duration <= 0 || Math.abs(picture.duration - (end - start)) > 1e-3) {
+          throw new Error('配画选段无效，请调整镜头范围。')
+        }
+        const pictureInfo = pictures.get(picture.path) ?? await probe(picture.path)
+        pictures.set(picture.path, pictureInfo)
+        if (!pictureInfo.video) throw new Error('配画素材没有画面，请选择可用镜头。')
+        if (picture.start + picture.duration > pictureInfo.duration + 1e-6) {
+          throw new Error('配画选段超出镜头范围，请调整后再导出。')
+        }
+        const used = usedPictures.get(picture.path) ?? []
+        if (used.some(item => picture.start < item.end - 1e-6 && picture.start + picture.duration > item.start + 1e-6)) {
+          throw new Error('配画镜头不能重复使用，请更换镜头后再导出。')
+        }
+        used.push({ start: picture.start, end: picture.start + picture.duration })
+        usedPictures.set(picture.path, used)
+        inputs.push(...allowed, '-ss', picture.start.toFixed(6), '-t', picture.duration.toFixed(6), '-i', picture.path)
+        pictureInput = String(inputCount++)
+        hasPicture = true
+      }
+      const source = hasPicture && pictureInput
+        ? '[' + pictureInput + ':V:0]'
+        : info.video ? '[' + audioInput + ':V:0]' : ''
+      const base = source
+        ? source + 'scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2'
         : 'color=black:size=1280x720:d=' + length
-      filters.push(picture + ',setsar=1,format=yuv420p,fps=25,trim=duration=' + length + ',setpts=PTS-STARTPTS[v' + i + ']')
+      filters.push(base + ',setsar=1,format=yuv420p,fps=25,trim=duration=' + length + ',setpts=PTS-STARTPTS[v' + i + ']')
       parts.push('[v' + i + ']')
     }
     parts.push('[a' + i + ']')

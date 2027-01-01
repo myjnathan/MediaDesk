@@ -9,6 +9,7 @@ const bridge = vi.hoisted(() => ({
   transcribe: vi.fn(async (file: File) => '1\n00:00:31,000 --> 00:00:33,000\n湖面' + file.name + '\n'),
   render: vi.fn(async () => ({ name: '采访.wav', url: 'blob:out' })),
   scenes: vi.fn(async () => [2, 4]),
+  visual: vi.fn(async () => []),
   align: vi.fn(async (): Promise<SpeakerHint[]> => []),
   channels: vi.fn(async (): Promise<ChannelHint[]> => []),
 }))
