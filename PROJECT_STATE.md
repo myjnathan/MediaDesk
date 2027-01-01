@@ -9,7 +9,7 @@ next_review: 2027-01-02
 approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M30.1 至 M35 本地独立验证通过。下一步复核并发回归、外部工具接管、真实账号和作者复用，保留 M24.1 实机缺口。"
+next_action: "M35.1 T041–T043 并发与实机独立验收，禁止发布。"
 ---
 
 # Alca · 海雀 项目状态
