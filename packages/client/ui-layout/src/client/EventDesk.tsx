@@ -97,7 +97,7 @@ async function captureLinkedFrame(link: Linked, time: number, name: string, sign
       ? '无法从恢复的原片取帧，请更新桌面端或重新关联原片。'
       : '缺少原片地址，请重新关联原片。')
   }
-  return await captureFrame(link.url, time, name, { signal })
+  return await captureFrame(link.url, time, name, signal ? { signal } : {})
 }
 
 function selectedCues(work: Work): Cue[] {
