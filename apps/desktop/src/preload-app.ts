@@ -115,11 +115,15 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
     contextBridge.exposeInMainWorld('mediaDeskProjects', (payload: unknown) => ipcRenderer.invoke(DESKTOP_IPC.studioProjects, payload))
     contextBridge.exposeInMainWorld('mediaDeskExtensions', (payload: unknown) => ipcRenderer.invoke(DESKTOP_IPC.studioExtensions, payload))
     const picked=(file:File)=>({ path:webUtils.getPathForFile(file),size:file.size,modified:file.lastModified })
+    type EventFile = File | { ticket: string; scope: string }
+    const input = (file: EventFile) => 'ticket' in file ? { ticket: file.ticket, scope: file.scope } : picked(file)
     contextBridge.exposeInMainWorld('alcaEvent', {
+      grant:(file:File,scope:string)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'grant',file:picked(file),scope }),
+      resume:(ref:{ticket:string;scope:string})=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{op:'resume',scope:ref.scope,ticket:ref.ticket}),
       inspect:(file:File)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'inspect',file:picked(file) }),
-      transcribe:(file:File)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'transcribe',file:picked(file) }),
-      render:(clips:{ file:File;start:number;end:number }[],format:string)=>ipcRenderer.invoke(
-        DESKTOP_IPC.eventProduction,{ op:'render',format,clips:clips.map(c=>({ file:picked(c.file),start:c.start,end:c.end })) }),
+      transcribe:(file:EventFile)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'transcribe',file:input(file) }),
+      render:(clips:{ file:EventFile;start:number;end:number }[],format:string)=>ipcRenderer.invoke(
+        DESKTOP_IPC.eventProduction,{ op:'render',format,clips:clips.map(c=>({ file:input(c.file),start:c.start,end:c.end })) }),
     })
     contextBridge.exposeInMainWorld('mediaDeskMedia', (payload: unknown) => ipcRenderer.invoke(DESKTOP_IPC.studioMedia, payload))
   }

@@ -11,7 +11,7 @@ import { StudioPlugins } from './studio-plugins.ts'
 import { serveCurrentStudio } from './studio-current.ts'
 import { editorTarget, openEditorCopy } from './studio-editor.ts'
 import { StudioPlatforms } from './studio-platform-windows.ts'
-import { eventService } from './event-service.ts'
+import { eventAccess, eventStream } from './event-access.ts'
 import { isAlbumRead, processMedia, mediaPath } from './studio-media.ts'
 import { previewLocale } from './preview-locale.ts'
 import { installFileActions } from './file-actions.ts'
@@ -838,7 +838,7 @@ async function main(): Promise<void> {
     ipcMain.handle(DESKTOP_IPC.eventProduction, async (event, payload:unknown) => {
       const pane=owned(event)
       const active=()=>currentPane()===pane && !event.sender.isDestroyed()
-      const result=await eventService(payload,active)
+      const result=await eventAccess(event.sender, pane.home, payload, active)
       if(!active())throw Error('项目已切换，请回到原活动重试。')
       return result
     })
@@ -1235,6 +1235,11 @@ async function main(): Promise<void> {
       if (url.hostname === 'shell') return serveWebDocument(request, join(app.getAppPath(),
         url.pathname === '/design-platform.css' ? 'lib/welcome' : 'renderer'))
       if (url.hostname === 'app') {
+        if (url.pathname.startsWith('/_event/')) {
+          const owner = target()?.owner
+          const pane = owner && panes.get(owner)
+          return owner && pane ? eventStream(owner, pane.home, request) : Promise.resolve(new Response(null, { status: 404 }))
+        }
         if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')
           || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) {
           return serveWebDocument(request, join(resources.dsh, 'node_modules', '@deepseek-ai', 'dsh-web-frontend', 'dist'))

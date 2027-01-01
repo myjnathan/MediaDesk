@@ -68,9 +68,7 @@ it('keeps separate edits, scopes and links only matching originals on reopen', a
   rerender(desk())
   expect(screen.getByDisplayValue('作者手改')).toBeTruthy()
   expect(screen.getByRole('button', { name: '导出 WAV' })).toHaveProperty('disabled', true)
-  upload('重新关联原件', new File(['bad'], a.name))
-  await screen.findByText(/不匹配/)
-  upload('重新关联原件', a, b, photo)
+  await screen.findByLabelText(a.name)
   await waitFor(() =>{  expect(screen.getByRole('button', { name: '导出 WAV' })).toHaveProperty('disabled', false) })
   click('转入小红书')
   expect(draft).toHaveBeenCalledWith('小红书', expect.any(String), '作者手改', [photo])
@@ -127,4 +125,46 @@ it('adds all suggested highlights once and keeps mixed audio and video available
   await waitFor(() => {
     expect(bridge.render).toHaveBeenCalledWith([wav, b].map(file => ({ file, start: 31, end: 33 })), 'mp4')
   })
+})
+
+it('recovers readable originals on return, preserving the order and only asking for missing files', async () => {
+  const { rerender } = render(desk('shore'))
+  const readable = new File(['x'], '拍摄.mp4', { type: 'video/mp4' })
+  const unavailable = new File(['y'], '遗失.mp4', { type: 'video/mp4' })
+  Object.assign(readable, { slice: () => ({ arrayBuffer: async () => new ArrayBuffer(1) }) })
+  Object.assign(unavailable, { slice: () => ({ arrayBuffer: async () => { throw Error('moved') } }) })
+  upload('添加素材', readable, unavailable)
+  for (const file of [readable, unavailable]) {
+    fireEvent.click(await screen.findByRole('button', { name: '本机转写 ' + file.name }))
+    await screen.findByDisplayValue('湖面' + file.name)
+  }
+  click('全选')
+  click('上移第 2 段')
+  fireEvent.change(screen.getByLabelText('公众号稿'), { target: { value: '人工修改' } })
+  rerender(desk('elsewhere'))
+  expect(screen.queryByDisplayValue('人工修改')).toBeNull()
+  rerender(desk('shore'))
+  await screen.findByLabelText(readable.name)
+  expect(screen.queryByLabelText(unavailable.name)).toBeNull()
+  expect(screen.getByDisplayValue('人工修改')).toBeTruthy()
+  upload('重新关联原件', new File(['bad'], unavailable.name))
+  await screen.findByText(/不匹配/)
+  upload('重新关联原件', unavailable)
+  await screen.findByLabelText(unavailable.name)
+  click('导出 WAV')
+  await waitFor(() => { expect(bridge.render).toHaveBeenCalledWith(
+    [unavailable, readable].map(file => ({ file, start: 31, end: 33 })), 'wav') })
+})
+
+it('resumes a desktop media grant after a cold mount without reading the original into memory', async () => {
+  const key = 'alca.event.1.cold'
+  const url = '/_event/12345678-1234-1234-1234-123456789012'
+  const source = { name: '采访.wav', size: 230400078, modified: 10, grant: 'only-here',
+    media: { duration: 7200, audio: true, video: false, silences: [] }, cues: [] }
+  localStorage.setItem(key, JSON.stringify({ title: '湖畔', sources: [source], edits: {}, order: [] }))
+  const resume = vi.fn(async () => ({ ...source, url }))
+  vi.stubGlobal('alcaEvent', { resume })
+  render(desk('cold'))
+  expect((await screen.findByLabelText(source.name)).getAttribute('src')).toBe(url)
+  expect(resume).toHaveBeenCalledWith({ ticket: source.grant, scope: key })
 })

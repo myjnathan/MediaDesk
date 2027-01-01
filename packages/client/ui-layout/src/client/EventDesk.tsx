@@ -4,12 +4,15 @@ type Props = {
   onDraft: (channel: '小红书' | '抖音' | '公众号', title: string, body: string, photos: File[], movie?: File) => void | Promise<void>
 }
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { grant, resume, type Ticket } from './event-reconnect.ts'
+import { remember, recover, linkId } from './event-links.ts'
+import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
 import { analyse, edition, parseCues, type Cue } from './event-plan.ts'
 import { inspect, render, transcribe } from './event-bridge.ts'
 import css from './EventDesk.module.css'
 
 type Source = {
+  grant?: string
   name: string
   size: number
   modified: number
@@ -25,7 +28,7 @@ type Work = {
   order: string[]
   edits: Partial<Record<Sheet, string>>
 }
-type Linked = { file: File; url: string }
+type Linked = { file: File | Ticket; url: string }
 type Output = { name: string; url: string; format: string; track: string | undefined }
 
 function restore(key: string): Work {
@@ -95,7 +98,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   const links = useMemo(() => {
     const map = new Map<string, Linked>()
     for (const s of work.sources) {
-      const link = filesById.get(JSON.stringify([s.name, s.size, s.modified]))
+      const link = filesById.get(linkId(s))
       if (link) map.set(s.name, link)
     }
     return map
@@ -110,6 +113,46 @@ function Workspace({ scope, onDraft, onClose }: Props) {
       release(state.output)
     }
   }, [])
+  const initialSources = useRef(work.sources)
+  const [recovering, setRecovering] = useState(work.sources.length > 0)
+  useEffect(() => {
+    const sources = initialSources.current
+    if (sources.length === 0) return
+
+    const controller = new AbortController()
+    const cancelled = () => controller.signal.aborted
+
+    void (async () => {
+      try {
+        const recovered = await recover(key, sources)
+        if (controller.signal.aborted || !resources.current.active) return
+
+        const next = new Map<string, Linked>()
+        recovered.forEach((file, id) => {
+          const url = URL.createObjectURL(file)
+          resources.current.urls.add(url)
+          next.set(id, { file, url })
+        })
+        for (const source of sources) {
+          const id = linkId(source)
+          if (next.has(id) || !source.grant) continue
+          const restored = await resume(source, key)
+          if (cancelled()) return
+          if (restored) next.set(id, restored)
+        }
+        setLinks(next)
+      } catch {
+        if (!controller.signal.aborted) setError('未能恢复素材，请重新关联。')
+      } finally {
+        if (!controller.signal.aborted && resources.current.active) setRecovering(false)
+      }
+    })()
+
+    return () => {
+      controller.abort()
+    }
+  }, [key])
+
   const { sources, order, edits } = work
   const title = work.title.trim() || '活动现场'
   const all = useMemo(() => sources.flatMap(s => s.cues), [sources])
@@ -155,6 +198,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
 
   function add(files: File[], reconnect = false) {
     void run('正在检查素材…', async () => {
+      const inactive = () => !resources.current.active
       const next = [...sources]
       const bound = new Map(filesById)
       const failed: string[] = []
@@ -171,16 +215,23 @@ function Workspace({ scope, onDraft, onClose }: Props) {
           if (prior && (prior.media?.duration !== media?.duration || prior.media?.audio !== media?.audio ||
             prior.media?.video !== media?.video)) throw Error('媒体信息不匹配。')
           if (media && !media.audio && !media.video) throw Error('没有可用的音轨或画面。')
+          const ticket = await grant(file, key)
+          if (inactive()) return
+          if (prior && ticket) next[next.indexOf(prior)] = { ...prior, grant: ticket }
           const url = URL.createObjectURL(file)
           resources.current.urls.add(url)
           bound.set(id, { file, url })
-          if (!prior) next.push({ name: file.name, size: file.size, modified: file.lastModified, media, cues: [] })
+          if (!prior) next.push({
+            name: file.name, size: file.size, modified: file.lastModified, media, cues: [], ...(ticket ? { grant: ticket } : {}),
+          })
         } catch (reason) {
           failed.push(file.name + ' · ' + String(reason))
         }
       }
+      if (!resources.current.active) return
+      remember(key, Array.from(bound.values(), link => link.file).filter((file): file is File => file instanceof File))
       setLinks(bound)
-      if (next.length !== sources.length) update({ sources: next })
+      if (next.some((item, i) => item !== sources[i])) update({ sources: next })
       setError(failed.join(' · '))
     })
   }
@@ -249,7 +300,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
       }
       const images = photos.map((s) => {
         const file = links.get(s.name)?.file
-        if (!file) throw Error('请重新关联照片 ' + s.name)
+        if (!(file instanceof File)) throw Error('请重新关联照片 ' + s.name)
         return file
       })
       await onDraft(channels[sheet], title, body, images)
@@ -271,16 +322,17 @@ function Workspace({ scope, onDraft, onClose }: Props) {
       {unsaved && <span role="alert">本机保存失败，请先下载稿件再关闭。</span>}
       {error && <span role="alert">{error}</span>}
     </header>
-    <fieldset disabled={!!busy} className={css.stack}>
+    <fieldset disabled={!!busy || recovering} className={css.stack}>
       <input aria-label="活动标题" className={css.title} placeholder="给这场活动起个标题" value={work.title}
         onChange={(e) => { update({ title: e.target.value }) }} />
       <div className={css.row}>
         {picker({ label: '添加素材', accept: 'audio/*,video/*,image/*', multiple: true, pick: add })}
-        {missing && picker({ label: '重新关联原件', accept: 'audio/*,video/*,image/*', multiple: true, pick: reconnectFiles })}
+        {missing && !recovering && picker({ label: '重新关联原件', accept: 'audio/*,video/*,image/*', multiple: true, pick: reconnectFiles })}
         <small>{media.length} 段音视频 · {photos.length} 张照片</small>
       </div>
-      <small>{missing ? '重开后请选择原文件，文字和剪辑顺序已保留。' :
-        '可一次选择多段采访、活动视频和配图。仅在本机处理，重开需重新关联。'}</small>
+      <small>{recovering ? '正在恢复素材…' : missing ?
+        '待重新关联：' + sources.filter(s => !links.has(s.name)).map(s => s.name).join('、') + '。文字和剪辑顺序已保留。' :
+        '可一次选择多段采访、活动视频和配图。仅在本机处理。'}</small>
       {photos.length > 0 && <div className={css.photos}>{photos.map(s =>
         <figure key={s.name}>
           {links.has(s.name) ? <img src={links.get(s.name)?.url} alt={s.name} /> : <small>待关联</small>}

@@ -1,0 +1,68 @@
+import { net, safeStorage } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { pathToFileURL } from 'node:url'
+import { issueGrant, openGrant } from './event-grant.ts'
+import { eventService } from './event-service.ts'
+
+const vault = {
+  seal: (plain: string) => {
+    if (!safeStorage.isEncryptionAvailable()) throw Error('无法保存授权')
+    return safeStorage.encryptString(plain).toString('base64')
+  },
+  open: (ticket: string) => safeStorage.decryptString(Buffer.from(ticket, 'base64')),
+}
+
+type Ref = { ticket: string; scope: string }
+const leases = new WeakMap<Electron.WebContents, Map<string, Ref>>()
+
+function reference(value: unknown): value is Ref {
+  return !!value && typeof value === 'object' && 'ticket' in value && typeof value.ticket === 'string' &&
+    'scope' in value && typeof value.scope === 'string'
+}
+
+export async function eventAccess(owner: Electron.WebContents, project: string, request: unknown, active: () => boolean) {
+  if (!request || typeof request !== 'object' || !('op' in request)) throw Error('无效的活动操作。')
+  const resolve = (file: unknown) => reference(file) ? openGrant(vault, project, file.scope, file.ticket) : file
+  if (request.op === 'grant' && 'scope' in request && typeof request.scope === 'string' && 'file' in request) {
+    const file = request.file
+    if (!file || typeof file !== 'object' || !('path' in file) || typeof file.path !== 'string' ||
+      !('size' in file) || typeof file.size !== 'number' || !('modified' in file) || typeof file.modified !== 'number') throw Error('无效素材')
+    return issueGrant(vault, project, request.scope, { path: file.path, size: file.size, modified: file.modified })
+  }
+  if (request.op === 'resume' && reference(request)) {
+    const { name, size, modified } = await openGrant(vault, project, request.scope, request.ticket)
+    if (!active()) throw Error('项目已切换')
+    const urls = leases.get(owner) ?? new Map<string, Ref>()
+    const url = '/_event/' + randomUUID()
+    urls.set(url, { scope: request.scope, ticket: request.ticket })
+    if (urls.size > 512) urls.delete(urls.keys().next().value ?? '')
+    leases.set(owner, urls)
+    return { url, name, size, modified }
+  }
+  if (request.op === 'transcribe' && 'file' in request) {
+    return eventService({ op: request.op, file: await resolve(request.file) }, active)
+  }
+  if (request.op === 'render' && 'clips' in request && Array.isArray(request.clips) && request.clips.length <= 500) {
+    const clips = await Promise.all(request.clips.map(async (clip: unknown) =>
+      clip && typeof clip === 'object' && 'file' in clip ? { ...clip, file: await resolve(clip.file) } : clip))
+    return eventService({ ...request, clips }, active)
+  }
+  return eventService(request, active)
+}
+
+export async function eventStream(owner: Electron.WebContents, project: string, request: Request) {
+  const ref = leases.get(owner)?.get(new URL(request.url).pathname)
+  if (!ref || request.method !== 'GET') return new Response(null, { status: 404 })
+  try {
+    const file = await openGrant(vault, project, ref.scope, ref.ticket)
+    const range = request.headers.get('Range')
+    const raw = await net.fetch(pathToFileURL(file.path).href, { headers: range ? { Range: range } : {} })
+    const headers = new Headers(raw.headers)
+    headers.set('Cache-Control', 'no-store')
+    headers.set('Content-Security-Policy', "default-src 'none'; sandbox")
+    headers.set('X-Content-Type-Options', 'nosniff')
+    return new Response(raw.body, { status: raw.status, headers })
+  } catch {
+    return new Response(null, { status: 404 })
+  }
+}
