@@ -50,7 +50,7 @@ export function Lesson({ group,title,disabled,create }:Props){
     finally{if(pending.current===task){pending.current=undefined;set(undefined)}}
   }
   return <details name={group} className={ui.panel} onToggle={(e)=>{ toggle(e.currentTarget.open) }}>
-    <summary ref={heading}>摄影短片{result?' · 已生成':busy?' · 制作中':''}</summary>
+    <summary onClick={()=>toggle(true)} ref={heading}>摄影短片{result?' · 已生成':busy?' · 制作中':''}</summary>
     {open&&<div className={ui.stack}>
       <small>留白练习 · 6 秒竖屏 · 两镜对照 · 无声动画。切换稿件前请下载或另建视频稿。</small>
       {result?<video src={result.url} controls playsInline aria-label="留白练习预览"/>:

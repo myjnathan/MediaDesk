@@ -100,7 +100,7 @@ export function Mission({ group,layout,scope,text,files,disabled,channel }:Props
     ...run.done.map((v,i)=>'素材 '+String(i+1)+' · '+v),...outline(text,task,files.length)].join('\n'):''
   const [expanded,expand]=useState(false)
   return <details name={group} onToggle={e=>expand(e.currentTarget.open)} className={ui.panel}>
-    <summary ref={title}>执行委托{run&&(ready?' · 已整理':' · '+String(run.done.length)+' / '+String(files.length))}</summary>
+    <summary onClick={()=>expand(true)} ref={title}>执行委托{run&&(ready?' · 已整理':' · '+String(run.done.length)+' / '+String(files.length))}</summary>
     {expanded&&<div className={ui.stack}>
       <input aria-label="制作要求" placeholder="写下制作要求，留空沿用标题" maxLength={600} value={brief}
         disabled={disabled||!!run||busy} onChange={(e)=>{ write(e.target.value) }}/>

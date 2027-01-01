@@ -25,7 +25,7 @@ export function Radar({ group,layout,disabled }:{ group:string; layout:AppFrameP
   }
   const [expanded,expand]=useState(false)
   return <details name={group} onToggle={e=>expand(e.currentTarget.open)} className={ui.panel}>
-    <summary>选题对照</summary>
+    <summary onClick={()=>expand(true)}>选题对照</summary>
     {expanded&&<div className={ui.stack} onChange={()=>{ report('') }}>
       <small>仅统计你标注的支持方向。同名来源计一次，冲突或中性不计票。换题后请重新标注。离开稿件后清空。</small>
       <input aria-label="选题 A" placeholder="A · 怎样给船头留白" maxLength={96} value={a} onChange={(e)=>{ topic('A',e.target.value) }}/>
