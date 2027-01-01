@@ -84,6 +84,64 @@ it('T059 keeps an adjacent correction attached to a standalone action', () => {
   expect(plan.analyse(cues).highlights).toEqual(cues.map(c => c.id))
 })
 
+it('T059 ignores warm-up, mic checks and holding prompts without recommending actions', () => {
+  const cues = plan.parseCues(rows([
+    ['00:00:01,000', '00:00:05,000', '欢迎大家来到最精彩的活动现场！'],
+    ['00:00:06,000', '00:00:10,000', '一二三，试一下麦克风。'],
+    ['00:00:11,000', '00:00:15,000', '请各位稍等，马上开始。'],
+  ]), '开场', 60)
+  const result = plan.analyse(cues)
+  expect(result.highlights).toEqual([])
+  expect(result.groups).toEqual([])
+})
+
+it('T059 skips a question whose reply is an unknown non-answer', () => {
+  const cues = plan.parseCues(rows([
+    ['00:00:10,000', '00:00:13,000', '主持人：怎样拍雾？'],
+    ['00:00:14,000', '00:00:17,000', '摄影师：嗯，我也不清楚。'],
+  ]), '无答', 60)
+  const result = plan.analyse(cues)
+  expect(result.highlights).toEqual([])
+  expect(result.groups).toEqual([])
+})
+
+it('T059 drops a question and answer withdrawn explicitly after the reply', () => {
+  const cues = plan.parseCues(rows([
+    ['00:00:10,000', '00:00:13,000', '主持人：怎样拍雾？'],
+    ['00:00:14,000', '00:00:20,000', '摄影师：把相机的光圈调小，等雾散开再拍。'],
+    ['00:00:21,000', '00:00:24,000', '摄影师：不对，刚才说错了，上一句请删掉。'],
+  ]), '撤回', 60)
+  const result = plan.analyse(cues)
+  expect(result.highlights).toEqual([])
+  expect(result.groups).toEqual([])
+})
+
+it('T059 drops a standalone action explicitly withdrawn afterwards', () => {
+  const cues = plan.parseCues(rows([
+    ['00:00:05,000', '00:00:08,000', '摄影师：把相机贴近水面拍倒影。'],
+    ['00:00:09,000', '00:00:12,000', '摄影师：不对，刚才说错了，上一句请删掉。'],
+  ]), '撤回行动', 60)
+  const result = plan.analyse(cues)
+  expect(result.highlights).toEqual([])
+  expect(result.groups).toEqual([])
+})
+
+it('T059 does not swallow an unrelated following segment into an interview group', () => {
+  const cues = plan.parseCues(rows([
+    ['00:00:10,000', '00:00:13,000', '主持人：怎样拍雾？'],
+    ['00:00:14,000', '00:00:19,000', '摄影师：把相机贴近水面拍倒影。'],
+    ['00:00:20,000', '00:00:24,000', '主持人：今天现场来了很多朋友。'],
+  ]), '相邻', 60)
+  expect(plan.analyse(cues).groups.map(g => g.cueIds)).toEqual([[cues[0].id, cues[1].id]])
+})
+
+it('T059 does not label a long informal remark as field action', () => {
+  const cues = plan.parseCues(rows([
+    ['00:00:05,000', '00:00:12,000', '嘉宾：今天来了很多人，大家都很开心，我们一边看一边听，直到傍晚才回去。'],
+  ]), '闲聊', 60)
+  expect(plan.analyse(cues).highlights).toEqual([])
+})
+
 const cue = (source: string, id: string, start: number, end: number, text: string): plan.Cue =>
   ({ id, source, start, end, text, speaker: '' })
 
@@ -145,6 +203,14 @@ it('T060 prefers complete interviews over standalone actions and preserves sourc
     cue('乙', 'second', 0, 4, '摄影师：把相机贴近水面拍倒影。'),
   ], [], 60)
   expect(ordered.order).toEqual(['first', 'second'])
+})
+
+it('T060 selects groups by priority but appends chosen groups in source order after manual cuts', () => {
+  const action = cue('甲', 'action', 0, 5, '摄影师：把相机贴近水面拍倒影。')
+  const cues = [action, ...interview('乙', 20, 5), manual('manual', 3)]
+  const result = plan.planRoughCut(cues, ['manual'], 60)
+  expect(result.order).toEqual(['manual', 'action', '乙-q', '乙-a'])
+  expect(result.added).toEqual(['action', '乙-q', '乙-a'])
 })
 
 it('T060 skips a group whose half is hidden by search, and skips an oversized group', () => {

@@ -21,12 +21,15 @@ const ADJACENT = 10
 const ACK = /^(?:嗯+|啊+|哦+|呃+|好的?|行|可以|对|是的|没错|谢谢|你好|大家好|然后呢?|这个|那个|就是说|怎么说呢?|哈哈+|呵+)+$/
 const QUESTION = /[？?]$|(怎么|怎样|如何|为什么|为何|什么|哪里|哪儿|哪个|哪些|谁|多少|几时|几点|是否|能否|能不能|可不可以|有没有|是不是|对不对|好不好|行不行|吗|呢|请问|想问|问一下|怎么办)|请.{0,12}(介绍|说说|讲讲|分享|谈谈|演示|示范)|(介绍|说说|讲讲|分享|谈谈).{0,8}(经验|方法|做法)/
 const CORRECTION = /不对|说错|错了|更正|纠正|改口|收回|不是这样|不赞同|不同意|反驳|准确地说|确切地说|更准确|准确讲|应该是|其实我|补充一下|修正/
-const MIC = /(麦克风|话筒|试音|声音).{0,4}(测试|试一下|试音|检查)|(听得到|能听到|听得见|声音怎么样|喂.{0,4}喂)|测试.{0,2}(麦克风|话筒|声音)|试音|试麦|调麦|校音/
+const MIC = /(麦克风|话筒|声音).{0,6}(测试|试一下|试试|试音|检查|听得到|能听到|听得见|怎么样|喂)|(测试|试一下|试试|试音|试麦|检查|调试).{0,6}(麦克风|话筒|麦)|喂.{0,4}喂|听得到|能听到|听得见|声音怎么样|试音|试麦|调麦|校音/
+const HOLD = /稍等|稍候|马上开始|即将开始|马上回来|稍后开始|请等待|等待开始|开始之前|准备开始|请大家就座|请就座|保持安静|请安静|不要走开|正在准备|请稍等/
+const NON_ANSWER = /不知道|不清楚|不太清楚|不是很清楚|说不清楚|不了解|不太了解|不太懂|不懂|不确定|不太确定|说不好|不好说|没想法|没什么想法|没法回答|没法说|不好回答|回答不了|答不上来|说不清|没想好|忘了|不记得|不晓得|无可奉告|说不准/
+const WITHDRAW = /删掉|删除|删去|删了|撤回|收回|撤销|作废|不算数|不算了|当我没说|别播|别放|忽略(?:刚才|上一句|这句)|(?:上一句|上一段|上面那句|刚才那句|刚才说的|前面那句|这句|这段|这一句).{0,8}(?:删|去掉|不要|不算|作废|撤回|收回|取消|别用|别播|别放)|(?:取消|删掉?|删除|去掉|撤回|收回|撤销|作废|不要|别用|别播|忽略).{0,8}(?:上一句|上一段|上面那句|刚才那句|刚才说的|前面那句|这句|这段|这一句)/
 const AD = /扫码|扫一扫|关注.{0,4}(公众号|账号|直播间)|二维码|优惠券|优惠|下单|购买|抢购|领取|限时|免费|报名|抽奖|点赞|转发|评论|私信|广告|赞助|品牌方|赞助商|链接在/
 const SLOGAN = /携手|共创|美好明天|再创辉煌|圆满成功|圆满结束|隆重|盛大|热烈欢迎|掌声|口号|精彩纷呈|不容错过|敬请期待|拭目以待|激动人心/
 const WELCOME = /^(欢迎|感谢|谢谢|大家好|各位来宾|各位朋友|各位观众)/
 const GENERIC = /^(这|那)?最(关键|重要|精彩|棒|好|美|大|难忘|有意义)的?(建议|内容|事情|环节|时刻|瞬间|话)?$/
-const ACTION = /先|再|然后|接着|把|用|拿|走|沿|拍|调|设置|打开|关闭|检查|准备|留|放|站|蹲|等|保持|记录|安排|清理|搭|布置|采访|提问|收集|换|试|看|听|记|方法|步骤|经验|技巧|习惯|通常|一般|注意|记得|最好|需要|应该|别|不要|靠近|贴近|降低|提高|放慢|加快|固定|移动|选择|对准|避免|提前|预留|抓拍|构图|光圈|快门|感光|iso|白平衡|曝光|镜头|角度|位置/i
+const ACTION = /(?:先|首先).{0,20}(?:再|然后|接着)|(?:把|将).{0,12}(?:拍|调|放|留|拿|切|拉|推|转|抬|压|贴|靠|对|固定|打开|关闭|设置|检查|擦|清理|摆|支|架|收|立|挂|装|卸|挪|移|降|升|加|减|换|改)|(?:给|为).{0,10}(?:留|放|拍)|贴近|靠近|对准|抓拍|构图|留白|留一点|留出|调小|调大|调低|调高|降低|提高|放慢|加快|放低|抬高|固定|移动|光圈|快门|感光|iso|白平衡|曝光|镜头|角度|位置|焦距|景深|测光|补光|逆光|顺光|光线|背景|前景|画面|方法|步骤|技巧|经验|习惯|通常|一般|注意|记得|最好|应该|避免|提前|预留|保持|准备|检查|记录|安排|清理|布置|采访|提问|收集|设置|打开|关闭|调整|控制|选择|擦干|擦净|支起|架好/i
 const EXPERIENCE = /经验|方法|技巧|习惯|通常|一般|以前|上次|过去|每次|总是|记得|注意|最好|建议|避免/
 
 function compact(text: string) {
@@ -34,11 +37,14 @@ function compact(text: string) {
 }
 function isQuestion(text: string) { return QUESTION.test(text) }
 function isCorrection(text: string) { return CORRECTION.test(text) }
+function isWithdrawal(text: string) { return WITHDRAW.test(text) }
 function isFiller(text: string) {
   const s = compact(text)
   if (!s) return true
   if (ACK.test(s)) return true
-  if (MIC.test(text) || AD.test(text) || SLOGAN.test(text)) return true
+  if (MIC.test(text) || AD.test(text) || SLOGAN.test(text) || HOLD.test(text)) return true
+  if (isWithdrawal(text)) return true
+  if (!isQuestion(text) && NON_ANSWER.test(text)) return true
   if (GENERIC.test(s)) return true
   if (WELCOME.test(s) && !isQuestion(text) && !ACTION.test(s)) return true
   if (/(精彩|难忘|盛大|隆重|圆满)/.test(s) && !ACTION.test(s)) return true
@@ -81,45 +87,67 @@ export function recommendations(cues: Cue[]): RecoGroup[] {
         const members: Cue[] = [cue]
         let prev: Cue = cue
         let found = false
+        let withdrawn = false
         for (let j = i + 1; j < items.length; j++) {
           const next = items[j]
           if (!next || next.source !== cue.source) break
           if (next.start - prev.end > ADJACENT || next.start < prev.start) break
           if (usedCue.has(next.id) || usedId.has(next.id)) break
-          const correction = isCorrection(next.text)
-          const answer = !isQuestion(next.text) && substantive(next.text)
-          if (!answer && !correction) break
-          if (!correction && usedText.has(compact(next.text))) break
+          if (isWithdrawal(next.text)) {
+            members.push(next)
+            withdrawn = true
+            prev = next
+            break
+          }
+          if (isQuestion(next.text)) break
+          if (isCorrection(next.text)) {
+            members.push(next)
+            prev = next
+            continue
+          }
+          if (found) break
+          if (!substantive(next.text)) break
+          if (usedText.has(compact(next.text))) break
+          found = true
           members.push(next)
-          if (answer) found = true
           prev = next
         }
         if (!found) continue
         for (const member of members) {
           usedCue.add(member.id)
           usedId.add(member.id)
-          usedText.add(compact(member.text))
+          if (!withdrawn) usedText.add(compact(member.text))
         }
-        groups.push(groupOf('interview', '完整问答', cue.source, members))
+        if (!withdrawn) groups.push(groupOf('interview', '完整问答', cue.source, members))
         i += members.length - 1
         continue
       }
       if (!ACTION.test(cue.text)) continue
       const members: Cue[] = [cue]
       let prev: Cue = cue
+      let withdrawn = false
       for (let j = i + 1; j < items.length; j++) {
         const next = items[j]
         if (!next || next.source !== cue.source) break
         if (next.start - prev.end > ADJACENT || next.start < prev.start) break
-        if (!isCorrection(next.text)) break
         if (usedCue.has(next.id) || usedId.has(next.id)) break
+        if (isWithdrawal(next.text)) {
+          members.push(next)
+          withdrawn = true
+          break
+        }
+        if (!isCorrection(next.text)) break
         members.push(next)
         prev = next
       }
       for (const member of members) {
         usedCue.add(member.id)
         usedId.add(member.id)
-        usedText.add(compact(member.text))
+        if (!withdrawn) usedText.add(compact(member.text))
+      }
+      if (withdrawn) {
+        i += members.length - 1
+        continue
       }
       const experience = EXPERIENCE.test(members.map(m => m.text).join(' '))
       groups.push(groupOf(experience ? 'experience' : 'action', experience ? '现场经验' : '现场行动', cue.source, members))
@@ -183,25 +211,24 @@ export function planRoughCut(cues: Cue[], order: string[], limit: number, visibl
   const ranked = recommendations(cues)
     .map((group, i) => ({ group, i }))
     .sort((a, b) => Number(b.group.kind === 'interview') - Number(a.group.kind === 'interview') || a.i - b.i)
-    .map(row => row.group)
-  const added: string[] = []
+  const chosen: { group: RecoGroup; i: number }[] = []
   let skipped = 0
   let occupied = used
-  for (const group of ranked) {
+  for (const row of ranked) {
+    const { group } = row
     const ids = group.cueIds
     if (!ids.length) continue
     if (visible && !ids.every(id => visible.has(id))) { skipped++; continue }
-    const chosen = ids.filter(id => selected.has(id)).length
-    if (chosen === ids.length) continue
-    if (chosen > 0) { skipped++; continue }
+    const picked = ids.filter(id => selected.has(id)).length
+    if (picked === ids.length) continue
+    if (picked > 0) { skipped++; continue }
     const seconds = duration(ids)
     if (!(seconds > 0) || occupied + seconds > limit) { skipped++; continue }
-    for (const id of ids) {
-      selected.add(id)
-      added.push(id)
-    }
+    for (const id of ids) selected.add(id)
+    chosen.push(row)
     occupied += seconds
   }
+  const added = chosen.sort((a, b) => a.i - b.i).flatMap(row => row.group.cueIds)
   const next = [...order, ...added]
   const message = added.length
     ? `已按 ${limit} 秒内追加 ${added.length} 句${skipped ? `，跳过 ${skipped} 组` : ''}。`
