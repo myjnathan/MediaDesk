@@ -104,3 +104,6 @@
   .sheets { grid-template-columns: 1fr 1fr; }
   .sheets > :last-child { grid-column: 1 / -1; }
 }
+
+.modeSwitch { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.modeSwitch button[aria-pressed=true] { background: var(--wash); border-color: var(--ink); font-weight: 600; }

@@ -8,13 +8,17 @@ import { z } from 'zod'
 const TOOL_TIMEOUT_MS = 7_200_000
 const MAX_BUFFER = 16 * 1024 * 1024
 const CANCEL_POLL_MS = 50
-const ffmpeg = ['-nostdin', '-hide_banner', '-nostats', '-xerror', '-n']
-const allowed = ['-protocol_whitelist', 'file', '-format_whitelist',
+/** Shared ffmpeg safety flags for local media processing. */
+export const ffmpeg = ['-nostdin', '-hide_banner', '-nostats', '-xerror', '-n']
+/** Allowed local demuxer protocols and formats for ffmpeg inputs. */
+export const allowed = ['-protocol_whitelist', 'file', '-format_whitelist',
   'mov,mp4,m4a,3gp,3g2,mj2,wav,mp3,aac,flac,ogg,aiff,matroska,webm,mpegts,mpeg,avi,caf']
 
-type Control = { active?: (() => boolean) | undefined; signal?: AbortSignal | undefined }
+/** Cancellation and liveness controls shared by media operations. */
+export type Control = { active?: (() => boolean) | undefined; signal?: AbortSignal | undefined }
 
-class EventInterrupted extends Error {
+/** Error raised when a media operation is cancelled, inactive or timed out. */
+export class EventInterrupted extends Error {
   readonly reason: 'cancelled' | 'inactive' | 'timeout'
 
   constructor(reason: 'cancelled' | 'inactive' | 'timeout', message: string) {
@@ -24,7 +28,12 @@ class EventInterrupted extends Error {
   }
 }
 
-function interrupted(error: unknown): EventInterrupted | undefined {
+/**
+ * Recognizes an interruption error from this module.
+ * @param error - Caught failure value.
+ * @returns The interruption error, or undefined for other failures.
+ */
+export function interrupted(error: unknown): EventInterrupted | undefined {
   return error instanceof EventInterrupted ? error : undefined
 }
 
@@ -36,7 +45,11 @@ function cancelError() {
   return new EventInterrupted('cancelled', '已取消当前操作。')
 }
 
-function toolEnv(): NodeJS.ProcessEnv {
+/**
+ * Builds the minimal local tool environment without global TMPDIR changes.
+ * @returns Environment with HOME, system TMPDIR and local binary PATH.
+ */
+export function toolEnv(): NodeJS.ProcessEnv {
   return { HOME: homedir(), TMPDIR: tmpdir(), PATH: '/usr/bin:/bin' }
 }
 
@@ -54,14 +67,25 @@ function killProcess(child: ChildProcess) {
   signalProcess(child.pid, 'SIGKILL')
 }
 
-function tool(name: string) {
+/**
+ * Resolves one local media binary from the known system locations.
+ * @param name - Binary name such as ffmpeg or ffprobe.
+ * @returns The first existing absolute executable path.
+ */
+export function tool(name: string) {
   const executable = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']
     .map(dir => join(dir, name)).find(path => existsSync(path))
   if (!executable) throw new Error('找不到本机工具 ' + name)
   return executable
 }
 
-function toolError(error: unknown, fallback: () => Error): never {
+/**
+ * Re-throws cancellation errors and maps other tool failures to one message.
+ * @param error - Caught failure value.
+ * @param fallback - Factory for the caller's localized failure.
+ * @returns Never returns.
+ */
+export function toolError(error: unknown, fallback: () => Error): never {
   const stopped = interrupted(error)
   if (stopped && stopped.reason !== 'timeout') throw stopped
   throw fallback()
@@ -74,7 +98,14 @@ type ProcessOptions = Control & {
   maxBuffer?: number | undefined
 }
 
-function runProcess(binary: string, args: string[], settings: ProcessOptions = {}): Promise<{ stdout: Buffer; stderr: Buffer }> {
+/**
+ * Runs one local process with bounded output, timeout and cancellation killing.
+ * @param binary - Absolute executable path.
+ * @param args - Command arguments.
+ * @param settings - Optional environment, timeout, output bound and cancellation controls.
+ * @returns Captured stdout and stderr buffers.
+ */
+export function runProcess(binary: string, args: string[], settings: ProcessOptions = {}): Promise<{ stdout: Buffer; stderr: Buffer }> {
   const { active, signal, env = toolEnv(), cwd, timeoutMs = TOOL_TIMEOUT_MS } = settings
   const maxBuffer = settings.maxBuffer ?? MAX_BUFFER
   return new Promise((resolve, reject) => {
@@ -193,7 +224,12 @@ export async function eventTempRoot(): Promise<string> {
   return configured
 }
 
-async function tempDir(prefix: string): Promise<string> {
+/**
+ * Creates one private temporary directory under the resolved event temp root.
+ * @param prefix - Directory name prefix.
+ * @returns Absolute path to the created directory.
+ */
+export async function tempDir(prefix: string): Promise<string> {
   const root = await eventTempRoot()
   try {
     return await mkdtemp(join(root, prefix))
@@ -558,7 +594,14 @@ function linkUnsupported(error: unknown): boolean {
   return code === 'ENOTSUP' || code === 'EOPNOTSUPP' || code === 'ENOSYS'
 }
 
-async function publish(staged: string, dest: string, linkFile: typeof link): Promise<void> {
+/**
+ * Publishes a staged file without overwriting an existing destination.
+ * @param staged - Temporary finished file path.
+ * @param dest - New destination path.
+ * @param linkFile - Hard-link implementation or test double.
+ * @returns Resolves after exclusive publication.
+ */
+export async function publish(staged: string, dest: string, linkFile: typeof link): Promise<void> {
   try {
     await linkFile(staged, dest)
     return

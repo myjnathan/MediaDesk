@@ -1,6 +1,8 @@
 import { lstat, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
+import { z } from 'zod'
 import { alignRttm, channelAdvice, classifyVisual, detectScenes, eventTempRoot, extractFrame, inspectSource, probe, renderEvent, transcribe, type CueRange } from './event-engine.ts'
+import { analyzeReferenceStyle, measureAudioQc, mixRadioProgram, synthesizeStylePreview } from './radio-engine.ts'
 
 const requests = new WeakMap<object, Map<string, Map<string, AbortController>>>()
 
@@ -71,6 +73,88 @@ function cues(value: unknown): CueRange[] {
   return result
 }
 
+type RadioTrackFields={
+  gainDb?: number | undefined
+  fadeInSec?: number | undefined
+  fadeOutSec?: number | undefined
+  muted?: boolean | undefined
+  locked?: boolean | undefined
+}
+function trackParams(track: RadioTrackFields){
+  return {
+    ...(track.gainDb !== undefined ? { gainDb: track.gainDb } : {}),
+    ...(track.fadeInSec !== undefined ? { fadeInSec: track.fadeInSec } : {}),
+    ...(track.fadeOutSec !== undefined ? { fadeOutSec: track.fadeOutSec } : {}),
+    ...(track.muted !== undefined ? { muted: track.muted } : {}),
+    ...(track.locked !== undefined ? { locked: track.locked } : {}),
+  }
+}
+const radioSegmentSchema=z.object({
+  file: z.unknown(),
+  start: z.number().min(0),
+  end: z.number().positive(),
+})
+const radioTrackSchema=radioSegmentSchema.extend({
+  gainDb: z.number().min(-60).max(24).optional(),
+  fadeInSec: z.number().min(0).max(30).optional(),
+  fadeOutSec: z.number().min(0).max(30).optional(),
+  muted: z.boolean().optional(),
+  locked: z.boolean().optional(),
+})
+const radioMusicSchema=z.union([
+  radioTrackSchema,
+  z.object({
+    direction: z.enum(['A','B','C']),
+    gainDb: z.number().min(-60).max(24).optional(),
+    fadeInSec: z.number().min(0).max(30).optional(),
+    fadeOutSec: z.number().min(0).max(30).optional(),
+    muted: z.boolean().optional(),
+    locked: z.boolean().optional(),
+  }),
+])
+const radioQcRequest=z.object({
+  op: z.literal('radio-qc'),
+  file: z.unknown(),
+  expectFormat: z.enum(['any','wav','mp3']).optional(),
+})
+const radioStyleRequest=z.object({ op: z.literal('radio-style'), file: z.unknown() })
+const radioPreviewRequest=z.object({
+  op: z.literal('radio-preview'),
+  direction: z.enum(['A','B','C']),
+  durationSec: z.number().min(3).max(20),
+  cutPointsSec: z.array(z.number().min(0).max(20)).max(100).optional(),
+  withVoice: z.boolean().optional(),
+  voiceClip: radioSegmentSchema.optional(),
+})
+const radioMixRequest=z.object({
+  op: z.literal('radio-mix'),
+  clips: z.array(radioSegmentSchema).min(1).max(500),
+  host: radioTrackSchema.optional(),
+  ambience: radioTrackSchema.optional(),
+  music: radioMusicSchema.optional(),
+  interviewTrack: z.object({
+    gainDb: z.number().min(-60).max(24).optional(),
+    fadeInSec: z.number().min(0).max(30).optional(),
+    fadeOutSec: z.number().min(0).max(30).optional(),
+    muted: z.boolean().optional(),
+    locked: z.boolean().optional(),
+  }).optional(),
+  processing: z.enum(['raw','broadcast_ref']),
+  format: z.enum(['wav','mp3']),
+  styleProfile: z.object({
+    lowRatio: z.number(),
+    midRatio: z.number(),
+    highRatio: z.number(),
+    silenceRatio: z.number(),
+    lra: z.number().nullable(),
+  }).nullish(),
+})
+function parseRadio<T>(schema: z.ZodType<T>, value: unknown, message: string): T {
+  const result=schema.safeParse(value)
+  if(!result.success)throw Error(message)
+  return result.data
+}
+
 let running=0
 /** A private temp directory per render. No renderer-controlled output paths. */
 export async function eventService(
@@ -124,6 +208,57 @@ export async function eventService(
       if(!('time' in request)||typeof request.time!=='number'||!Number.isFinite(request.time)||request.time<0)throw Error('取帧时间无效。')
       stop()
       return await extractFrame(file,request.time,{ active, signal })
+    }
+    if(request.op==='radio-qc'){
+      const parsed=parseRadio(radioQcRequest,request,'广播质检参数无效。')
+      const file=await selected(parsed.file)
+      stop()
+      return await measureAudioQc(file,{ active, signal, ...(parsed.expectFormat ? { expectFormat: parsed.expectFormat } : {}) })
+    }
+    if(request.op==='radio-style'){
+      const parsed=parseRadio(radioStyleRequest,request,'参考风格分析参数无效。')
+      const file=await selected(parsed.file)
+      stop()
+      return await analyzeReferenceStyle(file,{ active, signal })
+    }
+    if(request.op==='radio-preview'){
+      const parsed=parseRadio(radioPreviewRequest,request,'盲听预览参数无效。')
+      const voiceClip=parsed.voiceClip?{
+        path: await selected(parsed.voiceClip.file), start: parsed.voiceClip.start, end: parsed.voiceClip.end,
+      }:undefined
+      stop()
+      return await synthesizeStylePreview({
+        direction: parsed.direction, durationSec: parsed.durationSec,
+        ...(parsed.cutPointsSec ? { cutPointsSec: parsed.cutPointsSec } : {}),
+        ...(parsed.withVoice !== undefined ? { withVoice: parsed.withVoice } : {}),
+        ...(voiceClip ? { voiceClip } : {}),
+      },{ active, signal })
+    }
+    if(request.op==='radio-mix'){
+      const parsed=parseRadio(radioMixRequest,request,'广播混音参数无效。')
+      const clips=[]
+      for(const clip of parsed.clips){
+        clips.push({ path: await selected(clip.file), start: clip.start, end: clip.end })
+      }
+      const trackOf=async(item: RadioTrackFields & { file: unknown; start: number; end: number }) =>
+        ({ path: await selected(item.file), start: item.start, end: item.end, ...trackParams(item) })
+      const host=parsed.host?await trackOf(parsed.host):undefined
+      const ambience=parsed.ambience?await trackOf(parsed.ambience):undefined
+      const music=parsed.music===undefined?undefined
+        :'direction' in parsed.music
+          ? { direction: parsed.music.direction, ...trackParams(parsed.music) }
+          : await trackOf(parsed.music)
+      stop()
+      return await mixRadioProgram({
+        clips,
+        ...(host ? { host } : {}),
+        ...(ambience ? { ambience } : {}),
+        ...(music ? { music } : {}),
+        ...(parsed.interviewTrack ? { interviewTrack: trackParams(parsed.interviewTrack) } : {}),
+        processing: parsed.processing,
+        format: parsed.format,
+        ...(parsed.styleProfile ? { styleProfile: parsed.styleProfile } : {}),
+      },{ active, signal })
     }
     if(request.op!=='render'||!('format' in request)||!['mp4','mp3','wav'].includes(String(request.format))||
        !('clips' in request)||!Array.isArray(request.clips)||!request.clips.length||request.clips.length>500)throw Error('请选取 1 至 500 段。')

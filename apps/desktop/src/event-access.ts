@@ -78,13 +78,47 @@ export async function eventAccess(owner: Electron.WebContents, project: string, 
       return { url, name, size, modified }
     }
     if ((request.op === 'transcribe' || request.op === 'scenes' || request.op === 'align' ||
-      request.op === 'channels' || request.op === 'visual' || request.op === 'frame') && 'file' in request) {
+      request.op === 'channels' || request.op === 'visual' || request.op === 'frame' ||
+      request.op === 'radio-qc' || request.op === 'radio-style') && 'file' in request) {
       const file = await resolve(request.file)
       const options = request.op === 'visual'
         ? { helper: join(process.resourcesPath, 'runtime', 'bin', 'MuseRead') }
         : {}
       if (handle?.signal.aborted) throw Error('已取消当前操作。')
       return await call({ ...request, file }, options)
+    }
+    if (request.op === 'radio-preview' && 'voiceClip' in request) {
+      const voiceClip = request.voiceClip
+      if (voiceClip && typeof voiceClip === 'object' && 'file' in voiceClip) {
+        const file = await resolve(voiceClip.file)
+        const next = { ...request, voiceClip: { ...voiceClip, file } }
+        if (handle?.signal.aborted) throw Error('已取消当前操作。')
+        return await call(next)
+      }
+      return await call(request)
+    }
+    if (request.op === 'radio-mix' && 'clips' in request && Array.isArray(request.clips) && request.clips.length <= 500) {
+      const resolveTrack = async (track: unknown): Promise<unknown> => {
+        if (!track || typeof track !== 'object' || !('file' in track)) return track
+        sameScope(track.file)
+        return { ...track, file: await resolve(track.file) }
+      }
+      const clips = await Promise.all(request.clips.map(async (clip: unknown) => {
+        if (!clip || typeof clip !== 'object' || !('file' in clip)) return clip
+        sameScope(clip.file)
+        return { ...clip, file: await resolve(clip.file) }
+      }))
+      const host = 'host' in request ? await resolveTrack(request.host) : undefined
+      const ambience = 'ambience' in request ? await resolveTrack(request.ambience) : undefined
+      const music = 'music' in request ? await resolveTrack(request.music) : undefined
+      const next = {
+        ...request, clips,
+        ...(host !== undefined ? { host } : {}),
+        ...(ambience !== undefined ? { ambience } : {}),
+        ...(music !== undefined ? { music } : {}),
+      }
+      if (handle?.signal.aborted) throw Error('已取消当前操作。')
+      return await call(next)
     }
     if (request.op === 'render' && 'clips' in request && Array.isArray(request.clips) && request.clips.length <= 500) {
       const clips = await Promise.all(request.clips.map(async (clip: unknown) => {

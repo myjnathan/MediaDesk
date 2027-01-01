@@ -12,6 +12,7 @@ import { analyse, cutBudgets, edition, parseCues, planRoughCut, type Cue } from 
 import { align, cancel as cancelRequest, channels as detectChannels, frame as captureDesktopFrame, frameAvailable, inspect, render, transcribe, scenes as findScenes, visual as analysePictures } from './event-bridge.ts'
 import { describeShot, matchShots, shotScore, validVisualShots, type VisualShot } from './event-visual.ts'
 import { captureFrame, frameFileName, frameLimit, frameSignature, planFrames, FRAME_TIMEOUT_MS, MAX_FRAME_PHOTOS } from './event-frame.ts'
+import { RadioDesk } from './RadioDesk.tsx'
 import css from './EventDesk.module.css'
 
 type Source = {
@@ -178,6 +179,7 @@ export function EventDesk(props: Props) {
 
 function Workspace({ scope, onDraft, onClose }: Props) {
   const key = 'alca.event.1.' + scope
+  const [mode, setMode] = useState<'rough' | 'radio'>('rough')
   const [work, setWork] = useState(() => restore(key))
   const [history, setHistory] = useState<Work[]>([])
   const [query, setQuery] = useState('')
@@ -527,14 +529,14 @@ function Workspace({ scope, onDraft, onClose }: Props) {
       ? { ...s, cues: s.cues.map(c => c === cue ? { ...cue, ...patch } : c) } : s) })
   }
 
-  function jumpTo(source: string, time: number) {
+  const jumpTo = useCallback((source: string, time: number) => {
     const player = players.current.get(source)
     if (!player) return
     for (const other of players.current.values()) if (player !== other && !other.paused) other.pause()
     player.currentTime = time
     player.scrollIntoView({ block: 'nearest' })
     void player.play().catch(() => { setError('无法播放，请检查原件或用播放器手动重试。') })
-  }
+  }, [])
 
   function jump(cue: Cue) {
     jumpTo(cue.source, cue.start)
@@ -873,6 +875,10 @@ function Workspace({ scope, onDraft, onClose }: Props) {
   return <section className={css.desk} ref={mount} aria-label="活动制作台">
     <header className={css.bar}>
       <strong>活动制作台</strong>
+      <div className={css.modeSwitch} role="group" aria-label="制作模式">
+        <button type="button" aria-pressed={mode === 'rough'} onClick={() => { setMode('rough') }}>粗剪与三端</button>
+        <button type="button" aria-pressed={mode === 'radio'} onClick={() => { setMode('radio') }}>广播节目</button>
+      </div>
       <button type="button" disabled={!!busy || !history.length} onClick={() => {
         const last = history.at(-1)
         if (last) update(last, true)
@@ -884,7 +890,8 @@ function Workspace({ scope, onDraft, onClose }: Props) {
       {unsaved && <span role="alert">本机保存失败，请先下载稿件再关闭。</span>}
       {error && <span role="alert">{error}</span>}
     </header>
-    <fieldset disabled={!!busy || recovering} className={css.stack}>
+    {mode === 'radio' && <RadioDesk scope={scope} title={title} sources={sources} links={links} cuts={cuts} onJump={jumpTo} />}
+    {mode === 'rough' && <fieldset disabled={!!busy || recovering} className={css.stack}>
       <input aria-label="活动标题" className={css.title} placeholder="给这场活动起个标题" value={work.title}
         onChange={(e) => { update({ title: e.target.value }) }} />
       <div className={css.row}>
@@ -1140,6 +1147,6 @@ function Workspace({ scope, onDraft, onClose }: Props) {
           </section>
         })}</div>
       </>}
-    </fieldset>
+    </fieldset>}
   </section>
 }

@@ -96,14 +96,16 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
   })
   if (process.isMainFrame && process.argv.includes('--mediadesk-preview')) {
     contextBridge.exposeInMainWorld('mediaDeskPreview', true)
-    const listen = <T>(topic: string, listener: (value: T) => void) => {
-      const receive = (_event: Electron.IpcRendererEvent, value: T): void => { listener(value) }
+    const listen = (topic: string, listener: (value: unknown) => void) => {
+      const receive = (_event: Electron.IpcRendererEvent, value: unknown): void => { listener(value) }
       ipcRenderer.on(topic, receive)
       return () => { ipcRenderer.off(topic, receive) }
     }
     contextBridge.exposeInMainWorld('mediaDeskStudio', {
       subscribe: (handler: (request: unknown) => void) => listen(DESKTOP_IPC.studioRequest, handler),
-      onCancel: (handler: (id: string) => void) => listen(DESKTOP_IPC.studioCancel, handler),
+      onCancel: (handler: (id: string) => void) => listen(DESKTOP_IPC.studioCancel, (value: unknown) => {
+        if (typeof value === 'string') handler(value)
+      }),
       reply: (id: string, result: unknown) => {
         return ipcRenderer.invoke(DESKTOP_IPC.studioReply, id, result).catch(() => undefined)
       },
@@ -118,9 +120,39 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
     type EventFile = File | { ticket: string; scope: string }
     type Cue = { id: string; start: number; end: number }
     type Clip = { file: EventFile; start: number; end: number; picture?: { file: EventFile; start: number; duration: number } }
+    type RadioSegment = { file: EventFile; start: number; end: number }
+    type RadioTrack = RadioSegment & { gainDb?: number; fadeInSec?: number; fadeOutSec?: number; muted?: boolean; locked?: boolean }
+    type RadioTrackFields = { gainDb?: number; fadeInSec?: number; fadeOutSec?: number; muted?: boolean; locked?: boolean }
+    type RadioMusic = RadioTrack | ({ direction: 'A' | 'B' | 'C' } & RadioTrackFields)
+    type RadioPreview = {
+      direction: 'A' | 'B' | 'C'
+      durationSec: number
+      cutPointsSec?: number[]
+      withVoice?: boolean
+      voiceClip?: RadioSegment
+    }
+    type RadioMix = {
+      clips: RadioSegment[]
+      host?: RadioTrack
+      ambience?: RadioTrack
+      music?: RadioMusic
+      interviewTrack?: RadioTrackFields
+      processing: 'raw' | 'broadcast_ref'
+      format: 'wav' | 'mp3'
+      styleProfile?: { lowRatio: number; midRatio: number; highRatio: number; silenceRatio: number; lra: number | null }
+    }
     const input = (file: EventFile) => 'ticket' in file ? { ticket: file.ticket, scope: file.scope } : picked(file)
     const requestIdOf = (requestId?: string) => requestId ? { requestId } : {}
     const cuesOf = (cues: Cue[]) => cues.map(c => ({ id: c.id, start: c.start, end: c.end }))
+    const trackFieldsOf = (track: RadioTrackFields) => ({
+      ...(track.gainDb !== undefined ? { gainDb: track.gainDb } : {}),
+      ...(track.fadeInSec !== undefined ? { fadeInSec: track.fadeInSec } : {}),
+      ...(track.fadeOutSec !== undefined ? { fadeOutSec: track.fadeOutSec } : {}),
+      ...(track.muted !== undefined ? { muted: track.muted } : {}),
+      ...(track.locked !== undefined ? { locked: track.locked } : {}),
+    })
+    const trackOf = (track: RadioTrack) => ({ file: input(track.file), start: track.start, end: track.end, ...trackFieldsOf(track) })
+    const segmentOf = (segment: RadioSegment) => ({ file: input(segment.file), start: segment.start, end: segment.end })
     contextBridge.exposeInMainWorld('alcaEvent', {
       grant: (file: File, scope: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction,
         { op: 'grant', file: picked(file), scope }),
@@ -146,6 +178,36 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
           file: input(c.file), start: c.start, end: c.end,
           ...(c.picture ? { picture: { file: input(c.picture.file), start: c.picture.start, duration: c.picture.duration } } : {}),
         })),
+        ...requestIdOf(requestId),
+      }),
+      radioQc: (file: EventFile, expectFormat?: 'any' | 'wav' | 'mp3', requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction, {
+        op: 'radio-qc', file: input(file), ...(expectFormat ? { expectFormat } : {}), ...requestIdOf(requestId),
+      }),
+      radioStyle: (file: EventFile, requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction,
+        { op: 'radio-style', file: input(file), ...requestIdOf(requestId) }),
+      radioPreview: (spec: RadioPreview, requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction, {
+        op: 'radio-preview',
+        direction: spec.direction,
+        durationSec: spec.durationSec,
+        ...(spec.cutPointsSec ? { cutPointsSec: spec.cutPointsSec } : {}),
+        ...(spec.withVoice !== undefined ? { withVoice: spec.withVoice } : {}),
+        ...(spec.voiceClip ? { voiceClip: segmentOf(spec.voiceClip) } : {}),
+        ...requestIdOf(requestId),
+      }),
+      radioMix: (spec: RadioMix, requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction, {
+        op: 'radio-mix',
+        clips: spec.clips.map(segmentOf),
+        ...(spec.host ? { host: trackOf(spec.host) } : {}),
+        ...(spec.ambience ? { ambience: trackOf(spec.ambience) } : {}),
+        ...(spec.music ? {
+          music: 'file' in spec.music
+            ? trackOf(spec.music)
+            : { direction: spec.music.direction, ...trackFieldsOf(spec.music) },
+        } : {}),
+        ...(spec.interviewTrack ? { interviewTrack: trackFieldsOf(spec.interviewTrack) } : {}),
+        processing: spec.processing,
+        format: spec.format,
+        ...(spec.styleProfile ? { styleProfile: spec.styleProfile } : {}),
         ...requestIdOf(requestId),
       }),
       cancel: (requestId: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProductionCancel, { requestId }),
