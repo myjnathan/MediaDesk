@@ -16,6 +16,7 @@ import { captureFrame, frameFileName, frameLimit, frameSignature, planFrames, FR
 import { RadioDesk } from './RadioDesk.tsx'
 import { ProHandoffDesk } from './ProHandoffDesk.tsx'
 import { MultiPlatformDesk } from './MultiPlatformDesk.tsx'
+import { DelegatedCycleDesk } from './DelegatedCycleDesk.tsx'
 import css from './EventDesk.module.css'
 
 type Source = {
@@ -182,7 +183,7 @@ export function EventDesk(props: Props) {
 
 function Workspace({ scope, onDraft, onClose }: Props) {
   const key = 'alca.event.1.' + scope
-  const [mode, setMode] = useState<'rough' | 'radio' | 'pro' | 'multi'>('rough')
+  const [mode, setMode] = useState<'rough' | 'radio' | 'pro' | 'multi' | 'cycle'>('rough')
   const [work, setWork] = useState(() => restore(key))
   const [history, setHistory] = useState<Work[]>([])
   const [query, setQuery] = useState('')
@@ -883,6 +884,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
         <button type="button" aria-pressed={mode === 'radio'} onClick={() => { setMode('radio') }}>广播节目</button>
         <button type="button" aria-pressed={mode === 'pro'} onClick={() => { setMode('pro') }}>专业续剪</button>
         <button type="button" aria-pressed={mode === 'multi'} onClick={() => { setMode('multi') }}>多端交付</button>
+        <button type="button" aria-pressed={mode === 'cycle'} onClick={() => { setMode('cycle') }}>持续委托</button>
       </div>
       <button type="button" disabled={!!busy || !history.length} onClick={() => {
         const last = history.at(-1)
@@ -898,6 +900,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
     {mode === 'radio' && <RadioDesk scope={scope} title={title} sources={sources} links={links} cuts={cuts} onJump={jumpTo} />}
     {mode === 'pro' && <ProHandoffDesk scope={scope} title={title} sources={sources} links={links} cuts={cuts} onJump={jumpTo} onDraft={onDraft} />}
     {mode === 'multi' && <MultiPlatformDesk scope={scope} title={title} sources={sources} links={links} cuts={cuts} onDraft={onDraft} />}
+    {mode === 'cycle' && <DelegatedCycleDesk scope={scope} title={title} />}
     {mode === 'rough' && <fieldset disabled={!!busy || recovering} className={css.stack}>
       <input aria-label="活动标题" className={css.title} placeholder="给这场活动起个标题" value={work.title}
         onChange={(e) => { update({ title: e.target.value }) }} />

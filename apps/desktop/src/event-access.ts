@@ -51,7 +51,12 @@ export async function eventAccess(owner: Electron.WebContents, project: string, 
   const requestId = requestIdOf(request)
   const handle = requestId ? openEventRequest(owner, project, requestId) : undefined
   const call = (next: unknown, options: { helper?: string } = {}) =>
-    eventService(next, active, { ...options, ...(handle ? { signal: handle.signal } : {}) })
+    eventService(next, active, {
+      ...options,
+      project,
+      cycleStateDir: join(app.getPath('userData'), 'cycle-queues'),
+      ...(handle ? { signal: handle.signal } : {}),
+    })
   try {
     if (handle?.signal.aborted) throw Error('已取消当前操作。')
     const resolve = async (file: unknown) => reference(file) ? openGrant(await mediaVault(), project, file.scope, file.ticket) : file

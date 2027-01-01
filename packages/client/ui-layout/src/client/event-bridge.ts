@@ -1,5 +1,6 @@
 import type { Ticket } from './event-reconnect.ts'
 import type { VisualShot } from './event-visual.ts'
+import type { CycleQueueResult } from './delegated-cycle.ts'
 type Clip={ file:File|Ticket;start:number;end:number;picture?:{ file:File|Ticket;start:number;duration:number } }
 type Format='mp4'|'wav'|'mp3'
 type Range={ id:string;start:number;end:number }
@@ -255,6 +256,7 @@ type Bridge={
   proBlenderSeq?(spec:ProBlenderSequenceSpec,requestId?:string):Promise<ProBlenderSequenceResult>
   proCodeVideo?(spec:ProCodeVideoSpec,requestId?:string):Promise<ProCodeVideoResult>
   multiRenderBatch?(spec:MultiRenderSpec,requestId?:string):Promise<MultiRenderResult>
+  cycleQueue?(scope:string,payload:unknown,requestId?:string):Promise<CycleQueueResult>
   cancel?(requestId:string):Promise<boolean>
 }
 function service(){
@@ -432,4 +434,24 @@ export async function multiRenderBatch(spec:MultiRenderSpec,requestId?:string):P
   const api=service()
   if(typeof api.multiRenderBatch!=='function')throw Error('当前桌面端不支持多端批量变体渲染，请更新桌面端。')
   return requestId?api.multiRenderBatch(spec,requestId):api.multiRenderBatch(spec)
+}
+/**
+ * Reports whether the desktop bridge exposes the persisted delegation queue operation.
+ * @returns Whether `window.alcaEvent.cycleQueue` is callable.
+ */
+export function cycleQueueAvailable():boolean{
+  const api=(window as Window & { alcaEvent?:Bridge }).alcaEvent
+  return typeof api?.cycleQueue==='function'
+}
+/**
+ * Routes one delegation queue operation to the host-owned persisted queue.
+ * @param scope - Project scope hashed into the host state filename.
+ * @param payload - Queue operation payload validated by the host engine.
+ * @param requestId - Optional cancellation id.
+ * @returns Structured result with the complete persisted snapshot.
+ */
+export async function cycleQueue(scope:string,payload:unknown,requestId?:string):Promise<CycleQueueResult>{
+  const api=service()
+  if(typeof api.cycleQueue!=='function')throw Error('当前桌面端不支持持久化委托队列，请更新桌面端。')
+  return requestId?api.cycleQueue(scope,payload,requestId):api.cycleQueue(scope,payload)
 }

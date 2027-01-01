@@ -329,6 +329,8 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
         })),
         ...requestIdOf(requestId),
       }),
+      cycleQueue: (scope: string, payload: unknown, requestId?: string) => ipcRenderer.invoke(DESKTOP_IPC.eventProduction,
+        { op: 'cycle-queue', scope, payload, ...requestIdOf(requestId) }),
     })
     contextBridge.exposeInMainWorld('mediaDeskMedia', (payload: unknown) => ipcRenderer.invoke(DESKTOP_IPC.studioMedia, payload))
   }

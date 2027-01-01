@@ -5,6 +5,7 @@ import { alignRttm, channelAdvice, classifyVisual, detectScenes, eventTempRoot, 
 import { analyzeReferenceStyle, measureAudioQc, mixRadioProgram, synthesizeStylePreview } from './radio-engine.ts'
 import { probeProEnvironment, renderBlenderHero, renderBlenderSequence, renderCodeVideo, renderProTimeline } from './pro-handoff-engine.ts'
 import { MULTI_PLATFORMS, renderParameterizedVariants } from './multi-platform-engine.ts'
+import { runCycleQueueOp } from './cycle-queue-engine.ts'
 
 const requests = new WeakMap<object, Map<string, Map<string, AbortController>>>()
 
@@ -268,7 +269,7 @@ let running=0
 export async function eventService(
   request:unknown,
   active:()=>boolean,
-  options: { helper?: string; signal?: AbortSignal } = {},
+  options: { helper?: string; signal?: AbortSignal; cycleStateDir?: string; project?: string } = {},
 ) {
   if (!request || typeof request!=='object'||!('op' in request))throw Error('无效的活动操作。')
   if(running>=3)throw Error('正在处理其他素材，请稍后重试。')
@@ -280,6 +281,13 @@ export async function eventService(
   }
   try{
     stop()
+    if(request.op==='cycle-queue'){
+      if(!('scope' in request)||typeof request.scope!=='string'||!request.scope.trim()||request.scope.length>512)throw Error('无效的委托范围。')
+      if(!options.cycleStateDir||!options.project)throw Error('当前宿主未启用持久化委托队列。')
+      if(!('payload' in request))throw Error('无效的委托队列操作。')
+      stop()
+      return await runCycleQueueOp(options.cycleStateDir, options.project, request.scope, request.payload)
+    }
     if((request.op==='inspect'||request.op==='transcribe'||request.op==='scenes')&&'file' in request){
       const file=await selected(request.file)
       stop()
