@@ -9,12 +9,16 @@ next_review: 2027-01-02
 approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M41.1 · T049–051 原件重联、长活动与三端本地交接。M35.1 T042 保留未验。"
+next_action: "M41.1 · b017a003ad 本地恢复与合成样本交接已测，T051 真实长活动及独立整包验收待补。M35.1 T042 保留未验。"
 ---
 
 # Alca · 海雀 项目状态
 
-## 当前 M36 至 M41
+## 当前 M41.1
+
+本地 b017a003ad，远端仅 a3d19904b5。恢复和缺件路径见[验证记录](specs/036-event-desk/verification.md)。无安装或真实平台交付。
+
+## 历史 M36 至 M41
 
 [T044–048](specs/036-event-desk/tasks.md) 本地产物复验通过。737ed80 验收范围为组件、真实媒体和本机语音。桌面候选 4c253a1 验至小红书本地暂存。未推产品、未覆盖安装、未发布。未验证完整活动、多说话人自动分离或真实账号。详见 [复验](specs/036-event-desk/verification.md)。
 
@@ -329,7 +333,7 @@ Nathan 认为打开整套 DSH 工作区会打断创作，要求参考 LobsterAI 
 
 ## 下一步
 
-按 [T049–051](specs/036-event-desk/tasks.md) 继续活动制作，先核验同会话恢复，再验证跨重启授权与长素材交接。
+按 [T049–051](specs/036-event-desk/tasks.md) 继续活动制作，补真实长活动、多说话人转写与分段标点检查。
 
 ### 旧安排
 
