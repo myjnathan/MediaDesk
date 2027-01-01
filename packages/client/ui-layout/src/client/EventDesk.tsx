@@ -4,6 +4,7 @@ type Props = {
   onDraft: (channel: '小红书' | '抖音' | '公众号', title: string, body: string, photos: File[], movie?: File) => void | Promise<void>
 }
 
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { grant, resume, type Ticket } from './event-reconnect.ts'
 import { remember, recover, linkId } from './event-links.ts'
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
@@ -12,6 +13,7 @@ import { inspect, render, transcribe } from './event-bridge.ts'
 import css from './EventDesk.module.css'
 
 type Source = {
+  binding?: string
   grant?: string
   name: string
   size: number
@@ -207,8 +209,9 @@ function Workspace({ scope, onDraft, onClose }: Props) {
           const prior = next.find(s => s.name === file.name)
           if (reconnect && !prior || prior && (prior.size !== file.size || prior.modified !== file.lastModified))
             throw Error('与原件不匹配，请选择原文件或更名后另行添加。')
-          const id = JSON.stringify([file.name, file.size, file.lastModified])
-          if (prior && bound.has(id)) continue
+          if (prior && bound.has(linkId(prior))) continue
+          const binding = randomUUID()
+          const id = linkId({ name: file.name, size: file.size, modified: file.lastModified, binding })
           const photo = /^image\/(png|jpeg|webp|avif|gif|heic|heif)$/.test(file.type)
           const media = photo ? undefined : await inspect(file)
           if (!resources.current.active) return
@@ -217,19 +220,26 @@ function Workspace({ scope, onDraft, onClose }: Props) {
           if (media && !media.audio && !media.video) throw Error('没有可用的音轨或画面。')
           const ticket = await grant(file, key)
           if (inactive()) return
-          if (prior && ticket) next[next.indexOf(prior)] = { ...prior, grant: ticket }
+          if (prior) {
+            const updated = { ...prior, binding }
+            if (ticket) updated.grant = ticket
+            else delete updated.grant
+            next[next.indexOf(prior)] = updated
+          }
           const url = URL.createObjectURL(file)
           resources.current.urls.add(url)
           bound.set(id, { file, url })
           if (!prior) next.push({
-            name: file.name, size: file.size, modified: file.lastModified, media, cues: [], ...(ticket ? { grant: ticket } : {}),
+            binding, name: file.name, size: file.size, modified: file.lastModified, media, cues: [], ...(ticket ? { grant: ticket } : {}),
           })
         } catch (reason) {
           failed.push(file.name + ' · ' + String(reason))
         }
       }
       if (!resources.current.active) return
-      remember(key, Array.from(bound.values(), link => link.file).filter((file): file is File => file instanceof File))
+      const bindings = new Map<File, string>()
+      for (const [id, { file }] of bound) if (file instanceof File) bindings.set(file, id)
+      remember(key, [...bindings.keys()], bindings)
       setLinks(bound)
       if (next.some((item, i) => item !== sources[i])) update({ sources: next })
       setError(failed.join(' · '))

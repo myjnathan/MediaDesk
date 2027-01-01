@@ -1,4 +1,5 @@
-import { lstat } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { lstat, open } from 'node:fs/promises'
 import { basename, isAbsolute } from 'node:path'
 
 type Vault = {
@@ -31,7 +32,7 @@ export async function issueGrant(vault: Vault, project: string,
     const { path, size, modified } = file
     if (typeof path !== 'string' || !isMediaPath(path)) fail()
     if (!Number.isSafeInteger(size) || size < 0 || !isNumber(modified)) fail()
-    const stat = await lstat(path)
+    const stat = await readable(path)
     if (!stat.isFile() || stat.isSymbolicLink()) fail()
     if (stat.size !== size || Math.abs(stat.mtimeMs - modified) > 2) fail()
     return vault.seal(JSON.stringify([project, scope, path, size, modified, stat.dev, stat.ino, stat.mtimeMs, stat.ctimeMs]))
@@ -53,7 +54,7 @@ export async function openGrant(vault: Vault, project: string,
     if (p !== project || s !== scope || !isMediaPath(path)) fail()
     if (!isNumber(size) || !Number.isSafeInteger(size) || size < 0) fail()
     if (!isNumber(modified) || !isNumber(dev) || !isNumber(ino) || !isNumber(mtimeMs) || !isNumber(ctimeMs)) fail()
-    const stat = await lstat(path)
+    const stat = await readable(path)
     if (!stat.isFile() || stat.isSymbolicLink()) fail()
     if (stat.dev !== dev || stat.ino !== ino || stat.size !== size) fail()
     if (stat.mtimeMs !== mtimeMs || stat.ctimeMs !== ctimeMs) fail()
@@ -62,4 +63,21 @@ export async function openGrant(vault: Vault, project: string,
   } catch {
     throw new Error(ERROR)
   }
+}
+
+async function readable(path: string) {
+  const before = await lstat(path)
+  if (!before.isFile()) fail()
+  const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  const handle = await open(path, flags)
+  try {
+    const after = await handle.stat()
+    if (after.dev !== before.dev || after.ino !== before.ino || after.ctimeMs !== before.ctimeMs) fail()
+    const byte = Buffer.alloc(1)
+    const { bytesRead } = await handle.read(byte, 0, 1, 0)
+    if (bytesRead !== 1) fail()
+  } finally {
+    await handle.close()
+  }
+  return before
 }

@@ -1,4 +1,6 @@
 export type Identity = {
+  binding?: string
+  grant?: string
   name: string
   size: number
   modified: number
@@ -16,7 +18,7 @@ type Candidate = {
 const cache = new Map<string, Map<string, File>>()
 
 export function linkId(s: Identity): string {
-  return JSON.stringify([s.name, s.size, s.modified])
+  return JSON.stringify([s.name, s.size, s.modified, s.binding ?? s.grant])
 }
 
 function fileId(file: File): string {
@@ -33,10 +35,10 @@ function touch(scope: string): Map<string, File> | undefined {
   return entry
 }
 
-export function remember(scope: string, files: File[]): void {
+export function remember(scope: string, files: File[], bindings?: Map<File, string>): void {
   const entry = new Map<string, File>()
   for (const file of files) {
-    const id = fileId(file)
+    const id = bindings?.get(file) ?? fileId(file)
     if (entry.has(id) || entry.size < MAX_FILES) {
       entry.set(id, file)
     }
