@@ -62,7 +62,7 @@ it('keeps separate edits, scopes and links only matching originals on reopen', a
   const { rerender } = render(desk())
   await prepare()
   fireEvent.change(screen.getByLabelText('小红书稿'), { target: { value: '作者手改' } })
-  expect((screen.getByLabelText('抖音稿')).value).not.toBe('作者手改')
+  expect(screen.getByLabelText('抖音稿')).not.toHaveProperty('value','作者手改')
   rerender(desk('other'))
   expect(screen.queryByDisplayValue('作者手改')).toBeNull()
   rerender(desk())

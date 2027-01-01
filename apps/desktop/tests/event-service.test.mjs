@@ -36,3 +36,8 @@ test('silence must not prevent transcription of speech after 30s',async()=>{
   assert.throws(()=>cleanAsr(blank))
   assert.equal(cleanAsr(blank+'2\n00:00:32,000 --> 00:00:35,848\n<|zh|>湖面'), '1\n00:00:32,000 --> 00:00:35,848\n湖面')
 })
+test('M36 excludes hallucinations with reversed timestamps or wholly silent source',async()=>{
+  const {cleanAsr}=await import('../src/event-engine.ts')
+  const raw='1\n00:00:03,940 --> 00:00:01,039\n伪句\n\n2\n00:00:05,000 --> 00:00:10,000\n静音\n\n3\n00:00:32,299 --> 00:00:34,299\n今天我们来到湖边'
+  assert.equal(cleanAsr(raw,36,[{start:0,end:32}]),'1\n00:00:32,299 --> 00:00:34,299\n今天我们来到湖边')
+})
