@@ -124,6 +124,7 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
       transcribe:(file:EventFile)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'transcribe',file:input(file) }),
       scenes:(file:EventFile)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'scenes',file:input(file) }),
       visual:(file:EventFile)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'visual',file:input(file) }),
+      frame:(file:EventFile,time:number)=>ipcRenderer.invoke(DESKTOP_IPC.eventProduction,{ op:'frame',file:input(file),time }),
       align:(file:EventFile,rttm:string,cues:{id:string;start:number;end:number}[])=>ipcRenderer.invoke(
         DESKTOP_IPC.eventProduction,{ op:'align',file:input(file),rttm,cues:cues.map(c=>({id:c.id,start:c.start,end:c.end})) }),
       channels:(file:EventFile,cues:{id:string;start:number;end:number}[])=>ipcRenderer.invoke(

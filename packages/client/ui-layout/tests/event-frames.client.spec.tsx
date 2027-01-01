@@ -10,6 +10,8 @@ const bridge = vi.hoisted(() => ({
   render: vi.fn(async () => ({ name: '采访.wav', url: 'blob:out' })),
   scenes: vi.fn(async () => [2, 4]),
   visual: vi.fn(async () => []),
+  frame: vi.fn(async (_file: unknown, _time: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xd9])),
+  frameAvailable: vi.fn(() => false),
   align: vi.fn(async (): Promise<SpeakerHint[]> => []),
   channels: vi.fn(async (): Promise<ChannelHint[]> => []),
 }))
@@ -39,6 +41,10 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
   capture.mockReset()
   capture.mockImplementation(async (_url: string, _time: number, name: string) => frameFile(name))
+  bridge.frameAvailable.mockReturnValue(false)
+  bridge.frame.mockReset()
+  bridge.frame.mockImplementation(async (_file: unknown, time: number) =>
+    new Uint8Array([0xff, 0xd8, 0xff, time & 0xff, 0xff, 0xd9]))
 })
 
 afterEach(() => {
@@ -262,7 +268,7 @@ it('discards ready frames on selection changes with a re-extract prompt and revo
   expect(draft.mock.calls[0]?.[3].map(file => file.name)).toEqual(['日出.jpg'])
 })
 
-it('decodes restored authorized links and drops frame state on leave without persisting', async () => {
+it('extracts restored authorized ticket frames through the desktop API and drops frame state on leave', async () => {
   const key = 'alca.event.1.frame-cold'
   const cueId = JSON.stringify(['采访.mp4', 0])
   const source = {
@@ -274,6 +280,7 @@ it('decodes restored authorized links and drops frame state on leave without per
   const url = '/_event/12345678-1234-1234-1234-123456789012'
   const resume = vi.fn(async () => ({ ...source, url }))
   vi.stubGlobal('alcaEvent', { resume })
+  bridge.frameAvailable.mockReturnValue(true)
   let nextUrl = 0
   URL.createObjectURL = vi.fn(() => 'blob:cold-' + String(++nextUrl))
   const { rerender } = render(desk('frame-cold'))
@@ -281,16 +288,68 @@ it('decodes restored authorized links and drops frame state on leave without per
   await waitFor(() => { expect(screen.queryByText('正在恢复素材…')).toBeNull() })
   click('从选段取图')
   await screen.findByText('原片 · 采访.mp4 · 00:32.0')
-  expect(capture).toHaveBeenCalledTimes(1)
-  expect(capture.mock.calls[0]?.slice(0, 3)).toEqual([url, 32, '原片选帧-01.jpg'])
+  expect(bridge.frame).toHaveBeenCalledTimes(1)
+  expect(bridge.frame).toHaveBeenCalledWith({ ticket: source.grant, scope: key }, 32)
+  expect(capture).not.toHaveBeenCalled()
   const preview = screen.getByRole('img', { name: '原片选帧 采访.mp4 00:32.0' }).getAttribute('src') ?? ''
   expect(preview).toMatch(/^blob:cold-/)
   expect(localStorage.getItem(key) ?? '').not.toContain('原片选帧')
   expect(localStorage.getItem(key) ?? '').not.toContain(preview)
+
+  click('转入小红书')
+  await waitFor(() => { expect(draft).toHaveBeenCalledTimes(1) })
+  const handed = draft.mock.calls[0]?.[3] ?? []
+  expect(handed.map(file => file.name)).toEqual(['原片选帧-01.jpg'])
+  expect(handed[0]?.type).toBe('image/jpeg')
+  expect(new Uint8Array(await handed[0]!.arrayBuffer())).toEqual(new Uint8Array([0xff, 0xd8, 0xff, 32, 0xff, 0xd9]))
 
   rerender(desk('frame-cold-other'))
   expect(revoke).toHaveBeenCalledWith(preview)
   rerender(desk('frame-cold'))
   await screen.findByLabelText('采访.mp4')
   expect(screen.queryByText(/^原片 · /)).toBeNull()
+})
+
+it('prefers the desktop frame API for fresh Files with captured names and distinct bytes', async () => {
+  render(desk('fresh-api'))
+  await prepare()
+  bridge.frameAvailable.mockReturnValue(true)
+  bridge.frame.mockImplementation(async (file: unknown, time: number) =>
+    new Uint8Array([0xff, 0xd8, 0xff, file === a ? 1 : 2, time & 0xff, 0xff, 0xd9]))
+  click('从选段取图')
+  const captions = await screen.findAllByText(/^原片 · /)
+  expect(captions).toHaveLength(2)
+  expect(bridge.frame).toHaveBeenNthCalledWith(1, a, 32)
+  expect(bridge.frame).toHaveBeenNthCalledWith(2, b, 32)
+  expect(capture).not.toHaveBeenCalled()
+  click('转入小红书')
+  await waitFor(() => { expect(draft).toHaveBeenCalledTimes(1) })
+  const handed = draft.mock.calls[0]?.[3] ?? []
+  expect(handed.map(file => file.name)).toEqual(['日出.jpg', '原片选帧-01.jpg', '原片选帧-02.jpg'])
+  expect(new Uint8Array(await handed[1]!.arrayBuffer())).toEqual(new Uint8Array([0xff, 0xd8, 0xff, 1, 32, 0xff, 0xd9]))
+  expect(new Uint8Array(await handed[2]!.arrayBuffer())).toEqual(new Uint8Array([0xff, 0xd8, 0xff, 2, 32, 0xff, 0xd9]))
+})
+
+it('never seeks a restored event URL when the desktop frame API is unavailable', async () => {
+  const key = 'alca.event.1.frame-cold-missing-api'
+  const cueId = JSON.stringify(['采访.mp4', 0])
+  const source = {
+    binding: 'cold', name: '采访.mp4', size: 10, modified: 10, grant: 'only-here',
+    media: { duration: 45, audio: true, video: true, silences: [] },
+    cues: [{ id: cueId, source: '采访.mp4', start: 31, end: 33, text: '你好', speaker: '' }],
+  }
+  localStorage.setItem(key, JSON.stringify({ title: '湖畔', sources: [source], edits: {}, order: [cueId] }))
+  const url = '/_event/12345678-1234-1234-1234-123456789012'
+  vi.stubGlobal('alcaEvent', { resume: vi.fn(async () => ({ ...source, url })) })
+  render(desk('frame-cold-missing-api'))
+  await screen.findByLabelText('采访.mp4')
+  await waitFor(() => { expect(screen.queryByText('正在恢复素材…')).toBeNull() })
+  click('从选段取图')
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toMatch(/取帧失败/)
+  expect(alert.textContent).toMatch(/无法从恢复的原片取帧/)
+  expect(capture).not.toHaveBeenCalled()
+  expect(bridge.frame).not.toHaveBeenCalled()
+  expect(screen.queryByText(/^原片 · /)).toBeNull()
+  expect(screen.getByRole('button', { name: '转入小红书' })).toHaveProperty('disabled', true)
 })

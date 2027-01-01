@@ -58,18 +58,23 @@ export function frameFileName(index: number): string {
 }
 
 /**
- * Decodes one JPEG frame through a detached video element using the linked source URL.
- * @param url - Existing authorized video URL (blob or local event URL).
+ * Decodes one JPEG frame through a detached video element using the linked blob URL.
+ * @param url - Existing authorized blob video URL.
  * @param time - Source time in seconds.
  * @param name - Output file name.
  * @param options - Edge limit, timeout, quality and cancellation signal.
  * @returns A JPEG File sized within the longest-edge limit.
  */
 export async function captureFrame(url: string, time: number, name: string, options: FrameCaptureOptions = {}): Promise<File> {
-  if (!url) throw Error('缺少原片地址，请重新关联原片。')
   if (!Number.isFinite(time) || time < 0) throw Error('取帧时间无效。')
   const signal = options.signal
   if (signal?.aborted) throw Error('取帧已取消。')
+  if (!url) throw Error('缺少原片地址，请重新关联原片。')
+  if (!url.startsWith('blob:')) {
+    throw Error(url.startsWith('/_event/')
+      ? '无法从恢复的原片取帧，请更新桌面端或重新关联原片。'
+      : '缺少原片地址，请重新关联原片。')
+  }
   const maxEdge = Math.max(1, Math.min(4096, Math.floor(options.maxEdge ?? MAX_FRAME_EDGE)))
   const timeoutMs = Math.max(1, Math.floor(options.timeoutMs ?? FRAME_TIMEOUT_MS))
   const quality = Math.max(0.1, Math.min(1, options.quality ?? FRAME_JPEG_QUALITY))

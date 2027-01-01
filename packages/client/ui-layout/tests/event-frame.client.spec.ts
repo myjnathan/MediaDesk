@@ -177,6 +177,25 @@ function installDecoder(setup: DecodeSetup = {}) {
 
 afterEach(() => {
   resetDecoder()
+  vi.unstubAllGlobals()
+})
+
+describe('captureFrame source guards', () => {
+  it('rejects invalid time before creating a decoder', async () => {
+    const tools = installDecoder({ width: 640, height: 360, duration: 10 })
+    for (const time of [Number.NaN, Number.POSITIVE_INFINITY, -0.1]) {
+      await expect(captureFrame('blob:original', time, 'x.jpg')).rejects.toThrow(/时间无效/)
+    }
+    expect(tools.videos).toHaveLength(0)
+  })
+
+  it('never seeks restored event URLs in the browser and requires blob URLs', async () => {
+    const tools = installDecoder({ width: 640, height: 360, duration: 10 })
+    await expect(captureFrame('/_event/12345678-1234-1234-1234-123456789012', 32, '原片选帧-01.jpg', { timeoutMs: 50 }))
+      .rejects.toThrow(/取帧/)
+    await expect(captureFrame('', 32, '原片选帧-01.jpg')).rejects.toThrow(/地址/)
+    expect(tools.videos).toHaveLength(0)
+  })
 })
 
 describe('captureFrame', () => {

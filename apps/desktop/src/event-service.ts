@@ -1,7 +1,7 @@
 import { lstat, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { alignRttm, channelAdvice, classifyVisual, detectScenes, inspectSource, probe, renderEvent, transcribe, type CueRange } from './event-engine.ts'
+import { alignRttm, channelAdvice, classifyVisual, detectScenes, extractFrame, inspectSource, probe, renderEvent, transcribe, type CueRange } from './event-engine.ts'
 
 async function selected(value: unknown) {
   if (!value || typeof value !== 'object' || !('path' in value) || typeof value.path !== 'string' ||
@@ -59,6 +59,12 @@ export async function eventService(request:unknown,active:()=>boolean, options: 
       const file=await selected(request.file)
       if(!active())throw Error('项目已切换。')
       return await classifyVisual(file,{ active, ...(options.helper ? { helper: options.helper } : {}) })
+    }
+    if(request.op==='frame'&&'file' in request){
+      const file=await selected(request.file)
+      if(!('time' in request)||typeof request.time!=='number'||!Number.isFinite(request.time)||request.time<0)throw Error('取帧时间无效。')
+      if(!active())throw Error('项目已切换。')
+      return await extractFrame(file,request.time,{ active })
     }
     if(request.op!=='render'||!('format' in request)||!['mp4','mp3','wav'].includes(String(request.format))||
        !('clips' in request)||!Array.isArray(request.clips)||!request.clips.length||request.clips.length>500)throw Error('请选取 1 至 500 段。')

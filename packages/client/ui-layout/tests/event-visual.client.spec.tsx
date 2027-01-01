@@ -15,6 +15,8 @@ const bridge = vi.hoisted(() => ({
   align: vi.fn(async (): Promise<SpeakerHint[]> => []),
   channels: vi.fn(async (): Promise<ChannelHint[]> => []),
   visual: vi.fn(async (): Promise<VisualShot[]> => []),
+  frame: vi.fn(async (_file: unknown, _time: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xd9])),
+  frameAvailable: vi.fn(() => false),
 }))
 vi.mock('../src/client/event-bridge.ts', () => bridge)
 

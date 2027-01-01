@@ -248,6 +248,77 @@ export async function classifyVisual(
   }
 }
 
+const FRAME_MAX_EDGE = 1280
+const FRAME_MAX_BYTES = 8 * 1024 * 1024
+const FRAME_TIMEOUT_MS = 12_000
+const FRAME_SCALE = "scale='min(" + FRAME_MAX_EDGE + ",iw)':'min(" + FRAME_MAX_EDGE + ",ih)':force_original_aspect_ratio=decrease"
+
+/**
+ * Extracts one deterministic JPEG frame near a source time through local ffmpeg and bounded stdout.
+ * @param path - Absolute authorized local video path.
+ * @param time - Source time in seconds within the probed duration.
+ * @param options - Cancellation check, timeout and output byte bound.
+ * @returns A single JPEG byte array sized within the 1280 px maximum edge.
+ */
+export async function extractFrame(
+  path: string,
+  time: number,
+  options: { active?: () => boolean; timeoutMs?: number; maxBytes?: number } = {},
+): Promise<Uint8Array> {
+  const active = options.active ?? (() => true)
+  if (!Number.isFinite(time) || time < 0) throw new Error('取帧时间无效。')
+  if (!active()) throw new Error('项目已切换。')
+  const info = await probe(path)
+  if (!info.video) throw new Error('素材没有画面，无法取帧。')
+  if (time >= info.duration) throw new Error('取帧时间超出原片范围。')
+  if (!active()) throw new Error('项目已切换。')
+  const timeoutMs = Math.max(1, Math.floor(options.timeoutMs ?? FRAME_TIMEOUT_MS))
+  const maxBytes = Math.max(1, Math.floor(options.maxBytes ?? FRAME_MAX_BYTES))
+  const binary = tool('ffmpeg')
+  const args = [...ffmpeg, ...allowed, '-ss', time.toFixed(6), '-i', path, '-map', '0:V:0',
+    '-an', '-sn', '-dn', '-vf', FRAME_SCALE, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '3', 'pipe:1']
+  return await new Promise<Uint8Array>((resolve, reject) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const chunks: Buffer[] = []
+    let total = 0
+    const child = spawn(binary, args, { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const finish = (error?: Error) => {
+      if (settled) return
+      settled = true
+      if (timer !== undefined) clearTimeout(timer)
+      if (error) {
+        child.kill('SIGKILL')
+        reject(error)
+        return
+      }
+      const bytes = Buffer.concat(chunks, total)
+      if (bytes.length < 4 || bytes.length > maxBytes || bytes[0] !== 0xff || bytes[1] !== 0xd8 ||
+        bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9) {
+        reject(new Error('取帧失败，请重试。'))
+        return
+      }
+      resolve(new Uint8Array(bytes))
+    }
+    timer = setTimeout(() => { finish(new Error('取帧超时，请重试。')) }, timeoutMs)
+    child.on('error', () => { finish(new Error('取帧失败，请检查原片与本地工具。')) })
+    child.stdout.on('data', (chunk: Buffer) => {
+      if (settled) return
+      if (!active()) { finish(new Error('项目已切换。')); return }
+      total += chunk.length
+      if (total > maxBytes) { finish(new Error('取帧输出过大。')); return }
+      chunks.push(chunk)
+    })
+    child.stderr.resume()
+    child.on('close', (code) => {
+      if (settled) return
+      if (!active()) { finish(new Error('项目已切换。')); return }
+      if (code !== 0) { finish(new Error('取帧失败，请检查原片能否播放。')); return }
+      finish()
+    })
+  })
+}
+
 export async function transcribe(
   path: string,
   controls: { cli?: string; exec?: typeof run } = {},

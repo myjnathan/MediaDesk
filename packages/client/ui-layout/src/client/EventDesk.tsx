@@ -9,9 +9,9 @@ import { grant, resume, type Ticket } from './event-reconnect.ts'
 import { remember, recover, linkId } from './event-links.ts'
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
 import { analyse, cutBudgets, edition, parseCues, planRoughCut, type Cue } from './event-plan.ts'
-import { align, channels as detectChannels, inspect, render, transcribe, scenes as findScenes, visual as analysePictures } from './event-bridge.ts'
+import { align, channels as detectChannels, frame as captureDesktopFrame, frameAvailable, inspect, render, transcribe, scenes as findScenes, visual as analysePictures } from './event-bridge.ts'
 import { describeShot, matchShots, shotScore, validVisualShots, type VisualShot } from './event-visual.ts'
-import { captureFrame, frameFileName, frameLimit, frameSignature, planFrames, MAX_FRAME_PHOTOS } from './event-frame.ts'
+import { captureFrame, frameFileName, frameLimit, frameSignature, planFrames, FRAME_TIMEOUT_MS, MAX_FRAME_PHOTOS } from './event-frame.ts'
 import css from './EventDesk.module.css'
 
 type Source = {
@@ -58,6 +58,47 @@ type FrameState =
   | { status: 'error'; signature: string; message: string }
 
 const sceneKey = (s: Source) => JSON.stringify([s.name, s.size, s.modified, s.binding ?? ''])
+
+async function desktopFrameFile(file: File | Ticket, time: number, name: string, signal?: AbortSignal): Promise<File> {
+  return await new Promise<File>((resolve, reject) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    function finish(error?: Error, value?: File) {
+      if (settled) return
+      settled = true
+      if (timer !== undefined) clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      if (error) reject(error)
+      else if (value) resolve(value)
+    }
+    function onAbort() { finish(Error('取帧已取消。')) }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    timer = setTimeout(() => { finish(Error('取帧超时，请重试。')) }, FRAME_TIMEOUT_MS)
+    if (signal?.aborted) { onAbort(); return }
+    void Promise.resolve().then(() => captureDesktopFrame(file, time)).then((bytes) => {
+      if (settled) return
+      if (!(bytes instanceof Uint8Array) || bytes.length < 4) {
+        finish(Error('取帧失败，未生成图片。'))
+        return
+      }
+      finish(undefined, new File([bytes], name, { type: 'image/jpeg' }))
+    }, (cause: unknown) => {
+      finish(cause instanceof Error ? cause : Error('取帧失败，请重试。'))
+    })
+  })
+}
+
+async function captureLinkedFrame(link: Linked, time: number, name: string, signal?: AbortSignal): Promise<File> {
+  if (!Number.isFinite(time) || time < 0) throw Error('取帧时间无效。')
+  if (signal?.aborted) throw Error('取帧已取消。')
+  if (frameAvailable() && link.file) return await desktopFrameFile(link.file, time, name, signal)
+  if (!link.url.startsWith('blob:')) {
+    throw Error(link.url.startsWith('/_event/')
+      ? '无法从恢复的原片取帧，请更新桌面端或重新关联原片。'
+      : '缺少原片地址，请重新关联原片。')
+  }
+  return await captureFrame(link.url, time, name, { signal })
+}
 
 function selectedCues(work: Work): Cue[] {
   const index = new Map(work.sources.flatMap(s => s.cues.map(cue => [cue.id, cue] as const)))
@@ -629,7 +670,7 @@ function Workspace({ scope, onDraft, onClose }: Props) {
           if (!item || abort.signal.aborted) return
           const link = links.get(item.source)
           if (!link) throw Error('请先重新关联原片 ' + item.source + '。')
-          files.push(await captureFrame(link.url, item.time, frameFileName(i), { signal: abort.signal }))
+          files.push(await captureLinkedFrame(link, item.time, frameFileName(i), abort.signal))
         }
       } catch (cause) {
         errorMessage = String(cause instanceof Error ? cause.message : cause)

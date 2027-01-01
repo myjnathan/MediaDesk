@@ -10,6 +10,7 @@ type Bridge={
   transcribe(file:File|Ticket):Promise<string>
   scenes(file:File|Ticket):Promise<number[]>
   visual(file:File|Ticket):Promise<VisualShot[]>
+  frame?(file:File|Ticket,time:number):Promise<Uint8Array<ArrayBuffer>>
   align(file:File|Ticket,rttm:string,cues:Range[]):Promise<SpeakerHint[]>
   channels(file:File|Ticket,cues:Range[]):Promise<ChannelHint[]>
   render(clips:Clip[],format:Format):Promise<Uint8Array<ArrayBuffer>>
@@ -23,6 +24,23 @@ export async function inspect(file:File){return service().inspect(file)}
 export async function transcribe(file:File|Ticket){return service().transcribe(file)}
 export async function scenes(file:File|Ticket){return service().scenes(file)}
 export async function visual(file:File|Ticket){return service().visual(file)}
+/** Reports whether the desktop bridge exposes the local frame extraction operation. */
+export function frameAvailable(){
+  const api=(window as Window & { alcaEvent?:Bridge }).alcaEvent
+  return typeof api?.frame==='function'
+}
+/**
+ * Extracts one bounded JPEG frame through the desktop frame operation.
+ * @param file - Fresh File or restored desktop Ticket.
+ * @param time - Source time in seconds.
+ * @returns JPEG bytes extracted by the local desktop operation.
+ */
+export async function frame(file:File|Ticket,time:number):Promise<Uint8Array<ArrayBuffer>>{
+  const api=service()
+  const send=api.frame
+  if(typeof send!=='function')throw Error('当前桌面端不支持原片取帧，请重新关联原片或更新桌面端。')
+  return await send(file,time)
+}
 export async function align(file:File|Ticket,rttm:string,cues:Range[]){return service().align(file,rttm,cues)}
 export async function channels(file:File|Ticket,cues:Range[]){return service().channels(file,cues)}
 export async function render(clips:Clip[],format:Format){

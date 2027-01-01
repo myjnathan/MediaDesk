@@ -55,7 +55,7 @@ export async function eventAccess(owner: Electron.WebContents, project: string, 
     return { url, name, size, modified }
   }
   if ((request.op === 'transcribe' || request.op === 'scenes' || request.op === 'align' ||
-    request.op === 'channels' || request.op === 'visual') && 'file' in request) {
+    request.op === 'channels' || request.op === 'visual' || request.op === 'frame') && 'file' in request) {
     const file = await resolve(request.file)
     const options = request.op === 'visual'
       ? { helper: join(process.resourcesPath, 'runtime', 'bin', 'MuseRead') }

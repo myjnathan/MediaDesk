@@ -10,6 +10,8 @@ const bridge = vi.hoisted(() => ({
   render: vi.fn(async () => ({ name: '采访.wav', url: 'blob:out' })),
   scenes: vi.fn(async () => [2, 4]),
   visual: vi.fn(async () => []),
+  frame: vi.fn(async (_file: unknown, _time: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xd9])),
+  frameAvailable: vi.fn(() => false),
   align: vi.fn(async (): Promise<SpeakerHint[]> => []),
   channels: vi.fn(async (): Promise<ChannelHint[]> => []),
 }))
