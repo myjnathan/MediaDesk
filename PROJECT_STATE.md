@@ -9,12 +9,16 @@ next_review: 2027-01-09
 approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M44 专业软件接管与续剪（T077–T080）已完成独立 G4 本地产物验收（f1c928c8de）并合入 main。下一步按 M42–M46-ROADMAP 编写 M45（specs/045-multi-platform/）规格（一份事实多平台独立交付、参数化批量变体模板、16:9/9:16 适配与账号隔离）并推进研发；M35.1 T042 因本机未安装剪映/PS 保持诚实阻塞标注。"
+next_action: "M45 一份事实，多平台独立交付（T081–T084）已完成独立 G4 本地产物验收（61b14866bb）并合入 main。下一步按 M42–M46-ROADMAP 编写 M46（specs/046-delegated-cycle/）规格（可暂停有预算持续委托、跨会话恢复/去重/撤销队列、按账号记忆控制、授权反馈回链版本与证据化复盘），完成后统一执行收尾 Computer Use 跨功能交互专项验收。"
 ---
 
 # Alca · 海雀 项目状态
 
-## 当前 M44
+## 当前 M45
+
+[一份事实多平台独立交付实测](specs/045-multi-platform/verification.md) · 候选 `61b14866bb`（隔离包 `/Volumes/Lenovo PS10/Alca-Work/builds/m45-61b14866bb/Alca.app`，`app.asar` SHA-256 `d32912652300973a95858a5f8f6f345dbcd2451195dbae70bdb7b0b5989f4b04`）已完成不可变事实母版与哈希、七端诚实支持层级矩阵（`platformReceived: false`）、多账号过期与改稿隔离、`stale` 失效与仅重试受影响项、账号不匹配与 X 280 码点拒绝、真实参数化 `16:9`/`9:16` 批量变体 MP4 渲染与取消（`314ms`）、`overflow360=false`、重启恢复及全套回归（后端 57/57、host `tsc`、client `tsrs`、2× `--maxWorkers=4` 与 `--maxWorkers=1` 全量 73 文件 806 项全绿），验收等级 `local_artifact`（`product` 为 `NOT_VERIFIED`，止于发布前）。[T081–084](specs/045-multi-platform/tasks.md) 均已核验勾选。`/Applications/Alca.app` 仍为 M41.1 未覆盖。
+
+## 历史 M44
 
 [专业软件接管与续剪实测](specs/044-pro-handoff/verification.md) · 候选 `f1c928c8de`（隔离包 `/Volumes/Lenovo PS10/Alca-Work/builds/m44-f1c928c8de/Alca.app`，`app.asar` SHA-256 `424fc74fce0e05d7693eef327b01785888dd26e66616596850a551d24a98b6b9`）已完成真实本机探测（Blender 5.3.1 `CYCLES_METAL` 与 `BLENDER_EEVEE` 可用、剪映/PS 未安装 T042 诚实阻塞）、开源许可登记（`Cash-OneTake` `PolyForm-Noncommercial-1.0.0` 严禁并入）、非破坏工作副本续剪与双候选冲突保留（`14.96s/15.00s`、`12.48s/12.52s`）、Blender 5.3.1 `METAL` 单帧 RGBA 定妆门禁（`3763ms`/`4935ms`、`.blend` 保存、出框反例必拒、取消 `358ms`）、三层夹心代码剪辑预检与绿幕去色溢合成（`16:9`/`9:16`）及全套回归（后端 53/53、host `tsc`、client `tsrs`、2× `--maxWorkers=4` 与 `--maxWorkers=1` 全量 71 文件 787 项全绿），验收等级 `local_artifact`（`product` 为 `NOT_VERIFIED`）。[T077–080](specs/044-pro-handoff/tasks.md) 均已核验勾选。`/Applications/Alca.app` 仍为 M41.1 未覆盖。
 
@@ -345,7 +349,7 @@ Nathan 认为打开整套 DSH 工作区会打断创作，要求参考 LobsterAI 
 
 ## 下一步
 
-基于已推送的 `main` 基线，按 [M42–M46 方案](M42-M46-ROADMAP.md) 复用 `edition-book.ts`、`studio-platforms.ts` 等现有多账号/平台模块，补齐 `specs/045-multi-platform/{spec,plan,tasks}.md`（G0–G3）并由 Claude Code 实现、Antigravity 独立验收。M42–M46 全部完成后统一执行 L1/L2 前置 + Computer Use 跨功能交互专项验收。M35.1 T042 因本机未安装剪映/PS 保持阻塞标注。
+基于已推送的 `main` 基线，按 [M42–M46 方案](M42-M46-ROADMAP.md) 复用 `edition-book.ts`（`mandates`/`batches`/`ingest`）、`AccountReport.tsx`、`EditionReview.tsx`，补齐 `specs/046-delegated-cycle/{spec,plan,tasks}.md`（G0–G3）并由 Claude Code 实现、Antigravity 独立验收。M46 合入 `main` 后立即执行 L1/L2 前置 + Computer Use 跨功能交互专项验收。M35.1 T042 因本机未安装剪映/PS 保持阻塞标注。
 
 ### 旧安排
 
