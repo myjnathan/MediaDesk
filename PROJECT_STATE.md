@@ -9,15 +9,14 @@ next_review: 2027-01-09
 approved_baseline: 743042b0d8c801c48072da098e8f0256999fa92d
 pai_revision: "8082347e53c852face53f1864a8d4672a4eaeeff"
 acceptance_level: local_artifact
-next_action: "M42 · T052–054 本地合成样本已验。T055–058 已用合成录音在隔离桌面验收，T059–062 已用合成采访完成隔离桌面复验。T063–066 隔离客户端合成样片复验通过，T067–069 已完成真实短采访三端本地复验，下一步核验长活动及高负载稳定性。T051 真实长活动待验。M35.1 T042 保留未验。"
+next_action: "M42 已完成长活动（106m/35m/20m CC BY-SA 4.0）、取消、高负载并发稳定性、断盘重连与 T049–T051 独立 G4 本地产物验收（c4fed7302f）并合入 main。下一步按 M42–M46-ROADMAP 编写 M43（specs/043-radio-program/）规格并推进研发；M35.1 T042 保留待 M44 实机收口。"
 ---
 
 # Alca · 海雀 项目状态
 
 ## 当前 M42
 
-[五阶段实测](specs/042-event-understanding/verification.md) · 第五阶段 987ec14894 真实短采访本地产物已验，已安装 M41.1。
-[规格与任务](specs/042-event-understanding/tasks.md)。Claude Code 独立执行，单一写入工位，另行复测。已共享第三阶段基线和第四阶段规格到 version/m42（fe0b18d508）。已共享第四阶段已验基线和第五阶段规格到 version/m42（17a7186185）。第五阶段六个提交已共享至 version/m42（e62abf4706），录像和验收产物仅在外挂硬盘。见 [AGY 交接](AGY-HANDOFF.md) 和 [M42–M46 方案](M42-M46-ROADMAP.md)。M41.1 b017a003ad 已获授权生成 DMG 并覆盖安装，安装位置核验重启、选段导出和三端本地独立暂存，未发布。仅清理旧包和打包副本。T051 真实活动保留。
+[第六阶段与 T051 实测](specs/042-event-understanding/verification.md) · 候选 `c4fed7302f`（隔离包 `/Volumes/Lenovo PS10/Alca-Work/builds/m42-c4fed7302f/Alca.app`，`app.asar` SHA-256 `6194be249a72c851496f9090d1af9adc40d850778a5b3f6ccc7b3f90ddf4240f`）已完成真实 106.4m/35m/20m CC 中文长活动全链路、AV1/Opus 音轨完整性、子进程取消与 `ALCA_EVENT_TMPDIR`、高负载并发稳定性（3× `--maxWorkers=4` 含并发 `ffmpeg` + `--maxWorkers=1`，67 文件 749 项全绿）及断盘重连独立验收，验收等级 `local_artifact`（`product` 为 `NOT_VERIFIED`）。[T049–051](specs/036-event-desk/tasks.md) 与 [T052–072](specs/042-event-understanding/tasks.md) 均已核验勾选。仓库已统一为 `origin/main` 单主分支（历史过程分支已清理）。`/Applications/Alca.app` 仍为 M41.1 未覆盖。见 [AGY 交接](AGY-HANDOFF.md) 和 [M42–M46 方案](M42-M46-ROADMAP.md)。M35.1 T042 留待 M44 实机链路收口。
 
 ## 历史 M41.1
 
@@ -338,7 +337,7 @@ Nathan 认为打开整套 DSH 工作区会打断创作，要求参考 LobsterAI 
 
 ## 下一步
 
-见 [T052–054](specs/042-event-understanding/tasks.md)。按 [T049–051](specs/036-event-desk/tasks.md) 继续活动制作，补真实长活动、多说话人转写与分段标点检查。
+基于已推送的 `main` 基线，按 [M42–M46 方案](M42-M46-ROADMAP.md) 盘点现有音频与广播编排能力，补齐 `specs/043-radio-program/{spec,plan,tasks}.md`（G0–G3）并由 Claude Code 实现、Antigravity 独立验收。M42–M46 全部完成后统一执行 L1/L2 前置 + Computer Use 跨功能交互专项验收。M35.1 T042 保留待 M44 实机验证。
 
 ### 旧安排
 
@@ -352,7 +351,7 @@ M13 见[签名候选与复验记录](pai/changes/studio-m13/acceptance.md)。安
 
 ## 本轮授权与边界
 
-本地开发，隔离验证，不推送安装或发布。
+Nathan 已确认（2027-01-02）：Antigravity 负责规划、架构、调度与独立只读验收（严禁代改产品代码），Claude Code 为唯一主开发实现者；授权下载公开 CC 许可中文长活动录像至外盘 `/Volumes/Lenovo PS10`；每版补齐 Spec 并通过独立 `pai-gate4/v2`（`--require-ui-parity`）后快进并推送 `origin/main`，不覆盖安装 `/Applications/Alca.app`，保留现有项目、作品与登录状态，不真实发布；M43 先按 -14 LUFS / -1 dBTP / 48kHz 24-bit WAV+MP3 参考标准（不声称台方认证）；M44 仅做只读探测、开源许可审计与本机免费/已有工具适配。授权内可逆且推荐明确的中间决策转交 `bot:大总管` 事项 1；M42–M46 收尾后执行独立 Computer Use 跨功能交互专项验收。
 
 ### 历史范围
 

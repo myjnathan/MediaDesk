@@ -35,6 +35,6 @@
 
 ## 第六阶段
 
-- [ ] T070 [US6] Claude Code 修复长片 AV1/Opus 音频截断、子进程取消与 `ALCA_EVENT_TMPDIR` 动态媒体临时目录，先红后绿并补单测。
-- [ ] T071 [US6] Claude Code 在 T070 后于 `EventDesk` 与桌面桥接入主动取消与切项目/卸载中止，验证保留手改、清理与立即重试。
-- [ ] T072 [US6] Claude Code 修复 `CreatorAccounts`、`EditionDesk` 与 `useHandoffPreview` 异步竞态与高负载读取，验证 `--maxWorkers=4` 连跑及单工位全绿（不放宽超时）。
+- [x] T070 [US6] Claude Code 修复长片 AV1/Opus 音频截断、子进程取消与 `ALCA_EVENT_TMPDIR` 动态媒体临时目录，先红后绿并补单测。
+- [x] T071 [US6] Claude Code 在 T070 后于 `EventDesk` 与桌面桥接入主动取消与切项目/卸载中止，验证保留手改、清理与立即重试。
+- [x] T072 [US6] Claude Code 修复 `CreatorAccounts`、`EditionDesk` 与 `useHandoffPreview` 异步竞态与高负载读取，验证 `--maxWorkers=4` 连跑及单工位全绿（不放宽超时）。
